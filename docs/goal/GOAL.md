@@ -11,8 +11,8 @@ staging. Do not launch production without explicit authorization and an updated 
 
 ## Authorized Production Promotion
 
-On November 27, 2026, the user approved promoting the existing staging release
-`c93afb815f02e3f400dece904c534f277f4a7e2b` to the existing production environment. This records the
+On November 29, 2026, the user approved promoting the existing staging release
+`2659bc67b28c02c8fe9143c7a71de4c09d5f8a3c` to the existing production environment. This records the
 current promotion target and is subject to the production runbook's qualification and preflight
 requirements. Use the retained staging artifact and lockfile, independently verify production
 resources and secrets, retain the prior Worker version for rollback, and verify production health,
