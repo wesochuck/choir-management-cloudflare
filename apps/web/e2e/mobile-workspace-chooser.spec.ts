@@ -36,6 +36,22 @@ for (const theme of ["light", "dark"] as const) {
         requestId: "11111111-1111-4111-8111-111111111111",
       });
     });
+    await page.route("**/api/organization/contacts?*", async (route) => {
+      await fulfillJson(route, {
+        contacts: [],
+        hasMore: false,
+        memberships: [],
+        nextCursor: null,
+        preferences: [],
+        requestId: "11111111-1111-4111-8111-111111111111",
+      });
+    });
+    await page.route("**/api/organization/contact-lists", async (route) => {
+      await fulfillJson(route, {
+        lists: [],
+        requestId: "11111111-1111-4111-8111-111111111111",
+      });
+    });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.addInitScript((value) => {
       localStorage.setItem(`choir-theme:${location.hostname}`, value);
