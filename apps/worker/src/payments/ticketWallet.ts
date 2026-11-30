@@ -6,7 +6,10 @@ import type { Env } from "../env";
 const WALLET_API_URL = "https://api.walletwallet.dev/api/passes";
 const MAX_LABEL_CHARS = 64;
 const MAX_FIELD_VALUE_CHARS = 256;
+const MAX_BACK_FIELD_VALUE_CHARS = 2048;
 const EXPIRATION_BUFFER_MS = 24 * 60 * 60 * 1_000;
+const PLACEHOLDER_VENUE_PATTERN =
+  /^(tbd|tba|to be announced|location to be announced|to be determined)$/i;
 
 export function walletApiKey(
   env: Pick<Env, "EXTERNAL_EFFECTS_MODE" | "WALLETWALLET_API_KEY"> & Partial<Pick<Env, "APP_ENV">>,
@@ -19,6 +22,23 @@ export function walletApiKey(
 function truncateField(value: string, maxLength: number): string {
   if (value.length <= maxLength) return value;
   return `${value.slice(0, maxLength - 1).trimEnd()}…`;
+}
+
+function formatDoorsOpenTime(doorsOpenTime: string): string {
+  const trimmed = doorsOpenTime.trim();
+  if (!trimmed) return "";
+  const hour = Number(trimmed.slice(0, 2));
+  const minutes = trimmed.slice(3, 5);
+  if (!Number.isFinite(hour) || minutes.length !== 2) return trimmed;
+  return `${String(hour % 12 || 12)}:${minutes} ${hour >= 12 ? "PM" : "AM"}`;
+}
+
+function buildVenueMapsUrl(venueName: string, venueAddress: string): string | null {
+  const parts = [venueName, venueAddress]
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0 && !PLACEHOLDER_VENUE_PATTERN.test(part));
+  if (parts.length === 0) return null;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(parts.join(", "))}`;
 }
 
 function walletPassExpirationDate(startsAt: string): string | undefined {
@@ -85,25 +105,54 @@ export function walletPassBody(
     minute: "2-digit",
     timeZoneName: "short",
   });
-  const doors = event.doorsOpenTime;
-  const hour = Number(doors.slice(0, 2));
-  const instructions = renderCommunicationText(publicDetails.slice(0, MAX_FIELD_VALUE_CHARS));
+  const doorsFormatted = formatDoorsOpenTime(event.doorsOpenTime);
   const formattedStartsAt = dates.format(new Date(event.startsAt));
-  const backValue = [
-    formattedStartsAt,
-    doors && `Doors open ${String(hour % 12 || 12)}:${doors.slice(3)} ${hour >= 12 ? "PM" : "AM"}`,
-    event.venueName || event.location,
-    event.venueAddress,
-    instructions,
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const venueName = (event.venueName || event.location).trim();
+  const venueAddress = event.venueAddress.trim();
+  const mapsUrl = buildVenueMapsUrl(venueName, venueAddress);
+  const instructions = renderCommunicationText(
+    publicDetails.slice(0, MAX_BACK_FIELD_VALUE_CHARS),
+  ).trim();
   const safeOrgName = truncateField(organizationName, MAX_LABEL_CHARS);
   const expirationDate = walletPassExpirationDate(event.startsAt);
   const secondaryFields = [
     { label: "Starts", value: truncateField(formattedStartsAt, MAX_FIELD_VALUE_CHARS) },
+    ...(doorsFormatted
+      ? [{ label: "Doors", value: truncateField(doorsFormatted, MAX_FIELD_VALUE_CHARS) }]
+      : []),
+  ];
+  const auxiliaryFields = [
+    ...(venueName
+      ? [{ label: "Venue", value: truncateField(venueName, MAX_FIELD_VALUE_CHARS) }]
+      : []),
     ...(order.bundleTitle.trim()
       ? [{ label: "Pass", value: truncateField(order.bundleTitle, MAX_FIELD_VALUE_CHARS) }]
+      : []),
+  ];
+  const scheduleValue = [formattedStartsAt, doorsFormatted && `Doors open ${doorsFormatted}`]
+    .filter(Boolean)
+    .join("\n");
+  const venueValue = [venueName, venueAddress, mapsUrl].filter(Boolean).join("\n");
+  const backFields = [
+    {
+      label: truncateField(event.title, MAX_LABEL_CHARS),
+      value: truncateField(scheduleValue, MAX_BACK_FIELD_VALUE_CHARS),
+    },
+    ...(venueValue
+      ? [
+          {
+            label: "Venue & directions",
+            value: truncateField(venueValue, MAX_BACK_FIELD_VALUE_CHARS),
+          },
+        ]
+      : []),
+    ...(instructions
+      ? [
+          {
+            label: "Event instructions",
+            value: truncateField(instructions, MAX_BACK_FIELD_VALUE_CHARS),
+          },
+        ]
       : []),
   ];
   return {
@@ -121,12 +170,8 @@ export function walletPassBody(
     ],
     headerFields: [{ label: "Admits", value: String(order.quantity) }],
     secondaryFields,
-    backFields: [
-      {
-        label: truncateField(event.title, MAX_LABEL_CHARS),
-        value: truncateField(backValue, MAX_FIELD_VALUE_CHARS),
-      },
-    ],
+    ...(auxiliaryFields.length > 0 ? { auxiliaryFields } : {}),
+    backFields,
   };
 }
 
