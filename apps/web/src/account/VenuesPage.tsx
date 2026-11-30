@@ -1,14 +1,16 @@
 import type { OrganizationVenue } from "@choir/contracts";
 import { DataTable, Dialog, DialogClose } from "@choir/ui";
-import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 
 import {
   AuthApiError,
   createOrganizationVenue,
   deleteOrganizationVenue,
-  listOrganizationVenues,
+  queryKeys,
   updateOrganizationVenue,
 } from "../api";
+import { organizationVenuesQueryOptions } from "./hooks/organizationQueries";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
 
 type VenueState =
@@ -18,50 +20,65 @@ type VenueState =
 
 // eslint-disable-next-line complexity -- this page coordinates loading, editing, and deletion dialogs.
 export function VenuesPage({ enabled }: { readonly enabled: boolean }) {
+  const queryClient = useQueryClient();
   const [address, setAddress] = useState("");
-  const [busy, setBusy] = useState(false);
   const [confirmVenue, setConfirmVenue] = useState<OrganizationVenue | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [editingVenue, setEditingVenue] = useState<OrganizationVenue | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
-  const [state, setState] = useState<VenueState>({ status: "loading" });
   const [success, setSuccess] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    listOrganizationVenues(controller.signal)
-      .then((venues) => {
-        setState({ status: "ready", venues });
-      })
-      .catch((loadError: unknown) => {
-        if (!(loadError instanceof DOMException && loadError.name === "AbortError")) {
-          setState({ status: "error" });
-        }
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled]);
+  const venuesQuery = useQuery({
+    ...organizationVenuesQueryOptions(),
+    enabled,
+  });
+
+  const state: VenueState = venuesQuery.isError
+    ? { status: "error" }
+    : venuesQuery.data !== undefined
+      ? { status: "ready", venues: venuesQuery.data }
+      : { status: "loading" };
+
+  const saveVenueMutation = useMutation({
+    mutationFn: (input: {
+      readonly address: string;
+      readonly editingId: string | null;
+      readonly name: string;
+    }) =>
+      input.editingId
+        ? updateOrganizationVenue(input.editingId, input.name, input.address)
+        : createOrganizationVenue(input.name, input.address),
+    onSuccess: (venue) => {
+      queryClient.setQueryData<OrganizationVenue[]>(queryKeys.organization.venues, (current) =>
+        [...(current ?? []).filter(({ id }) => id !== venue.id), venue].toSorted((left, right) =>
+          left.name.localeCompare(right.name),
+        ),
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.venues });
+    },
+  });
+
+  const removeVenueMutation = useMutation({
+    mutationFn: (venueId: string) => deleteOrganizationVenue(venueId),
+    onSuccess: (_result, venueId) => {
+      queryClient.setQueryData<OrganizationVenue[]>(queryKeys.organization.venues, (current) =>
+        (current ?? []).filter((candidate) => candidate.id !== venueId),
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.venues });
+    },
+  });
+
+  const busy = saveVenueMutation.isPending || removeVenueMutation.isPending;
 
   async function saveVenue() {
-    setBusy(true);
     setError(null);
     try {
-      const venue = editingVenue
-        ? await updateOrganizationVenue(editingVenue.id, name, address)
-        : await createOrganizationVenue(name, address);
-      setState((current) =>
-        current.status === "ready"
-          ? {
-              status: "ready",
-              venues: [...current.venues.filter(({ id }) => id !== venue.id), venue].toSorted(
-                (left, right) => left.name.localeCompare(right.name),
-              ),
-            }
-          : current,
-      );
+      await saveVenueMutation.mutateAsync({
+        address,
+        editingId: editingVenue?.id ?? null,
+        name,
+      });
       setName("");
       setAddress("");
       setCreateOpen(false);
@@ -75,8 +92,6 @@ export function VenuesPage({ enabled }: { readonly enabled: boolean }) {
             ? "The venue could not be updated."
             : "The venue could not be created.",
       );
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -100,18 +115,9 @@ export function VenuesPage({ enabled }: { readonly enabled: boolean }) {
 
   async function removeVenue() {
     if (!confirmVenue) return;
-    setBusy(true);
     setError(null);
     try {
-      await deleteOrganizationVenue(confirmVenue.id);
-      setState((current) =>
-        current.status === "ready"
-          ? {
-              status: "ready",
-              venues: current.venues.filter((candidate) => candidate.id !== confirmVenue.id),
-            }
-          : current,
-      );
+      await removeVenueMutation.mutateAsync(confirmVenue.id);
       setConfirmVenue(null);
       setSuccess("Venue deleted.");
     } catch (deleteError: unknown) {
@@ -120,8 +126,6 @@ export function VenuesPage({ enabled }: { readonly enabled: boolean }) {
           ? deleteError.message
           : "The venue could not be deleted.",
       );
-    } finally {
-      setBusy(false);
     }
   }
 

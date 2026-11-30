@@ -18,11 +18,20 @@ export const statusesSchema = z.object({
   statuses: z.array(z.object({ status: z.string(), count: z.number().int().nonnegative() })),
   failures: z.array(loudnessFailureSchema).default([]),
 });
-export async function loudnessRequest(path: string, body?: unknown): Promise<unknown> {
+export async function loudnessRequest(
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  const timeoutSignal = AbortSignal.timeout(15000);
+  const requestSignal =
+    signal && typeof AbortSignal.any === "function"
+      ? AbortSignal.any([signal, timeoutSignal])
+      : (signal ?? timeoutSignal);
   const response = await fetch(`/api/organization/music/loudness${path}`, {
     credentials: "same-origin",
     cache: "no-store",
-    signal: AbortSignal.timeout(15000),
+    signal: requestSignal,
     ...(body === undefined
       ? {}
       : {

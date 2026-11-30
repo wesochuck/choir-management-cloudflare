@@ -1,7 +1,8 @@
 import { transactionProcessingFeeCents } from "@choir/domain";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo, useRef, useState } from "react";
 
-import { AuthApiError, createMyDuesCheckout, getMyDues } from "../api";
+import { AuthApiError, createMyDuesCheckout, getMyDues, queryKeys } from "../api";
 import type { DuesRecord, Season, TransactionFeeSettings } from "@choir/contracts";
 
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
@@ -222,27 +223,23 @@ export function MemberDuesPage({
   readonly enabled: boolean;
   readonly mfaRequired?: boolean | undefined;
 }) {
-  const [state, setState] = useState<DuesState>({ status: "loading" });
   const [busySeasonId, setBusySeasonId] = useState<string | null>(null);
   const checkoutRequestIds = useRef(new Map<string, string>());
   const [message, setMessage] = useState<string | null>(initialCheckoutNotice);
 
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    getMyDues(controller.signal)
-      .then((result) => {
-        setState({ ...result, status: "ready" });
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) {
-          setState({ status: "error" });
-        }
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled]);
+  const duesQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => getMyDues(signal),
+    queryKey: queryKeys.organization.myDues,
+  });
+
+  const state: DuesState = useMemo(() => {
+    if (duesQuery.isError) return { status: "error" };
+    if (duesQuery.data !== undefined) {
+      return { ...duesQuery.data, status: "ready" };
+    }
+    return { status: "loading" };
+  }, [duesQuery.data, duesQuery.isError]);
 
   const activeSeasons = useMemo(
     () =>

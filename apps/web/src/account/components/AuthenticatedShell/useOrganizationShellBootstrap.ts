@@ -7,6 +7,7 @@ import type {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import {
+  appQueryClient,
   AuthApiError,
   getOrganizationAuthStatus,
   getOrganizationBranding,
@@ -460,6 +461,7 @@ export function useOrganizationShellBootstrap({
     try {
       await stopOrganizationImpersonation();
     } finally {
+      appQueryClient.clear();
       setImpersonation(null);
       void navigate("/admin/roster");
     }

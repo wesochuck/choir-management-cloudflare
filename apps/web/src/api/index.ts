@@ -20,6 +20,7 @@ export * from "./contacts";
 export * from "./contactImports";
 export * from "./player";
 export * from "./polls";
+export * from "./queryClient";
 export * from "./queryKeys";
 export * from "./memberDashboard";
 export * from "./musicFolderReports";

@@ -1,8 +1,9 @@
 import { ConfirmDialog } from "@choir/ui";
 import type { CalendarFeedUrlsResponse } from "@choir/contracts";
-import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 
-import { getCalendarFeedUrls, resetCalendarFeedUrls } from "../api";
+import { getCalendarFeedUrls, queryKeys, resetCalendarFeedUrls } from "../api";
 import { OrganizationFeatureIcon } from "./organizationFeatures/OrganizationFeatureIcon";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
 
@@ -120,49 +121,62 @@ function CalendarFeedReadyContent({
   );
 }
 
+function deriveCalendarState(
+  feedQuery: {
+    readonly data: CalendarFeedUrlsResponse | undefined;
+    readonly error: unknown;
+    readonly isError: boolean;
+  },
+  resetError: boolean,
+): CalendarState {
+  if (resetError) return { status: "error" };
+  if (feedQuery.isError) {
+    const isMissing =
+      feedQuery.error !== null &&
+      typeof feedQuery.error === "object" &&
+      "status" in feedQuery.error &&
+      feedQuery.error.status === 404;
+    return { status: isMissing ? "missing" : "error" };
+  }
+  return feedQuery.data !== undefined
+    ? { status: "ready", urls: feedQuery.data }
+    : { status: "loading" };
+}
+
 export function CalendarSubscription({ enabled }: { readonly enabled: boolean }) {
-  const [busy, setBusy] = useState(false);
+  const queryClient = useQueryClient();
   const [confirmReset, setConfirmReset] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
+  const [resetError, setResetError] = useState(false);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
-  const [state, setState] = useState<CalendarState>({ status: "loading" });
 
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-    const abortController = new AbortController();
-    getCalendarFeedUrls(abortController.signal)
-      .then((urls) => {
-        setState({ status: "ready", urls });
-      })
-      .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === "AbortError") {
-          return;
-        }
-        const missing =
-          typeof error === "object" && error !== null && "status" in error && error.status === 404;
-        setState({ status: missing ? "missing" : "error" });
-      });
-    return () => {
-      abortController.abort();
-    };
-  }, [enabled]);
+  const feedQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => getCalendarFeedUrls(signal),
+    queryKey: queryKeys.organization.calendarFeedUrls,
+  });
+
+  const resetMutation = useMutation({
+    mutationFn: () => resetCalendarFeedUrls(),
+    onSuccess: (urls) => {
+      queryClient.setQueryData(queryKeys.organization.calendarFeedUrls, urls);
+    },
+  });
+
+  const busy = resetMutation.isPending;
+  const state = deriveCalendarState(feedQuery, resetError);
 
   async function resetCredential() {
-    setBusy(true);
+    setResetError(false);
     try {
-      const urls = await resetCalendarFeedUrls();
-      setState({ status: "ready", urls });
+      await resetMutation.mutateAsync();
       setConfirmReset(false);
       setResetNotice("Calendar subscription address reset. New link is ready.");
       window.setTimeout(() => {
         setResetNotice(null);
       }, 5_000);
     } catch {
-      setState({ status: "error" });
-    } finally {
-      setBusy(false);
+      setResetError(true);
     }
   }
 

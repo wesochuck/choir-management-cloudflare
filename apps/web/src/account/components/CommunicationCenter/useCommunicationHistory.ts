@@ -5,7 +5,8 @@ import type {
   CommunicationResolveDeliveryEmailRequest,
   CommunicationResolveDeliveryEmailResponse,
 } from "@choir/contracts";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import {
   cancelOrganizationCommunication,
@@ -13,6 +14,7 @@ import {
   getOrganizationCommunicationDeliverySummary,
   getOrganizationCommunicationHistory,
   listOrganizationCommunications,
+  queryKeys,
   resolveOrganizationCommunicationDeliveryEmail,
   retryOrganizationCommunicationDeliveries,
   reviewOrganizationCommunicationIssues,
@@ -75,21 +77,16 @@ export function useCommunicationHistory({
   readonly refreshOverview: () => Promise<void>;
   readonly setSuccessNotice: Dispatch<SetStateAction<string | null>>;
 }) {
+  const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
-  const searchRef = useRef(initialSearchQuery);
-  const [historyError, setHistoryError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<MessageStatusFilter>(initialStatusFilter);
   const [originFilter, setOriginFilter] = useState<MessageOriginFilter>(initialOriginFilter);
-  const historyAbortControllerRef = useRef<AbortController | null>(null);
+  const [historyRequested, setHistoryRequested] = useState(false);
 
   const [messages, setMessages] = useState<readonly CommunicationMessage[]>([]);
-  const [historyItems, setHistoryItems] = useState<readonly CommunicationHistoryItem[]>([]);
-  const [draftCount, setDraftCount] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState(1);
   const [currentCursor, setCurrentCursor] = useState<string | null>(null);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [historyCursorStack, setHistoryCursorStack] = useState<(string | null)[]>([]);
-  const [loadingHistory, setLoadingHistory] = useState(enabled);
 
   const [deliverySummary, setDeliverySummary] = useState<CommunicationDeliverySummary | null>(null);
   const [deliveryDetailsMessage, setDeliveryDetailsMessage] = useState<CommunicationMessage | null>(
@@ -97,92 +94,123 @@ export function useCommunicationHistory({
   );
   const [loadingDeliveryId, setLoadingDeliveryId] = useState<string | null>(null);
 
-  useEffect(
-    () => () => {
-      historyAbortControllerRef.current?.abort();
-    },
-    [],
+  const activeHistoryKey = useMemo(
+    () =>
+      queryKeys.organization.communicationHistory({
+        cursor: currentCursor,
+        origin: originFilter,
+        search: searchQuery,
+        status: statusFilter,
+      }),
+    [currentCursor, originFilter, searchQuery, statusFilter],
   );
 
-  const loadHistoryPage = useCallback(
-    async (
-      targetStatus: MessageStatusFilter,
-      targetOrigin: MessageOriginFilter,
-      cursor: string | null,
-      signal?: AbortSignal,
-    ): Promise<void> => {
-      historyAbortControllerRef.current?.abort();
-      const controller = new AbortController();
-      historyAbortControllerRef.current = controller;
-      const abort = () => {
-        controller.abort();
-      };
-      if (signal?.aborted) controller.abort();
-      signal?.addEventListener("abort", abort, { once: true });
-      const requestSignal = controller.signal;
-      const requestSearch = searchRef.current;
-      setLoadingHistory(true);
-      setHistoryError(null);
-      try {
-        const query = historyQuery(targetStatus, targetOrigin, cursor, requestSearch);
-        const page = await getOrganizationCommunicationHistory(query, requestSignal);
-        if (requestSignal.aborted) return;
-        setHistoryItems(page.items);
-        setNextCursor(page.nextCursor);
-        const count = firstPageDraftCount(page, targetStatus, cursor, requestSearch);
-        if (count !== null) setDraftCount(count);
-      } catch (err: unknown) {
-        if (!requestSignal.aborted) setHistoryError(failureMessage(err));
-      } finally {
-        signal?.removeEventListener("abort", abort);
-        if (!requestSignal.aborted) setLoadingHistory(false);
-      }
-    },
-    [],
-  );
+  const historyEnabled = enabled || historyRequested;
 
-  const refreshDraftCount = useCallback(async (signal?: AbortSignal): Promise<void> => {
-    try {
+  const historyPageQuery = useQuery({
+    enabled: historyEnabled,
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) =>
+      getOrganizationCommunicationHistory(
+        historyQuery(statusFilter, originFilter, currentCursor, searchQuery),
+        signal,
+      ),
+    queryKey: activeHistoryKey,
+    refetchOnWindowFocus: true,
+  });
+
+  const draftCountQuery = useQuery({
+    enabled,
+    queryFn: async ({ signal }) => {
       const page = await getOrganizationCommunicationHistory(
         { limit: 50, status: "draft" },
         signal,
       );
-      if (!signal?.aborted) {
-        setDraftCount(page.items.length);
-      }
-    } catch {
-      // Ignored
-    }
-  }, []);
+      return page.items.length;
+    },
+    queryKey: queryKeys.organization.communicationHistoryDraftCount,
+    refetchOnWindowFocus: true,
+  });
 
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    void Promise.resolve().then(() => {
-      if (!controller.signal.aborted) {
-        void refreshDraftCount(controller.signal);
+  const historyItems: readonly CommunicationHistoryItem[] = useMemo(
+    () => (historyPageQuery.isError ? [] : (historyPageQuery.data?.items ?? [])),
+    [historyPageQuery.data, historyPageQuery.isError],
+  );
+  const nextCursor = historyPageQuery.isError ? null : (historyPageQuery.data?.nextCursor ?? null);
+  const historyError = historyPageQuery.error ? failureMessage(historyPageQuery.error) : null;
+  const loadingHistory = historyEnabled && historyPageQuery.isFetching;
+
+  const derivedDraftCount = historyPageQuery.data
+    ? firstPageDraftCount(historyPageQuery.data, statusFilter, currentCursor, searchQuery)
+    : null;
+  const draftCount = derivedDraftCount ?? draftCountQuery.data ?? 0;
+
+  const setHistoryItems: Dispatch<SetStateAction<readonly CommunicationHistoryItem[]>> =
+    useCallback(
+      (action) => {
+        queryClient.setQueryData<Awaited<ReturnType<typeof getOrganizationCommunicationHistory>>>(
+          activeHistoryKey,
+          (current) => {
+            const existing = current?.items ?? [];
+            const nextItems = typeof action === "function" ? action(existing) : action;
+            return {
+              items: [...nextItems],
+              nextCursor: current?.nextCursor ?? null,
+              requestId: current?.requestId ?? "",
+            };
+          },
+        );
+      },
+      [activeHistoryKey, queryClient],
+    );
+
+  const setDraftCount: Dispatch<SetStateAction<number>> = useCallback(
+    (action) => {
+      queryClient.setQueryData<number>(
+        queryKeys.organization.communicationHistoryDraftCount,
+        (current) => {
+          const base = current ?? 0;
+          return typeof action === "function" ? action(base) : action;
+        },
+      );
+    },
+    [queryClient],
+  );
+
+  const loadHistoryPage = useCallback(
+    async (
+      targetStatus = statusFilter,
+      targetOrigin = originFilter,
+      cursor = currentCursor,
+    ): Promise<void> => {
+      setHistoryRequested(true);
+      const targetKey = queryKeys.organization.communicationHistory({
+        cursor,
+        origin: targetOrigin,
+        search: searchQuery,
+        status: targetStatus,
+      });
+      try {
+        await queryClient.query({
+          queryFn: ({ signal }) =>
+            getOrganizationCommunicationHistory(
+              historyQuery(targetStatus, targetOrigin, cursor, searchQuery),
+              signal,
+            ),
+          queryKey: targetKey,
+        });
+      } catch {
+        // Error state is surfaced via historyPageQuery.error
       }
+    },
+    [currentCursor, originFilter, queryClient, searchQuery, statusFilter],
+  );
+
+  const refreshDraftCount = useCallback(async (): Promise<void> => {
+    await queryClient.invalidateQueries({
+      queryKey: queryKeys.organization.communicationHistoryDraftCount,
     });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled, refreshDraftCount]);
-
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    const refresh = () => {
-      if (document.visibilityState === "visible") {
-        void loadHistoryPage(statusFilter, originFilter, currentCursor, controller.signal);
-        void refreshDraftCount(controller.signal);
-      }
-    };
-    window.addEventListener("focus", refresh);
-    return () => {
-      controller.abort();
-      window.removeEventListener("focus", refresh);
-    };
-  }, [currentCursor, enabled, loadHistoryPage, originFilter, refreshDraftCount, statusFilter]);
+  }, [queryClient]);
 
   const unifiedMessages: readonly UnifiedCommunicationItem[] = useMemo(() => {
     if (historyItems.length > 0 || searchQuery) {
@@ -260,21 +288,21 @@ export function useCommunicationHistory({
   }, [historyItems, messages, searchQuery, originFilter, statusFilter]);
 
   const applyFilters = useCallback(
-    (status: MessageStatusFilter, origin: MessageOriginFilter, search = searchRef.current) => {
-      searchRef.current = search;
+    (status: MessageStatusFilter, origin: MessageOriginFilter, search = searchQuery) => {
+      void queryClient.cancelQueries({
+        queryKey: queryKeys.organization.communicationHistoryAll,
+      });
+      setHistoryRequested(true);
       setSearchQuery(search);
       setStatusFilter(status);
       setOriginFilter(origin);
       setPageNumber(1);
       setCurrentCursor(null);
       setHistoryCursorStack([]);
-      setNextCursor(null);
-      setLoadingHistory(true);
       setDeliveryDetailsMessage(null);
       setDeliverySummary(null);
-      void loadHistoryPage(status, origin, null);
     },
-    [loadHistoryPage],
+    [queryClient, searchQuery],
   );
   const changeStatusFilter = useCallback(
     (status: MessageStatusFilter) => {
@@ -289,24 +317,22 @@ export function useCommunicationHistory({
     [applyFilters, statusFilter],
   );
 
-  const nextPage = useCallback(async () => {
-    if (!nextCursor) return;
+  const nextPage = useCallback((): Promise<void> => {
+    if (!nextCursor) return Promise.resolve();
     setHistoryCursorStack((prev) => [...prev, currentCursor]);
     setCurrentCursor(nextCursor);
     setPageNumber((prev) => prev + 1);
-    setLoadingHistory(true);
-    await loadHistoryPage(statusFilter, originFilter, nextCursor);
-  }, [currentCursor, loadHistoryPage, nextCursor, originFilter, statusFilter]);
+    return Promise.resolve();
+  }, [currentCursor, nextCursor]);
 
-  const previousPage = useCallback(async () => {
-    if (historyCursorStack.length === 0) return;
+  const previousPage = useCallback((): Promise<void> => {
+    if (historyCursorStack.length === 0) return Promise.resolve();
     const prevCursor = historyCursorStack[historyCursorStack.length - 1] ?? null;
     setHistoryCursorStack((prev) => prev.slice(0, -1));
     setCurrentCursor(prevCursor);
     setPageNumber((prev) => Math.max(1, prev - 1));
-    setLoadingHistory(true);
-    await loadHistoryPage(statusFilter, originFilter, prevCursor);
-  }, [historyCursorStack, loadHistoryPage, originFilter, statusFilter]);
+    return Promise.resolve();
+  }, [historyCursorStack]);
 
   const cancelQueuedAction = useCallback(
     async (messageId: string, reason?: string) => {
@@ -510,7 +536,7 @@ export function useCommunicationHistory({
     historyError,
     searchQuery,
     retryHistory: () => {
-      void loadHistoryPage(statusFilter, originFilter, currentCursor);
+      void historyPageQuery.refetch();
     },
     loadHistoryPage,
     loadingDeliveryId,

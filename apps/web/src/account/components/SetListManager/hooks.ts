@@ -1,4 +1,5 @@
-import type { OrganizationMusicPiece } from "@choir/contracts";
+import type { OrganizationEvent, OrganizationMusicPiece } from "@choir/contracts";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   canInsertSetListCustomEntryAt,
   expandMusicSelections,
@@ -10,7 +11,6 @@ import {
 import {
   durationFromSeconds,
   setListTiming,
-  emptyResources,
   eventRequestFrom,
   moveItemToIndex,
   normalizeItems,
@@ -25,18 +25,178 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AuthApiError,
   generatePublicPlayerToken,
-  getOrganizationCalendarSettings,
   getPublicPlayerLinkStatus,
-  listOrganizationEvents,
-  listOrganizationMusic,
-  listOrganizationProfiles,
-  listOrganizationVenues,
+  queryKeys,
   type PublicPlayerLink,
   type PublicPlayerLinkStatus,
   updateOrganizationEvent,
 } from "../../../api";
+import {
+  organizationCalendarSettingsQueryOptions,
+  organizationEventsQueryOptions,
+  organizationMusicQueryOptions,
+  organizationProfilesQueryOptions,
+  organizationVenuesQueryOptions,
+} from "../../hooks/organizationQueries";
 import { copyPlainTextUrl } from "../../../shared/clipboard";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
+
+function resolveSetListInitialTarget(
+  events: readonly OrganizationEvent[],
+  timezone: string,
+  initialEventId: string | null,
+  isFirstResourceLoad: boolean,
+  hasNewExplicitRequest: boolean,
+  currentSelectedEventId: string,
+): {
+  readonly error: string | null;
+  readonly event: OrganizationEvent | null;
+  readonly shouldInitialize: boolean;
+} {
+  const explicitEventIds = [
+    initialEventId,
+    new URLSearchParams(window.location.search).get("eventId"),
+  ].filter((eventId): eventId is string => Boolean(eventId));
+  const performancesById = new Map(
+    events.filter(({ type }) => type === "Performance").map((event) => [event.id, event] as const),
+  );
+  const explicitPerformance = explicitEventIds
+    .map((eventId) => performancesById.get(eventId))
+    .find((event) => event !== undefined);
+
+  if (isFirstResourceLoad) {
+    if (explicitEventIds.length === 0) {
+      return {
+        error: null,
+        event: selectDefaultPerformance(events, new Date(), timezone),
+        shouldInitialize: true,
+      };
+    }
+    return explicitPerformance
+      ? { error: null, event: explicitPerformance, shouldInitialize: true }
+      : {
+          error: "The requested performance could not be found or is not an active performance.",
+          event: null,
+          shouldInitialize: true,
+        };
+  }
+  if (hasNewExplicitRequest) {
+    if (explicitPerformance) {
+      return explicitPerformance.id !== currentSelectedEventId
+        ? { error: null, event: explicitPerformance, shouldInitialize: true }
+        : { error: null, event: null, shouldInitialize: false };
+    }
+    if (explicitEventIds.length > 0) {
+      return {
+        error: "The requested performance could not be found or is not an active performance.",
+        event: null,
+        shouldInitialize: true,
+      };
+    }
+  }
+  return { error: null, event: null, shouldInitialize: false };
+}
+
+function useSetListResourceQueries(enabled: boolean) {
+  const eventsQuery = useQuery({ ...organizationEventsQueryOptions(), enabled });
+  const musicCatalogQuery = useQuery({ ...organizationMusicQueryOptions(), enabled });
+  const profilesQuery = useQuery({ ...organizationProfilesQueryOptions(), enabled });
+  const venuesQuery = useQuery({ ...organizationVenuesQueryOptions(), enabled });
+  const calendarQuery = useQuery({ ...organizationCalendarSettingsQueryOptions(), enabled });
+
+  const resources: Resources = useMemo(
+    () => ({
+      events: eventsQuery.data ?? [],
+      music: musicCatalogQuery.data ?? [],
+      profiles: profilesQuery.data ?? [],
+      venues: venuesQuery.data ?? [],
+    }),
+    [eventsQuery.data, musicCatalogQuery.data, profilesQuery.data, venuesQuery.data],
+  );
+  const timezone = calendarQuery.data?.timezone;
+  const allResourcesReady =
+    eventsQuery.data !== undefined &&
+    musicCatalogQuery.data !== undefined &&
+    profilesQuery.data !== undefined &&
+    venuesQuery.data !== undefined &&
+    calendarQuery.data !== undefined;
+  const hasResourceError = [
+    eventsQuery,
+    musicCatalogQuery,
+    profilesQuery,
+    venuesQuery,
+    calendarQuery,
+  ].some((query) => query.isError);
+  const loaded = !enabled || allResourcesReady || hasResourceError;
+
+  const refetchAll = () => {
+    void Promise.all([
+      eventsQuery.refetch(),
+      musicCatalogQuery.refetch(),
+      profilesQuery.refetch(),
+      venuesQuery.refetch(),
+      calendarQuery.refetch(),
+    ]);
+  };
+
+  return {
+    allResourcesReady,
+    calendarTimezone: calendarQuery.data?.timezone ?? null,
+    eventsData: eventsQuery.data,
+    hasResourceError,
+    loaded,
+    refetchAll,
+    resources,
+    timezone,
+  };
+}
+
+function useSetListSelectionInitializer(params: {
+  readonly allResourcesReady: boolean;
+  readonly calendarTimezone: string | null;
+  readonly enabled: boolean;
+  readonly eventsData: readonly OrganizationEvent[] | undefined;
+  readonly initialEventId: string | null;
+  readonly onInitialize: (event: OrganizationEvent | null, error: string | null) => void;
+  readonly selectedEventId: string;
+}) {
+  const {
+    allResourcesReady,
+    calendarTimezone,
+    enabled,
+    eventsData,
+    initialEventId,
+    onInitialize,
+    selectedEventId,
+  } = params;
+  const [hasInitializedSelection, setHasInitializedSelection] = useState(false);
+  const [lastRequestedEventIdsKey, setLastRequestedEventIdsKey] = useState<string | null>(null);
+
+  const explicitEventIdsKey =
+    [initialEventId, new URLSearchParams(window.location.search).get("eventId")]
+      .filter((eventId): eventId is string => Boolean(eventId))
+      .join("\u0000") || null;
+
+  if (!enabled || !allResourcesReady || !eventsData || !calendarTimezone) return;
+
+  const isFirstResourceLoad = !hasInitializedSelection;
+  const hasNewExplicitRequest = explicitEventIdsKey !== lastRequestedEventIdsKey;
+  if (!isFirstResourceLoad && !hasNewExplicitRequest) return;
+
+  const resolved = resolveSetListInitialTarget(
+    eventsData,
+    calendarTimezone,
+    initialEventId,
+    isFirstResourceLoad,
+    hasNewExplicitRequest,
+    selectedEventId,
+  );
+  setHasInitializedSelection(true);
+  setLastRequestedEventIdsKey(explicitEventIdsKey);
+  if (resolved.shouldInitialize) {
+    onInitialize(resolved.event, resolved.error);
+  }
+}
 
 export function useSetListManagerController({
   enabled,
@@ -45,11 +205,18 @@ export function useSetListManagerController({
   readonly enabled: boolean;
   readonly initialEventId?: string | null | undefined;
 }) {
+  const queryClient = useQueryClient();
   const { performerLabelPlural } = useOrganizationTerminology();
-  const [resources, setResources] = useState<Resources>(emptyResources);
-  const [timezone, setTimezone] = useState<string | undefined>(undefined);
-  const [loaded, setLoaded] = useState(false);
-  const [resourceAttempt, setResourceAttempt] = useState(0);
+  const {
+    allResourcesReady,
+    calendarTimezone,
+    eventsData,
+    hasResourceError,
+    loaded,
+    refetchAll,
+    resources,
+    timezone,
+  } = useSetListResourceQueries(enabled);
   const [selectedEventId, setSelectedEventIdState] = useState("");
   const [copyEventId, setCopyEventId] = useState("");
   const [items, setItems] = useState<SetListItem[]>([]);
@@ -83,9 +250,7 @@ export function useSetListManagerController({
   const inFlightSavePromiseRef = useRef<Promise<boolean> | null>(null);
   const draftRevisionRef = useRef(0);
   const lastSaveRevisionRef = useRef(-1);
-  const hasInitializedSelectionRef = useRef(false);
   const selectedEventIdRef = useRef("");
-  const lastRequestedEventIdsRef = useRef<string | null>(null);
 
   function setSelectedEventId(eventId: string): void {
     selectedEventIdRef.current = eventId;
@@ -97,19 +262,20 @@ export function useSetListManagerController({
     setQrUrl("");
   }
 
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    function initializeDraftForEvent(event: Resources["events"][number] | null): void {
-      const eventId = event?.id ?? "";
-      selectedEventIdRef.current = eventId;
-      setSelectedEventIdState(eventId);
-      setItems(normalizeItems(event?.setList ?? []));
-      setApproved(event?.setListApproved ?? false);
-      setDefaultTransitionSeconds(event?.setListDefaultTransitionSeconds ?? 0);
+  useSetListSelectionInitializer({
+    allResourcesReady,
+    calendarTimezone,
+    enabled,
+    eventsData,
+    initialEventId,
+    onInitialize: (nextEvent, nextError) => {
+      setSelectedEventIdState(nextEvent?.id ?? "");
+      setItems(normalizeItems(nextEvent?.setList ?? []));
+      setApproved(nextEvent?.setListApproved ?? false);
+      setDefaultTransitionSeconds(nextEvent?.setListDefaultTransitionSeconds ?? 0);
       setMusicQuery("");
       setCopyEventId("");
-      setError(null);
+      setError(nextError);
       setMessage(null);
       setDirty(false);
       setLinkStatus(null);
@@ -117,77 +283,12 @@ export function useSetListManagerController({
       setActivePlayerLink(null);
       setQrDialogOpen(false);
       setQrUrl("");
-    }
+    },
+    selectedEventId,
+  });
 
-    Promise.all([
-      listOrganizationEvents(controller.signal),
-      listOrganizationMusic(controller.signal),
-      listOrganizationProfiles(controller.signal),
-      listOrganizationVenues(controller.signal),
-      getOrganizationCalendarSettings(controller.signal),
-    ])
-      .then(([events, music, profiles, venues, calendarSettings]) => {
-        setResources({ events, music, profiles, venues });
-        setTimezone(calendarSettings.timezone);
-
-        const explicitEventIds = [
-          initialEventId,
-          new URLSearchParams(window.location.search).get("eventId"),
-        ].filter((eventId): eventId is string => Boolean(eventId));
-        const performancesById = new Map(
-          events
-            .filter(({ type }) => type === "Performance")
-            .map((event) => [event.id, event] as const),
-        );
-        const requestedEventIdsKey =
-          explicitEventIds.length > 0 ? explicitEventIds.join("\u0000") : null;
-        const explicitPerformance = explicitEventIds
-          .map((eventId) => performancesById.get(eventId))
-          .find((event) => event !== undefined);
-        const isFirstResourceLoad = !hasInitializedSelectionRef.current;
-        const hasNewExplicitRequest = requestedEventIdsKey !== lastRequestedEventIdsRef.current;
-
-        if (isFirstResourceLoad) {
-          if (explicitEventIds.length > 0) {
-            if (explicitPerformance) {
-              initializeDraftForEvent(explicitPerformance);
-            } else {
-              initializeDraftForEvent(null);
-              setError(
-                "The requested performance could not be found or is not an active performance.",
-              );
-            }
-          } else {
-            initializeDraftForEvent(
-              selectDefaultPerformance(events, new Date(), calendarSettings.timezone),
-            );
-          }
-          hasInitializedSelectionRef.current = true;
-        } else if (hasNewExplicitRequest) {
-          if (explicitPerformance) {
-            if (explicitPerformance.id !== selectedEventIdRef.current) {
-              initializeDraftForEvent(explicitPerformance);
-            }
-          } else if (explicitEventIds.length > 0) {
-            initializeDraftForEvent(null);
-            setError(
-              "The requested performance could not be found or is not an active performance.",
-            );
-          }
-        }
-        lastRequestedEventIdsRef.current = requestedEventIdsKey;
-        setLoaded(true);
-      })
-      .catch((caught: unknown) => {
-        if (!(caught instanceof DOMException && caught.name === "AbortError")) {
-          setError("Set-list resources could not be loaded.");
-          setLoaded(true);
-        }
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled, initialEventId, resourceAttempt]);
+  const effectiveError =
+    error ?? (hasResourceError ? "Set-list resources could not be loaded." : null);
 
   const performances = useMemo(
     () =>
@@ -421,10 +522,10 @@ export function useSetListManagerController({
     const savePromise = (async () => {
       try {
         const saved = await updateOrganizationEvent(eventId, request);
-        setResources((current) => ({
-          ...current,
-          events: current.events.map((event) => (event.id === saved.id ? saved : event)),
-        }));
+        queryClient.setQueryData<OrganizationEvent[]>(queryKeys.organization.events, (current) =>
+          (current ?? []).map((event) => (event.id === saved.id ? saved : event)),
+        );
+        void queryClient.invalidateQueries({ queryKey: queryKeys.organization.events });
         if (draftRevisionRef.current === saveRevision && selectedEventId === eventId) {
           setItems(normalizeItems(saved.setList));
           setApproved(saved.setListApproved);
@@ -663,7 +764,7 @@ export function useSetListManagerController({
     dragIndex,
     editingItem,
     enabled,
-    error,
+    error: effectiveError,
     estimatedRuntime,
     filteredMusic,
     intermissionsDuration,
@@ -693,8 +794,7 @@ export function useSetListManagerController({
     resources,
     retryResources: () => {
       setError(null);
-      setLoaded(false);
-      setResourceAttempt((attempt) => attempt + 1);
+      refetchAll();
     },
     save,
     saveItemEdit,

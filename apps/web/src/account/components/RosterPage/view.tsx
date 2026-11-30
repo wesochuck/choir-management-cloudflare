@@ -25,7 +25,7 @@ import { DeleteProfileDialog } from "./DeleteProfileDialog";
 import { RosterConfigurationDraftProvider } from "../../RosterConfigurationDraftProvider";
 import { ResolveDuplicateDialog } from "../../ResolveDuplicateDialog";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { startOrganizationImpersonation } from "../../../api";
+import { appQueryClient, startOrganizationImpersonation } from "../../../api";
 import type { RosterPageModel } from "./hooks";
 
 type RosterSection = "roster" | "settings" | "automation";
@@ -683,6 +683,7 @@ export function RosterPageView({
                                         void (async () => {
                                           try {
                                             await startOrganizationImpersonation(candidate.id);
+                                            appQueryClient.clear();
                                             window.location.href = "/dashboard";
                                           } catch (err: unknown) {
                                             setError(
@@ -789,6 +790,7 @@ export function RosterPageView({
           void (async () => {
             try {
               await startOrganizationImpersonation(editingId);
+              appQueryClient.clear();
               window.location.href = "/dashboard";
             } catch (err: unknown) {
               setError(err instanceof Error ? err.message : "Could not begin impersonation.");

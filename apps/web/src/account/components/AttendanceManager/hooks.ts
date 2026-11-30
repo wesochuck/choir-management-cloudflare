@@ -9,13 +9,15 @@ import { useMemo, useReducer, useRef, useState } from "react";
 
 import {
   AuthApiError,
-  getOrganizationRosterConfiguration,
   listOrganizationEventAttendance,
-  listOrganizationEvents,
-  listOrganizationVenues,
   queryKeys,
   updateOrganizationEventAttendance,
 } from "../../../api";
+import {
+  organizationEventsQueryOptions,
+  organizationRosterConfigurationQueryOptions,
+  organizationVenuesQueryOptions,
+} from "../../hooks/organizationQueries";
 import { useOrganizationTimezone } from "../../useOrganizationTimezone";
 import { type AttendanceGroup, groupRowsBySection } from "./grouping";
 import { type AttendanceUndoEntry, attendanceActionLabel, undoReducer } from "./undoHistory";
@@ -31,21 +33,18 @@ const nextAttendance: Record<OrganizationAttendanceStatus, OrganizationAttendanc
 
 export function useAttendanceQueries(enabled: boolean) {
   const { data: events = [] } = useQuery({
+    ...organizationEventsQueryOptions(),
     enabled,
-    queryFn: ({ signal }) => listOrganizationEvents(signal),
-    queryKey: queryKeys.organization.events,
   });
 
   const { data: venues = [] } = useQuery({
+    ...organizationVenuesQueryOptions(),
     enabled,
-    queryFn: ({ signal }) => listOrganizationVenues(signal),
-    queryKey: queryKeys.organization.venues,
   });
 
   const { data: rosterConfiguration } = useQuery({
+    ...organizationRosterConfigurationQueryOptions(),
     enabled,
-    queryFn: ({ signal }) => getOrganizationRosterConfiguration(signal),
-    queryKey: queryKeys.organization.rosterConfiguration,
   });
 
   const timezoneQuery = useOrganizationTimezone(enabled);

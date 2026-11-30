@@ -1,18 +1,14 @@
-import type {
-  OrganizationEvent,
-  OrganizationMusicPiece,
-  OrganizationRosterConfiguration,
-  OrganizationVenue,
-} from "@choir/contracts";
-import { useEffect, useState } from "react";
+import type { OrganizationEvent, OrganizationMusicPiece } from "@choir/contracts";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, type Dispatch, type SetStateAction } from "react";
+import { getOrganizationMusicLibrarySettings, queryKeys } from "../../../../api";
 import {
-  getOrganizationCalendarSettings,
-  getOrganizationMusicLibrarySettings,
-  getOrganizationRosterConfiguration,
-  listOrganizationEvents,
-  listOrganizationMusic,
-  listOrganizationVenues,
-} from "../../../../api";
+  organizationCalendarSettingsQueryOptions,
+  organizationEventsQueryOptions,
+  organizationMusicQueryOptions,
+  organizationRosterConfigurationQueryOptions,
+  organizationVenuesQueryOptions,
+} from "../../../hooks/organizationQueries";
 
 export function useMusicData({
   enabled,
@@ -21,45 +17,69 @@ export function useMusicData({
   readonly enabled: boolean;
   readonly setError: (value: string | null) => void;
 }) {
-  const [pieces, setPieces] = useState<readonly OrganizationMusicPiece[]>([]);
-  const [roster, setRoster] = useState<OrganizationRosterConfiguration | null>(null);
-  const [events, setEvents] = useState<readonly OrganizationEvent[]>([]);
-  const [venues, setVenues] = useState<readonly OrganizationVenue[]>([]);
-  const [timezone, setTimezone] = useState("UTC");
-  const [publisherSearchTemplate, setPublisherSearchTemplate] = useState("");
-  const [defaultPageSize, setDefaultPageSize] = useState(100);
-  const [configuredGenres, setConfiguredGenres] = useState<readonly string[]>([]);
+  const queryClient = useQueryClient();
+
+  const musicQuery = useQuery({ ...organizationMusicQueryOptions(), enabled });
+  const rosterQuery = useQuery({ ...organizationRosterConfigurationQueryOptions(), enabled });
+  const eventsQuery = useQuery({ ...organizationEventsQueryOptions(), enabled });
+  const venuesQuery = useQuery({ ...organizationVenuesQueryOptions(), enabled });
+  const calendarQuery = useQuery({ ...organizationCalendarSettingsQueryOptions(), enabled });
+  const settingsQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => getOrganizationMusicLibrarySettings(signal),
+    queryKey: queryKeys.organization.musicLibrarySettings,
+  });
+
+  const hasError =
+    musicQuery.isError ||
+    rosterQuery.isError ||
+    eventsQuery.isError ||
+    venuesQuery.isError ||
+    calendarQuery.isError ||
+    settingsQuery.isError;
 
   useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    Promise.all([
-      listOrganizationMusic(controller.signal),
-      getOrganizationRosterConfiguration(controller.signal),
-      listOrganizationEvents(controller.signal),
-      listOrganizationVenues(controller.signal),
-      getOrganizationCalendarSettings(controller.signal),
-      getOrganizationMusicLibrarySettings(controller.signal),
-    ])
-      .then(([catalog, configuration, nextEvents, nextVenues, calendarSettings, musicSettings]) => {
-        setPieces(catalog);
-        setRoster(configuration);
-        setEvents(nextEvents);
-        setVenues(nextVenues);
-        setTimezone(calendarSettings.timezone);
-        setPublisherSearchTemplate(musicSettings.publisherSearchTemplate);
-        setDefaultPageSize(musicSettings.defaultPageSize);
-        setConfiguredGenres(musicSettings.genres);
-      })
-      .catch((caught: unknown) => {
-        if (!(caught instanceof DOMException && caught.name === "AbortError")) {
-          setError("The music catalog could not be loaded.");
-        }
+    if (hasError) {
+      setError("The music catalog could not be loaded.");
+    }
+  }, [hasError, setError]);
+
+  const pieces = useMemo(() => musicQuery.data ?? [], [musicQuery.data]);
+  const events = useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]);
+  const venues = useMemo(() => venuesQuery.data ?? [], [venuesQuery.data]);
+  const roster = rosterQuery.data ?? null;
+  const timezone = calendarQuery.data?.timezone ?? "UTC";
+  const publisherSearchTemplate = settingsQuery.data?.publisherSearchTemplate ?? "";
+  const defaultPageSize = settingsQuery.data?.defaultPageSize ?? 100;
+  const configuredGenres = useMemo(
+    () => settingsQuery.data?.genres ?? [],
+    [settingsQuery.data?.genres],
+  );
+
+  const setPieces: Dispatch<SetStateAction<readonly OrganizationMusicPiece[]>> = useCallback(
+    (action) => {
+      queryClient.setQueryData<OrganizationMusicPiece[]>(
+        queryKeys.organization.music,
+        (current) => {
+          const existing = current ?? [];
+          const next = typeof action === "function" ? action(existing) : action;
+          return [...next];
+        },
+      );
+    },
+    [queryClient],
+  );
+
+  const setEvents: Dispatch<SetStateAction<readonly OrganizationEvent[]>> = useCallback(
+    (action) => {
+      queryClient.setQueryData<OrganizationEvent[]>(queryKeys.organization.events, (current) => {
+        const existing = current ?? [];
+        const next = typeof action === "function" ? action(existing) : action;
+        return [...next];
       });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled, setError]);
+    },
+    [queryClient],
+  );
 
   return {
     configuredGenres,

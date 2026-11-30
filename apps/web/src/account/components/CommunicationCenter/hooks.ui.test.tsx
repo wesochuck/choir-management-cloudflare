@@ -4,12 +4,23 @@ import type {
   OrganizationProviderStatusResponse,
   OrganizationRosterConfiguration,
 } from "@choir/contracts";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook as rtlRenderHook, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as apiModule from "../../../api";
+import { createQueryClientWrapper } from "../../../shared/queryTestUtils";
 import { useCommunicationCenterController } from "./hooks";
 import { defaultAudience } from "./utils";
+
+function renderHook<TResult, TProps>(
+  callback: (initialProps: TProps) => TResult,
+  options?: Parameters<typeof rtlRenderHook<TResult, TProps>>[1],
+) {
+  return rtlRenderHook(callback, {
+    wrapper: createQueryClientWrapper(),
+    ...options,
+  });
+}
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/admin/communications?tab=messages");

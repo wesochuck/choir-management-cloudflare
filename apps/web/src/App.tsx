@@ -2,12 +2,13 @@ import "./main.css";
 import "./styles/theme.css";
 
 import type { PlatformMfaStatusResponse, PublishedOrganizationProjection } from "@choir/contracts";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 
 import { clearAuthenticatedLayoutMetadata } from "./account/layoutMetadataCache";
 import { getCurrentSession, getHealth, getPublishedOrganizationProjection } from "./api";
 import { clearPublishedOrganizationProjectionCache } from "./api/public";
+import { appQueryClient } from "./api/queryClient";
 import {
   handleSignInLanding,
   initialServiceState,
@@ -30,15 +31,6 @@ import {
   type PostSignInBootstrap,
 } from "./auth/postSignIn";
 import { purgeCachedPlayerMetadata, purgeOfflineAudioForSource } from "./offline/mediaStore";
-
-const appQueryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      refetchOnWindowFocus: false,
-      retry: false,
-    },
-  },
-});
 
 export function App() {
   const [appLocation, setAppLocation] = useState<AppLocation>(readAppLocation);
@@ -254,6 +246,7 @@ export function App() {
     setShellPlatformMfaStatus(null);
     setSessionState({ status: "anonymous" });
     setSessionChecked(false);
+    appQueryClient.clear();
     clearPublishedOrganizationProjectionCache();
     // Purge session Offline Copies and cached player metadata before leaving: navigation
     // would otherwise cut cleanup short on shared devices. Sign-out proceeds even if cleanup fails.

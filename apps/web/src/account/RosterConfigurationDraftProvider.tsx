@@ -1,12 +1,12 @@
 import type { OrganizationProfile, OrganizationRosterConfiguration } from "@choir/contracts";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import {
-  AuthApiError,
-  getOrganizationRosterConfiguration,
-  listOrganizationProfiles,
-  updateOrganizationRosterConfiguration,
-} from "../api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, type ReactNode } from "react";
+import { AuthApiError, queryKeys, updateOrganizationRosterConfiguration } from "../api";
 import { usePersistedDraft } from "../persistence";
+import {
+  organizationProfilesQueryOptions,
+  organizationRosterConfigurationQueryOptions,
+} from "./hooks/organizationQueries";
 import { useOrganizationTerminology } from "./organizationTerminologyContext";
 import {
   rosterConfigurationDraftContext,
@@ -22,61 +22,71 @@ export function RosterConfigurationDraftProvider({
   readonly enabled: boolean;
   readonly onConfigurationSaved?: (configuration: OrganizationRosterConfiguration) => void;
 }) {
+  const queryClient = useQueryClient();
   const { setPerformerLabel, setRosterStructure } = useOrganizationTerminology();
-  const [initialConfig, setInitialConfig] = useState<OrganizationRosterConfiguration | null>(null);
-  const [profiles, setProfiles] = useState<readonly OrganizationProfile[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+
+  const configQuery = useQuery({
+    ...organizationRosterConfigurationQueryOptions(),
+    enabled,
+  });
+
+  const profilesQuery = useQuery({
+    ...organizationProfilesQueryOptions(),
+    enabled,
+  });
+
+  const initialConfig = configQuery.data ?? null;
+  const profiles = useMemo(() => profilesQuery.data ?? [], [profilesQuery.data]);
+  const loading = enabled && (configQuery.isLoading || profilesQuery.isLoading);
+  const queryError = configQuery.error ?? profilesQuery.error;
+  const error = queryError
+    ? queryError instanceof AuthApiError
+      ? queryError.message
+      : "Failed to load roster configuration settings."
+    : null;
+
+  useEffect(() => {
+    if (!configQuery.data) return;
+    setPerformerLabel(configQuery.data.performerLabel);
+    setRosterStructure?.(configQuery.data.rosterStructure ?? "sections_with_parts");
+  }, [configQuery.data, setPerformerLabel, setRosterStructure]);
+
+  const refreshProfiles = useCallback(async () => {
+    try {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.organization.profiles });
+    } catch {
+      // Ignored: profile list refresh is best effort
+    }
+  }, [queryClient]);
+
+  const setProfiles: RosterConfigurationDraftContextValue["setProfiles"] = useCallback(
+    (action) => {
+      queryClient.setQueryData<OrganizationProfile[]>(
+        queryKeys.organization.profiles,
+        (current) => {
+          const existing = current ?? [];
+          const next = typeof action === "function" ? action(existing) : action;
+          return [...next];
+        },
+      );
+    },
+    [queryClient],
+  );
 
   const draftReturn = usePersistedDraft<OrganizationRosterConfiguration>({
     initialValue: initialConfig,
     onSaveSuccess: (saved) => {
+      queryClient.setQueryData(queryKeys.organization.rosterConfiguration, saved);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.rosterConfiguration });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.rsvpBootstrap });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.profiles });
       setPerformerLabel(saved.performerLabel);
       setRosterStructure?.(saved.rosterStructure ?? "sections_with_parts");
       onConfigurationSaved?.(saved);
-      void refreshProfiles();
     },
     resourceKey: "organization-roster-configuration",
     save: updateOrganizationRosterConfiguration,
   });
-
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    Promise.all([
-      getOrganizationRosterConfiguration(controller.signal),
-      listOrganizationProfiles(controller.signal),
-    ])
-      .then(([config, profilesData]) => {
-        setInitialConfig(config);
-        setProfiles(profilesData);
-        setPerformerLabel(config.performerLabel);
-        setRosterStructure?.(config.rosterStructure ?? "sections_with_parts");
-        setLoading(false);
-      })
-      .catch((err: unknown) => {
-        if (!controller.signal.aborted) {
-          setError(
-            err instanceof AuthApiError
-              ? err.message
-              : "Failed to load roster configuration settings.",
-          );
-          setLoading(false);
-        }
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled, setPerformerLabel, setRosterStructure]);
-
-  const refreshProfiles = async () => {
-    try {
-      const refreshed = await listOrganizationProfiles();
-      setProfiles(refreshed);
-    } catch {
-      // Ignored: profile list refresh is best effort
-    }
-  };
 
   const value: RosterConfigurationDraftContextValue = useMemo(
     () => ({
@@ -88,7 +98,7 @@ export function RosterConfigurationDraftProvider({
       refreshProfiles,
       setProfiles,
     }),
-    [draftReturn, error, loading, profiles],
+    [draftReturn, error, loading, profiles, refreshProfiles, setProfiles],
   );
 
   return (

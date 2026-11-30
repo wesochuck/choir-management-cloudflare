@@ -1,8 +1,12 @@
-import type { OrganizationEvent, OrganizationEventRequest } from "@choir/contracts";
+import type {
+  OrganizationEvent,
+  OrganizationEventRequest,
+  OrganizationVenue,
+} from "@choir/contracts";
 import { utcToZonedLocalDateTime, zonedLocalDateTimeToUtc } from "@choir/domain";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@choir/ui";
-import { QueryClientContext } from "@tanstack/react-query";
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import { queryKeys } from "../../../api/queryKeys";
 import {
   AuthApiError,
@@ -10,13 +14,15 @@ import {
   cancelOrganizationEvent,
   createOrganizationEvent,
   deletePrivateOrganizationFile,
-  getOrganizationCalendarSettings,
-  getOrganizationRosterConfiguration,
-  listOrganizationEvents,
-  listOrganizationVenues,
   updateOrganizationEvent,
   uploadPrivateOrganizationFile,
 } from "../../../api";
+import {
+  organizationCalendarSettingsQueryOptions,
+  organizationEventsQueryOptions,
+  organizationRosterConfigurationQueryOptions,
+  organizationVenuesQueryOptions,
+} from "../../hooks/organizationQueries";
 import { OrganizationMfaPrompt } from "../../OrganizationMfaPrompt";
 
 import { AppLink } from "../AuthenticatedShell/navigation";
@@ -68,7 +74,8 @@ export function EventsPage({
   readonly navigate?: ((href: string) => void) | undefined;
   readonly returnTo?: string | null | undefined;
 }) {
-  const queryClient = useContext(QueryClientContext);
+  const queryClient = useQueryClient();
+  const [handledInitialEventKey, setHandledInitialEventKey] = useState<string | null>(null);
   const [archiveCandidate, setArchiveCandidate] = useState<OrganizationEvent | null>(null);
   const [busy, setBusy] = useState(false);
   const [bulkRehearsalOpen, setBulkRehearsalOpen] = useState(false);
@@ -102,71 +109,92 @@ export function EventsPage({
   const [currentTime] = useState(() => Date.now());
   const [query, setQuery] = useState("");
   const [showPastEvents, setShowPastEvents] = useState(false);
-  const [state, setState] = useState<EventsState>({ status: "loading" });
   const [success, setSuccess] = useState<string | null>(null);
   const [promotionPromptEventId, setPromotionPromptEventId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    Promise.all([
-      listOrganizationEvents(controller.signal),
-      listOrganizationVenues(controller.signal),
-      getOrganizationCalendarSettings(controller.signal),
-      getOrganizationRosterConfiguration(controller.signal),
-    ])
-      .then(([events, venues, settings, rosterConfiguration]) => {
-        const sortedEvents = events.toSorted((left, right) =>
+  const eventsQuery = useQuery({ ...organizationEventsQueryOptions(), enabled });
+  const venuesQuery = useQuery({ ...organizationVenuesQueryOptions(), enabled });
+  const calendarSettingsQuery = useQuery({
+    ...organizationCalendarSettingsQueryOptions(),
+    enabled,
+  });
+  const rosterConfigQuery = useQuery({
+    ...organizationRosterConfigurationQueryOptions(),
+    enabled,
+  });
+
+  const state: EventsState = useMemo(() => {
+    if (
+      eventsQuery.isError ||
+      venuesQuery.isError ||
+      calendarSettingsQuery.isError ||
+      rosterConfigQuery.isError
+    ) {
+      return { status: "error" };
+    }
+    if (
+      eventsQuery.data !== undefined &&
+      venuesQuery.data !== undefined &&
+      calendarSettingsQuery.data !== undefined &&
+      rosterConfigQuery.data !== undefined
+    ) {
+      return {
+        events: eventsQuery.data.toSorted((left, right) =>
           left.startsAt.localeCompare(right.startsAt),
+        ),
+        rsvpExpiryEnabled: rosterConfigQuery.data.rsvpExpiryEnabled,
+        rsvpFollowUpEnabled: rosterConfigQuery.data.rsvpFollowUpEnabled,
+        rsvpFollowUpLeadHours: rosterConfigQuery.data.rsvpFollowUpLeadHours,
+        status: "ready",
+        timezone: calendarSettingsQuery.data.timezone,
+        venues: venuesQuery.data,
+      };
+    }
+    return { status: "loading" };
+  }, [
+    calendarSettingsQuery.data,
+    calendarSettingsQuery.isError,
+    eventsQuery.data,
+    eventsQuery.isError,
+    rosterConfigQuery.data,
+    rosterConfigQuery.isError,
+    venuesQuery.data,
+    venuesQuery.isError,
+  ]);
+
+  if (enabled && state.status === "ready" && initialEventId) {
+    const requestKey = `${initialEventId}:${initialSection ?? ""}`;
+    if (handledInitialEventKey !== requestKey) {
+      setHandledInitialEventKey(requestKey);
+      const candidate = state.events.find((entry) => entry.id === initialEventId);
+      if (!candidate) {
+        setError(
+          initialSection === "rsvp"
+            ? "The requested event could not be found. It may have been deleted or archived."
+            : "The requested performance could not be found. It may have been deleted or archived.",
         );
-        setState({
-          events: sortedEvents,
-          rsvpFollowUpEnabled: rosterConfiguration.rsvpFollowUpEnabled,
-          rsvpFollowUpLeadHours: rosterConfiguration.rsvpFollowUpLeadHours,
-          rsvpExpiryEnabled: rosterConfiguration.rsvpExpiryEnabled,
-          status: "ready",
-          timezone: settings.timezone,
-          venues,
-        });
-        if (initialEventId) {
-          const candidate = sortedEvents.find((entry) => entry.id === initialEventId);
-          if (!candidate) {
-            setError(
-              initialSection === "rsvp"
-                ? "The requested event could not be found. It may have been deleted or archived."
-                : "The requested performance could not be found. It may have been deleted or archived.",
-            );
-          } else if (
-            initialSection === "rsvp"
-              ? candidate.type !== "Performance" && candidate.type !== "Other"
-              : candidate.type !== "Performance"
-          ) {
-            setError(
-              initialSection === "rsvp"
-                ? "Rehearsals do not have separate RSVP settings."
-                : "The requested event is not a performance.",
-            );
-          } else {
-            setEventTab(candidate.type === "Other" ? "other" : "performances");
-            setEditingId(candidate.id);
-            setEvent(eventRequestFrom(candidate));
-            setEventStart(utcToZonedLocalDateTime(candidate.startsAt, settings.timezone) ?? "");
-            setGraphicFile(null);
-            setError(null);
-            setSuccess(null);
-            setDialogOpen(true);
-          }
-        }
-      })
-      .catch((loadError: unknown) => {
-        if (!(loadError instanceof DOMException && loadError.name === "AbortError")) {
-          setState({ status: "error" });
-        }
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled, initialEventId, initialSection]);
+      } else if (
+        initialSection === "rsvp"
+          ? candidate.type !== "Performance" && candidate.type !== "Other"
+          : candidate.type !== "Performance"
+      ) {
+        setError(
+          initialSection === "rsvp"
+            ? "Rehearsals do not have separate RSVP settings."
+            : "The requested event is not a performance.",
+        );
+      } else {
+        setEventTab(candidate.type === "Other" ? "other" : "performances");
+        setEditingId(candidate.id);
+        setEvent(eventRequestFrom(candidate));
+        setEventStart(utcToZonedLocalDateTime(candidate.startsAt, state.timezone) ?? "");
+        setGraphicFile(null);
+        setError(null);
+        setSuccess(null);
+        setDialogOpen(true);
+      }
+    }
+  }
 
   const filteredEvents = useMemo(() => {
     if (state.status !== "ready") return [];
@@ -215,23 +243,13 @@ export function EventsPage({
     setDialogOpen(true);
   }
 
-  function handleVenueCreated(venue: {
-    readonly id: string;
-    readonly name: string;
-    readonly address: string;
-    readonly createdAt: string;
-    readonly updatedAt: string;
-  }): void {
-    setState((current) => {
-      if (current.status !== "ready") return current;
-      if (current.venues.some((candidate) => candidate.id === venue.id)) return current;
-      return {
-        ...current,
-        venues: [...current.venues, venue].toSorted((left, right) =>
-          left.name.localeCompare(right.name),
-        ),
-      };
+  function handleVenueCreated(venue: OrganizationVenue): void {
+    queryClient.setQueryData<OrganizationVenue[]>(queryKeys.organization.venues, (current) => {
+      const existing = current ?? [];
+      if (existing.some((candidate) => candidate.id === venue.id)) return existing;
+      return [...existing, venue].toSorted((left, right) => left.name.localeCompare(right.name));
     });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.organization.venues });
   }
 
   function openBulkRehearsals() {
@@ -326,23 +344,19 @@ export function EventsPage({
           !previousEvent.isTicketingEnabled ||
           !previousEvent.publishOnWebsite ||
           previousEvent.isCanceled);
-      setState((current) =>
-        current.status === "ready"
-          ? {
-              ...current,
-              events: (editingId
-                ? current.events.map((candidate) => (candidate.id === saved.id ? saved : candidate))
-                : [...current.events, saved]
-              ).toSorted((left, right) => left.startsAt.localeCompare(right.startsAt)),
-            }
-          : current,
+      queryClient.setQueryData<OrganizationEvent[]>(queryKeys.organization.events, (current) =>
+        (editingId
+          ? (current ?? []).map((candidate) => (candidate.id === saved.id ? saved : candidate))
+          : [...(current ?? []), saved]
+        ).toSorted((left, right) => left.startsAt.localeCompare(right.startsAt)),
       );
       if (previousGraphicId && previousGraphicId !== saved.publicGraphicFileId) {
         await deletePrivateOrganizationFile(previousGraphicId).catch(() => undefined);
       }
-      void queryClient?.invalidateQueries({ queryKey: queryKeys.organization.rsvpBootstrap });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.events });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.rsvpBootstrap });
       if (editingId) {
-        void queryClient?.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: queryKeys.organization.attendance(saved.id),
         });
       }
@@ -382,15 +396,11 @@ export function EventsPage({
     setError(null);
     try {
       await archiveOrganizationEvent(archiveCandidate.id);
-      setState((current) =>
-        current.status === "ready"
-          ? {
-              ...current,
-              events: current.events.filter((candidate) => candidate.id !== archiveCandidate.id),
-            }
-          : current,
+      queryClient.setQueryData<OrganizationEvent[]>(queryKeys.organization.events, (current) =>
+        (current ?? []).filter((candidate) => candidate.id !== archiveCandidate.id),
       );
-      void queryClient?.invalidateQueries({ queryKey: queryKeys.organization.rsvpBootstrap });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.events });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.rsvpBootstrap });
       setArchiveCandidate(null);
       setSuccess("Event archived.");
     } catch (archiveError: unknown) {
@@ -410,20 +420,16 @@ export function EventsPage({
     setError(null);
     try {
       await cancelOrganizationEvent(cancelCandidate.id);
-      setState((current) =>
-        current.status === "ready"
-          ? {
-              ...current,
-              events: current.events.map((candidate) =>
-                candidate.id === cancelCandidate.id ||
-                candidate.parentPerformanceId === cancelCandidate.id
-                  ? { ...candidate, isCanceled: true }
-                  : candidate,
-              ),
-            }
-          : current,
+      queryClient.setQueryData<OrganizationEvent[]>(queryKeys.organization.events, (current) =>
+        (current ?? []).map((candidate) =>
+          candidate.id === cancelCandidate.id ||
+          candidate.parentPerformanceId === cancelCandidate.id
+            ? { ...candidate, isCanceled: true }
+            : candidate,
+        ),
       );
-      void queryClient?.invalidateQueries({ queryKey: queryKeys.organization.rsvpBootstrap });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.events });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.rsvpBootstrap });
       setCancelCandidate(null);
       setSuccess("Event canceled.");
     } catch (cancelError: unknown) {
@@ -504,16 +510,13 @@ export function EventsPage({
           }),
         ),
       );
-      setState((current) =>
-        current.status === "ready"
-          ? {
-              ...current,
-              events: [...current.events, ...created].toSorted((left, right) =>
-                left.startsAt.localeCompare(right.startsAt),
-              ),
-            }
-          : current,
+      queryClient.setQueryData<OrganizationEvent[]>(queryKeys.organization.events, (current) =>
+        [...(current ?? []), ...created].toSorted((left, right) =>
+          left.startsAt.localeCompare(right.startsAt),
+        ),
       );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.events });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.rsvpBootstrap });
       setBulkRehearsalOpen(false);
       setSuccess(`${String(created.length)} rehearsals created leading up to ${target.title}.`);
     } catch (bulkError: unknown) {

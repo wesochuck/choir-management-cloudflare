@@ -1,6 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithQueryClient as render } from "../../../shared/queryTestUtils";
 
 import type {
   OrganizationMembershipSummary,

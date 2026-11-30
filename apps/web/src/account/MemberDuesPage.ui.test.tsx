@@ -1,17 +1,23 @@
 import { duesRecordSchema, seasonSchema } from "@choir/contracts";
 import { futureIsoDate } from "@choir/testkit";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
 import { AuthApiError, createMyDuesCheckout, getMyDues } from "../api";
+import type * as apiModule from "../api";
+import { renderWithQueryClient as render } from "../shared/queryTestUtils";
 import { MemberDuesPage } from "./MemberDuesPage";
 
-vi.mock("../api", () => ({
-  AuthApiError: class extends Error {},
-  getMyDues: vi.fn(),
-  createMyDuesCheckout: vi.fn(),
-}));
+vi.mock("../api", async (importOriginal) => {
+  const actual = await importOriginal<typeof apiModule>();
+  return {
+    ...actual,
+    AuthApiError: class extends Error {},
+    getMyDues: vi.fn(),
+    createMyDuesCheckout: vi.fn(),
+  };
+});
 
 it("keeps dues amounts and payment eligibility correct for paid, expired, and missing records", async () => {
   const at = futureIsoDate({ days: 2 });

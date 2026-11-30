@@ -252,12 +252,7 @@ export function useCommunicationCenterController({
     const controller = new AbortController();
     void Promise.resolve().then(() => {
       if (!controller.signal.aborted && initialNav.section === "messages") {
-        void loadHistoryPage(
-          initialNav.statusFilter,
-          initialNav.originFilter,
-          null,
-          controller.signal,
-        );
+        void loadHistoryPage(initialNav.statusFilter, initialNav.originFilter, null);
       }
     });
 

@@ -1,5 +1,6 @@
 import { CheckoutReminderSettingsPanel } from "./CheckoutReminderSettingsPanel";
-import { useEffect, useState } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
+import { useContext, useEffect, useState } from "react";
 
 import {
   AuthApiError,
@@ -7,6 +8,7 @@ import {
   getOrganizationExportStatus,
   getOrganizationPaymentSettings,
   getOrganizationTransactionFeeSettings,
+  queryKeys,
   startOrganizationExport,
   updateOrganizationCalendarSettings,
   updateOrganizationPaymentActivation,
@@ -554,13 +556,18 @@ export function OrganizationSettingsPage({ enabled }: { readonly enabled: boolea
   const [percentageDraft, setPercentageDraft] = useState("2.90");
   const [fixedFeeDraft, setFixedFeeDraft] = useState("0.30");
 
+  const queryClient = useContext(QueryClientContext);
   const {
     draft: timezone,
     error: timezoneError,
     setDraft: setTimezone,
   } = usePersistedDraft<string>({
     initialValue: initialTimezone,
-    onSaveSuccess: () => {
+    onSaveSuccess: (savedTimezone) => {
+      queryClient?.setQueryData(queryKeys.organization.calendarSettings, {
+        timezone: savedTimezone,
+      });
+      void queryClient?.invalidateQueries({ queryKey: queryKeys.organization.calendarSettings });
       setSuccess("Organization timezone updated.");
     },
     resourceKey: "organization-timezone",

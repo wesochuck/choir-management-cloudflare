@@ -1,13 +1,14 @@
 import { useOrganizationTimezone } from "../../useOrganizationTimezone";
 import { OrganizationTimezoneStatus } from "../OrganizationTimezoneStatus";
-import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import type {
   AuditionStatus,
-  OrganizationEvent,
   OrganizationAudition,
   OrganizationAuditionCreateRequest,
   OrganizationAuditionSettings,
-  OrganizationRosterConfiguration,
+  OrganizationMembershipSummary,
+  OrganizationProfile,
   OrganizationVenue,
 } from "@choir/contracts";
 import { auditionStatusSchema } from "@choir/contracts";
@@ -17,15 +18,18 @@ import {
   createOrganizationAudition,
   deleteOrganizationAudition,
   getOrganizationAuditionSettings,
-  getOrganizationRosterConfiguration,
-  listOrganizationEvents,
   listOrganizationAuditions,
-  listOrganizationMemberships,
-  listOrganizationProfiles,
-  listOrganizationVenues,
+  queryKeys,
   updateOrganizationAudition,
   updateOrganizationAuditionSettings,
 } from "../../../api";
+import {
+  organizationEventsQueryOptions,
+  organizationMembershipsQueryOptions,
+  organizationProfilesQueryOptions,
+  organizationRosterConfigurationQueryOptions,
+  organizationVenuesQueryOptions,
+} from "../../hooks/organizationQueries";
 import { QRCodeShareCard } from "../../QRCodeShareCard";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
 
@@ -39,17 +43,89 @@ import { SettingsForm } from "./settings";
 
 import { AuditionTable, AuditionDialogs } from "./tableAndDialogs";
 
-export function AuditionManager({ enabled }: Props) {
-  const { partLabel, performerLabelPlural } = useOrganizationTerminology();
-  const [state, setState] = useState<ManagerState>({ status: "loading" });
-  const [settings, setSettings] = useState<OrganizationAuditionSettings>(fallbackSettings);
-  const [settingsLoaded, setSettingsLoaded] = useState(false);
-  const [performances, setPerformances] = useState<readonly OrganizationEvent[]>([]);
-  const [venues, setVenues] = useState<readonly OrganizationVenue[]>([]);
-  const [rosterConfiguration, setRosterConfiguration] =
-    useState<OrganizationRosterConfiguration | null>(null);
+function deriveAdministratorRecipients(
+  profiles: readonly OrganizationProfile[] | undefined,
+  memberships: readonly OrganizationMembershipSummary[] | undefined,
+): readonly AdministratorRecipient[] {
+  if (!profiles || !memberships) return [];
+  const profilesById = new Map(profiles.map((profile) => [profile.id, profile]));
+  const recipients: AdministratorRecipient[] = [];
+  for (const membership of memberships) {
+    if (
+      (membership.role === "owner" || membership.role === "administrator") &&
+      membership.profileId !== null
+    ) {
+      const profile = profilesById.get(membership.profileId);
+      if (profile) {
+        recipients.push({ email: membership.email, profile, role: membership.role });
+      }
+    }
+  }
+  return recipients;
+}
+
+function useAuditionResourceQueries(enabled: boolean) {
+  const auditionsQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => listOrganizationAuditions(signal),
+    queryKey: queryKeys.organization.auditions,
+  });
+  const settingsQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => getOrganizationAuditionSettings(signal),
+    queryKey: queryKeys.organization.auditionSettings,
+  });
+  const eventsQuery = useQuery({ ...organizationEventsQueryOptions(), enabled });
+  const venuesQuery = useQuery({ ...organizationVenuesQueryOptions(), enabled });
+  const rosterConfigQuery = useQuery({
+    ...organizationRosterConfigurationQueryOptions(),
+    enabled,
+  });
+  const profilesQuery = useQuery({ ...organizationProfilesQueryOptions(), enabled });
+  const membershipsQuery = useQuery({ ...organizationMembershipsQueryOptions(), enabled });
   const timezoneQuery = useOrganizationTimezone(enabled);
-  const timezone = timezoneQuery.timezone;
+
+  const state: ManagerState = useMemo(() => {
+    if (auditionsQuery.isError) return { status: "error" };
+    if (auditionsQuery.data !== undefined) {
+      return { auditions: auditionsQuery.data, status: "ready" };
+    }
+    return { status: "loading" };
+  }, [auditionsQuery.data, auditionsQuery.isError]);
+
+  const administratorRecipients = useMemo(
+    () => deriveAdministratorRecipients(profilesQuery.data, membershipsQuery.data?.memberships),
+    [membershipsQuery.data, profilesQuery.data],
+  );
+
+  return {
+    administratorRecipients,
+    performances: useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]),
+    rosterConfiguration: rosterConfigQuery.data ?? null,
+    settings: settingsQuery.data ?? fallbackSettings,
+    settingsLoaded: settingsQuery.isSuccess || settingsQuery.isError,
+    state,
+    timezone: timezoneQuery.timezone,
+    timezoneQuery,
+    venues: useMemo(() => venuesQuery.data ?? [], [venuesQuery.data]),
+  };
+}
+
+export function AuditionManager({ enabled }: Props) {
+  const queryClient = useQueryClient();
+  const { partLabel, performerLabelPlural } = useOrganizationTerminology();
+  const {
+    administratorRecipients,
+    performances,
+    rosterConfiguration,
+    settings,
+    settingsLoaded,
+    state,
+    timezone,
+    timezoneQuery,
+    venues,
+  } = useAuditionResourceQueries(enabled);
+
   const [activeTab, setActiveTab] = useState<AuditionTab>("inquiries");
   const [settingsDirty, setSettingsDirty] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -63,74 +139,9 @@ export function AuditionManager({ enabled }: Props) {
   } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [administratorRecipients, setAdministratorRecipients] = useState<
-    readonly AdministratorRecipient[]
-  >([]);
   const [statusFilter, setStatusFilter] = useState<AuditionStatus | "all">("all");
   const [search, setSearch] = useState("");
   const { confirm: requestConfirmation, confirmationDialog } = useConfirmation();
-
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    listOrganizationAuditions(controller.signal)
-      .then((auditions) => {
-        setState({ auditions, status: "ready" });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setState({ status: "error" });
-      });
-    getOrganizationAuditionSettings(controller.signal)
-      .then((nextSettings) => {
-        setSettings(nextSettings);
-        setSettingsLoaded(true);
-      })
-      .catch(() => {
-        setSettings(fallbackSettings);
-        setSettingsLoaded(true);
-      });
-    listOrganizationEvents(controller.signal)
-      .then(setPerformances)
-      .catch(() => {
-        setPerformances([]);
-      });
-    listOrganizationVenues(controller.signal)
-      .then(setVenues)
-      .catch(() => {
-        setVenues([]);
-      });
-    getOrganizationRosterConfiguration(controller.signal)
-      .then(setRosterConfiguration)
-      .catch(() => {
-        setRosterConfiguration(null);
-      });
-    Promise.all([
-      listOrganizationProfiles(controller.signal),
-      listOrganizationMemberships(controller.signal),
-    ])
-      .then(([profiles, membershipResult]) => {
-        const profilesById = new Map(profiles.map((profile) => [profile.id, profile]));
-        setAdministratorRecipients(
-          membershipResult.memberships
-            .filter(
-              (membership) =>
-                (membership.role === "owner" || membership.role === "administrator") &&
-                membership.profileId !== null,
-            )
-            .map((membership) => {
-              const profile = profilesById.get(membership.profileId ?? "");
-              return profile ? { email: membership.email, profile, role: membership.role } : null;
-            })
-            .filter((recipient): recipient is AdministratorRecipient => recipient !== null),
-        );
-      })
-      .catch(() => {
-        setAdministratorRecipients([]);
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled]);
 
   const filteredAuditions = useMemo(() => {
     if (state.status !== "ready") return [];
@@ -147,15 +158,8 @@ export function AuditionManager({ enabled }: Props) {
   }, [search, state, statusFilter]);
 
   function replaceAudition(updated: OrganizationAudition) {
-    setState((current) =>
-      current.status === "ready"
-        ? {
-            ...current,
-            auditions: current.auditions.map((candidate) =>
-              candidate.id === updated.id ? updated : candidate,
-            ),
-          }
-        : current,
+    queryClient.setQueryData<OrganizationAudition[]>(queryKeys.organization.auditions, (current) =>
+      (current ?? []).map((candidate) => (candidate.id === updated.id ? updated : candidate)),
     );
   }
 
@@ -177,7 +181,8 @@ export function AuditionManager({ enabled }: Props) {
   }
 
   async function saveSettings(next: OrganizationAuditionSettings) {
-    setSettings(await updateOrganizationAuditionSettings(next));
+    const saved = await updateOrganizationAuditionSettings(next);
+    queryClient.setQueryData(queryKeys.organization.auditionSettings, saved);
     setNotice("Audition settings saved.");
   }
 
@@ -201,10 +206,9 @@ export function AuditionManager({ enabled }: Props) {
 
   async function createAudition(next: OrganizationAuditionCreateRequest) {
     const created = await createOrganizationAudition(next);
-    setState((current) =>
-      current.status === "ready"
-        ? { ...current, auditions: [created, ...current.auditions] }
-        : current,
+    queryClient.setQueryData<OrganizationAudition[]>(
+      queryKeys.organization.auditions,
+      (current) => [created, ...(current ?? [])],
     );
     setCreateOpen(false);
     setNotice("Audition created.");
@@ -216,13 +220,9 @@ export function AuditionManager({ enabled }: Props) {
     try {
       if (confirm.action === "delete") {
         await deleteOrganizationAudition(confirm.audition.id);
-        setState((current) =>
-          current.status === "ready"
-            ? {
-                ...current,
-                auditions: current.auditions.filter(({ id }) => id !== confirm.audition.id),
-              }
-            : current,
+        queryClient.setQueryData<OrganizationAudition[]>(
+          queryKeys.organization.auditions,
+          (current) => (current ?? []).filter(({ id }) => id !== confirm.audition.id),
         );
         setNotice("Audition deleted.");
       } else {
@@ -232,6 +232,7 @@ export function AuditionManager({ enabled }: Props) {
           status: "completed",
           updatedAt: new Date().toISOString(),
         });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.organization.profiles });
         setNotice("Audition converted to an Organization Profile.");
       }
       setConfirm(null);
@@ -372,10 +373,12 @@ export function AuditionManager({ enabled }: Props) {
                 onDirtyChange={setSettingsDirty}
                 onSave={saveSettings}
                 onVenueCreated={(venue) => {
-                  setVenues((current) =>
-                    [...current.filter(({ id }) => id !== venue.id), venue].toSorted(
-                      (left, right) => left.name.localeCompare(right.name),
-                    ),
+                  queryClient.setQueryData<OrganizationVenue[]>(
+                    queryKeys.organization.venues,
+                    (current) =>
+                      [...(current ?? []).filter(({ id }) => id !== venue.id), venue].toSorted(
+                        (left, right) => left.name.localeCompare(right.name),
+                      ),
                   );
                 }}
                 performances={performances}

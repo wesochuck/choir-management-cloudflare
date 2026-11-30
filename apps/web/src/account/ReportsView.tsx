@@ -1,22 +1,15 @@
-import {
-  type DonationRecord,
-  type OrganizationEvent,
-  type OrganizationMusicPiece,
-  type OrganizationProfile,
-  type OrganizationTicketOrder,
-} from "@choir/contracts";
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger, useConfirmation } from "@choir/ui";
 
+import { listOrganizationDonations, listOrganizationTicketOrders, queryKeys } from "../api";
 import {
-  getOrganizationRosterConfiguration,
-  listOrganizationDonations,
-  listOrganizationEvents,
-  listOrganizationMusic,
-  listOrganizationProfiles,
-  listOrganizationTicketOrders,
-} from "../api";
+  organizationEventsQueryOptions,
+  organizationMusicQueryOptions,
+  organizationProfilesQueryOptions,
+  organizationRosterConfigurationQueryOptions,
+} from "./hooks/organizationQueries";
 import { CommerceReport } from "./components/Reports/CommerceReport";
 import { AttendanceReport } from "./components/Reports/AttendanceReport";
 import { RepertoireReport } from "./components/Reports/RepertoireReport";
@@ -27,6 +20,15 @@ import { reportEvents, TAB_LABELS } from "./components/Reports/reportHelpers";
 import { MusicFolderReport } from "./components/MusicFolderReport/view";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
 
+function deriveCombinedLoadState(
+  enabled: boolean,
+  queries: readonly { readonly data: unknown; readonly isError: boolean }[],
+): LoadState {
+  if (!enabled) return "ready";
+  if (queries.some((query) => query.isError)) return "error";
+  return queries.every((query) => query.data !== undefined) ? "ready" : "loading";
+}
+
 export function ReportsView({
   enabled,
   initialTab = "attendance",
@@ -35,72 +37,61 @@ export function ReportsView({
   readonly initialTab?: ReportTab | undefined;
 }) {
   const [tab, setTab] = useState<ReportTab>(initialTab);
-  const [state, setState] = useState<LoadState>(enabled ? "loading" : "ready");
-  const [events, setEvents] = useState<readonly OrganizationEvent[]>([]);
-  const [profiles, setProfiles] = useState<readonly OrganizationProfile[]>([]);
-  const [pieces, setPieces] = useState<readonly OrganizationMusicPiece[]>([]);
-  const [performerLabel, setPerformerLabel] = useState("Performer");
-  const [selectedPerformanceId, setSelectedPerformanceId] = useState("");
-  const [donations, setDonations] = useState<readonly DonationRecord[]>([]);
-  const [ticketOrders, setTicketOrders] = useState<readonly OrganizationTicketOrder[]>([]);
-  const [commerceState, setCommerceState] = useState<LoadState>("ready");
+  const [referenceTime] = useState(() => Date.now());
+  const [userSelectedPerformanceId, setUserSelectedPerformanceId] = useState<string | null>(null);
   const [musicFolderUnsaved, setMusicFolderUnsaved] = useState(false);
   const { confirm, confirmationDialog } = useConfirmation();
 
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    Promise.all([
-      listOrganizationEvents(controller.signal),
-      listOrganizationProfiles(controller.signal),
-      listOrganizationMusic(controller.signal),
-      getOrganizationRosterConfiguration(controller.signal),
-    ])
-      .then(([nextEvents, nextProfiles, nextPieces, configuration]) => {
-        if (controller.signal.aborted) return;
-        setEvents(nextEvents);
-        setProfiles(nextProfiles);
-        setPieces(nextPieces);
-        setPerformerLabel(configuration.performerLabel);
-        const nextPerformances = reportEvents(nextEvents);
-        const now = Date.now();
-        const nearest =
-          nextPerformances.find((event) => new Date(event.startsAt).getTime() >= now) ??
-          nextPerformances.at(-1);
-        setSelectedPerformanceId(nearest?.id ?? "");
-        setState("ready");
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) setState("error");
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled]);
+  const eventsQuery = useQuery({ ...organizationEventsQueryOptions(), enabled });
+  const profilesQuery = useQuery({ ...organizationProfilesQueryOptions(), enabled });
+  const musicQuery = useQuery({ ...organizationMusicQueryOptions(), enabled });
+  const rosterConfigQuery = useQuery({
+    ...organizationRosterConfigurationQueryOptions(),
+    enabled,
+  });
 
-  useEffect(() => {
-    if (!enabled || tab !== "donations-tickets") return;
-    const controller = new AbortController();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setCommerceState("loading");
-    Promise.all([
-      listOrganizationDonations(controller.signal),
-      listOrganizationTicketOrders(controller.signal),
-    ])
-      .then(([nextDonations, nextTicketOrders]) => {
-        if (controller.signal.aborted) return;
-        setDonations(nextDonations);
-        setTicketOrders(nextTicketOrders);
-        setCommerceState("ready");
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError"))
-          setCommerceState("error");
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled, tab]);
+  const commerceEnabled = enabled && tab === "donations-tickets";
+  const donationsQuery = useQuery({
+    enabled: commerceEnabled,
+    queryFn: ({ signal }) => listOrganizationDonations(signal),
+    queryKey: queryKeys.organization.donations,
+  });
+  const ticketOrdersQuery = useQuery({
+    enabled: commerceEnabled,
+    queryFn: ({ signal }) => listOrganizationTicketOrders(signal),
+    queryKey: queryKeys.organization.ticketOrders,
+  });
+
+  const events = useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]);
+  const profiles = useMemo(() => profilesQuery.data ?? [], [profilesQuery.data]);
+  const pieces = useMemo(() => musicQuery.data ?? [], [musicQuery.data]);
+  const performerLabel = rosterConfigQuery.data?.performerLabel ?? "Performer";
+  const donations = useMemo(() => donationsQuery.data ?? [], [donationsQuery.data]);
+  const ticketOrders = useMemo(() => ticketOrdersQuery.data ?? [], [ticketOrdersQuery.data]);
+
+  const defaultPerformanceId = useMemo(() => {
+    const nextPerformances = reportEvents(events);
+    const nearest =
+      nextPerformances.find((event) => new Date(event.startsAt).getTime() >= referenceTime) ??
+      nextPerformances.at(-1);
+    return nearest?.id ?? "";
+  }, [events, referenceTime]);
+
+  const selectedPerformanceId = userSelectedPerformanceId ?? defaultPerformanceId;
+  const setSelectedPerformanceId = (nextId: string) => {
+    setUserSelectedPerformanceId(nextId);
+  };
+
+  const state = deriveCombinedLoadState(enabled, [
+    eventsQuery,
+    profilesQuery,
+    musicQuery,
+    rosterConfigQuery,
+  ]);
+  const commerceState = deriveCombinedLoadState(commerceEnabled, [
+    donationsQuery,
+    ticketOrdersQuery,
+  ]);
 
   if (!enabled) {
     return <OrganizationMfaPrompt message="Verify Organization MFA to view reports." />;

@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { organizationMusicPieceSchema } from "@choir/contracts";
+import { renderWithQueryClient as render } from "../../shared/queryTestUtils";
 import { LoudnessAnalysisPanel } from "./LoudnessAnalysisPanel";
 
 vi.mock("./client", () => {

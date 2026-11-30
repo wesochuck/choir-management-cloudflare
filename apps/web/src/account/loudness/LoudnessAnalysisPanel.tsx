@@ -1,6 +1,8 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DataTable, type DataTableColumn, Dialog, DialogClose, NumberInput } from "@choir/ui";
 import type { LoudnessFailure, OrganizationMusicPiece } from "@choir/contracts";
+import { queryKeys } from "../../api";
 import {
   loudnessAnalysisEnabled,
   pauseLoudnessAnalysis,
@@ -40,6 +42,34 @@ function formatLoudnessReason(
   }
 }
 
+function formatLoudnessSummary(
+  isError: boolean,
+  statuses: readonly { readonly count: number; readonly status: string }[] | undefined,
+): string {
+  if (isError) return "Audio analysis status is unavailable.";
+  if (!statuses) return "";
+  return (
+    statuses.map((row) => `${String(row.count)} ${row.status}`).join(" · ") ||
+    "No recordings analyzed yet."
+  );
+}
+
+function useLoudnessStatusQuery() {
+  const enabled = loudnessAnalysisEnabled();
+  const statusQuery = useQuery({
+    enabled,
+    queryFn: async ({ signal }) =>
+      statusesSchema.parse(await loudnessRequest("", undefined, signal)),
+    queryKey: queryKeys.organization.loudnessStatuses,
+    refetchInterval: 5_000,
+    refetchIntervalInBackground: false,
+  });
+  return {
+    failures: statusQuery.data?.failures ?? ([] as readonly LoudnessFailure[]),
+    summary: formatLoudnessSummary(statusQuery.isError, statusQuery.data?.statuses),
+  };
+}
+
 export function LoudnessAnalysisPanel({
   pieces = [],
   navigate,
@@ -70,47 +100,15 @@ export function LoudnessAnalysisPanel({
       }
     return map;
   }, [pieces]);
+  const queryClient = useQueryClient();
   const controller = useRef<AbortController | null>(null);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState("");
-  const [summary, setSummary] = useState("");
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState(false);
-  const [failures, setFailures] = useState<readonly LoudnessFailure[]>([]);
-  const refresh = useCallback(async () => {
-    const data = statusesSchema.parse(await loudnessRequest(""));
-    setSummary(
-      data.statuses.map((row) => `${String(row.count)} ${row.status}`).join(" · ") ||
-        "No recordings analyzed yet.",
-    );
-    setFailures(data.failures);
-  }, []);
+  const { failures, summary } = useLoudnessStatusQuery();
   useEffect(() => {
-    if (!loudnessAnalysisEnabled()) return;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const poll = () => {
-      void loudnessRequest("")
-        .then((value) => {
-          if (cancelled) return;
-          const data = statusesSchema.parse(value);
-          setSummary(
-            data.statuses.map((row) => `${String(row.count)} ${row.status}`).join(" · ") ||
-              "No recordings analyzed yet.",
-          );
-          setFailures(data.failures);
-        })
-        .catch(() => {
-          if (!cancelled) setSummary("Audio analysis status is unavailable.");
-        })
-        .finally(() => {
-          if (!cancelled) timer = setTimeout(poll, 5000);
-        });
-    };
-    poll();
     return () => {
-      cancelled = true;
-      clearTimeout(timer);
       controller.current?.abort();
     };
   }, []);
@@ -129,10 +127,10 @@ export function LoudnessAnalysisPanel({
       } finally {
         setRunning(false);
         controller.current = null;
-        void refresh().catch(() => undefined);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.organization.loudnessStatuses });
       }
     },
-    [refresh],
+    [queryClient],
   );
 
   const failureColumns: readonly DataTableColumn<LoudnessFailure>[] = useMemo(
@@ -340,7 +338,9 @@ export function LoudnessAnalysisPanel({
             }}
             onSaved={(piece) => {
               onPieceSaved?.(piece);
-              void refresh().catch(() => undefined);
+              void queryClient.invalidateQueries({
+                queryKey: queryKeys.organization.loudnessStatuses,
+              });
             }}
           />
         </Suspense>

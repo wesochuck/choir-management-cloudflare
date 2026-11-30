@@ -7,10 +7,11 @@ import {
   type OrganizationVenue,
 } from "@choir/contracts";
 import userEvent from "@testing-library/user-event";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as authApiModule from "../../../api";
 import * as api from "../../../api";
+import { renderWithQueryClient as render } from "../../../shared/queryTestUtils";
 import { SetListManager } from "./controller";
 
 vi.mock("../../../api", async (importOriginal) => {
@@ -73,9 +74,13 @@ const venues: readonly OrganizationVenue[] = [];
 
 async function flushResourceLoad(): Promise<void> {
   await act(async () => {
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    for (let i = 0; i < 2; i++) {
+      if (vi.isFakeTimers()) {
+        await vi.advanceTimersByTimeAsync(0);
+      } else {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    }
   });
 }
 
@@ -260,7 +265,7 @@ describe("SetListManager default Performance selection", () => {
   });
 
   it("preserves manual selection and edits when resources reload", async () => {
-    const { rerender } = render(<SetListManager enabled />);
+    const { queryClient, rerender } = render(<SetListManager enabled />);
     await flushResourceLoad();
     const eventSelect = screen.getByRole("combobox", { name: "Select event" });
     fireEvent.change(eventSelect, { target: { value: pastEvent.id } });
@@ -270,6 +275,9 @@ describe("SetListManager default Performance selection", () => {
     expect(screen.getByLabelText("Between songs")).toHaveValue(73);
 
     rerender(<SetListManager enabled={false} />);
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: api.queryKeys.organization.events });
+    });
     rerender(<SetListManager enabled />);
     await flushResourceLoad();
 

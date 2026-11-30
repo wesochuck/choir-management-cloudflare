@@ -1,8 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrganizationMusicLibrarySettings, OrganizationMusicPiece } from "@choir/contracts";
+import { queryKeys } from "../api/queryKeys";
+import { renderWithQueryClient as render } from "../shared/queryTestUtils";
 import { MusicLibrarySettingsPage } from "./MusicLibrarySettingsPage";
 
 vi.mock("../api", () => ({
@@ -11,6 +13,7 @@ vi.mock("../api", () => ({
   deleteOrganizationMusicGenre: vi.fn(),
   getOrganizationMusicLibrarySettings: vi.fn(),
   listOrganizationMusic: vi.fn(),
+  queryKeys,
   renameOrganizationMusicGenre: vi.fn(),
   updateOrganizationMusicLibrarySettings: vi.fn(),
 }));

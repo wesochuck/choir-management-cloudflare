@@ -4,12 +4,13 @@ import {
   type OrganizationEvent,
   type OrganizationMusicPiece,
 } from "@choir/contracts";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as api from "../../../api";
 import { copyPlainTextUrl } from "../../../shared/clipboard";
 import * as qrCodeModule from "../../../shared/qrCode";
+import { renderWithQueryClient as render } from "../../../shared/queryTestUtils";
 import { SetListManager } from "./controller";
 
 vi.mock("../../../api", async (importOriginal) => {
@@ -74,9 +75,8 @@ function performanceEvent(
 
 async function flushAsync(): Promise<void> {
   await act(async () => {
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
   });
 }
 

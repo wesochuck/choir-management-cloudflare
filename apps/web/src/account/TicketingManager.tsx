@@ -1,9 +1,9 @@
 import { useOrganizationTimezone } from "./useOrganizationTimezone";
 import { OrganizationTimezoneBoundary } from "./components/OrganizationTimezoneStatus";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   DiscountCode,
   DiscountCodeRequest,
-  OrganizationEvent,
   OrganizationTicketOrder,
   TicketBundle,
   TicketConfirmationSettings,
@@ -13,7 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@choir/ui";
 import {
   useCallback,
   useEffect,
-  useRef,
+  useMemo,
   useState,
   type SetStateAction,
   type SyntheticEvent,
@@ -25,10 +25,10 @@ import {
   deactivateOrganizationDiscountCode,
   reactivateOrganizationDiscountCode,
   getOrganizationTicketConfirmationSettings,
-  listOrganizationEvents,
   listOrganizationTicketOrders,
   listOrganizationDiscountCodes,
   listTicketBundles,
+  queryKeys,
   refundOrganizationTicketOrder,
   resendTicketConfirmation,
   saveTicketBundle,
@@ -36,6 +36,7 @@ import {
   updateOrganizationTicketConfirmationSettings,
   uploadPrivateOrganizationFile,
 } from "../api";
+import { organizationEventsQueryOptions } from "./hooks/organizationQueries";
 import { BundleOrdersPanel } from "./components/Ticketing/BundleOrdersPanel";
 import { BundlePanel } from "./components/Ticketing/BundlePanel";
 import { ConfirmationPanel } from "./components/Ticketing/ConfirmationPanel";
@@ -65,6 +66,200 @@ function normalizeDiscountCode(code: string | null): string {
   return code?.trim().toLocaleLowerCase() ?? "";
 }
 
+function deriveTicketingOrderState(
+  scanOnly: boolean,
+  data: readonly OrganizationTicketOrder[] | undefined,
+  isError: boolean,
+): OrderState {
+  if (scanOnly) return { orders: [], status: "ready" };
+  if (data !== undefined) return { orders: data, status: "ready" };
+  return isError ? { status: "error" } : { status: "loading" };
+}
+
+function resolveInitialPerformanceSelection(
+  ticketEvents: readonly { readonly id: string; readonly startsAt: string }[],
+  initialEventId: string | null | undefined,
+  timezone: string | undefined,
+  timezoneFailed: boolean,
+  referenceDate: Date,
+): { readonly missingRequested: boolean; readonly selectedId: string } | null {
+  const queryEventId =
+    initialEventId ??
+    (typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("eventId")
+      : null);
+  if (queryEventId) {
+    const matchingQueryEvent = ticketEvents.find((event) => event.id === queryEventId);
+    return matchingQueryEvent
+      ? { missingRequested: false, selectedId: matchingQueryEvent.id }
+      : { missingRequested: true, selectedId: "all" };
+  }
+  if (!timezone && !timezoneFailed) return null;
+  const closestTicketedEvent = timezone
+    ? findClosestEvent(ticketEvents, referenceDate, timezone)
+    : undefined;
+  return { missingRequested: false, selectedId: closestTicketedEvent?.id ?? "all" };
+}
+
+function useTicketingResourceQueries(enabled: boolean, scanOnly: boolean) {
+  const queryClient = useQueryClient();
+  const timezoneQuery = useOrganizationTimezone(enabled);
+  const eventsQuery = useQuery({ ...organizationEventsQueryOptions(), enabled });
+  const ordersQuery = useQuery({
+    enabled: enabled && !scanOnly,
+    queryFn: ({ signal }) => listOrganizationTicketOrders(signal),
+    queryKey: queryKeys.organization.ticketOrders,
+    refetchInterval: WILL_CALL_REFRESH_INTERVAL_MS,
+    refetchIntervalInBackground: false,
+  });
+  const bundlesQuery = useQuery({
+    enabled: enabled && !scanOnly,
+    queryFn: ({ signal }) => listTicketBundles(signal),
+    queryKey: queryKeys.organization.ticketBundles,
+  });
+  const confirmationQuery = useQuery({
+    enabled: enabled && !scanOnly,
+    queryFn: ({ signal }) => getOrganizationTicketConfirmationSettings(signal),
+    queryKey: queryKeys.organization.ticketConfirmationSettings,
+  });
+
+  const state = useMemo(
+    () => deriveTicketingOrderState(scanOnly, ordersQuery.data, ordersQuery.isError),
+    [ordersQuery.data, ordersQuery.isError, scanOnly],
+  );
+
+  const setState = useCallback(
+    (action: SetStateAction<OrderState>) => {
+      const currentState: OrderState =
+        ordersQuery.data !== undefined
+          ? { orders: ordersQuery.data, status: "ready" }
+          : { status: "loading" };
+      const next = typeof action === "function" ? action(currentState) : action;
+      if (next.status === "ready") {
+        queryClient.setQueryData<OrganizationTicketOrder[]>(queryKeys.organization.ticketOrders, [
+          ...next.orders,
+        ]);
+      }
+    },
+    [ordersQuery.data, queryClient],
+  );
+
+  const ticketEvents = useMemo(
+    () =>
+      (eventsQuery.data ?? [])
+        .filter((event) => event.type === "Performance" && event.isTicketingEnabled)
+        .toSorted((a, b) => {
+          const diff = new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime();
+          return diff !== 0 ? diff : a.title.localeCompare(b.title);
+        }),
+    [eventsQuery.data],
+  );
+
+  const bundles = useMemo(() => bundlesQuery.data ?? [], [bundlesQuery.data]);
+  const setBundles = useCallback(
+    (action: SetStateAction<readonly TicketBundle[]>) => {
+      queryClient.setQueryData<TicketBundle[]>(queryKeys.organization.ticketBundles, (current) => {
+        const existing = current ?? [];
+        const next = typeof action === "function" ? action(existing) : action;
+        return [...next];
+      });
+    },
+    [queryClient],
+  );
+
+  const lastOrderRefreshAt = useMemo(
+    () => (ordersQuery.dataUpdatedAt > 0 ? new Date(ordersQuery.dataUpdatedAt) : null),
+    [ordersQuery.dataUpdatedAt],
+  );
+
+  const confirmationLoaded = scanOnly || confirmationQuery.isSuccess;
+  const confirmationLoadError =
+    !scanOnly && confirmationQuery.isError
+      ? "Ticket confirmation wording could not be loaded. Try again before editing or saving it."
+      : null;
+
+  const [confirmationDraft, setConfirmationDraft] = useState<TicketConfirmationSettings>(
+    DEFAULT_TICKET_CONFIRMATION_SETTINGS,
+  );
+  const [confirmationInitialized, setConfirmationInitialized] = useState(false);
+
+  if (confirmationQuery.data && !confirmationInitialized) {
+    setConfirmationInitialized(true);
+    setConfirmationDraft(confirmationQuery.data);
+  }
+
+  return {
+    bundles,
+    confirmationDraft,
+    confirmationLoadError,
+    confirmationLoaded,
+    eventsReady: eventsQuery.data !== undefined,
+    lastOrderRefreshAt,
+    ordersQuery,
+    setBundles,
+    setConfirmationDraft,
+    setState,
+    state,
+    ticketEvents,
+    timezone: timezoneQuery.timezone,
+    timezoneQuery,
+  };
+}
+
+function useTicketingPerformanceSelection(params: {
+  readonly enabled: boolean;
+  readonly eventsReady: boolean;
+  readonly initialEventId: string | null | undefined;
+  readonly showNotice: (message: string, kind: "error" | "info" | "success") => void;
+  readonly ticketEvents: readonly { readonly id: string; readonly startsAt: string }[];
+  readonly timezone: string | undefined;
+  readonly timezoneFailed: boolean;
+}) {
+  const {
+    enabled,
+    eventsReady,
+    initialEventId,
+    showNotice,
+    ticketEvents,
+    timezone,
+    timezoneFailed,
+  } = params;
+  const [selectedPerformanceId, setSelectedPerformanceId] = useState("all");
+  const [userSelectedPerformance, setUserSelectedPerformance] = useState(false);
+  const [initialDefaultApplied, setInitialDefaultApplied] = useState(false);
+  const [missingRequestedEvent, setMissingRequestedEvent] = useState(false);
+  const [referenceDate] = useState(() => new Date());
+
+  if (enabled && eventsReady && !userSelectedPerformance && !initialDefaultApplied) {
+    const resolved = resolveInitialPerformanceSelection(
+      ticketEvents,
+      initialEventId,
+      timezone,
+      timezoneFailed,
+      referenceDate,
+    );
+    if (resolved) {
+      setInitialDefaultApplied(true);
+      setSelectedPerformanceId(resolved.selectedId);
+      if (resolved.missingRequested) {
+        setMissingRequestedEvent(true);
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (missingRequestedEvent) {
+      showNotice("The selected performance does not have ticketing enabled.", "info");
+    }
+  }, [missingRequestedEvent, showNotice]);
+
+  return {
+    selectedPerformanceId,
+    setSelectedPerformanceId,
+    setUserSelectedPerformance,
+  };
+}
+
 // This component coordinates three intentionally co-located manager tools and their shared state.
 export function TicketingManager({
   enabled,
@@ -79,23 +274,41 @@ export function TicketingManager({
   readonly navigate?: ((href: string) => void) | undefined;
   readonly scanOnly?: boolean;
 }) {
-  const [state, setState] = useState<OrderState>({ status: "loading" });
   const [busy, setBusy] = useState(false);
   const { clearScopedNoticeWhenLeavingTab, clearSuccessNotice, notice, showNotice } =
     useTicketingNotice();
-  const [selectedPerformanceId, setSelectedPerformanceId] = useState("all");
-  const userPerformanceSelectionRef = useRef(false);
-  const initialDefaultAppliedRef = useRef(false);
   const [willCallSearch, setWillCallSearch] = useState("");
   const [willCallDiscountCode, setWillCallDiscountCode] = useState<string | null>(null);
   const [willCallSourceFilter, setWillCallSourceFilter] = useState<WillCallSourceFilter>("all");
   const [willCallShowRefunded, setWillCallShowRefunded] = useState(false);
-  const [lastOrderRefreshAt, setLastOrderRefreshAt] = useState<Date | null>(null);
-  const [ticketEvents, setTicketEvents] = useState<readonly OrganizationEvent[]>([]);
-  const timezoneQuery = useOrganizationTimezone(enabled);
-  const timezone = timezoneQuery.timezone;
-  const { loadTimezone } = timezoneQuery;
-  const [bundles, setBundles] = useState<readonly TicketBundle[]>([]);
+  const {
+    bundles,
+    confirmationDraft,
+    confirmationLoadError,
+    confirmationLoaded,
+    eventsReady,
+    lastOrderRefreshAt,
+    ordersQuery,
+    setBundles,
+    setConfirmationDraft,
+    setState,
+    state,
+    ticketEvents,
+    timezone,
+    timezoneQuery,
+  } = useTicketingResourceQueries(enabled, scanOnly);
+
+  const { selectedPerformanceId, setSelectedPerformanceId, setUserSelectedPerformance } =
+    useTicketingPerformanceSelection({
+      enabled,
+      eventsReady,
+      initialEventId,
+      showNotice,
+      ticketEvents,
+      timezone,
+      timezoneFailed: timezoneQuery.isError,
+    });
+
   const [bundleDialogOpen, setBundleDialogOpen] = useState(false);
   const [editingBundleId, setEditingBundleId] = useState<string | null>(null);
   const [bundleTitle, setBundleTitle] = useState("");
@@ -106,11 +319,6 @@ export function TicketingManager({
   const [bundleIsActive, setBundleIsActive] = useState(true);
   const [bundleGraphicFile, setBundleGraphicFile] = useState<File | null>(null);
   const [bundleGraphicFileId, setBundleGraphicFileId] = useState<string | null>(null);
-  const [confirmationDraft, setConfirmationDraft] = useState<TicketConfirmationSettings>(
-    DEFAULT_TICKET_CONFIRMATION_SETTINGS,
-  );
-  const [confirmationLoaded, setConfirmationLoaded] = useState(false);
-  const [confirmationLoadError, setConfirmationLoadError] = useState<string | null>(null);
   const [confirmationSaving, setConfirmationSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<TicketingTab>(initialTab);
   const [discountCodes, setDiscountCodes] = useState<readonly DiscountCode[]>([]);
@@ -132,87 +340,6 @@ export function TicketingManager({
       setDiscountCodesLoadError(null);
     }
   }
-
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    const ordersRequest = scanOnly
-      ? Promise.resolve<readonly OrganizationTicketOrder[]>([])
-      : listOrganizationTicketOrders(controller.signal);
-    const bundlesRequest = scanOnly
-      ? Promise.resolve<readonly TicketBundle[]>([])
-      : listTicketBundles(controller.signal);
-    const confirmationRequest = scanOnly
-      ? Promise.resolve<TicketConfirmationSettings | null>(null)
-      : getOrganizationTicketConfirmationSettings(controller.signal);
-    function selectDefaultPerformance(
-      ticketedEvents: readonly OrganizationEvent[],
-      calendarResult: PromiseSettledResult<{ readonly timezone: string }>,
-    ): void {
-      const closestTicketedEvent =
-        calendarResult.status === "fulfilled"
-          ? findClosestEvent(ticketedEvents, new Date(), calendarResult.value.timezone)
-          : undefined;
-      setSelectedPerformanceId(closestTicketedEvent?.id ?? "all");
-    }
-    void Promise.allSettled([
-      ordersRequest,
-      listOrganizationEvents(controller.signal),
-      bundlesRequest,
-      confirmationRequest,
-      loadTimezone(),
-    ]).then(([ordersResult, eventsResult, bundlesResult, confirmationResult, calendarResult]) => {
-      if (controller.signal.aborted) return;
-      if (ordersResult.status === "fulfilled") {
-        setState({ orders: ordersResult.value, status: "ready" });
-        setLastOrderRefreshAt(new Date());
-      } else {
-        setState({ status: "error" });
-      }
-      if (eventsResult.status === "fulfilled") {
-        const ticketedEvents = eventsResult.value
-          .filter((event) => event.type === "Performance" && event.isTicketingEnabled)
-          .sort((a, b) => {
-            const diff = new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime();
-            return diff !== 0 ? diff : a.title.localeCompare(b.title);
-          });
-        setTicketEvents(ticketedEvents);
-        if (!userPerformanceSelectionRef.current && !initialDefaultAppliedRef.current) {
-          const queryEventId =
-            initialEventId ??
-            (typeof window !== "undefined"
-              ? new URLSearchParams(window.location.search).get("eventId")
-              : null);
-          if (queryEventId) {
-            const matchingQueryEvent = ticketedEvents.find((event) => event.id === queryEventId);
-            if (matchingQueryEvent) {
-              setSelectedPerformanceId(matchingQueryEvent.id);
-            } else {
-              setSelectedPerformanceId("all");
-              showNotice("The selected performance does not have ticketing enabled.", "info");
-            }
-          } else {
-            selectDefaultPerformance(ticketedEvents, calendarResult);
-          }
-          initialDefaultAppliedRef.current = true;
-        }
-      }
-      if (bundlesResult.status === "fulfilled") setBundles(bundlesResult.value);
-      if (confirmationResult.status === "fulfilled") {
-        setConfirmationLoaded(true);
-        setConfirmationLoadError(null);
-        if (confirmationResult.value) setConfirmationDraft(confirmationResult.value);
-      } else {
-        setConfirmationLoaded(false);
-        setConfirmationLoadError(
-          "Ticket confirmation wording could not be loaded. Try again before editing or saving it.",
-        );
-      }
-    });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled, initialEventId, scanOnly, showNotice, loadTimezone]);
 
   useEffect(() => {
     if (!enabled || scanOnly || activeTab !== "discounts") return;
@@ -237,37 +364,14 @@ export function TicketingManager({
   const refreshOrders = useCallback(async () => {
     setRefreshingOrders(true);
     try {
-      const orders = await listOrganizationTicketOrders();
-      setState({ orders, status: "ready" });
-      setLastOrderRefreshAt(new Date());
-    } catch {
-      // Keep the last successful will-call list visible during a transient refresh failure.
-      showNotice("Status could not be refreshed. The last known status is still shown.", "error");
+      const result = await ordersQuery.refetch();
+      if (result.isError) {
+        showNotice("Status could not be refreshed. The last known status is still shown.", "error");
+      }
     } finally {
       setRefreshingOrders(false);
     }
-  }, [showNotice]);
-
-  useEffect(() => {
-    if (!enabled || scanOnly) return;
-    let active = true;
-    const interval = window.setInterval(() => {
-      if (!active) return;
-      void listOrganizationTicketOrders()
-        .then((orders) => {
-          if (!active) return;
-          setState({ orders, status: "ready" });
-          setLastOrderRefreshAt(new Date());
-        })
-        .catch(() => {
-          // Keep the last successful will-call list visible during a transient refresh failure.
-        });
-    }, WILL_CALL_REFRESH_INTERVAL_MS);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-    };
-  }, [enabled, scanOnly]);
+  }, [ordersQuery, showNotice]);
 
   function clearBundleForm() {
     setEditingBundleId(null);
@@ -538,13 +642,16 @@ export function TicketingManager({
     }
   }
 
-  const handleSelectPerformanceId = useCallback((action: SetStateAction<string>) => {
-    userPerformanceSelectionRef.current = true;
-    setSelectedPerformanceId(action);
-  }, []);
+  const handleSelectPerformanceId = useCallback(
+    (action: SetStateAction<string>) => {
+      setUserSelectedPerformance(true);
+      setSelectedPerformanceId(action);
+    },
+    [setSelectedPerformanceId, setUserSelectedPerformance],
+  );
 
   function viewDiscountCodeRedemptions(code: DiscountCode): void {
-    userPerformanceSelectionRef.current = true;
+    setUserSelectedPerformance(true);
     setWillCallDiscountCode(code.code);
     setWillCallSourceFilter("all");
     setWillCallShowRefunded(true);

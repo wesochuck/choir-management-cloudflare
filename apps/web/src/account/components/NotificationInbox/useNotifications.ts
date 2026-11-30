@@ -6,6 +6,7 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
 } from "../../../api/notifications";
+import { queryKeys } from "../../../api/queryKeys";
 
 export function useNotifications({
   cursor = null,
@@ -23,13 +24,12 @@ export function useNotifications({
   readonly userId: string | null | undefined;
 }) {
   const queryClient = useQueryClient();
-  const queryKey = [
-    "notifications",
-    organizationId ?? "",
-    userId ?? "",
-    { cursor, filter, limit },
-  ] as const;
-  const baseKey = ["notifications", organizationId ?? "", userId ?? ""] as const;
+  const queryKey = queryKeys.notifications.list(organizationId ?? "", userId ?? "", {
+    cursor,
+    filter,
+    limit,
+  });
+  const baseKey = queryKeys.notifications.scope(organizationId ?? "", userId ?? "");
 
   const query = useQuery<OrganizationNotificationsResponse>({
     enabled: Boolean(enabled && organizationId && userId),

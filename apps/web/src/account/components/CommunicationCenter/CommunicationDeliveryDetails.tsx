@@ -8,8 +8,9 @@ import type {
   OrganizationEvent,
   OrganizationVenue,
 } from "@choir/contracts";
-import { useEffect, useState } from "react";
-import { getOrganizationCommunicationRecipients } from "../../../api";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { getOrganizationCommunicationRecipients, queryKeys } from "../../../api";
 import {
   communicationPreviewValues,
   populateCommunicationPreview,
@@ -249,6 +250,74 @@ interface CommunicationDeliveryDetailsProps {
   readonly venues?: readonly OrganizationVenue[] | undefined;
 }
 
+interface RecipientPaginationState {
+  readonly currentCursor: string | null;
+  readonly cursorStack: readonly (string | null)[];
+  readonly messageId: string;
+  readonly pageNumber: number;
+}
+
+function initialPagination(messageId: string): RecipientPaginationState {
+  return { currentCursor: null, cursorStack: [], messageId, pageNumber: 1 };
+}
+
+function useDeliveryRecipientsPagination(
+  messageId: string,
+  fallbackRecipients: readonly CommunicationDeliveryRecipient[],
+) {
+  const [pagination, setPagination] = useState<RecipientPaginationState>(() =>
+    initialPagination(messageId),
+  );
+  const { currentCursor, cursorStack, pageNumber } =
+    pagination.messageId === messageId ? pagination : initialPagination(messageId);
+
+  const recipientsQuery = useQuery({
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) =>
+      getOrganizationCommunicationRecipients(
+        messageId,
+        currentCursor ? { cursor: currentCursor, limit: 100 } : { limit: 100 },
+        signal,
+      ),
+    queryKey: queryKeys.organization.communicationRecipients(messageId, currentCursor),
+  });
+
+  const recipients: readonly CommunicationDeliveryRecipient[] =
+    recipientsQuery.data?.recipients ?? fallbackRecipients.slice(0, 100);
+  const nextCursor = recipientsQuery.isError ? null : (recipientsQuery.data?.nextCursor ?? null);
+  const loadingRecipients = recipientsQuery.isFetching;
+
+  function handleNextPage() {
+    if (!nextCursor || loadingRecipients) return;
+    setPagination({
+      currentCursor: nextCursor,
+      cursorStack: [...cursorStack, currentCursor],
+      messageId,
+      pageNumber: pageNumber + 1,
+    });
+  }
+
+  function handlePreviousPage() {
+    if (pageNumber <= 1 || loadingRecipients) return;
+    const prevCursor = cursorStack[cursorStack.length - 1] ?? null;
+    setPagination({
+      currentCursor: prevCursor,
+      cursorStack: cursorStack.slice(0, -1),
+      messageId,
+      pageNumber: pageNumber - 1,
+    });
+  }
+
+  return {
+    handleNextPage,
+    handlePreviousPage,
+    loadingRecipients,
+    nextCursor,
+    pageNumber,
+    recipients,
+  };
+}
+
 export function CommunicationDeliveryDetails({
   branding,
   busy,
@@ -261,81 +330,14 @@ export function CommunicationDeliveryDetails({
   timezone,
   venues,
 }: CommunicationDeliveryDetailsProps) {
-  const [recipients, setRecipients] = useState<readonly CommunicationDeliveryRecipient[]>(
-    summary.recipients.slice(0, 100),
-  );
-  const [pageNumber, setPageNumber] = useState(1);
-  const [currentCursor, setCurrentCursor] = useState<string | null>(null);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [cursorStack, setCursorStack] = useState<(string | null)[]>([]);
-  const [loadingRecipients, setLoadingRecipients] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    getOrganizationCommunicationRecipients(message.id, { limit: 100 }, controller.signal)
-      .then((page) => {
-        if (!active) return;
-        setRecipients(page.recipients);
-        setNextCursor(page.nextCursor);
-        setPageNumber(1);
-        setCurrentCursor(null);
-        setCursorStack([]);
-      })
-      .catch(() => {
-        if (!active) return;
-        setRecipients(summary.recipients.slice(0, 100));
-        setNextCursor(null);
-      })
-      .finally(() => {
-        if (active) setLoadingRecipients(false);
-      });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [message.id, summary.recipients]);
-
-  async function handleNextPage() {
-    if (!nextCursor || loadingRecipients) return;
-    setLoadingRecipients(true);
-    try {
-      const page = await getOrganizationCommunicationRecipients(message.id, {
-        cursor: nextCursor,
-        limit: 100,
-      });
-      setCursorStack((prev) => [...prev, currentCursor]);
-      setCurrentCursor(nextCursor);
-      setRecipients(page.recipients);
-      setNextCursor(page.nextCursor);
-      setPageNumber((p) => p + 1);
-    } catch {
-      // ignore
-    } finally {
-      setLoadingRecipients(false);
-    }
-  }
-
-  async function handlePreviousPage() {
-    if (pageNumber <= 1 || loadingRecipients) return;
-    const prevCursor = cursorStack[cursorStack.length - 1] ?? null;
-    setLoadingRecipients(true);
-    try {
-      const page = await getOrganizationCommunicationRecipients(message.id, {
-        cursor: prevCursor,
-        limit: 100,
-      });
-      setCursorStack((prev) => prev.slice(0, -1));
-      setCurrentCursor(prevCursor);
-      setRecipients(page.recipients);
-      setNextCursor(page.nextCursor);
-      setPageNumber((p) => p - 1);
-    } catch {
-      // ignore
-    } finally {
-      setLoadingRecipients(false);
-    }
-  }
+  const {
+    handleNextPage,
+    handlePreviousPage,
+    loadingRecipients,
+    nextCursor,
+    pageNumber,
+    recipients,
+  } = useDeliveryRecipientsPagination(message.id, summary.recipients);
 
   const messageLabel = message.subject || `${message.channel} message`;
   const totalCount = summary.total.total > 0 ? summary.total.total : recipients.length;
@@ -391,8 +393,8 @@ export function CommunicationDeliveryDetails({
         defaultOpen={!hasUnresolvedIssues}
         loadingRecipients={loadingRecipients}
         nextCursor={nextCursor}
-        onNextPage={() => void handleNextPage()}
-        onPreviousPage={() => void handlePreviousPage()}
+        onNextPage={handleNextPage}
+        onPreviousPage={handlePreviousPage}
         pageNumber={pageNumber}
         recipients={recipients}
         totalCount={totalCount}

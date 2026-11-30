@@ -9,11 +9,12 @@ import {
   type OrganizationSeatingChart,
   type SeatingConfiguration,
 } from "@choir/contracts";
-import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, within, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as authApiModule from "../../../api";
 import * as api from "../../../api";
+import { renderWithQueryClient as render } from "../../../shared/queryTestUtils";
 import { SeatingManager } from "./controller";
 
 vi.mock("../../../api", async (importOriginal) => {
@@ -104,8 +105,12 @@ const profiles: readonly OrganizationProfile[] = [];
 
 async function flushLoad(): Promise<void> {
   await act(async () => {
-    for (let i = 0; i < 15; i++) {
-      await Promise.resolve();
+    for (let i = 0; i < 4; i++) {
+      if (vi.isFakeTimers()) {
+        await vi.advanceTimersByTimeAsync(0);
+      } else {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
     }
   });
 }

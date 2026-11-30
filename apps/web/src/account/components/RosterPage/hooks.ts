@@ -1,4 +1,5 @@
 import type {
+  OrganizationMembershipsResponse,
   OrganizationProfile,
   OrganizationProfileDeleteRequest,
   OrganizationProfileFolderNumber,
@@ -7,6 +8,7 @@ import type {
 } from "@choir/contracts";
 import { organizationInvitationRequestSchema } from "@choir/contracts";
 import { rosterAssignmentConversion } from "@choir/domain";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -18,15 +20,18 @@ import {
   getOrganizationProfileFolderNumbers,
   getOrganizationProfilePerformanceHistory,
   getOrganizationProfileStatusHistory,
-  getOrganizationRosterConfiguration,
   listOrganizationDues,
-  listOrganizationMemberships,
-  listOrganizationProfiles,
   listOrganizationSeasons,
+  queryKeys,
   requestPasswordReset,
   updateOrganizationProfile,
   updateOrganizationProfileFolderNumber,
 } from "../../../api";
+import {
+  organizationMembershipsQueryOptions,
+  organizationProfilesQueryOptions,
+  organizationRosterConfigurationQueryOptions,
+} from "../../hooks/organizationQueries";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
 import type {
   PerformanceHistoryState,
@@ -95,7 +100,69 @@ export function useRosterPageController({
   const [resetFeedback, setResetFeedback] = useState<string | null>(null);
   const [resettingProfileId, setResettingProfileId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [roster, setRoster] = useState<RosterState>({ status: "loading" });
+  const queryClient = useQueryClient();
+  const profilesQuery = useQuery({ ...organizationProfilesQueryOptions(), enabled });
+  const rosterConfigQuery = useQuery({
+    ...organizationRosterConfigurationQueryOptions(),
+    enabled,
+  });
+  const membershipsQuery = useQuery({ ...organizationMembershipsQueryOptions(), enabled });
+
+  const roster: RosterState = useMemo(() => {
+    if (profilesQuery.isError || rosterConfigQuery.isError || membershipsQuery.isError) {
+      return { status: "error" };
+    }
+    if (
+      profilesQuery.data !== undefined &&
+      rosterConfigQuery.data !== undefined &&
+      membershipsQuery.data !== undefined
+    ) {
+      return {
+        configuration: rosterConfigQuery.data,
+        memberships: membershipsQuery.data.memberships,
+        profiles: profilesQuery.data,
+        status: "ready",
+      };
+    }
+    return { status: "loading" };
+  }, [
+    membershipsQuery.data,
+    membershipsQuery.isError,
+    profilesQuery.data,
+    profilesQuery.isError,
+    rosterConfigQuery.data,
+    rosterConfigQuery.isError,
+  ]);
+
+  const rosterRef = useRef<RosterState>(roster);
+  useEffect(() => {
+    rosterRef.current = roster;
+  }, [roster]);
+
+  const setRoster: React.Dispatch<React.SetStateAction<RosterState>> = useCallback(
+    (action) => {
+      const next = typeof action === "function" ? action(rosterRef.current) : action;
+      if (next.status === "ready") {
+        queryClient.setQueryData<OrganizationProfile[]>(queryKeys.organization.profiles, [
+          ...next.profiles,
+        ]);
+        queryClient.setQueryData<OrganizationRosterConfiguration>(
+          queryKeys.organization.rosterConfiguration,
+          next.configuration,
+        );
+        queryClient.setQueryData<OrganizationMembershipsResponse>(
+          queryKeys.organization.memberships,
+          (current) => ({
+            memberships: [...next.memberships],
+            requestId: current?.requestId ?? "",
+            truncated: current?.truncated ?? false,
+          }),
+        );
+        void queryClient.invalidateQueries({ queryKey: queryKeys.organization.rsvpBootstrap });
+      }
+    },
+    [queryClient],
+  );
   const [selectedVoiceFilters, setSelectedVoiceFilters] = useState<readonly string[]>([]);
   const [selectedProfileIds, setSelectedProfileIds] = useState<readonly string[]>([]);
   const [showHidden, setShowHidden] = useState(false);
@@ -119,32 +186,6 @@ export function useRosterPageController({
     setRoster,
     setSuccess,
   });
-
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    Promise.all([
-      listOrganizationProfiles(controller.signal),
-      getOrganizationRosterConfiguration(controller.signal),
-      listOrganizationMemberships(controller.signal),
-    ])
-      .then(([profiles, configuration, membershipResult]) => {
-        setRoster({
-          configuration,
-          memberships: membershipResult.memberships,
-          profiles,
-          status: "ready",
-        });
-      })
-      .catch((loadError: unknown) => {
-        if (!(loadError instanceof DOMException && loadError.name === "AbortError")) {
-          setRoster({ status: "error" });
-        }
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled]);
 
   useEffect(() => {
     if (!enabled || roster.status !== "ready" || !initialProfileId) return;
@@ -747,15 +788,12 @@ export function useRosterPageController({
 
   async function refreshRoster() {
     try {
-      const [profiles, memberships] = await Promise.all([
-        listOrganizationProfiles(),
-        listOrganizationMemberships(),
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.organization.profiles }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.organization.memberships }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.organization.rosterConfiguration }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.organization.rsvpBootstrap }),
       ]);
-      setRoster((current) =>
-        current.status === "ready"
-          ? { ...current, memberships: memberships.memberships, profiles }
-          : current,
-      );
     } catch {
       // Preserve current roster state if refetch fails
     }

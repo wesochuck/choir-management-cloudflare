@@ -1,7 +1,7 @@
 import type { PlatformSetupCheck, PlatformSetupStatusResponse } from "@choir/contracts";
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 
-import { getPlatformSetupStatus } from "../api";
+import { getPlatformSetupStatus, queryKeys } from "../api";
 
 type MonitorState =
   | { readonly status: "error" }
@@ -109,31 +109,21 @@ function ProviderSetupInstructions({ id }: { readonly id: PlatformSetupCheck["id
 }
 
 export function PlatformSetupMonitor() {
-  const [state, setState] = useState<MonitorState>({ status: "loading" });
+  const statusQuery = useQuery({
+    queryFn: ({ signal }) => getPlatformSetupStatus(signal),
+    queryKey: queryKeys.platform.setupStatus,
+  });
 
-  useEffect(() => {
-    const controller = new AbortController();
-    getPlatformSetupStatus(controller.signal)
-      .then((data) => {
-        setState({ data, status: "ready" });
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) {
-          setState({ status: "error" });
-        }
-      });
-    return () => {
-      controller.abort();
-    };
-  }, []);
+  const state: MonitorState = statusQuery.isFetching
+    ? { status: "loading" }
+    : statusQuery.isError
+      ? { status: "error" }
+      : statusQuery.data !== undefined
+        ? { data: statusQuery.data, status: "ready" }
+        : { status: "loading" };
 
   async function refreshStatus() {
-    setState({ status: "loading" });
-    try {
-      setState({ data: await getPlatformSetupStatus(), status: "ready" });
-    } catch {
-      setState({ status: "error" });
-    }
+    await statusQuery.refetch();
   }
 
   return (
