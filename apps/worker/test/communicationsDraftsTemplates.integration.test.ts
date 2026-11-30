@@ -43,6 +43,46 @@ beforeEach(async () => {
 afterEach(async () => teardownOrganizationIntegration());
 
 describe("Organization communications drafts and templates", () => {
+  it("requires a manager on every template route and validates writes after authorization", async () => {
+    const cookie = await signIn();
+    const templatesPath = "/api/organization/communications/templates";
+    const invalidTemplatePath = `${templatesPath}/invalid-template-id`;
+    const routes = [
+      { method: "GET", path: templatesPath },
+      { method: "POST", path: templatesPath },
+      { method: "PUT", path: invalidTemplatePath },
+      { method: "DELETE", path: invalidTemplatePath },
+      { method: "POST", path: `${invalidTemplatePath}/reset-system-default` },
+    ];
+
+    for (const { method, path } of routes) {
+      const anonymous = await exports.default.fetch(
+        api("alpha.localhost", path, undefined, { method }),
+      );
+      expect(anonymous.status, `${method} ${path}`).toBe(401);
+      expect(await anonymous.json()).toMatchObject({ code: "unauthorized" });
+
+      const member = await exports.default.fetch(api("bravo.localhost", path, cookie, { method }));
+      expect(member.status, `${method} ${path}`).toBe(403);
+      expect(await member.json()).toMatchObject({ code: "forbidden" });
+    }
+
+    for (const { method, path } of [
+      ...routes.slice(1),
+      { method: "PUT", path: `${templatesPath}/${crypto.randomUUID()}` },
+    ]) {
+      const invalid = await exports.default.fetch(
+        api("alpha.localhost", path, cookie, {
+          body: "{}",
+          headers: { "content-type": "application/json" },
+          method,
+        }),
+      );
+      expect(invalid.status, `${method} ${path}`).toBe(400);
+      expect(await invalid.json()).toMatchObject({ code: "validation_failed" });
+    }
+  });
+
   it("saves drafts without queueing work and rejects invalid or unreachable sends", async () => {
     const cookie = await signIn();
     const audience = {
