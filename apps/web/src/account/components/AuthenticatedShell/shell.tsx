@@ -6,7 +6,7 @@ import { organizationModuleContext } from "../../organizationFeatures/moduleStat
 import type { CurrentAuthSession, PlatformMfaStatusResponse } from "@choir/contracts";
 import { Sheet } from "@choir/ui";
 import { Suspense, useState } from "react";
-import { signOut } from "../../../auth/api";
+import { signOut } from "../../../api";
 import type { PostSignInBootstrap } from "../../../auth/postSignIn";
 import { requestGlobalLeave, SaveBar, SaveCoordinatorProvider } from "../../../persistence";
 import { OrganizationTerminologyProvider } from "../../organizationTerminology";
