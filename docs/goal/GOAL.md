@@ -18,6 +18,11 @@ requirements. Use the retained staging artifact and lockfile, independently veri
 resources and secrets, retain the prior Worker version for rollback, and verify production health,
 readiness, and the deployed build version. Permanent staging remains the default deployment target.
 
+Production promotion of this release completed on November 29, 2026. Production health and readiness
+returned HTTP 200, and the health endpoint reported the exact approved build. See the
+[verified production promotion](../runbooks/production-deployment.md#verified-promotion-of-64aa511)
+for artifact provenance and the rollback Worker version.
+
 ## Required Execution
 
 1. Read `AGENTS.md`, this goal contract, `docs/goal/READINESS.md`, `CONTEXT.md`, and accepted ADRs

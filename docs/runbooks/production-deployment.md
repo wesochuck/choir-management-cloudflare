@@ -191,3 +191,22 @@ overwrite a staging receipt), but build-once `release:promote` is the preferred 
      hostname. A successful response fails the check.
 3. Provision the first production Organization via the Platform Admin portal.
 4. Validate live Stripe Connect onboarding, transactional emails, and DNS routing.
+
+## Verified promotion of 64aa511
+
+On November 29, 2026, the guarded production promotion uploaded the retained staging artifact for
+`64aa51162426a4b1e2370fd5cf4161f1e40adbce`. Staging and production receipts recorded matching
+artifact manifest and lockfile hashes. Full release qualification and all 697 anonymous staging
+boundary checks passed. The operator reported that all 10 authenticated staging phases passed.
+
+| Verification                  | Result                                                            |
+| ----------------------------- | ----------------------------------------------------------------- |
+| Production Worker version     | `5fceffba-95e1-45ee-856c-f3116e559615` served 100% of traffic     |
+| Source staging Worker version | `95a65944-da85-47f6-97ed-6465ec7e2944`                            |
+| Previous production Worker    | `f3922fab-c88c-49aa-ac69-b2578cd41f05` retained for code rollback |
+| Production health             | HTTP 200, `ok`, with the exact approved `BUILD_VERSION`           |
+| Production readiness          | HTTP 200, `ready`                                                 |
+| Production D1 migrations      | No migrations pending                                             |
+
+The local production receipt is
+`.wrangler/releases/production-64aa51162426a4b1e2370fd5cf4161f1e40adbce.json`.
