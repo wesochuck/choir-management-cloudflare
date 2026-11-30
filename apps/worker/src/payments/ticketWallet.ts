@@ -6,7 +6,7 @@ import type { Env } from "../env";
 const WALLET_API_URL = "https://api.walletwallet.dev/api/passes";
 const MAX_LABEL_CHARS = 64;
 const MAX_FIELD_VALUE_CHARS = 256;
-const MAX_BACK_FIELDS = 10;
+const EXPIRATION_BUFFER_MS = 24 * 60 * 60 * 1_000;
 
 export function walletApiKey(
   env: Pick<Env, "EXTERNAL_EFFECTS_MODE" | "WALLETWALLET_API_KEY"> & Partial<Pick<Env, "APP_ENV">>,
@@ -19,6 +19,12 @@ export function walletApiKey(
 function truncateField(value: string, maxLength: number): string {
   if (value.length <= maxLength) return value;
   return `${value.slice(0, maxLength - 1).trimEnd()}…`;
+}
+
+function walletPassExpirationDate(startsAt: string): string | undefined {
+  const time = Date.parse(startsAt);
+  if (!Number.isFinite(time)) return undefined;
+  return new Date(time + EXPIRATION_BUFFER_MS).toISOString();
 }
 
 type WalletOrder = Pick<
@@ -36,11 +42,39 @@ type WalletOrder = Pick<
   | "quantity"
 >;
 
-export function walletPassBody(
+export type WalletEvent = PublicTicketReceipt["includedEvents"][number];
+
+export function resolveWalletPassEvent(
   order: WalletOrder,
+  requestedEventId?: string,
+): WalletEvent | null {
+  const events: readonly WalletEvent[] = order.includedEvents.length
+    ? order.includedEvents
+    : order.eventId
+      ? [
+          {
+            doorsOpenTime: order.doorsOpenTime,
+            id: order.eventId,
+            location: order.location,
+            startsAt: order.eventStartsAt,
+            title: order.eventTitle,
+            venueAddress: order.venueAddress,
+            venueName: order.venueName,
+          },
+        ]
+      : [];
+  if (requestedEventId) {
+    return events.find((event) => event.id === requestedEventId) ?? null;
+  }
+  return events.length === 1 ? (events[0] ?? null) : null;
+}
+
+export function walletPassBody(
+  order: Pick<WalletOrder, "bundleTitle" | "quantity" | "timezone">,
+  event: WalletEvent,
   scanToken: string,
   organizationName: string,
-  details: { id: string; details: string }[],
+  publicDetails: string,
 ) {
   const dates = new Intl.DateTimeFormat("en-US", {
     timeZone: order.timezone,
@@ -51,56 +85,48 @@ export function walletPassBody(
     minute: "2-digit",
     timeZoneName: "short",
   });
-  const publicDetails = new Map(details.map((row) => [row.id, row.details]));
-  const events = order.includedEvents.length
-    ? order.includedEvents
-    : [{ ...order, id: order.eventId, startsAt: order.eventStartsAt, title: order.eventTitle }];
-  const backFields = events.slice(0, MAX_BACK_FIELDS).map((event) => {
-    const doors = event.doorsOpenTime;
-    const hour = Number(doors.slice(0, 2));
-    const raw = publicDetails.get(event.id) ?? "";
-    const instructions = renderCommunicationText(raw.slice(0, MAX_FIELD_VALUE_CHARS));
-    const value = [
-      dates.format(new Date(event.startsAt)),
-      doors &&
-        `Doors open ${String(hour % 12 || 12)}:${doors.slice(3)} ${hour >= 12 ? "PM" : "AM"}`,
-      event.venueName || event.location,
-      event.venueAddress,
-      instructions,
-    ]
-      .filter(Boolean)
-      .join("\n");
-    return {
-      label: truncateField(event.title, MAX_LABEL_CHARS),
-      value: truncateField(value, MAX_FIELD_VALUE_CHARS),
-    };
-  });
+  const doors = event.doorsOpenTime;
+  const hour = Number(doors.slice(0, 2));
+  const instructions = renderCommunicationText(publicDetails.slice(0, MAX_FIELD_VALUE_CHARS));
+  const formattedStartsAt = dates.format(new Date(event.startsAt));
+  const backValue = [
+    formattedStartsAt,
+    doors && `Doors open ${String(hour % 12 || 12)}:${doors.slice(3)} ${hour >= 12 ? "PM" : "AM"}`,
+    event.venueName || event.location,
+    event.venueAddress,
+    instructions,
+  ]
+    .filter(Boolean)
+    .join("\n");
   const safeOrgName = truncateField(organizationName, MAX_LABEL_CHARS);
+  const expirationDate = walletPassExpirationDate(event.startsAt);
+  const secondaryFields = [
+    { label: "Starts", value: truncateField(formattedStartsAt, MAX_FIELD_VALUE_CHARS) },
+    ...(order.bundleTitle.trim()
+      ? [{ label: "Pass", value: truncateField(order.bundleTitle, MAX_FIELD_VALUE_CHARS) }]
+      : []),
+  ];
   return {
     barcodeFormat: "QR",
     barcodeValue: scanToken,
     barcodeAltText: "",
+    ...(expirationDate ? { expirationDate } : {}),
     logoText: safeOrgName,
     organizationName: safeOrgName,
     primaryFields: [
       {
         label: "Admission",
-        value: truncateField(order.bundleTitle || order.eventTitle, MAX_FIELD_VALUE_CHARS),
+        value: truncateField(event.title, MAX_FIELD_VALUE_CHARS),
       },
     ],
     headerFields: [{ label: "Admits", value: String(order.quantity) }],
-    secondaryFields: order.bundleTitle
-      ? [{ label: "Concerts", value: String(events.length) }]
-      : [
-          {
-            label: "Starts",
-            value: truncateField(
-              dates.format(new Date(order.eventStartsAt)),
-              MAX_FIELD_VALUE_CHARS,
-            ),
-          },
-        ],
-    backFields,
+    secondaryFields,
+    backFields: [
+      {
+        label: truncateField(event.title, MAX_LABEL_CHARS),
+        value: truncateField(backValue, MAX_FIELD_VALUE_CHARS),
+      },
+    ],
   };
 }
 

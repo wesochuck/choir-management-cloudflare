@@ -79,10 +79,70 @@ describe("TicketReceipt", () => {
         "/api/public/tickets/wallet",
         expect.objectContaining({
           method: "POST",
-          body: JSON.stringify({ token: "receipt-token" }),
+          body: JSON.stringify({ eventId: baseSampleReceipt.eventId, token: "receipt-token" }),
         }),
       );
       expect(screen.getByText(/still use the QR code/)).toBeInTheDocument();
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it("offers a separate Add to Wallet button for each concert in a paid bundle", async () => {
+    vi.mocked(getPublicTicketPurchase).mockResolvedValue({
+      ...baseSampleReceipt,
+      bundleId: "bundle-1",
+      bundleTitle: "2026 Season Pass",
+      includedEvents: [
+        {
+          doorsOpenTime: "18:30",
+          id: "event-spring",
+          location: "",
+          startsAt: "2026-04-12T23:00:00Z",
+          title: "Spring Concert",
+          venueAddress: "100 Main St",
+          venueName: "Symphony Hall",
+        },
+        {
+          doorsOpenTime: "19:00",
+          id: "event-winter",
+          location: "",
+          startsAt: "2026-12-12T23:00:00Z",
+          title: "Winter Gala",
+          venueAddress: "100 Main St",
+          venueName: "Symphony Hall",
+        },
+      ],
+      quantity: 2,
+      scanToken: "bundle-scan-token",
+      status: "paid",
+      walletAvailable: true,
+    });
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("{}", { status: 503 }));
+    try {
+      render(
+        <TicketReceipt token="bundle-receipt-token" projection={checkoutProjection(2000, 3000)} />,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      const springButton = screen.getByRole("button", { name: "Add Spring Concert to Wallet" });
+      const winterButton = screen.getByRole("button", { name: "Add Winter Gala to Wallet" });
+      expect(springButton).toBeInTheDocument();
+      expect(winterButton).toBeInTheDocument();
+      await act(async () => {
+        fireEvent.click(winterButton);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/public/tickets/wallet",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ eventId: "event-winter", token: "bundle-receipt-token" }),
+        }),
+      );
     } finally {
       fetchMock.mockRestore();
     }

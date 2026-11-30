@@ -5,11 +5,13 @@ flow using a dedicated WalletWallet Free account. Deploy the qualified version t
 deployment runbook. Local and fake-effects environments suppress issuance. Removing the binding
 disables new receipt wallet actions.
 
-On a paid receipt, **Add to Wallet** creates a shared Apple/Google install link on the first
-request. The Organization store saves that link under the purchase ID. One group or bundle order
-consumes one creation. The pass captures public event details (up to 2,048 characters per
-performance), venue, doors-open time and schedule at issuance. The door scanner uses the original
-admission credential and checks the current payment state on every scan.
+On a paid receipt, **Add to Wallet** creates a shared Apple/Google install link on the first request
+for each concert. The Organization store saves that link under `(purchaseId, eventId)`. A
+single-concert order consumes one creation; a bundle order offers a separate **Add to Wallet**
+action for each included concert, consuming one creation per concert added. Each pass captures that
+concert's public details (up to 2,048 characters), venue, doors-open time, and schedule at issuance,
+and sets `expirationDate` to 24 hours after that concert's start time. The door scanner uses the
+original admission credential and checks the current payment state on every scan.
 
 For a staging acceptance check, use a dedicated test purchase. Open the same receipt twice, confirm
 the same install page on both visits, install on Apple and Google devices, and scan at the intended

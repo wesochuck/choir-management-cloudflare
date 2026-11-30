@@ -2,13 +2,21 @@ import type { Context } from "hono";
 import { z } from "zod";
 import type { WorkerHonoEnvironment } from "../helpers";
 import { validateStartupConfig } from "../../env";
-import { issueWalletPass, walletApiKey, walletPassBody } from "../../payments/ticketWallet";
+import {
+  issueWalletPass,
+  resolveWalletPassEvent,
+  walletApiKey,
+  walletPassBody,
+} from "../../payments/ticketWallet";
 import { resolveOrganization } from "../../tenancy/resolveOrganization";
 import { verifySignedLinkScope } from "../../security/signedLinks";
 import { organizationStoreStub } from "../../organization/rpc/client";
 import { readPublicTicketPurchase } from "../../organization/organizationTicketing";
 
-const walletRequest = z.object({ token: z.string().min(1).max(4096) });
+const walletRequest = z.object({
+  eventId: z.string().min(1).max(128).optional(),
+  token: z.string().min(1).max(4096),
+});
 
 function logWalletUnavailable(details: Record<string, unknown>): void {
   console.error(JSON.stringify({ event: "ticket_wallet_unavailable", ...details }));
@@ -22,6 +30,65 @@ function walletErrorDetails(error: unknown): {
     errorMessage: error instanceof Error ? error.message.slice(0, 200) : "unknown",
     errorType: error instanceof Error ? error.name : typeof error,
   };
+}
+
+async function resolveOrIssueWalletPass(params: {
+  readonly env: WorkerHonoEnvironment["Bindings"];
+  readonly eventId: string | undefined;
+  readonly key: string;
+  readonly organizationId: string;
+  readonly purchaseId: string;
+}): Promise<{ readonly status: "missing" | "unavailable" } | { readonly shareUrl: string }> {
+  const { env, eventId, key, organizationId, purchaseId } = params;
+  const order = await readPublicTicketPurchase(env, organizationId, purchaseId);
+  if (!order.scanToken) return { status: "missing" };
+  const targetEvent = resolveWalletPassEvent(order, eventId);
+  if (!targetEvent) return { status: "missing" };
+  const stub = organizationStoreStub(env, organizationId);
+  const claim = await stub.claimTicketWalletPass({
+    eventId: targetEvent.id,
+    organizationId,
+    purchaseId,
+  });
+  if (claim.state === "ready") return { shareUrl: claim.shareUrl };
+  if (claim.state !== "claimed") {
+    logWalletUnavailable({
+      eventId: targetEvent.id,
+      organizationId,
+      purchaseId,
+      reason: "claim_unavailable",
+    });
+    return { status: "unavailable" };
+  }
+  const eventDetails = claim.details.find((row) => row.id === targetEvent.id)?.details ?? "";
+  const pass = await issueWalletPass(
+    key,
+    walletPassBody(order, targetEvent, order.scanToken, claim.organizationName, eventDetails),
+  );
+  if ("rejected" in pass) {
+    logWalletUnavailable({
+      eventId: targetEvent.id,
+      organizationId,
+      providerError: pass.providerError,
+      purchaseId,
+      reason: "provider_rejected",
+      status: pass.status,
+    });
+    await stub.finishTicketWalletPass({
+      eventId: targetEvent.id,
+      organizationId,
+      purchaseId,
+      retryAfter: Date.now() + 60000,
+    });
+    return { status: "unavailable" };
+  }
+  const saved = await stub.finishTicketWalletPass({
+    eventId: targetEvent.id,
+    organizationId,
+    purchaseId,
+    shareUrl: pass.shareUrl,
+  });
+  return saved ? pass : { status: "missing" };
 }
 
 export async function ticketWallet(context: Context<WorkerHonoEnvironment>) {
@@ -63,44 +130,15 @@ export async function ticketWallet(context: Context<WorkerHonoEnvironment>) {
   }
   const purchaseId = envelope.resourceId;
   try {
-    const order = await readPublicTicketPurchase(context.env, organizationId, purchaseId);
-    if (!order.scanToken) return missing();
-    const stub = organizationStoreStub(context.env, organizationId);
-    const claim = await stub.claimTicketWalletPass({
-      organizationId,
-      purchaseId,
-      eventIds: [order.eventId, ...order.includedEvents.map((event) => event.id)],
-    });
-    if (claim.state === "ready") return context.json({ shareUrl: claim.shareUrl });
-    if (claim.state !== "claimed") {
-      logWalletUnavailable({ organizationId, purchaseId, reason: "claim_unavailable" });
-      return unavailable();
-    }
-    const pass = await issueWalletPass(
+    const result = await resolveOrIssueWalletPass({
+      env: context.env,
+      eventId: input.data.eventId,
       key,
-      walletPassBody(order, order.scanToken, claim.organizationName, claim.details),
-    );
-    if ("rejected" in pass) {
-      logWalletUnavailable({
-        organizationId,
-        providerError: pass.providerError,
-        purchaseId,
-        reason: "provider_rejected",
-        status: pass.status,
-      });
-      await stub.finishTicketWalletPass({
-        organizationId,
-        purchaseId,
-        retryAfter: Date.now() + 60000,
-      });
-      return unavailable();
-    }
-    const saved = await stub.finishTicketWalletPass({
       organizationId,
       purchaseId,
-      shareUrl: pass.shareUrl,
     });
-    return saved ? context.json(pass) : missing();
+    if ("shareUrl" in result) return context.json(result);
+    return result.status === "missing" ? missing() : unavailable();
   } catch (error: unknown) {
     logWalletUnavailable({
       ...walletErrorDetails(error),

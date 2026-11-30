@@ -10,6 +10,7 @@ import {
   publicTime,
   publicTimeFromIso,
 } from "../shared";
+import { TicketWalletButton } from "./TicketWalletButton";
 
 function TicketTimesBox({
   doorsOpenFormatted,
@@ -299,24 +300,43 @@ function BundlePassIncludedEvents({
   events,
   sharedVenue,
   timezone,
+  walletToken,
 }: {
   readonly events: readonly BundlePassEvent[];
   readonly sharedVenue: BundlePassVenueSummary;
   readonly timezone: string;
+  readonly walletToken?: string | null | undefined;
 }) {
   return (
     <section aria-label="Included concerts" className="ticket-pass-card__events">
       <h3>Included concerts</h3>
       {events.length > 0 ? (
-        <ul className="ticket-pass-event-list">
-          {events.map(({ event, venue }) => (
-            <li className="ticket-pass-event" key={event.id}>
-              <h4>{event.title}</h4>
-              <p>{publicDate(event.startsAt, timezone)}</p>
-              <BundlePassEventVenue sharedVenue={sharedVenue} venue={venue} />
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="ticket-pass-event-list">
+            {events.map(({ event, venue }) => (
+              <li className="ticket-pass-event" key={event.id}>
+                <h4>{event.title}</h4>
+                <p>{publicDate(event.startsAt, timezone)}</p>
+                <BundlePassEventVenue sharedVenue={sharedVenue} venue={venue} />
+                {walletToken ? (
+                  <TicketWalletButton
+                    className="ticket-pass-event__wallet"
+                    compact
+                    eventId={event.id}
+                    eventTitle={event.title}
+                    token={walletToken}
+                  />
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          {walletToken ? (
+            <p className="field-help no-print ticket-pass-card__wallet-help">
+              Save each concert to Apple Wallet or Google Wallet as its own pass. Each pass expires
+              after its concert.
+            </p>
+          ) : null}
+        </>
       ) : (
         <p>Concert details are not available yet.</p>
       )}
@@ -328,9 +348,11 @@ function BundlePassIncludedEvents({
 export function BundlePassCredentialCard({
   purchase,
   settings,
+  walletToken,
 }: {
   readonly purchase: PublicTicketReceipt;
   readonly settings: TicketConfirmationSettings;
+  readonly walletToken?: string | null | undefined;
 }) {
   const [qrFailedToken, setQrFailedToken] = useState<string | null>(null);
   const events = getBundlePassEvents(purchase);
@@ -382,6 +404,7 @@ export function BundlePassCredentialCard({
         events={events}
         sharedVenue={sharedVenue}
         timezone={purchase.timezone}
+        walletToken={walletToken}
       />
 
       <hr className="admission-ticket__divider admission-ticket__divider--dotted" />

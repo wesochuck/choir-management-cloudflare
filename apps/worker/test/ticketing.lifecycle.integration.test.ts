@@ -269,8 +269,12 @@ describe("Organization ticketing lifecycle", () => {
         .status,
     ).toBe(503);
     const walletStore = stores.getByName("organization-alpha");
-    const orderKey = { organizationId: "organization-alpha", purchaseId: receipt.id };
-    const claim = { ...orderKey, eventIds: [event.id] };
+    const orderKey = {
+      eventId: event.id,
+      organizationId: "organization-alpha",
+      purchaseId: receipt.id,
+    };
+    const claim = orderKey;
     expect(
       (await walletStore.claimTicketWalletPass({ ...claim, organizationId: "organization-bravo" }))
         .state,
@@ -283,6 +287,9 @@ describe("Organization ticketing lifecycle", () => {
     expect(claims.find((result) => result.state === "claimed")?.details).toEqual([
       { id: event.id, details: "A public concert." },
     ]);
+    // A second concert on the same purchase claims independently.
+    const secondEventClaim = { ...orderKey, eventId: "other-concert" };
+    expect((await walletStore.claimTicketWalletPass(secondEventClaim)).state).toBe("claimed");
     const shareUrl = "https://pass.walletwallet.dev/p/test-order";
     await walletStore.finishTicketWalletPass({ ...orderKey, retryAfter: 0 });
     const provider = vi.spyOn(globalThis, "fetch").mockResolvedValue(
@@ -297,17 +304,24 @@ describe("Organization ticketing lifecycle", () => {
         EXTERNAL_EFFECTS_MODE: "sandbox",
         WALLETWALLET_API_KEY: "provider-fixture",
       } as const;
-      const requestWallet = () =>
+      const requestWallet = (body: Record<string, unknown> = { token: first.successToken }) =>
         router.fetch(
           api("tickets.example.test", walletRoute, undefined, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ token: first.successToken }),
+            body: JSON.stringify(body),
           }),
           configuredEnv,
         );
+      expect(
+        (await requestWallet({ eventId: "not-in-order", token: first.successToken })).status,
+      ).toBe(404);
       expect(await (await requestWallet()).json()).toEqual({ shareUrl });
-      expect(await (await requestWallet()).json()).toEqual({ shareUrl });
+      expect(
+        await (await requestWallet({ eventId: event.id, token: first.successToken })).json(),
+      ).toEqual({
+        shareUrl,
+      });
       expect(provider).toHaveBeenCalledTimes(1);
       const payload = provider.mock.calls[0]?.[1]?.body;
       expect(typeof payload).toBe("string");

@@ -2655,6 +2655,23 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
        ON practice_player_links(share_code_digest) WHERE share_code_digest IS NOT NULL`,
     ],
   },
+  {
+    version: 153,
+    statements: [
+      `CREATE TABLE ticket_event_wallet_passes (
+        purchase_id TEXT NOT NULL REFERENCES ticket_purchases(id) ON DELETE CASCADE,
+        event_id TEXT NOT NULL,
+        share_url TEXT,
+        retry_after INTEGER,
+        PRIMARY KEY (purchase_id, event_id)
+      ) STRICT`,
+      `INSERT OR IGNORE INTO ticket_event_wallet_passes (purchase_id, event_id, share_url, retry_after)
+       SELECT p.purchase_id, tp.event_id, p.share_url, p.retry_after
+       FROM ticket_wallet_passes p
+       JOIN ticket_purchases tp ON tp.id = p.purchase_id
+       WHERE tp.bundle_id IS NULL AND tp.event_id IS NOT NULL AND tp.event_id != ''`,
+    ],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

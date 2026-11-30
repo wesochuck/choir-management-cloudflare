@@ -44,6 +44,12 @@ function PrinterIcon() {
   );
 }
 
+function resolveWalletToken(purchase: PublicTicketReceipt, token: string): string | null {
+  return purchase.walletAvailable && purchase.status === "paid" && purchase.scanToken
+    ? token
+    : null;
+}
+
 function resolveReceiptGraphicUrl(
   projection: PublishedOrganizationProjection | null | undefined,
   purchase: PublicTicketReceipt,
@@ -214,6 +220,7 @@ function TicketReceiptContent({
     purchase.doorsOpenTime.trim().length > 0
       ? purchase.doorsOpenTime
       : (matchedPerformance?.doorsOpenTime ?? "");
+  const walletToken = resolveWalletToken(purchase, token);
 
   return (
     <section className="public-section ticket-confirmation-section">
@@ -270,17 +277,20 @@ function TicketReceiptContent({
         {/* Right Column (Desktop) / Primary Admission Focus (Mobile) / Dedicated Print Target */}
         <div className="ticket-confirmation-ticket">
           {purchase.bundleId ? (
-            <BundlePassCredentialCard purchase={purchase} settings={settings} />
-          ) : (
-            <SingleTicketCredentialCard
-              doorsOpenTime={doorsOpenTime}
+            <BundlePassCredentialCard
               purchase={purchase}
               settings={settings}
+              walletToken={walletToken}
             />
-          )}
-
-          {purchase.walletAvailable && purchase.status === "paid" && purchase.scanToken && (
-            <TicketWalletButton token={token} />
+          ) : (
+            <>
+              <SingleTicketCredentialCard
+                doorsOpenTime={doorsOpenTime}
+                purchase={purchase}
+                settings={settings}
+              />
+              {walletToken && <TicketWalletButton eventId={purchase.eventId} token={walletToken} />}
+            </>
           )}
 
           {/* Dedicated mobile print action immediately below the ticket card */}

@@ -131,6 +131,63 @@ const populatedUpgrades = [
       expect(plan.detail).toContain("idx_practice_player_links_share_code");
     },
   },
+  {
+    version: 153,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      sql.exec(
+        `INSERT INTO ticket_purchases
+          (id, checkout_request_id, event_id, event_title, event_starts_at, event_timezone,
+           bundle_id, bundle_title, buyer_name, buyer_email, quantity, unit_price_cents,
+           fee_cents, amount_paid_cents, currency, provider_session_id, status,
+           created_at, updated_at)
+         VALUES
+          ('purchase-single', 'req-single', 'event-1', 'Winter Concert', '2026-12-12T00:00:00Z',
+           'America/New_York', NULL, '', 'Pat', 'pat@example.test', 1, 2000, 0, 2000, 'usd',
+           'sess-single', 'paid', '2026-01-01', '2026-01-01'),
+          ('purchase-bundle', 'req-bundle', 'event-1', 'Winter Concert', '2026-12-12T00:00:00Z',
+           'America/New_York', 'bundle-1', 'Season Pass', 'Sam', 'sam@example.test', 2, 5000, 0,
+           10000, 'usd', 'sess-bundle', 'paid', '2026-01-01', '2026-01-01')`,
+      );
+      sql.exec(
+        `INSERT INTO ticket_wallet_passes (purchase_id, share_url, retry_after) VALUES
+          ('purchase-single', 'https://pass.walletwallet.dev/p/single', NULL),
+          ('purchase-bundle', 'https://pass.walletwallet.dev/p/old-bundle', NULL)`,
+      );
+      upgrade();
+      expect(
+        sql
+          .exec(
+            "SELECT purchase_id, event_id, share_url FROM ticket_event_wallet_passes ORDER BY purchase_id, event_id",
+          )
+          .toArray(),
+      ).toEqual([
+        {
+          event_id: "event-1",
+          purchase_id: "purchase-single",
+          share_url: "https://pass.walletwallet.dev/p/single",
+        },
+      ]);
+      // Rollback compatibility: legacy table remains readable and writable by the prior Worker version.
+      sql.exec(
+        "UPDATE ticket_wallet_passes SET share_url = 'https://pass.walletwallet.dev/p/legacy' WHERE purchase_id = 'purchase-single'",
+      );
+      sql.exec(
+        `INSERT INTO ticket_event_wallet_passes (purchase_id, event_id, share_url) VALUES
+          ('purchase-bundle', 'event-1', 'https://pass.walletwallet.dev/p/b1'),
+          ('purchase-bundle', 'event-2', 'https://pass.walletwallet.dev/p/b2')`,
+      );
+      expect(
+        sql
+          .exec(
+            "SELECT event_id, share_url FROM ticket_event_wallet_passes WHERE purchase_id = 'purchase-bundle' ORDER BY event_id",
+          )
+          .toArray(),
+      ).toEqual([
+        { event_id: "event-1", share_url: "https://pass.walletwallet.dev/p/b1" },
+        { event_id: "event-2", share_url: "https://pass.walletwallet.dev/p/b2" },
+      ]);
+    },
+  },
 ];
 
 afterEach(async () => {

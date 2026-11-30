@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { issueWalletPass, walletPassBody } from "./ticketWallet";
+import { issueWalletPass, resolveWalletPassEvent, walletPassBody } from "./ticketWallet";
 
 const event = {
   id: "concert",
@@ -10,66 +10,121 @@ const event = {
   venueAddress: "10 Main St",
   venueName: "Concert Hall",
 };
-const second = { ...event, id: "encore", title: "Encore", doorsOpenTime: "", venueName: "Annex" };
+const second = {
+  ...event,
+  id: "encore",
+  title: "Encore",
+  startsAt: "2026-02-14T23:00:00Z",
+  doorsOpenTime: "",
+  venueName: "Annex",
+};
+const bundleOrder = {
+  ...event,
+  eventId: event.id,
+  eventTitle: event.title,
+  eventStartsAt: event.startsAt,
+  timezone: "America/New_York",
+  bundleTitle: "Fall season",
+  quantity: 3,
+  includedEvents: [event, second],
+};
 const body = walletPassBody(
-  {
-    ...event,
-    eventId: event.id,
-    eventTitle: event.title,
-    eventStartsAt: event.startsAt,
-    timezone: "America/New_York",
-    bundleTitle: "Fall season",
-    quantity: 3,
-    includedEvents: [event, second],
-  },
+  bundleOrder,
+  event,
   "signed-admission",
   "Community Choir",
-  [{ id: event.id, details: "**Parking** in the west lot.\nGeneral seating." }],
+  "**Parking** in the west lot.\nGeneral seating.",
 );
 
 afterEach(() => vi.unstubAllGlobals());
 describe("wallet ticket issuance", () => {
-  it("uses the order QR and labels each performance's local times, venue and public instructions", () => {
+  it("resolves single-concert orders with or without eventId and requires a valid eventId for multi-concert bundles", () => {
+    const singleOrder = {
+      ...event,
+      bundleTitle: "",
+      eventId: event.id,
+      eventStartsAt: event.startsAt,
+      eventTitle: event.title,
+      includedEvents: [],
+      quantity: 1,
+      timezone: "America/New_York",
+    };
+    expect(resolveWalletPassEvent(singleOrder)).toEqual(event);
+    expect(resolveWalletPassEvent(singleOrder, event.id)).toEqual(event);
+    expect(resolveWalletPassEvent(singleOrder, "other")).toBeNull();
+
+    expect(resolveWalletPassEvent(bundleOrder)).toBeNull();
+    expect(resolveWalletPassEvent(bundleOrder, second.id)).toEqual(second);
+    expect(resolveWalletPassEvent(bundleOrder, "other")).toBeNull();
+  });
+
+  it("builds a per-concert pass with the concert title, local time, pass name, expiration, and public instructions", () => {
     expect(body).toMatchObject({
       barcodeValue: "signed-admission",
+      expirationDate: "2025-11-02T23:30:00.000Z",
       logoText: "Community Choir",
       headerFields: [{ label: "Admits", value: "3" }],
+      primaryFields: [{ label: "Admission", value: "Fall concert" }],
+      secondaryFields: [
+        { label: "Starts", value: expect.stringContaining("7:30 PM") },
+        { label: "Pass", value: "Fall season" },
+      ],
     });
+    expect(body.backFields).toHaveLength(1);
     expect(body.backFields[0]?.value).toContain("7:30 PM");
     expect(body.backFields[0]?.value).toContain(
       "Doors open 6:30 PM\nConcert Hall\n10 Main St\nParking in the west lot.\nGeneral seating.",
     );
-    expect(body.backFields[1]?.value).not.toMatch(/Parking|Doors open/);
+
+    const secondPass = walletPassBody(
+      bundleOrder,
+      second,
+      "signed-admission",
+      "Community Choir",
+      "",
+    );
+    expect(secondPass.primaryFields).toEqual([{ label: "Admission", value: "Encore" }]);
+    expect(secondPass.expirationDate).toBe("2026-02-15T23:00:00.000Z");
+    expect(secondPass.backFields[0]?.value).not.toMatch(/Parking|Doors open/);
   });
 
-  it("enforces WalletWallet field length and back-field count limits", () => {
+  it("omits the Pass secondary field for single-concert orders", () => {
+    const single = walletPassBody(
+      {
+        bundleTitle: "",
+        quantity: 1,
+        timezone: "America/New_York",
+      },
+      event,
+      "signed-admission",
+      "Community Choir",
+      "",
+    );
+    expect(single.expirationDate).toBe("2025-11-02T23:30:00.000Z");
+    expect(single.secondaryFields).toHaveLength(1);
+    expect(single.secondaryFields[0]?.label).toBe("Starts");
+  });
+
+  it("enforces WalletWallet field length limits", () => {
     const longOrg = "A".repeat(100);
-    const longTitle = "B".repeat(120);
+    const longTitle = "B".repeat(300);
     const longDetails = "C".repeat(600);
-    const includedEvents = Array.from({ length: 12 }, (_, index) => ({
-      ...event,
-      id: `concert-${String(index)}`,
-      title: `${longTitle}-${String(index)}`,
-    }));
     const constrained = walletPassBody(
       {
-        ...event,
         bundleTitle: "D".repeat(300),
-        eventId: event.id,
-        eventStartsAt: event.startsAt,
-        eventTitle: longTitle,
-        includedEvents,
         quantity: 2,
         timezone: "America/New_York",
       },
+      { ...event, title: longTitle },
       "signed-admission",
       longOrg,
-      includedEvents.map((item) => ({ id: item.id, details: longDetails })),
+      longDetails,
     );
     expect(constrained.logoText.length).toBeLessThanOrEqual(64);
     expect(constrained.organizationName.length).toBeLessThanOrEqual(64);
     expect(constrained.primaryFields[0]?.value.length).toBeLessThanOrEqual(256);
-    expect(constrained.backFields).toHaveLength(10);
+    expect(constrained.secondaryFields[1]?.value.length).toBeLessThanOrEqual(256);
+    expect(constrained.backFields).toHaveLength(1);
     for (const field of constrained.backFields) {
       expect(field.label.length).toBeLessThanOrEqual(64);
       expect(field.value.length).toBeLessThanOrEqual(256);
