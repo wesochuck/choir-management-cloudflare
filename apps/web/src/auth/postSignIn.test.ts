@@ -8,7 +8,6 @@ import type {
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  determinePostSignInPath,
   isOrganizationHost,
   safePlatformContinuation,
   isAuthenticatedRoute,
@@ -180,10 +179,10 @@ describe("isKnownAuthenticatedRoute & isPrivilegedRoute", () => {
   });
 });
 
-describe("determinePostSignInPath", () => {
+describe("resolvePostSignInResolution route selection", () => {
   it("lands a website-only invitee in the website editor even with an unrelated return path", async () => {
     await expect(
-      determinePostSignInPath({
+      resolvePostSignInResolution({
         currentPathname: "/login",
         getAuthStatus: async () => ({
           ...(await mockAuthStatus("member")()),
@@ -194,176 +193,176 @@ describe("determinePostSignInPath", () => {
         hostname: "alpha.example.test",
         search: "?returnTo=%2Fadmin%2Froster",
       }),
-    ).resolves.toBe("/admin/website");
+    ).resolves.toMatchObject({ landing: { kind: "navigate", path: "/admin/website" } });
   });
 
   it("routes an organization administrator to /admin when logging in from /login", async () => {
-    const nextPath = await determinePostSignInPath({
+    const { landing } = await resolvePostSignInResolution({
       currentPathname: "/login",
       getAuthStatus: mockAuthStatus("administrator"),
     });
-    expect(nextPath).toBe("/admin");
+    expect(landing).toEqual({ kind: "navigate", path: "/admin" });
   });
 
   it("routes an organization owner to /admin when logging in from /login", async () => {
-    const nextPath = await determinePostSignInPath({
+    const { landing } = await resolvePostSignInResolution({
       currentPathname: "/login",
       getAuthStatus: mockAuthStatus("owner"),
     });
-    expect(nextPath).toBe("/admin");
+    expect(landing).toEqual({ kind: "navigate", path: "/admin" });
   });
 
   it("routes a regular member to /dashboard when logging in from /login", async () => {
-    const nextPath = await determinePostSignInPath({
+    const { landing } = await resolvePostSignInResolution({
       currentPathname: "/login",
       getAuthStatus: mockAuthStatus("member"),
       ...noPlatformDeps,
     });
-    expect(nextPath).toBe("/dashboard");
+    expect(landing).toEqual({ kind: "navigate", path: "/dashboard" });
   });
 
   it("routes an organization administrator to /admin when logging in from /dashboard", async () => {
-    const nextPath = await determinePostSignInPath({
+    const { landing } = await resolvePostSignInResolution({
       currentPathname: "/dashboard",
       getAuthStatus: mockAuthStatus("administrator"),
     });
-    expect(nextPath).toBe("/admin");
+    expect(landing).toEqual({ kind: "navigate", path: "/admin" });
   });
 
   it("routes a member to /dashboard when logging in from /dashboard", async () => {
-    const nextPath = await determinePostSignInPath({
+    const { landing } = await resolvePostSignInResolution({
       currentPathname: "/dashboard",
       getAuthStatus: mockAuthStatus("member"),
       ...noPlatformDeps,
     });
-    expect(nextPath).toBe("/dashboard");
+    expect(landing).toEqual({ kind: "navigate", path: "/dashboard" });
   });
 
   it("falls back to /dashboard on non-tenant base platform where auth status returns 404", async () => {
-    const nextPath = await determinePostSignInPath({
+    const { landing } = await resolvePostSignInResolution({
       currentPathname: "/login",
       getAuthStatus: mockFailedAuthStatus(),
       ...baseHostDeps,
     });
-    expect(nextPath).toBe("/dashboard");
+    expect(landing).toEqual({ kind: "navigate", path: "/dashboard" });
   });
 
-  it("returns to the retry entry when request aborts due to timeout", async () => {
-    const nextPath = await determinePostSignInPath({
+  it("reports an unavailable landing when the request aborts due to timeout", async () => {
+    const { landing } = await resolvePostSignInResolution({
       currentPathname: "/login",
       getAuthStatus: mockAbortedAuthStatus(),
     });
-    expect(nextPath).toBe("/login");
+    expect(landing).toEqual({ kind: "unavailable" });
   });
 
   it("preserves a valid returnTo relative query parameter for admins", async () => {
-    const nextPath = await determinePostSignInPath({
+    const { landing } = await resolvePostSignInResolution({
       currentPathname: "/login",
       getAuthStatus: mockAuthStatus("administrator"),
       search: "?returnTo=/admin/roster?section=settings",
     });
-    expect(nextPath).toBe("/admin/roster?section=settings");
+    expect(landing).toEqual({ kind: "navigate", path: "/admin/roster?section=settings" });
   });
 
   it("preserves a valid member returnTo relative query parameter for members", async () => {
-    const nextPath = await determinePostSignInPath({
+    const { landing } = await resolvePostSignInResolution({
       currentPathname: "/login",
       getAuthStatus: mockAuthStatus("member"),
       ...noPlatformDeps,
       search: "?returnTo=/practice",
     });
-    expect(nextPath).toBe("/practice");
+    expect(landing).toEqual({ kind: "navigate", path: "/practice" });
   });
 
   it("role-gates admin returnTo away from non-admin members to /dashboard", async () => {
-    const nextPath = await determinePostSignInPath({
+    const { landing } = await resolvePostSignInResolution({
       currentPathname: "/login",
       getAuthStatus: mockAuthStatus("member"),
       ...noPlatformDeps,
       search: "?returnTo=/admin/roster?section=settings",
     });
-    expect(nextPath).toBe("/dashboard");
+    expect(landing).toEqual({ kind: "navigate", path: "/dashboard" });
   });
 
   it("role-gates platform returnTo away from non-admin members to /dashboard", async () => {
-    const nextPath = await determinePostSignInPath({
+    const { landing } = await resolvePostSignInResolution({
       currentPathname: "/login",
       getAuthStatus: mockAuthStatus("member"),
       ...noPlatformDeps,
       search: "?returnTo=/platform",
     });
-    expect(nextPath).toBe("/dashboard");
+    expect(landing).toEqual({ kind: "navigate", path: "/dashboard" });
   });
 
   it("ignores protocol-relative and external returnTo targets", async () => {
-    const nextPath = await determinePostSignInPath({
+    const { landing } = await resolvePostSignInResolution({
       currentPathname: "/login",
       getAuthStatus: mockAuthStatus("administrator"),
       search: "?returnTo=//attacker.test/phish",
     });
-    expect(nextPath).toBe("/admin");
+    expect(landing).toEqual({ kind: "navigate", path: "/admin" });
   });
 
   it("ignores backslash returnTo targets", async () => {
-    const nextPath = await determinePostSignInPath({
+    const { landing } = await resolvePostSignInResolution({
       currentPathname: "/login",
       getAuthStatus: mockAuthStatus("administrator"),
       search: "?returnTo=/\\attacker.test",
     });
-    expect(nextPath).toBe("/admin");
+    expect(landing).toEqual({ kind: "navigate", path: "/admin" });
   });
 
   it("ignores URL-encoded backslash returnTo targets", async () => {
-    const nextPath = await determinePostSignInPath({
+    const { landing } = await resolvePostSignInResolution({
       currentPathname: "/login",
       getAuthStatus: mockAuthStatus("administrator"),
       search: "?returnTo=/%5cattacker.test",
     });
-    expect(nextPath).toBe("/admin");
+    expect(landing).toEqual({ kind: "navigate", path: "/admin" });
   });
 
   it("ignores returnTo targets containing control characters", async () => {
-    const nextPath = await determinePostSignInPath({
+    const { landing } = await resolvePostSignInResolution({
       currentPathname: "/login",
       getAuthStatus: mockAuthStatus("administrator"),
       search: "?returnTo=/admin\nSet-Cookie:bad",
     });
-    expect(nextPath).toBe("/admin");
+    expect(landing).toEqual({ kind: "navigate", path: "/admin" });
   });
 
   it("ignores returnTo targets pointing to unknown routes", async () => {
-    const nextPath = await determinePostSignInPath({
+    const { landing } = await resolvePostSignInResolution({
       currentPathname: "/login",
       getAuthStatus: mockAuthStatus("administrator"),
       search: "?returnTo=/adminfoo",
     });
-    expect(nextPath).toBe("/admin");
+    expect(landing).toEqual({ kind: "navigate", path: "/admin" });
   });
 
   it("preserves deep links to authenticated admin sub-routes for admins", async () => {
-    const nextPath = await determinePostSignInPath({
+    const { landing } = await resolvePostSignInResolution({
       currentPathname: "/admin/events",
       getAuthStatus: mockAuthStatus("administrator"),
     });
-    expect(nextPath).toBe("/admin/events");
+    expect(landing).toEqual({ kind: "navigate", path: "/admin/events" });
   });
 
   it("does not preserve deep links to admin sub-routes for members (routes to /dashboard)", async () => {
-    const nextPath = await determinePostSignInPath({
+    const { landing } = await resolvePostSignInResolution({
       currentPathname: "/admin/events",
       getAuthStatus: mockAuthStatus("member"),
       ...noPlatformDeps,
     });
-    expect(nextPath).toBe("/dashboard");
+    expect(landing).toEqual({ kind: "navigate", path: "/dashboard" });
   });
 
   it("preserves deep links to authenticated member sub-routes for members", async () => {
-    const nextPath = await determinePostSignInPath({
+    const { landing } = await resolvePostSignInResolution({
       currentPathname: "/schedule",
       getAuthStatus: mockAuthStatus("member"),
       ...noPlatformDeps,
     });
-    expect(nextPath).toBe("/schedule");
+    expect(landing).toEqual({ kind: "navigate", path: "/schedule" });
   });
 });
 

@@ -533,23 +533,3 @@ export async function resolvePostSignInLanding(
 ): Promise<PostSignInLanding> {
   return (await resolvePostSignInResolution(options)).landing;
 }
-
-/**
- * String-returning compatibility wrapper. `no_access` maps to the
- * choose-an-Organization recovery and `unavailable` to the retry entry
- * for legacy callers; new code should use `resolvePostSignInLanding`.
- */
-export async function determinePostSignInPath(
-  options: DeterminePostSignInPathOptions,
-): Promise<string> {
-  const landing = await resolvePostSignInLanding(options);
-  switch (landing.kind) {
-    case "navigate":
-    case "verification":
-      return landing.path;
-    case "no_access":
-      return "/account/organizations";
-    case "unavailable":
-      return "/login";
-  }
-}

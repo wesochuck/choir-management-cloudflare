@@ -33,9 +33,6 @@ export type MessageStatusFilter =
 
 export type MessageOriginFilter = "all" | "manual" | "automated";
 
-/** @deprecated Use MessageStatusFilter and MessageOriginFilter instead */
-export type MessageFilter = MessageStatusFilter;
-
 export type UnifiedCommunicationItem =
   | {
       readonly automated: boolean;
