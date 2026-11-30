@@ -5,7 +5,7 @@ import {
   getOrganizationBranding,
   updateOrganizationBranding,
   uploadPrivateOrganizationFile,
-} from "../auth/api";
+} from "../api";
 import { usePersistedDraft } from "../persistence";
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;

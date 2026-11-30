@@ -7,7 +7,7 @@ import {
   listPlatformEmailSuppressions,
   releaseLocalPlatformEmailSuppression,
   releasePlatformEmailSuppression,
-} from "../auth/api";
+} from "../api";
 
 type FilterStatus = "active" | "all";
 type LocalSuppression = PlatformEmailSuppression["localSuppressions"][number];

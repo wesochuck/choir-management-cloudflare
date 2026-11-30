@@ -2,7 +2,7 @@ import { ConfirmDialog } from "@choir/ui";
 import type { CalendarFeedUrlsResponse } from "@choir/contracts";
 import { useEffect, useState } from "react";
 
-import { getCalendarFeedUrls, resetCalendarFeedUrls } from "../auth/api";
+import { getCalendarFeedUrls, resetCalendarFeedUrls } from "../api";
 import { OrganizationFeatureIcon } from "./organizationFeatures/OrganizationFeatureIcon";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
 

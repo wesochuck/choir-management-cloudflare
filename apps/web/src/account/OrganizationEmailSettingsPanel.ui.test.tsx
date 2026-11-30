@@ -5,14 +5,14 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import type { OrganizationEmailSettings } from "@choir/contracts";
 import { OrganizationEmailSettingsPanel } from "./OrganizationEmailSettingsPanel";
 
-vi.mock("../auth/api", () => ({
+vi.mock("../api", () => ({
   AuthApiError: class AuthApiError extends Error {},
   getOrganizationEmailSettings: vi.fn(),
   updateOrganizationEmailSettings: vi.fn(),
   verifyOrganizationEmailDomain: vi.fn(),
 }));
 
-import { getOrganizationEmailSettings } from "../auth/api";
+import { getOrganizationEmailSettings } from "../api";
 
 const MOCK_SETTINGS: OrganizationEmailSettings = {
   customDomain: "choir.example.com",

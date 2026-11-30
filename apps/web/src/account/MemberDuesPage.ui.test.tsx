@@ -4,10 +4,10 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
-import { AuthApiError, createMyDuesCheckout, getMyDues } from "../auth/api";
+import { AuthApiError, createMyDuesCheckout, getMyDues } from "../api";
 import { MemberDuesPage } from "./MemberDuesPage";
 
-vi.mock("../auth/api", () => ({
+vi.mock("../api", () => ({
   AuthApiError: class extends Error {},
   getMyDues: vi.fn(),
   createMyDuesCheckout: vi.fn(),

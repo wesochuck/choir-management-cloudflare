@@ -1,7 +1,7 @@
 import { transactionProcessingFeeCents } from "@choir/domain";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { AuthApiError, createMyDuesCheckout, getMyDues } from "../auth/api";
+import { AuthApiError, createMyDuesCheckout, getMyDues } from "../api";
 import type { DuesRecord, Season, TransactionFeeSettings } from "@choir/contracts";
 
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";

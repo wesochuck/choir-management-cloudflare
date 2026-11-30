@@ -1,29 +1,21 @@
-import type * as apiModule from "../api";
 import * as singerApi from "../api/singer";
-import * as api from "../auth/api";
+import * as api from "../api";
 import { MemberPracticeView } from "./MemberPracticeView";
 
 vi.mock("../api/singer", () => ({
   getMySchedule: vi.fn(),
 }));
 
-vi.mock("../auth/api", async (importOriginal) => {
-  const actual = await importOriginal<typeof api>();
-  return {
-    ...actual,
-    listOrganizationEvents: vi.fn(),
-    listSingerLearningTracks: vi.fn(),
-  };
-});
-
 const mockApiGetMemberProfile = vi.fn((): Promise<unknown> =>
   Promise.reject(new Error("no session")),
 );
 
 vi.mock("../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof apiModule>();
+  const actual = await importOriginal<typeof api>();
   return {
     ...actual,
+    listOrganizationEvents: vi.fn(),
+    listSingerLearningTracks: vi.fn(),
     getMemberProfile: () => mockApiGetMemberProfile(),
   };
 });

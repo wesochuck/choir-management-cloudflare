@@ -4,7 +4,7 @@ import type {
 } from "@choir/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { previewOrganizationRosterAutomation } from "../auth/api";
+import { previewOrganizationRosterAutomation } from "../api";
 
 export type RosterPreviewState =
   | { readonly status: "idle" }

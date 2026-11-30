@@ -9,14 +9,14 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PersistedDraftReturn } from "../persistence";
-import * as api from "../auth/api";
+import * as api from "../api";
 import { RosterAutomationSettings } from "./RosterAutomationSettings";
 import {
   rosterConfigurationDraftContext,
   type RosterConfigurationDraftContextValue,
 } from "./rosterConfigurationDraftContext";
 
-vi.mock("../auth/api", async (importOriginal) => {
+vi.mock("../api", async (importOriginal) => {
   const actual = await importOriginal<typeof api>();
   return {
     ...actual,

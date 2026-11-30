@@ -4,7 +4,7 @@ import { normalizeSetListDuration } from "@choir/domain";
 import { Dialog, DialogClose } from "@choir/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { AuthApiError, getMySchedule, getMemberPracticeLink, setMyEventRsvp } from "../auth/api";
+import { AuthApiError, getMySchedule, getMemberPracticeLink, setMyEventRsvp } from "../api";
 import { MemberEventCard } from "./MemberEventCard";
 import { CalendarSubscription } from "./CalendarSubscription";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";

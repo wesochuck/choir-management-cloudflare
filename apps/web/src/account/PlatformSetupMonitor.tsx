@@ -1,7 +1,7 @@
 import type { PlatformSetupCheck, PlatformSetupStatusResponse } from "@choir/contracts";
 import { useEffect, useState } from "react";
 
-import { getPlatformSetupStatus } from "../auth/api";
+import { getPlatformSetupStatus } from "../api";
 
 type MonitorState =
   | { readonly status: "error" }

@@ -1,7 +1,7 @@
 import type { AccountOrganization, AuthSession, CurrentAuthSession } from "@choir/contracts";
 import { useEffect, useState } from "react";
 
-import { listAccountOrganizations, listActiveSessions, revokeSession, signOut } from "../auth/api";
+import { listAccountOrganizations, listActiveSessions, revokeSession, signOut } from "../api";
 
 interface AccountViewProps {
   readonly currentSession: NonNullable<CurrentAuthSession>;

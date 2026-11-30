@@ -1,7 +1,7 @@
 import type { OrganizationSeatingChart, SingerEvent, SingerSeatingProfile } from "@choir/contracts";
 import { useEffect, useState } from "react";
 
-import { getMyEventSeating, getMySchedule } from "../auth/api";
+import { getMyEventSeating, getMySchedule } from "../api";
 
 function seatDetail(
   profile: SingerSeatingProfile | null | undefined,

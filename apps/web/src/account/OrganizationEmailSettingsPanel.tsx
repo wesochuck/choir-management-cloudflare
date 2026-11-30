@@ -6,7 +6,7 @@ import {
   getOrganizationEmailSettings,
   updateOrganizationEmailSettings,
   verifyOrganizationEmailDomain,
-} from "../auth/api";
+} from "../api";
 import { usePersistedDraft } from "../persistence";
 
 function DnsChecklist({

@@ -9,7 +9,7 @@ import {
   getOrganizationProviderStatus,
   getOrganizationStripeConnectStatus,
   startOrganizationStripeConnectOnboarding,
-} from "../auth/api";
+} from "../api";
 
 type ProviderStatusState =
   | { readonly status: "error" }

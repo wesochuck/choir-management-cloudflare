@@ -2,7 +2,7 @@ import type { OrganizationEvent, TicketScanResult } from "@choir/contracts";
 import { Dialog } from "@choir/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { AuthApiError, validateTicketScan } from "../auth/api";
+import { AuthApiError, validateTicketScan } from "../api";
 
 const storageKey = "ticket-scan-event-id";
 const historySize = 50;

@@ -1,12 +1,7 @@
 import type { MemberDashboardResponse } from "@choir/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import {
-  AuthApiError,
-  getMemberDashboard,
-  getMemberPracticeLink,
-  setMyEventRsvp,
-} from "../auth/api";
+import { AuthApiError, getMemberDashboard, getMemberPracticeLink, setMyEventRsvp } from "../api";
 import { MemberConcertHero } from "./components/MemberConcertHero";
 import {
   DashboardInitialState,

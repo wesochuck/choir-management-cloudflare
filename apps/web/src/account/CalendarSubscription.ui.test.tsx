@@ -3,10 +3,10 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as api from "../auth/api";
+import * as api from "../api";
 import { CalendarSubscription } from "./CalendarSubscription";
 
-vi.mock("../auth/api", async (importOriginal) => {
+vi.mock("../api", async (importOriginal) => {
   const actual = await importOriginal<typeof api>();
   return {
     ...actual,

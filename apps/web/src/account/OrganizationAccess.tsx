@@ -9,7 +9,7 @@ import {
   setOrganizationMfaPolicy,
   verifyAccountTotpEnrollment,
   verifyOrganizationMfa,
-} from "../auth/api";
+} from "../api";
 import { OrganizationInvitations } from "./OrganizationInvitations";
 
 type AccessState =

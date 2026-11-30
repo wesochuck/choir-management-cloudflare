@@ -13,7 +13,7 @@ import type {
 } from "@choir/contracts";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { getOrganizationDashboardSummary, listOrganizationAuditions } from "../auth/api";
+import { getOrganizationDashboardSummary, listOrganizationAuditions } from "../api";
 import { routeHasModule } from "./components/AuthenticatedShell/utils";
 import { QuickSearchTrigger } from "./components/CommandPalette";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";

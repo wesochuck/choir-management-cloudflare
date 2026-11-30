@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrganizationMusicLibrarySettings, OrganizationMusicPiece } from "@choir/contracts";
 import { MusicLibrarySettingsPage } from "./MusicLibrarySettingsPage";
 
-vi.mock("../auth/api", () => ({
+vi.mock("../api", () => ({
   AuthApiError: class AuthApiError extends Error {},
   batchAddOrganizationMusicGenres: vi.fn(),
   deleteOrganizationMusicGenre: vi.fn(),
@@ -21,7 +21,7 @@ import {
   getOrganizationMusicLibrarySettings,
   listOrganizationMusic,
   renameOrganizationMusicGenre,
-} from "../auth/api";
+} from "../api";
 
 const MOCK_SETTINGS: OrganizationMusicLibrarySettings = {
   defaultPageSize: 100,

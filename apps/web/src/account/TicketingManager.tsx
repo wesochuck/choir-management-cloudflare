@@ -35,7 +35,7 @@ import {
   saveOrganizationDiscountCode,
   updateOrganizationTicketConfirmationSettings,
   uploadPrivateOrganizationFile,
-} from "../auth/api";
+} from "../api";
 import { BundleOrdersPanel } from "./components/Ticketing/BundleOrdersPanel";
 import { BundlePanel } from "./components/Ticketing/BundlePanel";
 import { ConfirmationPanel } from "./components/Ticketing/ConfirmationPanel";

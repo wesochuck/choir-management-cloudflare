@@ -12,7 +12,7 @@ import {
   listOrganizationSeasons,
   refundOrganizationDues,
   updateOrganizationSeason,
-} from "../auth/api";
+} from "../api";
 import { DeleteSeasonDialog } from "./components/SeasonsManager/DeleteSeasonDialog";
 import { DuesTab } from "./components/SeasonsManager/DuesTab";
 import { SeasonDialog } from "./components/SeasonsManager/SeasonDialog";

@@ -5,7 +5,7 @@ import {
   getOrganizationRosterConfiguration,
   listOrganizationProfiles,
   updateOrganizationRosterConfiguration,
-} from "../auth/api";
+} from "../api";
 import { usePersistedDraft } from "../persistence";
 import { useOrganizationTerminology } from "./organizationTerminologyContext";
 import {

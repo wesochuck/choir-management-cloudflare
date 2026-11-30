@@ -3,26 +3,18 @@ import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as authApi from "../auth/api";
 import * as api from "../api";
 import { SaveBar, SaveCoordinatorProvider } from "../persistence";
 import { PublicWebsiteManager } from "./PublicWebsiteManager";
 
-vi.mock("../auth/api", async (importOriginal) => {
-  const actual = await importOriginal<typeof authApi>();
+vi.mock("../api", async (importOriginal) => {
+  const actual = await importOriginal<typeof api>();
   return {
     ...actual,
     getOrganizationPublicWebsiteSettings: vi.fn(),
     getPublishedOrganizationProjection: vi.fn(),
     publishOrganizationPublicWebsite: vi.fn(),
     updateOrganizationPublicWebsiteSettings: vi.fn(),
-  };
-});
-
-vi.mock("../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof api>();
-  return {
-    ...actual,
     createOrganizationPublicDocument: vi.fn(),
     deleteOrganizationPublicDocument: vi.fn(),
     deletePrivateOrganizationFile: vi.fn(),
@@ -52,10 +44,10 @@ const defaultSettings: PublicWebsiteSettings = {
 
 describe("PublicWebsiteManager website publication readiness (#199, #255)", () => {
   beforeEach(() => {
-    vi.mocked(authApi.getOrganizationPublicWebsiteSettings).mockReset();
-    vi.mocked(authApi.getPublishedOrganizationProjection).mockReset();
-    vi.mocked(authApi.publishOrganizationPublicWebsite).mockReset();
-    vi.mocked(authApi.updateOrganizationPublicWebsiteSettings).mockReset();
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockReset();
+    vi.mocked(api.getPublishedOrganizationProjection).mockReset();
+    vi.mocked(api.publishOrganizationPublicWebsite).mockReset();
+    vi.mocked(api.updateOrganizationPublicWebsiteSettings).mockReset();
     vi.mocked(api.listOrganizationPublicDocuments).mockReset();
     vi.mocked(api.listOrganizationPublicDocuments).mockResolvedValue([]);
     vi.mocked(api.createOrganizationPublicDocument).mockReset();
@@ -67,7 +59,7 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
 
   it("hides and restores the preview without changing drafts, page, or device", async () => {
     const user = userEvent.setup();
-    vi.mocked(authApi.getOrganizationPublicWebsiteSettings).mockResolvedValue({
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue({
       ...defaultSettings,
       historyText: "Our history",
     });
@@ -100,10 +92,10 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
     ).toHaveAttribute("aria-pressed", "true");
     expect(body).toHaveValue(value);
     expect(screen.getByRole("combobox", { name: "Page" })).toHaveValue("legacy-history");
-    expect(authApi.updateOrganizationPublicWebsiteSettings).not.toHaveBeenCalled();
+    expect(api.updateOrganizationPublicWebsiteSettings).not.toHaveBeenCalled();
   });
   it("shows compact unpublished state without a readiness checklist", async () => {
-    vi.mocked(authApi.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
     render(
       <SaveCoordinatorProvider>
         <PublicWebsiteManager enabled />
@@ -127,8 +119,8 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
 
   it("saves Google Ads tracking and retains it across editor tabs", async () => {
     const user = userEvent.setup();
-    vi.mocked(authApi.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
-    vi.mocked(authApi.updateOrganizationPublicWebsiteSettings).mockResolvedValue({
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
+    vi.mocked(api.updateOrganizationPublicWebsiteSettings).mockResolvedValue({
       ...defaultSettings,
       googleAdsTagId: "AW-123456789",
       googleAdsConversionLabel: "Ticket_purchase-1",
@@ -152,7 +144,7 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
     expect(screen.getByLabelText("Google Ads tag ID")).toHaveValue("AW-123456789");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => {
-      expect(authApi.updateOrganizationPublicWebsiteSettings).toHaveBeenCalledWith(
+      expect(api.updateOrganizationPublicWebsiteSettings).toHaveBeenCalledWith(
         expect.objectContaining({
           googleAdsTagId: "AW-123456789",
           googleAdsConversionLabel: "Ticket_purchase-1",
@@ -164,8 +156,8 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
 
   it("edits the public menu option under Labels & navigation and preserves it across tabs and saving", async () => {
     const user = userEvent.setup();
-    vi.mocked(authApi.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
-    vi.mocked(authApi.updateOrganizationPublicWebsiteSettings).mockResolvedValueOnce({
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
+    vi.mocked(api.updateOrganizationPublicWebsiteSettings).mockResolvedValueOnce({
       ...defaultSettings,
       showBrandingHeaderFooter: true,
       draftRevision: 1,
@@ -189,7 +181,7 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
     expect(screen.getByRole("checkbox", { name: label })).toBeChecked();
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => {
-      expect(authApi.updateOrganizationPublicWebsiteSettings).toHaveBeenCalledWith(
+      expect(api.updateOrganizationPublicWebsiteSettings).toHaveBeenCalledWith(
         expect.objectContaining({ showBrandingHeaderFooter: true }),
       );
     });
@@ -197,7 +189,7 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
   });
 
   it("does not claim a saved published version is verified live", async () => {
-    vi.mocked(authApi.getOrganizationPublicWebsiteSettings).mockResolvedValue({
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue({
       ...defaultSettings,
       publicationVersion: 3,
     });
@@ -214,12 +206,12 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
 
   it("publishes and confirms live version after successful projection verification", async () => {
     const user = userEvent.setup();
-    vi.mocked(authApi.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
-    vi.mocked(authApi.publishOrganizationPublicWebsite).mockResolvedValue({
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
+    vi.mocked(api.publishOrganizationPublicWebsite).mockResolvedValue({
       publishedAt: "2026-10-15T00:00:00.000Z",
       version: 1,
     });
-    vi.mocked(authApi.getPublishedOrganizationProjection).mockResolvedValue({
+    vi.mocked(api.getPublishedOrganizationProjection).mockResolvedValue({
       generatedAt: "2026-10-15T00:00:00.000Z",
       organizationId: "organization-alpha",
       payload: {
@@ -256,8 +248,8 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
     const publishButton = screen.getByRole("button", { name: "Publish saved draft" });
     await user.click(publishButton);
 
-    expect(authApi.publishOrganizationPublicWebsite).toHaveBeenCalledTimes(1);
-    expect(authApi.getPublishedOrganizationProjection).toHaveBeenCalledWith(undefined, {
+    expect(api.publishOrganizationPublicWebsite).toHaveBeenCalledTimes(1);
+    expect(api.getPublishedOrganizationProjection).toHaveBeenCalledWith(undefined, {
       bypassCache: true,
     });
 
@@ -270,13 +262,13 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
 
   it("shows warning and allows retrying verification when initial projection verification fails", async () => {
     const user = userEvent.setup();
-    vi.mocked(authApi.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
-    vi.mocked(authApi.publishOrganizationPublicWebsite).mockResolvedValue({
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
+    vi.mocked(api.publishOrganizationPublicWebsite).mockResolvedValue({
       publishedAt: "2026-10-15T00:00:00.000Z",
       version: 2,
     });
     // First verification attempt fails
-    vi.mocked(authApi.getPublishedOrganizationProjection).mockRejectedValueOnce(
+    vi.mocked(api.getPublishedOrganizationProjection).mockRejectedValueOnce(
       new Error("Network glitch"),
     );
 
@@ -297,7 +289,7 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
     expect(screen.getByRole("button", { name: "Retry verification" })).toBeInTheDocument();
 
     // Now resolve verification on retry
-    vi.mocked(authApi.getPublishedOrganizationProjection).mockResolvedValueOnce({
+    vi.mocked(api.getPublishedOrganizationProjection).mockResolvedValueOnce({
       generatedAt: "2026-10-15T00:00:00.000Z",
       organizationId: "organization-alpha",
       payload: {
@@ -327,8 +319,8 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
     await user.click(retryButton);
 
     // Should NOT have called publishOrganizationPublicWebsite again
-    expect(authApi.publishOrganizationPublicWebsite).toHaveBeenCalledTimes(1);
-    expect(authApi.getPublishedOrganizationProjection).toHaveBeenCalledTimes(2);
+    expect(api.publishOrganizationPublicWebsite).toHaveBeenCalledTimes(1);
+    expect(api.getPublishedOrganizationProjection).toHaveBeenCalledTimes(2);
 
     const successMessage = await screen.findByText(/Version \d+ is live\./);
     expect(successMessage).toHaveTextContent("Version 2 is live.");
@@ -336,7 +328,7 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
 
   it("preserves in-progress edits when switching between editor tabs (#259)", async () => {
     const user = userEvent.setup();
-    vi.mocked(authApi.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
 
     render(
       <SaveCoordinatorProvider>
@@ -374,7 +366,7 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
 
   it("updates the preview immediately as administrator edits fields (#259)", async () => {
     const user = userEvent.setup();
-    vi.mocked(authApi.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
 
     render(
       <SaveCoordinatorProvider>
@@ -399,7 +391,7 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
 
   it("disables publish button when draft is dirty and requires saving first (#259)", async () => {
     const user = userEvent.setup();
-    vi.mocked(authApi.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
 
     render(
       <SaveCoordinatorProvider>
@@ -423,7 +415,7 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
 
   it("follows editor tabs without duplicate preview page controls and retains viewport toggles", async () => {
     const user = userEvent.setup();
-    vi.mocked(authApi.getOrganizationPublicWebsiteSettings).mockResolvedValue({
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue({
       ...defaultSettings,
       historyText: "Our history started long ago.",
     });
@@ -462,7 +454,7 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
 
   it("switches to Documents tab and renders uploaded documents list", async () => {
     const user = userEvent.setup();
-    vi.mocked(authApi.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
     vi.mocked(api.listOrganizationPublicDocuments).mockResolvedValue([
       {
         contentType: "application/pdf",
@@ -526,7 +518,7 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
   });
   it("keeps a manually chosen new URL across section switches and later title edits", async () => {
     const user = userEvent.setup();
-    vi.mocked(authApi.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
     render(
       <SaveCoordinatorProvider>
         <PublicWebsiteManager enabled />
@@ -550,15 +542,15 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
 
   it("keeps local page edits and the SaveBar after a typed draft conflict", async () => {
     const user = userEvent.setup();
-    vi.mocked(authApi.getOrganizationPublicWebsiteSettings).mockResolvedValue({
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue({
       ...defaultSettings,
       draftRevision: 4,
       pages: [
         { id: "story", slug: "story", title: "Story", body: "Original", showInNavigation: true },
       ],
     });
-    vi.mocked(authApi.updateOrganizationPublicWebsiteSettings).mockRejectedValue(
-      new authApi.AuthApiError("This draft changed in another tab.", 409, "website_draft_conflict"),
+    vi.mocked(api.updateOrganizationPublicWebsiteSettings).mockRejectedValue(
+      new api.AuthApiError("This draft changed in another tab.", 409, "website_draft_conflict"),
     );
     render(
       <SaveCoordinatorProvider>
@@ -573,7 +565,7 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
     expect(await screen.findByText("This draft changed in another tab.")).toBeInTheDocument();
     expect(screen.getByLabelText("Content (Markdown)")).toHaveValue("Original plus my changes");
     expect(screen.getByRole("region", { name: "Unsaved changes" })).toBeInTheDocument();
-    expect(authApi.updateOrganizationPublicWebsiteSettings).toHaveBeenCalledWith(
+    expect(api.updateOrganizationPublicWebsiteSettings).toHaveBeenCalledWith(
       expect.objectContaining({ expectedDraftRevision: 4 }),
     );
   });

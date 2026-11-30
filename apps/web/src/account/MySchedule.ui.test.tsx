@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SingerEvent } from "@choir/contracts";
 
-import { AuthApiError, getMySchedule, getMemberPracticeLink, setMyEventRsvp } from "../auth/api";
+import { AuthApiError, getMySchedule, getMemberPracticeLink, setMyEventRsvp } from "../api";
 import { MySchedule } from "./MySchedule";
 
 vi.mock("./CalendarSubscription", () => ({
@@ -15,7 +15,7 @@ vi.mock("./OrganizationMfaPrompt", () => ({
   OrganizationMfaPrompt: () => null,
 }));
 
-vi.mock("../auth/api", () => ({
+vi.mock("../api", () => ({
   AuthApiError: class AuthApiError extends Error {
     constructor(
       message: string,

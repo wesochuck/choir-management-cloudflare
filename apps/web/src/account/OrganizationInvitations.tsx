@@ -11,7 +11,7 @@ import {
   cancelOrganizationInvitation,
   createOrganizationInvitation,
   listOrganizationInvitations,
-} from "../auth/api";
+} from "../api";
 import { MembershipProfileLinks } from "./MembershipProfileLinks";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
 import { RosterInviteLinksSection } from "./components/RosterPage/RosterInviteLinksSection";

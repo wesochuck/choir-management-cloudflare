@@ -10,7 +10,7 @@ import {
   regenerateAccountRecoveryCodes,
   verifyPlatformMfa,
   verifyAccountTotpEnrollment,
-} from "../auth/api";
+} from "../api";
 import { signInWithPasskey } from "../auth/passkeyClient";
 import { PlatformEmailSuppressions } from "./PlatformEmailSuppressions";
 import { PlatformOperations } from "./PlatformOperations";

@@ -12,7 +12,8 @@ import type {
 import { organizationProfileSchema } from "@choir/contracts";
 import { OrganizationInvitations } from "./OrganizationInvitations";
 
-vi.mock("../auth/api", () => {
+vi.mock("../api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../api")>();
   class MockAuthApiError extends Error {
     readonly code: string;
     readonly status: number;
@@ -24,6 +25,7 @@ vi.mock("../auth/api", () => {
     }
   }
   return {
+    ...actual,
     AuthApiError: MockAuthApiError,
     cancelOrganizationInvitation: vi.fn(),
     createOrganizationInvitation: vi.fn(),
@@ -47,7 +49,7 @@ import {
   listOrganizationMemberships,
   listOrganizationProfiles,
   updateOrganizationMemberRole,
-} from "../auth/api";
+} from "../api";
 
 const MOCK_INVITATIONS: OrganizationInvitationSummary[] = [];
 

@@ -11,7 +11,7 @@ import {
   updateOrganizationCalendarSettings,
   updateOrganizationPaymentActivation,
   updateOrganizationTransactionFeeSettings,
-} from "../auth/api";
+} from "../api";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
 import { OrganizationBrandingPanel } from "./OrganizationBrandingPanel";
 import { OrganizationNonprofitCompliancePanel } from "./OrganizationNonprofitCompliancePanel";

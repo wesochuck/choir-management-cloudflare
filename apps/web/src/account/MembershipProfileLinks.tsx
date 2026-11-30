@@ -17,7 +17,7 @@ import {
   listOrganizationMemberships,
   listOrganizationProfiles,
   updateOrganizationMemberRole,
-} from "../auth/api";
+} from "../api";
 import { createOrganizationProfile } from "../api/profiles";
 import { updateOrganizationWebsiteAccess } from "../api/organization";
 import { ResolveDuplicateDialog } from "./ResolveDuplicateDialog";

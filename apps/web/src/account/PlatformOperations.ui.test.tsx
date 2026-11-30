@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as platformApi from "../api/platform";
-import * as authApi from "../auth/api";
+import * as authApi from "../api";
 import { PlatformAccess } from "./PlatformAccess";
 import { PlatformOperations } from "./PlatformOperations";
 
@@ -14,7 +14,7 @@ vi.mock("../api/platform", () => ({
   previewPlatformStripeReconciliation: vi.fn(),
   applyPlatformStripeReconciliation: vi.fn(),
 }));
-vi.mock("../auth/api", async (importOriginal) => ({
+vi.mock("../api", async (importOriginal) => ({
   ...(await importOriginal<typeof authApi>()),
   getPlatformContext: vi.fn(),
   getPlatformMfaStatus: vi.fn(),

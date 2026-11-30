@@ -2,7 +2,7 @@ import { seasonSchema, type MemberDashboardResponse } from "@choir/contracts";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as authApi from "../auth/api";
+import * as authApi from "../api";
 import { DashboardView } from "./DashboardView";
 
 describe("DashboardView", () => {

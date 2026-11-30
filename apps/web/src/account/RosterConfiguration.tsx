@@ -3,7 +3,7 @@ import { getAssignableVoiceParts } from "@choir/domain";
 import { Dialog } from "@choir/ui";
 import { useMemo, useState } from "react";
 
-import { updateOrganizationProfile } from "../auth/api";
+import { updateOrganizationProfile } from "../api";
 import { useOrganizationTerminology } from "./organizationTerminologyContext";
 import { useRosterConfigurationDraft } from "./rosterConfigurationDraftContext";
 

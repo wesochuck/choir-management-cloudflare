@@ -8,7 +8,7 @@ import {
   deleteOrganizationVenue,
   listOrganizationVenues,
   updateOrganizationVenue,
-} from "../auth/api";
+} from "../api";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
 
 type VenueState =

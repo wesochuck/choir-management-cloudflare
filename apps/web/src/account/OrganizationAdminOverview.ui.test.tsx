@@ -3,12 +3,12 @@ import type { ModuleState, OrganizationAuthStatusResponse } from "@choir/contrac
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getOrganizationDashboardSummary, listOrganizationAuditions } from "../auth/api";
+import { getOrganizationDashboardSummary, listOrganizationAuditions } from "../api";
 import { OrganizationAdminOverview } from "./OrganizationAdminOverview";
 import { organizationModuleContext } from "./organizationFeatures/moduleStateContext";
 import { organizationTerminologyContext } from "./organizationTerminologyContext";
 
-vi.mock("../auth/api", () => ({
+vi.mock("../api", () => ({
   getOrganizationDashboardSummary: vi.fn(),
   listOrganizationAuditions: vi.fn(),
 }));

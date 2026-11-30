@@ -10,7 +10,7 @@ import {
   listOrganizationMusic,
   renameOrganizationMusicGenre,
   updateOrganizationMusicLibrarySettings,
-} from "../auth/api";
+} from "../api";
 import { usePersistedDraft } from "../persistence";
 import { AppLink } from "./components/AuthenticatedShell/navigation";
 import { genreKey, uniqueGenreLabels } from "./components/MusicCatalog/utils";

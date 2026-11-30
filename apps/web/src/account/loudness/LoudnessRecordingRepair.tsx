@@ -5,7 +5,7 @@ import type {
   OrganizationRosterConfiguration,
 } from "@choir/contracts";
 import { Dialog, DialogClose } from "@choir/ui";
-import { getOrganizationRosterConfiguration } from "../../auth/api";
+import { getOrganizationRosterConfiguration } from "../../api";
 import { MusicAudioTracks } from "../components/MusicCatalog/tracksAndBulkEdit";
 
 export function LoudnessRecordingRepair({

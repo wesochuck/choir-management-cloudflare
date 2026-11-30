@@ -16,7 +16,7 @@ import {
   listOrganizationMusic,
   listOrganizationProfiles,
   listOrganizationTicketOrders,
-} from "../auth/api";
+} from "../api";
 import { CommerceReport } from "./components/Reports/CommerceReport";
 import { AttendanceReport } from "./components/Reports/AttendanceReport";
 import { RepertoireReport } from "./components/Reports/RepertoireReport";

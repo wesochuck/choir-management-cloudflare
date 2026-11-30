@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { listOrganizationEvents } from "../api/events";
 import { getMySchedule } from "../api/singer";
-import { AuthApiError, listSingerLearningTracks } from "../auth/api";
+import { AuthApiError, listSingerLearningTracks } from "../api";
 import {
   PublicPracticePlayer,
   createSessionTrackSource,

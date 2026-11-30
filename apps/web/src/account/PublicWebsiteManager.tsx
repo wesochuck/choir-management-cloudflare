@@ -17,7 +17,7 @@ import {
   publishOrganizationPublicWebsite,
   updateOrganizationPublicWebsiteSettings,
   uploadPrivateOrganizationFile,
-} from "../auth/api";
+} from "../api";
 import { useOptionalSaveCoordinator, useSaveRegistration } from "../persistence";
 import {
   AppearanceTabContent,

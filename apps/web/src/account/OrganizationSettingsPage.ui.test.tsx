@@ -7,7 +7,7 @@ import {
   getOrganizationExportStatus,
   getOrganizationPaymentSettings,
   getOrganizationTransactionFeeSettings,
-} from "../auth/api";
+} from "../api";
 import { SaveCoordinatorProvider } from "../persistence";
 import { OrganizationSettingsPage } from "./OrganizationSettingsPage";
 
@@ -21,7 +21,7 @@ vi.mock("./OrganizationEmailSettingsPanel", () => ({
   OrganizationEmailSettingsPanel: () => <div data-testid="email-settings-panel" />,
 }));
 
-vi.mock("../auth/api", () => ({
+vi.mock("../api", () => ({
   getOrganizationCalendarSettings: vi.fn(),
   getOrganizationExportStatus: vi.fn(),
   getOrganizationPaymentSettings: vi.fn(),

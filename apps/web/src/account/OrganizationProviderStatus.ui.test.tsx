@@ -10,10 +10,10 @@ import {
   OrganizationProviderStatus,
   OrganizationStripeConnectSetup,
 } from "./OrganizationProviderStatus";
-import * as authApi from "../auth/api";
+import * as authApi from "../api";
 
-vi.mock("../auth/api", async () => {
-  const actual = await vi.importActual("../auth/api");
+vi.mock("../api", async () => {
+  const actual = await vi.importActual("../api");
   return {
     ...actual,
     getOrganizationProviderStatus: vi.fn(),
