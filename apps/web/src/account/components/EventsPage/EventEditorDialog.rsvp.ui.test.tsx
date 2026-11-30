@@ -739,6 +739,7 @@ describe("EventEditorDialog RSVP response summary and navigation", () => {
     expect(screen.getByText("Declined: 1")).toBeInTheDocument();
     expect(screen.getByText("No response: 1")).toBeInTheDocument();
     expect(screen.getByText("Total: 4")).toBeInTheDocument();
+    expect(screen.getByText("Total: 4")).not.toHaveClass("status-pill");
 
     expect(
       await screen.findByText(/1 awaiting response can receive RSVP email/),

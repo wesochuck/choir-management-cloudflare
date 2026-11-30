@@ -1,31 +1,37 @@
 import { parseSetListDuration } from "@choir/domain";
 import { Dialog, DialogClose } from "@choir/ui";
-import type { SyntheticEvent } from "react";
+import { useState, type SyntheticEvent } from "react";
 
 import type { SetListManagerModel } from "../hooks";
+import type { SetListPresentationEntry } from "../presentation";
 import { SetListCreditEditor } from "../shared";
 import type { SetListItem } from "../types";
 import { durationFromSeconds, itemType, musicPieceForSetListItem } from "../utils";
+import { SetListPositionField } from "./SetListPositionField";
 
 // eslint-disable-next-line complexity -- item editor dialog handles multiple linked/unlinked piece properties and soloist assignments.
 export function EditItemDialog({
   closeItemEditor,
   editingItem,
   error,
+  items,
   performerLabelPlural,
+  presentation,
   resources,
   saveItemEdit,
   setEditingItem,
 }: {
   readonly closeItemEditor: () => void;
-  readonly editingItem: SetListItem | null;
+  readonly editingItem: SetListItem;
   readonly error: string | null;
+  readonly items: readonly SetListItem[];
   readonly performerLabelPlural: string;
+  readonly presentation: readonly SetListPresentationEntry[];
   readonly resources: SetListManagerModel["resources"];
-  readonly saveItemEdit: () => void;
+  readonly saveItemEdit: (destination: string) => void;
   readonly setEditingItem: (item: SetListItem) => void;
 }) {
-  if (!editingItem) return null;
+  const [destination, setDestination] = useState("");
 
   const linkedMusicPiece = musicPieceForSetListItem(editingItem, resources.music);
   const editingItemIsLinked = Boolean(editingItem.pieceId);
@@ -53,7 +59,7 @@ export function EditItemDialog({
         className="form-stack set-list-item-dialog"
         onSubmit={(event: SyntheticEvent<HTMLFormElement>) => {
           event.preventDefault();
-          saveItemEdit();
+          saveItemEdit(destination);
         }}
       >
         {error ? (
@@ -81,6 +87,14 @@ export function EditItemDialog({
             ) : null}
           </section>
         ) : null}
+        <SetListPositionField
+          destination={destination}
+          itemId={editingItem.id}
+          items={items}
+          music={resources.music}
+          onDestinationChange={setDestination}
+          presentation={presentation}
+        />
         {itemType(editingItem) === "intermission" ? (
           <fieldset className="field set-list-cue-kind-field">
             <legend className="set-list-field-label">Entry style</legend>

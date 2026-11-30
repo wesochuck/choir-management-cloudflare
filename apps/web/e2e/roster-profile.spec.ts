@@ -939,7 +939,7 @@ test("profile section markers distinguish unsaved edits from the current section
     await selectProfileTab(dialog, "Profile info", "info");
     await name.fill(originalName);
     await expect(dialog.getByText("Unsaved", { exact: true })).toHaveCount(0);
-    await expect(dialog.getByText("No unsaved changes")).toBeVisible();
+    await expect(dialog.locator(".profile-editor-footer").getByRole("status")).toBeEmpty();
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   }
   api.assertNoUnexpectedRequests();
@@ -964,17 +964,16 @@ test("photo controls, honest Add header, and truthful dirty footer", async ({ pa
   await expect(profileDialog.getByText(/JPEG, PNG, or WebP; up to 5 MB/)).toBeVisible();
 
   // Footer starts pristine.
-  await expect(profileDialog.getByText("No unsaved changes")).toBeVisible();
+  const footerStatus = profileDialog.locator(".profile-editor-footer").getByRole("status");
+  await expect(footerStatus).toBeEmpty();
 
   // Dirty on edit, pristine again on revert.
   const nameField = profileDialog.getByLabel("Display name");
   const originalName = await nameField.inputValue();
   await nameField.fill(`${originalName} edited`);
-  await expect(
-    profileDialog.locator(".profile-editor-footer").getByText("Unsaved changes", { exact: true }),
-  ).toBeVisible();
+  await expect(footerStatus).toHaveText("Unsaved changes");
   await nameField.fill(originalName);
-  await expect(profileDialog.getByText("No unsaved changes")).toBeVisible();
+  await expect(footerStatus).toBeEmpty();
 
   // Email badge uses honest local-only language.
   await selectProfileTab(profileDialog, "Email & Notifications", "email");

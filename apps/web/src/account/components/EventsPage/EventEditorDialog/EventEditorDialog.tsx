@@ -496,7 +496,7 @@ export function EventEditorDialog({
       ? `${String(totalErrors)} required field${totalErrors === 1 ? "" : "s"} need${totalErrors === 1 ? "s" : ""} attention`
       : dirty
         ? "Unsaved changes"
-        : "No unsaved changes";
+        : null;
 
   const saveDisabled = busy || (primaryAction.mode === "save" && !dirty && editingId !== null);
   const returnButtonLabel = eventEditorReturnButtonLabel(returnTo);
@@ -788,10 +788,12 @@ export function EventEditorDialog({
                   aria-label="Event editor save bar"
                 >
                   <span className="event-editor-footer__status" role="status">
-                    <span
-                      aria-hidden="true"
-                      className={`event-editor-footer__dot ${dirty ? "event-editor-footer__dot--dirty" : "event-editor-footer__dot--pristine"}`}
-                    />
+                    {footerStatus ? (
+                      <span
+                        aria-hidden="true"
+                        className={`event-editor-footer__dot ${dirty ? "event-editor-footer__dot--dirty" : "event-editor-footer__dot--pristine"}`}
+                      />
+                    ) : null}
                     {footerStatus}
                   </span>
                   <div className="event-editor-footer__actions">

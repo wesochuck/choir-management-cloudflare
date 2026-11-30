@@ -806,6 +806,15 @@ describe("Organization queue delivery", () => {
     async (timezone, startsAt, expectedDate, eventType, kind) => {
       // Fixed snapshots reproduce the reported EDT instant, winter offset, and local-day rollover.
       const stub = await provisionScheduledCommunicationFixture();
+      const now = new Date().toISOString();
+      await controlDatabase
+        .prepare(
+          `INSERT INTO organization_domains
+             (id, organization_id, hostname, kind, status, created_at, updated_at)
+           VALUES (?, 'organization-scheduled', 'scheduled.localhost', 'canonical', 'active', ?, ?)`,
+        )
+        .bind(crypto.randomUUID(), now, now)
+        .run();
       const isFollowUp = kind === "rsvp_follow_up";
       const eventId = isFollowUp
         ? "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaf"
@@ -819,6 +828,31 @@ describe("Organization queue delivery", () => {
           ? scheduledEventTemplateIds.rehearsalReminder
           : scheduledEventTemplateIds.performanceReminder;
       await runInDurableObject<OrganizationStore, undefined>(stub, (_instance, state) => {
+        const unlinkedProfileId = crypto.randomUUID();
+        state.storage.sql.exec(
+          `INSERT INTO profiles (id, display_name, voice_part, global_status, created_at, updated_at)
+           VALUES (?, 'Unlinked Singer', 'S1', 'Active', ?, ?)`,
+          unlinkedProfileId,
+          now,
+          now,
+        );
+        state.storage.sql.exec(
+          `INSERT INTO contacts (id, profile_id, email, normalized_email, created_at, updated_at)
+           VALUES (?, ?, 'unlinked@example.test', 'unlinked@example.test', ?, ?)`,
+          crypto.randomUUID(),
+          unlinkedProfileId,
+          now,
+          now,
+        );
+        state.storage.sql.exec(
+          `INSERT INTO event_rosters (event_id, profile_id, rsvp, attendance, created_at, updated_at)
+           VALUES (?, ?, ?, 'Pending', ?, ?)`,
+          eventId,
+          unlinkedProfileId,
+          isFollowUp ? "Pending" : "Yes",
+          now,
+          now,
+        );
         state.storage.sql.exec("UPDATE organization_metadata SET timezone = ?", timezone);
         state.storage.sql.exec(
           "UPDATE events SET starts_at = ?, type = ? WHERE id = ?",
@@ -878,17 +912,29 @@ describe("Organization queue delivery", () => {
         expect(
           (await processBatch(innerJob, 1, "timezone-inner", "fake", true)).explicitAcks,
         ).toEqual(["timezone-inner"]);
-        expect(captured).toHaveLength(1);
-        expect(captured[0]?.subject).toContain(expectedDate);
-        expect(captured[0]?.html).toContain(expectedDate);
-        expect(captured[0]?.text).toContain(expectedDate);
-        expect(captured[0]?.text).toContain("Scheduled Singer");
-        expect(captured[0]?.text).toContain(isFollowUp ? "Hall" : "Studio");
-        expect(captured[0]?.html).toContain("/rsvp?token=");
-        expect(captured[0]?.text).not.toContain("{eventDate}");
+        expect(captured).toHaveLength(2);
+        const linkedEmail = captured.find(
+          (message) => message.to === "scheduled-owner@example.test",
+        );
+        const unlinkedEmail = captured.find((message) => message.to === "unlinked@example.test");
+        if (!linkedEmail || !unlinkedEmail) throw new Error("Expected an email for each singer");
+        expect(linkedEmail.subject).toContain(expectedDate);
+        expect(linkedEmail.html).toContain(expectedDate);
+        expect(linkedEmail.text).toContain(expectedDate);
+        expect(linkedEmail.text).toContain("Scheduled Singer");
+        expect(linkedEmail.text).toContain(isFollowUp ? "Hall" : "Studio");
+        expect(linkedEmail.html).toContain("/rsvp?token=");
+        expect(linkedEmail.text).not.toContain("{eventDate}");
+        const calendarUrl = "https://scheduled.localhost/calendar";
+        expect(linkedEmail.html).toContain(`href="${calendarUrl}"`);
+        expect(linkedEmail.text).toContain(`Set up your calendar subscription: ${calendarUrl}`);
+        expect(linkedEmail.html).not.toContain("/api/calendar/feed");
+        expect(unlinkedEmail.text).toContain("Unlinked Singer");
+        expect(unlinkedEmail.text).not.toContain(calendarUrl);
+        expect(unlinkedEmail.html).not.toContain(calendarUrl);
         await processBatch(outerJob, 2, "timezone-outer-replay", "fake", true);
         await processBatch(innerJob, 2, "timezone-inner-replay", "fake", true);
-        expect(captured).toHaveLength(1);
+        expect(captured).toHaveLength(2);
         const stored = await runInDurableObject<
           OrganizationStore,
           { startsAt: string; bulletin: unknown }

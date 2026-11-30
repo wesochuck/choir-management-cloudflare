@@ -1039,6 +1039,9 @@ test("shows recipient names in message delivery details", async ({ page }) => {
   await expect(deliveryDetails.getByText("Ada Alto", { exact: true })).toBeVisible();
   await expect(deliveryDetails.getByText("Ben Bass", { exact: true })).toBeVisible();
   await expect(deliveryDetails.getByText("Delivered", { exact: true })).toHaveCount(2);
+  await expect(
+    deliveryDetails.locator(".status-pill").filter({ hasText: "Delivered" }),
+  ).toHaveCount(0);
 });
 
 test("keeps message history rows compact across themes and widths", async ({ page }, testInfo) => {
@@ -1252,11 +1255,21 @@ test("searches and filters the template list in the dedicated Templates panel", 
 
   await search.fill("first");
   await expect(templateList.getByText("First template", { exact: true })).toBeVisible();
+  await expect(
+    templateList
+      .getByRole("article", { name: "First template" })
+      .locator(".communication-template-card__meta"),
+  ).toContainText("Custom");
   await expect(templateList.getByText("Second template", { exact: true })).toHaveCount(0);
 
   await search.fill("");
   await page.getByLabel("Type").selectOption("system");
   await expect(templateList.getByText("Audition Confirmed", { exact: true })).toBeVisible();
+  await expect(
+    templateList
+      .getByRole("article", { name: "Audition Confirmed" })
+      .locator(".communication-template-card__meta"),
+  ).toContainText("System");
   await expect(templateList.getByText("First template", { exact: true })).toHaveCount(0);
 
   await page.getByLabel("Type").selectOption("all");

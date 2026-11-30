@@ -117,16 +117,10 @@ function TemplateCard({
     <article aria-label={template.title} className="communication-template-card">
       <div className="communication-template-card__header">
         <div>
-          <div className="communication-template-card__title-row">
-            <h3>{template.title}</h3>
-            {template.isSystem ? (
-              <span className="status-pill status-pill--automated">System</span>
-            ) : (
-              <span className="status-pill status-pill--custom">Custom</span>
-            )}
-          </div>
+          <h3>{template.title}</h3>
           <p className="communication-template-card__meta">
-            <span>{template.channel}</span>
+            <span>{template.isSystem ? "System" : "Custom"}</span>
+            <span> · {template.channel}</span>
             {template.subject ? <span> · Subject: {template.subject}</span> : null}
           </p>
         </div>

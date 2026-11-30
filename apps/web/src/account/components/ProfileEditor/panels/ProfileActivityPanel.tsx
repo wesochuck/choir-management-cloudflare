@@ -135,35 +135,35 @@ function PortalAccessCard({ portal }: { readonly portal: OrganizationProfilePort
           <div className="profile-activity__fact">
             <dt>{portal.linked ? "Joined Organization" : "Invitation"}</dt>
             <dd>{portalJoinedOrInviteText(portal)}</dd>
+            {portal.linked && portal.joinedViaInviteLink ? <dd>Joined via invite link</dd> : null}
           </div>
           <div className="profile-activity__fact">
             <dt>Portal role</dt>
             <dd>{portalRoleText(portal)}</dd>
           </div>
+          {portal.linked ? (
+            <>
+              <div className="profile-activity__fact">
+                <dt>Email verification</dt>
+                <dd>
+                  {portal.emailVerified ? (
+                    "Verified"
+                  ) : (
+                    <span className="status-pill status-pill--warning">Email unverified</span>
+                  )}
+                </dd>
+              </div>
+              <div className="profile-activity__fact">
+                <dt>Sign-in methods</dt>
+                <dd>{signInMethodLabels(portal).join(", ")}</dd>
+              </div>
+              <div className="profile-activity__fact">
+                <dt>Two-factor authentication</dt>
+                <dd>{portal.twoFactorEnabled ? "Enabled" : "Off"}</dd>
+              </div>
+            </>
+          ) : null}
         </dl>
-
-        {portal.linked ? (
-          <div aria-label="Sign-in readiness" className="profile-activity__pills">
-            <span
-              className={`status-pill ${portal.emailVerified ? "status-pill--success" : "status-pill--warning"}`}
-            >
-              {portal.emailVerified ? "Email verified" : "Email unverified"}
-            </span>
-            {signInMethodLabels(portal).map((label) => (
-              <span className="status-pill status-pill--neutral" key={label}>
-                {label}
-              </span>
-            ))}
-            <span
-              className={`status-pill ${portal.twoFactorEnabled ? "status-pill--success" : "status-pill--neutral"}`}
-            >
-              {portal.twoFactorEnabled ? "2FA enabled" : "2FA off"}
-            </span>
-            {portal.joinedViaInviteLink ? (
-              <span className="status-pill status-pill--neutral">Joined via invite link</span>
-            ) : null}
-          </div>
-        ) : null}
       </div>
     </section>
   );

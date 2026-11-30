@@ -73,6 +73,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       abby.locator(".roster-card-details").getByText("Unlinked", { exact: true }),
     ).toBeVisible();
+    const emailDelivery = abby.locator(".roster-card-details dl > div").filter({
+      has: page.getByText("Email delivery", { exact: true }),
+    });
+    await expect(emailDelivery.getByText("Allowed", { exact: true })).toBeVisible();
+    await expect(emailDelivery.locator(".status-pill")).toHaveCount(0);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.keyboard.press("Enter");
     await expect(

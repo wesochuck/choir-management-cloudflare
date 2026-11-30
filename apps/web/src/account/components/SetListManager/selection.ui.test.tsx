@@ -7,7 +7,7 @@ import {
   type OrganizationVenue,
 } from "@choir/contracts";
 import userEvent from "@testing-library/user-event";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as authApiModule from "../../../auth/api";
 import * as api from "../../../auth/api";
@@ -22,6 +22,7 @@ vi.mock("../../../auth/api", async (importOriginal) => {
     listOrganizationMusic: vi.fn(),
     listOrganizationProfiles: vi.fn(),
     listOrganizationVenues: vi.fn(),
+    updateOrganizationEvent: vi.fn(),
   };
 });
 
@@ -104,6 +105,78 @@ describe("SetListManager default Performance selection", () => {
     expect(screen.getByText("Today song")).toBeInTheDocument();
     expect(screen.getByLabelText("Between songs")).toHaveValue(25);
     expect(screen.getAllByRole("checkbox", { name: /approved/i })[0]).not.toBeChecked();
+  });
+
+  it("previews and autosaves a numbered position change with the item details", async () => {
+    vi.useRealTimers();
+    const user = userEvent.setup();
+    const event: OrganizationEvent = {
+      ...defaultEvent,
+      setList: [
+        { id: "opening", title: "Opening Song", type: "song" },
+        { id: "carol", title: "Carol of the Bells", type: "song" },
+        { id: "finale", title: "Finale", type: "song" },
+        { id: "bows", title: "Bows", type: "intermission" },
+      ],
+    };
+    vi.mocked(api.listOrganizationEvents).mockResolvedValue([event]);
+    vi.mocked(api.updateOrganizationEvent).mockImplementation((_id, request) =>
+      Promise.resolve({ ...event, setList: request.setList }),
+    );
+    render(<SetListManager enabled initialEventId={event.id} />);
+    await flushResourceLoad();
+
+    const orderedItems = screen.getByRole("list", { name: "Ordered set-list items" });
+    const openDetails = () => {
+      const row = within(orderedItems).getByText("Carol of the Bells").closest("li");
+      if (!row) throw new Error("Missing row for Carol of the Bells");
+      return user.click(within(row).getByRole("button", { name: "Set list details" }));
+    };
+    const dialog = () => within(screen.getByRole("dialog", { name: "Edit set-list item" }));
+    const position = () => dialog().getByRole("combobox", { name: "Position in this set list" });
+
+    await openDetails();
+    expect(
+      dialog().getByText("Current position · Track 2 of 3 · Entry 2 of 4"),
+    ).toBeInTheDocument();
+    expect(dialog().queryByRole("option", { name: /Carol of the Bells/ })).not.toBeInTheDocument();
+    await user.selectOptions(
+      position(),
+      dialog().getByRole("option", { name: "After Track 3 · Finale" }),
+    );
+    expect(dialog().getByText("New position · Track 3 of 3 · Entry 3 of 4")).toBeInTheDocument();
+    expect(dialog().getByText("Between Finale and Bows.")).toBeInTheDocument();
+
+    await user.click(dialog().getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(within(orderedItems).getAllByRole("listitem")[1]).toHaveTextContent(
+      "Carol of the Bells",
+    );
+    expect(api.updateOrganizationEvent).not.toHaveBeenCalled();
+
+    await openDetails();
+    await user.selectOptions(
+      position(),
+      dialog().getByRole("option", { name: "After Custom entry · Bows" }),
+    );
+    expect(dialog().getByText("New position · Track 3 of 3 · Entry 4 of 4")).toBeInTheDocument();
+    expect(dialog().getByText("Last in the set list, after Bows.")).toBeInTheDocument();
+    await user.type(dialog().getByRole("textbox", { name: "Notes" }), "Wait for the conductor.");
+    await user.click(dialog().getByRole("button", { name: "Save item" }));
+    expect(within(orderedItems).getAllByRole("listitem")[3]).toHaveTextContent(
+      "Carol of the Bells",
+    );
+    await waitFor(
+      () => {
+        expect(api.updateOrganizationEvent).toHaveBeenCalledTimes(1);
+      },
+      {
+        timeout: 2_500,
+      },
+    );
+    const saved = vi.mocked(api.updateOrganizationEvent).mock.calls[0]?.[1].setList;
+    expect(saved?.map(({ id }) => id)).toEqual(["opening", "finale", "bows", "carol"]);
+    expect(saved?.[3]?.notes).toBe("Wait for the conductor.");
   });
 
   it("inserts a library song at the selected boundary and cancels custom entry without adding a row", async () => {

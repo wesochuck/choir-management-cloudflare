@@ -574,13 +574,14 @@ export function renderMemberPage(
         navigate={navigate}
       />
     ),
-    // Keep the former deep link working while the subscription controls live on My schedule.
+    // Calendar links from reminders surface the subscription controls first.
     "/calendar": (
       <MySchedule
         accessStatus={accessStatus}
         enabled={enabled}
         mfaRequired={mfaRequired}
         navigate={navigate}
+        showCalendarFirst
       />
     ),
   };

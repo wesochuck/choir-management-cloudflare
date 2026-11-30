@@ -595,7 +595,7 @@
   .profile-editor-footer {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     padding: var(--spacing-sm) var(--spacing-lg);
     border-top: 1px solid var(--color-border);
     background: var(--color-surface);
@@ -605,6 +605,14 @@
     position: sticky;
     bottom: 0;
     z-index: 10;
+  }
+
+  .profile-editor-footer__status-col {
+    margin-inline-end: auto;
+  }
+
+  .profile-editor-footer__status-col:empty {
+    position: absolute;
   }
 
   .profile-editor-footer__status {
@@ -629,11 +637,6 @@
     width: 8px;
     height: 8px;
     border-radius: var(--radius-full);
-  }
-
-  .profile-editor-footer__dot--pristine {
-    background-color: var(--color-text-muted);
-    opacity: 0.5;
   }
 
   .profile-editor-footer__dot--dirty {
@@ -729,15 +732,6 @@
     font-size: var(--font-size-sm);
     color: var(--color-text);
     word-break: break-word;
-  }
-
-  .profile-activity__pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--spacing-2xs);
-    margin-top: var(--spacing-xs);
-    padding-top: var(--spacing-xs);
-    border-top: 1px solid var(--color-border);
   }
 
   .profile-activity__email-issue {

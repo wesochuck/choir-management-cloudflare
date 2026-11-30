@@ -142,7 +142,7 @@ function ActiveEventRsvpSummary({
             <span className="rsvp-status-badge rsvp-status-badge--Pending">
               No response: {String(counts.pending)}
             </span>
-            <span className="status-pill">Total: {String(counts.total)}</span>
+            <span>Total: {String(counts.total)}</span>
           </div>
 
           {excludedCounts.onBreak + excludedCounts.inactive > 0 ? (

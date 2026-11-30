@@ -99,6 +99,8 @@ describe("ContactDetailContent", () => {
     expect(html).toContain("Jane Singer");
     expect(html).toContain("Newsletter");
     expect(html).toContain("Concert Audience");
+    expect(html).toContain("2 ticket purchases · 2 donations");
+    expect(html).not.toContain(">Member</span>");
     expect(html).toContain("Earth and Sky and Sea");
     expect(html).toContain("2026–27 Full Season Pass");
     expect(html).toContain("Marketing opt-in");

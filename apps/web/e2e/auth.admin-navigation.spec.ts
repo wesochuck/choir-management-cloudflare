@@ -214,7 +214,7 @@ test("enrolls, verifies, and safely manages an Organization MFA policy", async (
   await expect(eventEditor.getByText("Selected: dropped-concert.png")).toBeVisible();
   await eventEditor.getByRole("button", { name: "Remove selected image" }).click();
   const eventSaveBar = eventEditor.getByRole("region", { name: "Event editor save bar" });
-  await expect(eventSaveBar.getByText("No unsaved changes")).toBeVisible();
+  await expect(eventEditor.getByText("No unsaved changes", { exact: true })).toHaveCount(0);
   await expect(
     eventSaveBar.getByRole("button", { name: "Save event", exact: true }),
   ).toBeDisabled();
@@ -224,7 +224,7 @@ test("enrolls, verifies, and safely manages an Organization MFA policy", async (
   await expect(eventSaveBar.getByText("Unsaved changes")).toBeVisible();
   await expect(eventSaveBar.getByRole("button", { name: "Save event", exact: true })).toBeEnabled();
   await eventEditor.getByRole("textbox", { name: /Title/ }).fill("Browser Concert");
-  await expect(eventSaveBar.getByText("No unsaved changes")).toBeVisible();
+  await expect(eventEditor.getByText("Unsaved changes", { exact: true })).toHaveCount(0);
   await expect(
     eventSaveBar.getByRole("button", { name: "Save event", exact: true }),
   ).toBeDisabled();

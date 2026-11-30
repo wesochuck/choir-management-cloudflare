@@ -269,6 +269,44 @@ function resolveCommunicationRenderLimits(renderLimits?: CommunicationRenderLimi
   };
 }
 
+async function readCalendarSubscriptionProfiles(
+  database: D1Database | undefined,
+  organizationId: string,
+  deliveryJob: CommunicationDeliveryJob,
+): Promise<ReadonlySet<string>> {
+  const kind = deliveryJob.automation?.kind;
+  if (!database || (kind !== "event_reminder" && kind !== "rsvp_follow_up")) {
+    return new Set();
+  }
+  const profileIds = [
+    ...new Set(
+      deliveryJob.deliveries
+        .filter((delivery) => delivery.channel === "email")
+        .map((delivery) => delivery.profileId),
+    ),
+  ];
+  if (profileIds.length === 0) return new Set();
+  const { results } = await database
+    .prepare(
+      `SELECT profileId FROM member
+       WHERE organizationId = ? AND role IN ('owner', 'admin', 'member')
+         AND profileId IN (${profileIds.map(() => "?").join(", ")})`,
+    )
+    .bind(organizationId, ...profileIds)
+    .all<{ readonly profileId: string }>();
+  return new Set(results.map(({ profileId }) => profileId));
+}
+
+function appendCalendarSubscription(
+  content: string,
+  canonicalOrigin: string | null,
+  bodyLimit: number,
+): string {
+  if (!canonicalOrigin) return content;
+  const callout = `\n\n[Set up your calendar subscription](${canonicalOrigin}/calendar) to see your choir schedule in your calendar app.`;
+  return content.length + callout.length <= bodyLimit ? content + callout : content;
+}
+
 async function resolveCommunicationDeliveryContext(env: JobConsumerEnv, organizationId: string) {
   const senderConfig = await readOrganizationEmailSenderConfig(env, organizationId);
   const branding = await readOrganizationBrandingConfig(env, organizationId);
@@ -307,6 +345,9 @@ export async function deliverCommunicationJob(
   const emailAttachment = await readCommunicationEmailAttachment(env, job, deliveryJob);
   const { branding, canonicalOrigin, logoUrl, orgName, senderConfig } =
     await resolveCommunicationDeliveryContext(env, job.organizationId);
+  const calendarProfiles = canonicalOrigin
+    ? await readCalendarSubscriptionProfiles(env.CONTROL_DB, job.organizationId, deliveryJob)
+    : new Set<string>();
 
   for (const delivery of deliveryJob.deliveries) {
     const rendered = await renderDeliverySubjectAndBody(
@@ -347,7 +388,10 @@ export async function deliverCommunicationJob(
       continue;
     const result = await deliverOrganizationCommunication(env, {
       channel: delivery.channel,
-      contentMarkdown: renderedContent,
+      contentMarkdown:
+        delivery.channel === "email" && calendarProfiles.has(delivery.profileId)
+          ? appendCalendarSubscription(renderedContent, canonicalOrigin, bodyLimit)
+          : renderedContent,
       deliveryId: delivery.id,
       destination: delivery.destination,
       ...(delivery.channel === "email" && emailAttachment

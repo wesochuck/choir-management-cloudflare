@@ -39,14 +39,14 @@ function getVoicePartDisplay(
   return match?.fullName ?? voicePart;
 }
 
-function getStatusClass(status: "Active" | "Idle" | "Inactive"): string {
+function getStatusClass(status: "Active" | "Idle" | "Inactive"): string | undefined {
   switch (status) {
     case "Active":
-      return "status-pill--success";
+      return undefined;
     case "Idle":
-      return "status-pill--warning";
+      return "status-pill status-pill--warning";
     case "Inactive":
-      return "status-pill--neutral";
+      return "status-pill status-pill--neutral";
   }
 }
 
@@ -236,7 +236,7 @@ export function ProfileEditorHeader({
           <h2 className="profile-editor-header__name">{headerName}</h2>
           {isEdit ? (
             <div className="profile-editor-header__meta">
-              <span className={`status-pill ${statusClass}`}>{statusLabel(globalStatus)}</span>
+              <span className={statusClass}>{statusLabel(globalStatus)}</span>
               {voicePartDisplay ? (
                 <>
                   {" "}

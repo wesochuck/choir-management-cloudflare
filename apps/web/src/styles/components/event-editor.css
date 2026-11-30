@@ -568,6 +568,10 @@
     overflow-wrap: anywhere;
   }
 
+  .event-editor-footer__status:empty {
+    position: absolute;
+  }
+
   .event-editor-footer__dot {
     display: inline-block;
     width: 6px;
@@ -590,6 +594,7 @@
     align-items: center;
     gap: var(--spacing-sm);
     flex-shrink: 0;
+    margin-inline-start: auto;
   }
 
   .event-editor-primary-action__text--short {
@@ -788,6 +793,7 @@
 
     .event-editor-footer__actions {
       justify-content: stretch;
+      margin-inline-start: 0;
     }
 
     .event-editor-footer__actions .button {

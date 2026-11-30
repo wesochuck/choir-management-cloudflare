@@ -589,11 +589,13 @@ export function MySchedule({
   enabled,
   mfaRequired = false,
   navigate,
+  showCalendarFirst = false,
 }: {
   readonly accessStatus?: "error" | "loading" | "none" | "platform-scoped" | "ready" | undefined;
   readonly enabled: boolean;
   readonly mfaRequired?: boolean | undefined;
   readonly navigate?: ((href: string) => void) | undefined;
+  readonly showCalendarFirst?: boolean;
 }) {
   const { performerLabelPlural } = useOrganizationTerminology();
   const [busyEventId, setBusyEventId] = useState<string | null>(null);
@@ -710,6 +712,7 @@ export function MySchedule({
 
   return (
     <section className="account-section account-section--my-schedule" aria-label="My schedule">
+      {showCalendarFirst ? <CalendarSubscription enabled={enabled} /> : null}
       <div className="my-schedule__controls">
         <label className="checkbox-row" htmlFor="my-schedule-show-past">
           <input
@@ -772,7 +775,7 @@ export function MySchedule({
           </ul>
         )
       ) : null}
-      <CalendarSubscription enabled={enabled} />
+      {showCalendarFirst ? null : <CalendarSubscription enabled={enabled} />}
       <DeclineRehearsalDialog
         actionError={actionError}
         busy={busyEventId === declineEvent?.id}

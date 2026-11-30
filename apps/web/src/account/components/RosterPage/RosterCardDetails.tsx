@@ -33,7 +33,7 @@ export function RosterDeliveryStatus({ profile }: { readonly profile: Organizati
       </span>
     );
   }
-  return <span className="status-pill status-pill--success">Allowed</span>;
+  return "Allowed";
 }
 
 export function RosterCardMetadata({
@@ -73,7 +73,7 @@ export function RosterCardDetails({
           <dd>{linked ? "Linked" : "Unlinked"}</dd>
         </div>
         <div>
-          <dt>Delivery status</dt>
+          <dt>Email delivery</dt>
           <dd>
             <RosterDeliveryStatus profile={profile} />
           </dd>

@@ -8,7 +8,6 @@ import type {
 import {
   calculateSetListTiming,
   formatSetListDuration,
-  moveSetListItem,
   normalizeSetListDuration,
   parseSetListDuration,
 } from "@choir/domain";
@@ -383,12 +382,32 @@ export function moveItemToIndex(
   fromIndex: number,
   toIndex: number,
 ): SetListItem[] {
-  let next = [...items];
-  const direction: 1 | -1 = fromIndex < toIndex ? 1 : -1;
-  for (let index = fromIndex; index !== toIndex; index += direction) {
-    next = [...moveSetListItem(next, index, direction)];
+  const next = [...items];
+  const item = items[fromIndex];
+  if (
+    item &&
+    fromIndex !== toIndex &&
+    Number.isInteger(toIndex) &&
+    toIndex >= 0 &&
+    toIndex < items.length
+  ) {
+    next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, item);
   }
   return next;
+}
+
+export function setListItemDestinationIndex(
+  items: readonly SetListItem[],
+  fromIndex: number,
+  destination: string,
+): number {
+  if (!items[fromIndex]) return -1;
+  if (destination === "") return fromIndex;
+  if (destination === "start") return 0;
+  const anchorIndex = items.findIndex(({ id }) => id && `after:${id}` === destination);
+  if (anchorIndex < 0 || anchorIndex === fromIndex) return -1;
+  return anchorIndex < fromIndex ? anchorIndex + 1 : anchorIndex;
 }
 
 export function displayEvent(event: OrganizationEvent, timezone?: string): string {

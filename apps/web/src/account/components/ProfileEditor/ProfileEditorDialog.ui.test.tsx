@@ -192,7 +192,7 @@ describe("ProfileEditorDialog photo save coordination", () => {
     await user.type(screen.getByLabelText("Display name"), sampleProfile.displayName);
     expect(infoTab).not.toHaveAccessibleDescription();
     expect(screen.queryByText("Unsaved", { exact: true })).not.toBeInTheDocument();
-    expect(screen.getByText("No unsaved changes")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
   it("enables main save when photo is staged, preserves photo across tab switches, and saves both", async () => {
@@ -204,7 +204,7 @@ describe("ProfileEditorDialog photo save coordination", () => {
     await user.click(screen.getByRole("button", { name: "Open Editor" }));
     expect(screen.getByRole("dialog", { name: "Edit Profile" })).toBeInTheDocument();
 
-    expect(screen.getByText("No unsaved changes")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
 
     // Stage a photo file
     const fileInput = document.querySelector('input[type="file"]');
@@ -353,6 +353,9 @@ describe("ProfileEditorDialog photo save coordination", () => {
     });
     expect(editHeadings).toHaveLength(1);
     expect(editHeadings[0]).toHaveTextContent("Alex Rivera");
+    expect(within(editHeaderDetails).getByText("Active", { exact: true })).not.toHaveClass(
+      "status-pill",
+    );
   });
 
   it("marks state as dirty, enables save button on folder changes, removes per-row save, and saves via main save button", async () => {
@@ -372,8 +375,7 @@ describe("ProfileEditorDialog photo save coordination", () => {
     expect(await screen.findByDisplayValue("42")).toBeInTheDocument();
     expect(screen.getByText("Spring Gala")).toBeInTheDocument();
 
-    // Pristine: No unsaved changes, Save button disabled
-    expect(screen.getByText("No unsaved changes")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
     const saveButton = screen.getByRole("button", { name: "Save Profile" });
     expect(saveButton).toBeDisabled();
 

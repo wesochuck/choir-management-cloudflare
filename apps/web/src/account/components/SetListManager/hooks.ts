@@ -15,6 +15,7 @@ import {
   moveItemToIndex,
   normalizeItems,
   setListHasLearningTrack,
+  setListItemDestinationIndex,
   setListItemEditError,
   setListItemForEdit,
   setListDocumentText,
@@ -63,7 +64,6 @@ export function useSetListManagerController({
   const [customNotes, setCustomNotes] = useState("");
   const [customDialogOpen, setCustomDialogOpen] = useState(false);
   const [customInsertionIndex, setCustomInsertionIndex] = useState<number | null>(null);
-  const [editingItemIndex, setEditingItemIndex] = useState<number | null>(null);
   const [editingItem, setEditingItem] = useState<SetListItem | null>(null);
   const [busy, setBusy] = useState(false);
   const [playerAction, setPlayerAction] = useState<PlayerAction>(null);
@@ -255,12 +255,6 @@ export function useSetListManagerController({
     setDirty(true);
   }
 
-  function updateItem(index: number, updated: SetListItem): void {
-    updateDraftItems((current) =>
-      current.map((item, itemIndex) => (itemIndex === index ? updated : item)),
-    );
-  }
-
   function addMusicPiece(piece: OrganizationMusicPiece, insertionIndex = items.length): boolean {
     const existingIds = new Set(items.map(({ pieceId }) => pieceId));
     const additions = expandMusicSelections([piece], resources.music).filter(
@@ -354,24 +348,37 @@ export function useSetListManagerController({
   function openItemEditor(index: number): void {
     const item = items[index];
     if (!item) return;
-    setEditingItemIndex(index);
     setEditingItem({ ...item });
     setError(null);
   }
 
   function closeItemEditor(): void {
-    setEditingItemIndex(null);
     setEditingItem(null);
   }
 
-  function saveItemEdit(): void {
-    if (editingItemIndex === null || !editingItem) return;
+  function saveItemEdit(destination: string): void {
+    if (!editingItem) return;
     const validationError = setListItemEditError(editingItem, resources.music);
     if (validationError) {
       setError(validationError);
       return;
     }
-    updateItem(editingItemIndex, setListItemForEdit(editingItem, resources.music));
+    const fromIndex = items.findIndex(({ id }) => id === editingItem.id);
+    if (setListItemDestinationIndex(items, fromIndex, destination) < 0) {
+      setError(
+        "The set list changed. Reopen the item to choose a position in the current set list.",
+      );
+      return;
+    }
+    const updated = setListItemForEdit(editingItem, resources.music);
+    updateDraftItems((current) => {
+      const index = current.findIndex(({ id }) => id === editingItem.id);
+      const target = setListItemDestinationIndex(current, index, destination);
+      if (target < 0) return current;
+      const edited = [...current];
+      edited[index] = updated;
+      return index === target ? edited : moveItemToIndex(edited, index, target);
+    });
     closeItemEditor();
     setError(null);
   }

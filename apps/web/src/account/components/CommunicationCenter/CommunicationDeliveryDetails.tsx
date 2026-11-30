@@ -47,8 +47,6 @@ function deliveryStatusPillVariant(recipient: CommunicationDeliveryRecipient): s
       return "failed";
     case "deferred":
       return "queued";
-    case "delivered":
-      return "sent";
     default:
       return recipient.status;
   }
@@ -206,7 +204,13 @@ function DeliveryRecipientsDetails({
               <strong>{recipient.recipientName}</strong>
               <p>{deliveryChannelLabel(recipient.channel)}</p>
             </div>
-            <span className={`status-pill status-pill--${deliveryStatusPillVariant(recipient)}`}>
+            <span
+              className={
+                recipient.providerStatus === "delivered"
+                  ? undefined
+                  : `status-pill status-pill--${deliveryStatusPillVariant(recipient)}`
+              }
+            >
               {deliveryStatusLabel(recipient)}
             </span>
           </li>

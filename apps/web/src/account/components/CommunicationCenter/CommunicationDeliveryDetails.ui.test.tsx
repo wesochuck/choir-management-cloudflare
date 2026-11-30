@@ -523,8 +523,8 @@ describe("CommunicationDeliveryDetails", () => {
       />,
     );
 
-    expect(screen.getByText("Email removed")).toBeVisible();
-    expect(screen.getByText("Contact removed")).toBeVisible();
+    expect(screen.getByText("Email removed")).toHaveClass("field-help");
+    expect(screen.getByText("Contact removed")).toHaveClass("field-help");
 
     const fixButtons = screen.getAllByRole("button", { name: "Fix email" });
     expect(fixButtons).toHaveLength(3);

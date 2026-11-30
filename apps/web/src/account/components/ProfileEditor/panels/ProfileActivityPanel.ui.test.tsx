@@ -80,11 +80,11 @@ describe("ProfileActivityPanel", () => {
 
     expect(screen.getByRole("heading", { level: 3, name: "Activity" })).toBeInTheDocument();
     expect(screen.getByText("Linked")).toBeInTheDocument();
-    expect(screen.getByText("Email verified")).toBeInTheDocument();
-    expect(screen.getByText("2 passkeys")).toBeInTheDocument();
-    expect(screen.getByText("Password")).toBeInTheDocument();
-    expect(screen.getByText("Google")).toBeInTheDocument();
-    expect(screen.getByText("2FA enabled")).toBeInTheDocument();
+    expect(screen.getByText("Verified", { selector: "dd" })).not.toHaveClass("status-pill");
+    expect(
+      screen.getByText("2 passkeys, Password, Google", { selector: "dd" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Enabled", { selector: "dd" })).not.toHaveClass("status-pill");
     expect(screen.getByText("Joined via invite link")).toBeInTheDocument();
     expect(screen.getByText(/Dress Rehearsal/)).toBeInTheDocument();
     expect(screen.getByText("5 present · 1 absent")).toBeInTheDocument();

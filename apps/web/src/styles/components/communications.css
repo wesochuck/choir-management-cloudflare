@@ -740,18 +740,6 @@
     color: var(--color-danger, #f87171);
   }
 
-  .status-pill--automated {
-    border-color: color-mix(in srgb, var(--color-accent) 30%, var(--color-border));
-    background: color-mix(in srgb, var(--color-accent) 8%, var(--color-surface));
-    color: var(--color-status-automated-text);
-  }
-
-  .status-pill--custom {
-    border-color: var(--color-border);
-    background: var(--color-surface-muted);
-    color: var(--color-text-muted);
-  }
-
   /* Compose Workspace */
   .communication-compose-container {
     display: grid;
@@ -1434,13 +1422,7 @@
     gap: var(--spacing-md);
   }
 
-  .communication-template-card__title-row {
-    display: flex;
-    align-items: center;
-    gap: var(--spacing-xs);
-  }
-
-  .communication-template-card__title-row h3 {
+  .communication-template-card__header h3 {
     margin: 0;
     font-size: var(--font-size-base);
   }

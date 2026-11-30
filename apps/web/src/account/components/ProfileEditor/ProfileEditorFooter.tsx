@@ -30,7 +30,7 @@ export function ProfileEditorFooter({
 
   return (
     <footer className="profile-editor-footer">
-      <div className="profile-editor-footer__status-col">
+      <div className="profile-editor-footer__status-col" role="status">
         {busy ? (
           <span className="profile-editor-footer__status profile-editor-footer__status--busy">
             <span
@@ -47,15 +47,7 @@ export function ProfileEditorFooter({
             />
             Unsaved changes
           </span>
-        ) : (
-          <span className="profile-editor-footer__status profile-editor-footer__status--pristine">
-            <span
-              aria-hidden="true"
-              className="profile-editor-footer__dot profile-editor-footer__dot--pristine"
-            />
-            No unsaved changes
-          </span>
-        )}
+        ) : null}
       </div>
 
       <div className="profile-editor-footer__actions-col">

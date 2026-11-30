@@ -428,11 +428,11 @@ export function DeliveryIssuesSection({
                     {communicationDeliveryIssueLabel(issue.issueKind)}
                   </span>
                   {issue.recipientStatus === "contact_removed" ? (
-                    <span className="status-pill status-pill--neutral">Contact removed</span>
+                    <span className="field-help">Contact removed</span>
                   ) : issue.recipientStatus === "profile_archived" ? (
-                    <span className="status-pill status-pill--neutral">Archived</span>
+                    <span className="field-help">Archived</span>
                   ) : issue.recipientStatus === "email_removed" ? (
-                    <span className="status-pill status-pill--neutral">Email removed</span>
+                    <span className="field-help">Email removed</span>
                   ) : null}
                 </div>
                 <p className="communication-delivery-issues__destination">{issue.destination}</p>

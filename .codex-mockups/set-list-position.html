@@ -1,0 +1,274 @@
+<div id="set-position-mock" class="viz-dotted-background">
+  <form class="set-position-panel" aria-labelledby="set-position-title">
+    <header><h2 id="set-position-title">Edit set-list item</h2></header>
+    <div class="set-position-body">
+      <div class="set-position-piece">
+        <strong>Carol of the Bells</strong>
+        <span>Peter Wilhousky · arr. Steve Kupferschmid · 1:52</span>
+      </div>
+      <div class="set-position-field">
+        <label for="set-position-destination">Position in this set list</label>
+        <select id="set-position-destination" aria-describedby="set-position-preview">
+          <option value="keep">Keep current position</option>
+          <option value="start">Beginning of set list</option>
+        </select>
+        <div id="set-position-preview" aria-live="polite">
+          <p data-position></p>
+          <p data-neighbors></p>
+        </div>
+      </div>
+      <label class="set-position-field">Notes <textarea rows="2"></textarea></label>
+      <label class="set-position-check"><input type="checkbox" /> Featured number</label>
+    </div>
+    <footer>
+      <button type="button" class="cursor-interaction" data-cancel>Cancel</button>
+      <button type="submit" class="cursor-interaction set-position-primary">Save item</button>
+    </footer>
+  </form>
+  <section class="set-position-panel" aria-labelledby="set-position-list-title" hidden>
+    <header><h2 id="set-position-list-title" tabindex="-1">Set list</h2></header>
+    <div class="set-position-body">
+      <p role="status" data-result></p>
+      <ol data-order></ol>
+      <button type="button" class="cursor-interaction" data-reopen>Set list details</button>
+    </div>
+  </section>
+</div>
+<style>
+  #set-position-mock {
+    --surface: light-dark(#fff, #1d2738);
+    --tone: light-dark(#172335, #f5f7fc);
+    --support: light-dark(#4c5b70, #adbbce);
+    --input: light-dark(#fff, #131c2d);
+    --item: light-dark(#f2f6fc, #303e51);
+    --edge: light-dark(#c4cfdf, #536379);
+    --action: light-dark(#1856a4, #70b0ff);
+    --action-text: light-dark(#fff, #142238);
+    padding: clamp(8px, 3vw, 24px);
+    font:
+      15px/1.4 system-ui,
+      sans-serif;
+    color: var(--tone);
+  }
+  #set-position-mock *,
+  #set-position-mock *::before {
+    box-sizing: border-box;
+  }
+  #set-position-mock [hidden] {
+    display: none;
+  }
+  #set-position-mock .set-position-panel {
+    max-width: 530px;
+    margin: auto;
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  #set-position-mock header,
+  #set-position-mock footer,
+  #set-position-mock .set-position-body {
+    padding: 15px clamp(12px, 3vw, 22px);
+  }
+  #set-position-mock header {
+    border-bottom: 1px solid var(--edge);
+  }
+  #set-position-mock h2 {
+    font:
+      650 20px/1.3 system-ui,
+      sans-serif;
+    margin: 0;
+  }
+  #set-position-mock .set-position-body {
+    display: grid;
+    gap: 15px;
+  }
+  #set-position-mock .set-position-piece {
+    display: grid;
+    gap: 2px;
+    padding: 10px 12px;
+    background: var(--item);
+    border-radius: 8px;
+  }
+  #set-position-mock .set-position-piece span,
+  #set-position-mock p {
+    color: var(--support);
+    font-size: 14px;
+    margin: 0;
+  }
+  #set-position-mock #set-position-preview {
+    display: grid;
+    gap: 3px;
+    margin-top: 4px;
+  }
+  #set-position-mock [data-position] {
+    color: var(--tone);
+    font-weight: 600;
+  }
+  #set-position-mock .set-position-field {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+  }
+  #set-position-mock .set-position-field > label,
+  #set-position-mock label.set-position-field {
+    font-weight: 600;
+  }
+  #set-position-mock select,
+  #set-position-mock textarea,
+  #set-position-mock button {
+    font: inherit;
+    color: var(--tone);
+    background: var(--input);
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    padding: 8px 10px;
+    min-height: 42px;
+  }
+  #set-position-mock select,
+  #set-position-mock textarea {
+    width: 100%;
+    min-width: 0;
+    font-size: 16px;
+  }
+  #set-position-mock textarea {
+    resize: vertical;
+  }
+  #set-position-mock .set-position-check {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 30px;
+  }
+  #set-position-mock input {
+    accent-color: var(--action);
+  }
+  #set-position-mock footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: end;
+    border-top: 1px solid var(--edge);
+  }
+  #set-position-mock button {
+    font-weight: 600;
+    justify-self: start;
+  }
+  #set-position-mock button.set-position-primary {
+    color: var(--action-text);
+    background: var(--action);
+    border-color: var(--action);
+  }
+  #set-position-mock ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  #set-position-mock li {
+    padding: 4px 0;
+  }
+  #set-position-mock li[data-edited] {
+    color: var(--action);
+    font-weight: 650;
+  }
+</style>
+<script>
+  (() => {
+    const root = document.getElementById("set-position-mock");
+    const form = root.querySelector("form");
+    const list = root.querySelector("section");
+    const destination = root.querySelector("select");
+    const position = root.querySelector("[data-position]");
+    const neighbors = root.querySelector("[data-neighbors]");
+    const titles = new Map([
+      ["adeste", "Adeste Fideles"],
+      ["jingle", "Jingle Bells"],
+      ["carol", "Carol of the Bells"],
+      ["rock", "Jingle Bell Rock"],
+      ["christmas", "Where Are You Christmas"],
+      ["solo", "Solo Singer - Garland Grinch"],
+    ]);
+    let order = [...titles.keys()];
+    let notes = "";
+    let featured = false;
+    const noteField = root.querySelector("textarea");
+    const featuredField = root.querySelector("input");
+    const isTrack = (id) => id !== "solo";
+    function trackNumber(sequence, index) {
+      return sequence.slice(0, index + 1).filter(isTrack).length;
+    }
+    function entryLabel(id, index, sequence) {
+      const label = isTrack(id) ? `Track ${trackNumber(sequence, index)}` : "Custom entry";
+      return `${label} · ${titles.get(id)}`;
+    }
+    function refreshDestinations() {
+      destination.options.length = 2;
+      order.forEach((id, index) => {
+        if (id !== "carol")
+          destination.add(new Option(`After ${entryLabel(id, index, order)}`, id));
+      });
+      destination.value = "keep";
+    }
+    function proposedOrder() {
+      if (destination.value === "keep") return order;
+      const next = order.filter((id) => id !== "carol");
+      next.splice(next.indexOf(destination.value) + 1, 0, "carol");
+      return next;
+    }
+    function updatePreview() {
+      const next = proposedOrder();
+      const index = next.indexOf("carol");
+      const timing = destination.value === "keep" ? "Current position" : "New position";
+      position.textContent = `${timing} · Track ${trackNumber(next, index)} of ${next.filter(isTrack).length} · Entry ${index + 1} of ${next.length}`;
+      const preceding = titles.get(next[index - 1]);
+      const following = titles.get(next[index + 1]);
+      if (!preceding) {
+        neighbors.textContent = `Opens the program, before ${following}.`;
+      } else if (!following) {
+        neighbors.textContent = `Closes the program, after ${preceding}.`;
+      } else {
+        neighbors.textContent = `Between ${preceding} and ${following}.`;
+      }
+    }
+    function showList(message) {
+      root.querySelector("[data-order]").replaceChildren(
+        ...order.map((id, index) => {
+          const row = document.createElement("li");
+          row.textContent = entryLabel(id, index, order);
+          if (id === "carol") row.dataset.edited = "";
+          return row;
+        }),
+      );
+      form.hidden = true;
+      list.hidden = false;
+      root.querySelector("#set-position-list-title").focus();
+      root.querySelector("[data-result]").textContent = message;
+    }
+    destination.addEventListener("change", updatePreview);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const oldPosition = order.indexOf("carol");
+      order = proposedOrder();
+      notes = noteField.value;
+      featured = featuredField.checked;
+      const position = order.indexOf("carol");
+      showList(
+        position === oldPosition
+          ? "Item updated."
+          : `Carol of the Bells moved to entry ${position + 1} of ${order.length}.`,
+      );
+    });
+    root.querySelector("[data-cancel]").addEventListener("click", () => showList(""));
+    root.querySelector("[data-reopen]").addEventListener("click", () => {
+      refreshDestinations();
+      noteField.value = notes;
+      featuredField.checked = featured;
+      updatePreview();
+      list.hidden = true;
+      form.hidden = false;
+      destination.focus();
+    });
+    refreshDestinations();
+    updatePreview();
+  })();
+</script>

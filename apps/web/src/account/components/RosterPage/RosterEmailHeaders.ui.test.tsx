@@ -109,12 +109,12 @@ describe("RosterPage Email & Delivery Status table headers (#175)", () => {
     });
   });
 
-  it("renders distinct sortable headers for Email address and Delivery status", async () => {
+  it("renders distinct sortable headers for Email address and Email delivery", async () => {
     render(<RosterPage enabled />);
 
     // Wait for table to load
     const emailHeader = await screen.findByRole("button", { name: "Sort by Email address" });
-    const deliveryHeader = screen.getByRole("button", { name: "Sort by Delivery status" });
+    const deliveryHeader = screen.getByRole("button", { name: "Sort by Email delivery" });
 
     expect(emailHeader).toBeInTheDocument();
     expect(deliveryHeader).toBeInTheDocument();
@@ -123,19 +123,21 @@ describe("RosterPage Email & Delivery Status table headers (#175)", () => {
     expect(screen.queryByRole("button", { name: "Sort by Email" })).not.toBeInTheDocument();
   });
 
-  it("renders accessible status pill text for Allowed, Always copied, Blocked, and Suppressed", async () => {
+  it("renders Allowed as plain text and uses pills for other delivery statuses", async () => {
     render(<RosterPage enabled />);
 
     const allowedElements = await screen.findAllByText("Allowed");
-    expect(allowedElements.length).toBeGreaterThan(0);
+    for (const allowed of allowedElements) {
+      expect(allowed.closest(".status-pill")).toBeNull();
+    }
 
     const alwaysCopiedElements = screen.getAllByText("Always copied");
-    expect(alwaysCopiedElements.length).toBeGreaterThan(0);
+    expect(alwaysCopiedElements[0]).toHaveClass("status-pill--info");
 
     const blockedElements = screen.getAllByText("Blocked");
-    expect(blockedElements.length).toBeGreaterThan(0);
+    expect(blockedElements[0]).toHaveClass("status-pill--warning");
 
     const suppressedElements = screen.getAllByText("Suppressed");
-    expect(suppressedElements.length).toBeGreaterThan(0);
+    expect(suppressedElements[0]).toHaveClass("status-pill--suppressed");
   });
 });

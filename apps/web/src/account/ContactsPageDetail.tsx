@@ -315,14 +315,9 @@ function ContactDetailActivityPanel({ detail }: { readonly detail: ContactDetail
               contact.
             </p>
           </div>
-          <div className="contact-detail-summary-pills">
-            <span className="status-pill status-pill--neutral">
-              {String(ticketCount)} {ticketCount === 1 ? "ticket purchase" : "ticket purchases"}
-            </span>
-            <span className="status-pill status-pill--neutral">
-              {String(donationCount)} {donationCount === 1 ? "donation" : "donations"}
-            </span>
-          </div>
+          <p className="contact-detail-card__description">
+            {`${String(ticketCount)} ${ticketCount === 1 ? "ticket purchase" : "ticket purchases"} · ${String(donationCount)} ${donationCount === 1 ? "donation" : "donations"}`}
+          </p>
         </div>
 
         {purchases.length > 0 ? (
@@ -400,7 +395,6 @@ function ContactDetailListsPanel({ detail }: { readonly detail: ContactDetail })
             {listNames.map((listName) => (
               <li className="contact-detail-list-row" key={listName}>
                 <span className="contact-detail-purchase-row__title">{listName}</span>
-                <span className="status-pill status-pill--neutral">Member</span>
               </li>
             ))}
           </ul>

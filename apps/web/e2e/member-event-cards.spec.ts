@@ -141,12 +141,24 @@ for (const path of ["/schedule", "/dashboard"]) {
   });
 }
 
-test("calendar options work by keyboard and keep reset behind confirmation", async ({ page }) => {
-  const api = await installOrganizationApi(page, { role: "member", strict: true });
+test("calendar reminder link leads to subscription options after sign-in", async ({ page }) => {
+  const api = await installOrganizationApi(page, {
+    initiallySignedIn: false,
+    role: "member",
+    strict: true,
+  });
   api.singerEvents.set([event]);
   await installCalendarFeed(page);
-  await page.goto("/schedule");
+  await page.goto("/calendar");
+  await page.getByLabel("Email address").fill(api.session.user.email);
+  await page.getByRole("button", { name: "Send sign-in code" }).click();
+  await page.getByLabel("6-digit sign-in code").fill("123456");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/calendar$/);
   const calendar = page.getByRole("region", { name: "Add to your calendar" });
+  await expect(
+    page.getByRole("region", { name: "My schedule" }).locator(":scope > :first-child"),
+  ).toHaveAccessibleName("Add to your calendar");
   await expect(calendar.getByRole("link", { name: "Google Calendar" })).toBeVisible();
   await expect(calendar.getByRole("link", { name: "Apple Calendar / Other app" })).toHaveAttribute(
     "href",

@@ -136,21 +136,25 @@ describe("Roster Directory Clarification and Compact Photos (#240)", () => {
     });
   });
 
-  it("displays effective Directory listing status in the table", async () => {
+  it("displays directory listing and Active status as plain text in the table", async () => {
     render(<RosterPage enabled />);
 
     // Alice is Listed
     const [alice] = await screen.findAllByText("Alice Listed");
     expect(alice).toBeInTheDocument();
-    const [listedPill] = screen.getAllByText("Listed");
-    expect(listedPill).toBeInTheDocument();
+    expect(screen.getAllByText("Listed", { selector: "td span" })[0]).not.toHaveClass(
+      "status-pill",
+    );
+    expect(screen.getAllByText("Active", { selector: "td span" })[0]).not.toHaveClass(
+      "status-pill",
+    );
 
     // Bob opted out
     const [bob] = screen.getAllByText("Bob Unlisted");
     expect(bob).toBeInTheDocument();
-    const [notListedPill] = screen.getAllByTitle("Not listed: directory preference off");
-    expect(notListedPill).toBeInTheDocument();
-    expect(notListedPill).toHaveTextContent("Not listed");
+    const [notListed] = screen.getAllByTitle("Not listed: directory preference off");
+    expect(notListed).toHaveTextContent("Not listed");
+    expect(notListed).not.toHaveClass("status-pill");
   });
 
   it("allows returning an off-roster profile to the roster with Return to roster action", async () => {

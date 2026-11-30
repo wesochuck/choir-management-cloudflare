@@ -562,7 +562,13 @@ export function RosterPageView({
                     className: "roster-table__status",
                     render: (candidate) => (
                       <span className="status-pill-group">
-                        <span className="status-pill">{statusLabel(candidate.globalStatus)}</span>
+                        <span
+                          className={
+                            candidate.globalStatus === "Active" ? undefined : "status-pill"
+                          }
+                        >
+                          {statusLabel(candidate.globalStatus)}
+                        </span>
                         {candidate.hidden ? (
                           <span className="status-pill status-pill--hidden">Off roster</span>
                         ) : null}
@@ -572,7 +578,7 @@ export function RosterPageView({
                       `${candidate.hidden ? "1" : "0"}-${statusLabel(candidate.globalStatus)}`,
                   },
                   {
-                    header: "Delivery status",
+                    header: "Email delivery",
                     id: "delivery",
                     className: "roster-table__secondary",
                     render: (candidate) => {
@@ -606,7 +612,7 @@ export function RosterPageView({
                           </span>
                         );
                       }
-                      return <span className="status-pill status-pill--success">Allowed</span>;
+                      return "Allowed";
                     },
                     sortValue: (candidate) =>
                       candidate.providerEmailSuppressed
@@ -625,12 +631,7 @@ export function RosterPageView({
                       const listed = isProfileDirectoryListed(candidate);
                       const reason = getDirectoryListingReason(candidate);
                       return (
-                        <span
-                          className={`status-pill ${listed ? "status-pill--success" : "status-pill--neutral"}`}
-                          title={reason ?? undefined}
-                        >
-                          {listed ? "Listed" : "Not listed"}
-                        </span>
+                        <span title={reason ?? undefined}>{listed ? "Listed" : "Not listed"}</span>
                       );
                     },
                     sortValue: (candidate) => (isProfileDirectoryListed(candidate) ? 1 : 0),

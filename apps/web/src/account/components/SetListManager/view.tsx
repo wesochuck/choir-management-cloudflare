@@ -834,15 +834,20 @@ export function SetListManagerView({
                 url={qrUrl}
               />
 
-              <EditItemDialog
-                closeItemEditor={closeItemEditor}
-                editingItem={editingItem}
-                error={error}
-                performerLabelPlural={performerLabelPlural}
-                resources={resources}
-                saveItemEdit={saveItemEdit}
-                setEditingItem={setEditingItem}
-              />
+              {editingItem ? (
+                <EditItemDialog
+                  key={editingItem.id}
+                  closeItemEditor={closeItemEditor}
+                  editingItem={editingItem}
+                  error={error}
+                  items={items}
+                  performerLabelPlural={performerLabelPlural}
+                  presentation={presentation}
+                  resources={resources}
+                  saveItemEdit={saveItemEdit}
+                  setEditingItem={setEditingItem}
+                />
+              ) : null}
 
               <div className="set-list-save-row">
                 <span className="field-help" role="status">

@@ -365,13 +365,6 @@
 
   /* Activity rows */
 
-  .contact-detail-summary-pills {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--spacing-xs);
-  }
-
   .contact-detail-activity-list,
   .contact-detail-lists {
     display: flex;

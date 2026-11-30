@@ -51,11 +51,7 @@ export function EventEditorHeader({
             Open set list →
           </button>
         ) : null}
-        {dirty ? (
-          <span className="status-pill status-pill--warning">Unsaved changes</span>
-        ) : (
-          <span className="status-pill status-pill--neutral">No unsaved changes</span>
-        )}
+        {dirty ? <span className="status-pill status-pill--warning">Unsaved changes</span> : null}
         <DialogClose asChild>
           <button aria-label="Close" className="dialog__close" type="button">
             &times;
