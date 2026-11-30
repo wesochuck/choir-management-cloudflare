@@ -9,7 +9,7 @@ import {
   listOrganizationCommunicationTemplates,
   saveOrganizationCommunicationTemplate,
   updateOrganizationCommunicationTemplate,
-} from "../../../auth/api";
+} from "../../../api";
 import {
   extractCommunicationPlaceholders,
   findCommunicationPlaceholderDefinition,

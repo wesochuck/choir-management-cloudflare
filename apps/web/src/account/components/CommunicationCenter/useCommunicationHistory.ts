@@ -16,7 +16,7 @@ import {
   resolveOrganizationCommunicationDeliveryEmail,
   retryOrganizationCommunicationDeliveries,
   reviewOrganizationCommunicationIssues,
-} from "../../../auth/api";
+} from "../../../api";
 import type { MessageOriginFilter, MessageStatusFilter, UnifiedCommunicationItem } from "./types";
 import { failureMessage, unifiedItemSortTimestamp } from "./utils";
 

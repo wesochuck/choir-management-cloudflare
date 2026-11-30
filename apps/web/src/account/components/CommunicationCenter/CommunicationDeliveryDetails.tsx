@@ -9,7 +9,7 @@ import type {
   OrganizationVenue,
 } from "@choir/contracts";
 import { useEffect, useState } from "react";
-import { getOrganizationCommunicationRecipients } from "../../../auth/api";
+import { getOrganizationCommunicationRecipients } from "../../../api";
 import {
   communicationPreviewValues,
   populateCommunicationPreview,

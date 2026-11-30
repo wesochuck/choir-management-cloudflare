@@ -20,7 +20,7 @@ import {
   listOrganizationCommunicationTemplates,
   listOrganizationCommunications,
   listOrganizationEvents,
-} from "../../../auth/api";
+} from "../../../api";
 import { listOrganizationContactLists, listOrganizationVenues } from "../../../api";
 import type {
   CommunicationCenterControllerModel,

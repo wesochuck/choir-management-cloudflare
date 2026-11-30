@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import * as apiModule from "../../../auth/api";
+import * as apiModule from "../../../api";
 import * as organizationApi from "../../../api";
 import { TemplatesPanel } from "./TemplatesPanel";
 
