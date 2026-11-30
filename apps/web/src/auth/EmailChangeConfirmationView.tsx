@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { confirmMemberEmailChange } from "./api";
+import { confirmMemberEmailChange } from "../api";
 
 type ConfirmationState = "error" | "invalid" | "processing" | "success";
 

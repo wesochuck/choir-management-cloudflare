@@ -5,7 +5,7 @@ import {
   acceptOrganizationInvitation,
   getOrganizationInvitation,
   rejectOrganizationInvitation,
-} from "./api";
+} from "../api";
 
 type InvitationState =
   | { readonly status: "error" }

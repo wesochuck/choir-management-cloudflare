@@ -10,7 +10,7 @@ import {
   retryPlatformJobDeadLetter,
   signOut,
   updateOrganizationAuditionSettings,
-} from "./api";
+} from "../api";
 
 const settings: OrganizationAuditionSettings = {
   adminNotifyEnabled: false,

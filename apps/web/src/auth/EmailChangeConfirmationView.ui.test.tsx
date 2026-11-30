@@ -1,10 +1,10 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as authApi from "./api";
+import * as authApi from "../api";
 import { EmailChangeConfirmationView } from "./EmailChangeConfirmationView";
 
-vi.mock("./api", async (importOriginal) => {
+vi.mock("../api", async (importOriginal) => {
   const actual = await importOriginal<typeof authApi>();
   return {
     ...actual,

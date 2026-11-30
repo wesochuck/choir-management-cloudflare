@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { resetPassword } from "./api";
+import { resetPassword } from "../api";
 
 function validResetToken(value: string | null): value is string {
   return (
