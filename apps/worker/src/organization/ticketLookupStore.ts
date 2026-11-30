@@ -8,7 +8,7 @@ const UPCOMING_BUFFER_MS = 24 * 60 * 60 * 1_000;
 const MAX_MATCHING_PURCHASES = 50;
 const MAX_EMAIL_ORDERS = 20;
 
-type PurchaseLookupRow = {
+interface PurchaseLookupRow extends Record<string, SqlStorageValue> {
   readonly bundleId: string | null;
   readonly bundleTitle: string;
   readonly buyerEmail: string;
@@ -20,7 +20,7 @@ type PurchaseLookupRow = {
   readonly includedEventsJson: string;
   readonly quantity: number;
   readonly timezone: string;
-};
+}
 
 interface IncludedEventSummary {
   readonly id: string;
