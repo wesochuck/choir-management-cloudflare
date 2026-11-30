@@ -357,3 +357,12 @@ export const ticketWalletResponseSchema = z.object({
     .max(256)
     .regex(/^https:\/\/pass\.walletwallet\.dev\/p\/[a-zA-Z0-9_-]+$/),
 });
+
+export const publicTicketLookupRequestSchema = z.object({
+  email: z.email().trim().max(320),
+});
+
+export const publicTicketLookupResponseSchema = z.object({
+  accepted: z.literal(true),
+  requestId: requestIdSchema,
+});

@@ -9,6 +9,7 @@ import { TicketBundlePurchaseForm } from "./forms/TicketBundlePurchaseForm";
 import { TicketPurchaseForm } from "./forms/TicketPurchaseForm";
 import { TicketReceipt } from "./receipt/TicketReceipt";
 import { money, publicDate, publicTime } from "./shared";
+import { TicketLookupHeader } from "./TicketLookupPanel";
 
 export function TicketsContent({
   recovery,
@@ -76,7 +77,9 @@ export function TicketsContent({
     });
   return (
     <section className="public-section public-section--tickets">
-      <h1>{publicPageHeading(projection.payload.settings, "tickets", "Tickets")}</h1>
+      <TicketLookupHeader
+        heading={publicPageHeading(projection.payload.settings, "tickets", "Tickets")}
+      />
       {events.length === 0 && bundles.length === 0 ? (
         <p>No tickets are currently available.</p>
       ) : (

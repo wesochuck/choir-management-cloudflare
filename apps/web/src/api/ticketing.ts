@@ -6,6 +6,8 @@ import {
   organizationTicketOrdersResponseSchema,
   publicTicketDiscountAvailabilityRequestSchema,
   publicTicketDiscountAvailabilityResponseSchema,
+  publicTicketLookupRequestSchema,
+  publicTicketLookupResponseSchema,
   publicTicketPurchaseResponseSchema,
   ticketCheckoutQuoteRequestSchema,
   ticketCheckoutQuoteSchema,
@@ -73,6 +75,16 @@ export async function quotePublicTicketCheckout(
   });
   if (!response.ok) throw await responseError(response);
   return ticketCheckoutQuoteSchema.parse(await response.json());
+}
+
+export async function requestPublicTicketLookup(email: string): Promise<void> {
+  const response = await fetch("/api/public/tickets/lookup", {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(publicTicketLookupRequestSchema.parse({ email })),
+  });
+  if (!response.ok) throw await responseError(response);
+  publicTicketLookupResponseSchema.parse(await response.json());
 }
 
 export async function getTicketWalletPass(token: string, eventId?: string): Promise<string> {

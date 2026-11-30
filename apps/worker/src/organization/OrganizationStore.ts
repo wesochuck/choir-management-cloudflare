@@ -1,3 +1,4 @@
+import { lookupUpcomingTicketsByEmail } from "./ticketLookupStore";
 import { claimTicketWalletPass, finishTicketWalletPass } from "./ticketWalletStore";
 import {
   readProfileActivityFromStore,
@@ -316,6 +317,12 @@ export class OrganizationStore extends DurableObject {
 
   finishTicketWalletPass(input: Parameters<typeof finishTicketWalletPass>[1]): boolean {
     return this.ctx.storage.transactionSync(() => finishTicketWalletPass(this.ctx.storage, input));
+  }
+
+  lookupUpcomingTicketsByEmail(input: Parameters<typeof lookupUpcomingTicketsByEmail>[1]) {
+    return this.ctx.storage.transactionSync(() =>
+      lookupUpcomingTicketsByEmail(this.ctx.storage, input),
+    );
   }
 
   readCommunicationOverview(input: Parameters<typeof readCommunicationOverview>[1]) {

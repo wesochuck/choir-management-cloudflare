@@ -6,6 +6,7 @@ import {
   type ProblemDetails,
 } from "@choir/contracts";
 import { walletApiKey } from "../payments/ticketWallet";
+import { ticketLookup } from "./helpers/ticketLookup";
 import { ticketWallet } from "./helpers/ticketWallet";
 import type { Hono } from "hono";
 
@@ -237,6 +238,8 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       );
     }
   });
+
+  router.post("/api/public/tickets/lookup", ticketLookup);
 
   router.post("/api/public/tickets/wallet", ticketWallet);
 

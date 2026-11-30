@@ -1,0 +1,209 @@
+import {
+  publicTicketLookupRequestSchema,
+  publicTicketLookupResponseSchema,
+  type ProblemDetails,
+} from "@choir/contracts";
+import { formatCommunicationEventDate } from "@choir/domain";
+import type { Context } from "hono";
+
+import {
+  assertEmailProviderRecipientAvailable,
+  EmailRecipientSuppressedError,
+} from "../../communications/emailFeedback";
+import { deliverOrganizationCommunication } from "../../communications/provider";
+import { validateStartupConfig } from "../../env";
+import {
+  deliveryOrigin,
+  readOrganizationBrandingConfig,
+  readOrganizationEmailSenderConfig,
+} from "../../jobs/deliveries/shared";
+import { organizationStoreStub } from "../../organization/rpc/client";
+import type { LookupTicketOrder } from "../../organization/ticketLookupStore";
+import { evaluateEdgeRateLimit } from "../../security/edgeRateLimit";
+import { issueSignedLink } from "../../security/signedLinks";
+import { resolveOrganization } from "../../tenancy/resolveOrganization";
+import type { WorkerHonoEnvironment } from "../helpers";
+import { sha256Hex } from "./checkoutPreflight";
+
+function sanitizeMarkdownText(value: string): string {
+  return value.replace(/[[\]*_`~\\]/g, "\\$&").trim();
+}
+
+async function buildLookupEmailMarkdown(params: {
+  readonly env: WorkerHonoEnvironment["Bindings"];
+  readonly orders: readonly LookupTicketOrder[];
+  readonly organizationId: string;
+  readonly origin: string;
+}): Promise<string> {
+  const { env, orders, organizationId, origin } = params;
+  const issuedAt = Math.floor(Date.now() / 1_000);
+  const lines = await Promise.all(
+    orders.map(async (order) => {
+      const latestEventEndsAt = Math.floor(Date.parse(order.latestStartsAt) / 1_000) + 86_400;
+      const token = await issueSignedLink(env.SIGNED_LINK_SECRET, {
+        algorithm: "HS256",
+        expiresAt: Math.max(issuedAt + 7 * 24 * 60 * 60, latestEventEndsAt),
+        issuedAt,
+        nonce: crypto.randomUUID(),
+        organizationId,
+        purpose: "ticket_receipt",
+        resourceId: order.id,
+        version: 1,
+      });
+      const link = `${origin}/tickets/order/success?token=${encodeURIComponent(token)}`;
+      const nextDate = formatCommunicationEventDate(order.nextStartsAt, order.timezone);
+      const admitsLabel = `Admits ${String(order.quantity)}`;
+      if (order.bundleTitle) {
+        const concertLabel =
+          order.concertCount === 1 ? "1 concert" : `${String(order.concertCount)} concerts`;
+        return `- **${sanitizeMarkdownText(order.bundleTitle)}** (${admitsLabel}) — ${concertLabel} · Next: ${nextDate} — [View tickets](${link})`;
+      }
+      const venueSuffix = order.venueName ? ` · ${sanitizeMarkdownText(order.venueName)}` : "";
+      return `- **${sanitizeMarkdownText(order.eventTitle)}** (${admitsLabel}) — ${nextDate}${venueSuffix} — [View ticket / QR code](${link})`;
+    }),
+  );
+  return [
+    "Here are your upcoming ticket receipts. Open any link below to view your QR code, print your ticket, or add it to Apple Wallet or Google Wallet:",
+    "",
+    ...lines,
+    "",
+    "Didn't request this? You can safely ignore this email.",
+  ].join("\n");
+}
+
+async function sendTicketLookupEmail(params: {
+  readonly buyerEmail: string;
+  readonly env: WorkerHonoEnvironment["Bindings"];
+  readonly orders: readonly LookupTicketOrder[];
+  readonly organizationId: string;
+  readonly organizationName: string;
+  readonly requestOrigin: string;
+}): Promise<void> {
+  const { buyerEmail, env, orders, organizationId, organizationName, requestOrigin } = params;
+  try {
+    await assertEmailProviderRecipientAvailable(env.CONTROL_DB, buyerEmail);
+  } catch (error: unknown) {
+    if (error instanceof EmailRecipientSuppressedError) return;
+    throw error;
+  }
+  const [senderConfig, branding] = await Promise.all([
+    readOrganizationEmailSenderConfig(env, organizationId),
+    readOrganizationBrandingConfig(env, organizationId),
+  ]);
+  const origin = await deliveryOrigin(env, organizationId, { unsubscribeUrl: null }, requestOrigin);
+  const logoUrl = branding.logoFileId ? `${origin}/api/public/logo` : null;
+  const contentMarkdown = await buildLookupEmailMarkdown({
+    env,
+    orders,
+    organizationId,
+    origin,
+  });
+  const displayOrg = branding.organizationName || organizationName;
+  const deliveryId = crypto.randomUUID();
+  await deliverOrganizationCommunication(env, {
+    channel: "email",
+    contentMarkdown,
+    deliveryId,
+    destination: buyerEmail,
+    fromName: senderConfig.fromName ?? undefined,
+    messageId: deliveryId,
+    organizationId,
+    organizationLogoUrl: logoUrl,
+    organizationName: displayOrg || undefined,
+    physicalAddress: branding.physicalAddress,
+    recipientName: orders[0]?.buyerName ?? buyerEmail,
+    replyTo: senderConfig.replyTo ?? undefined,
+    sendingDomain: senderConfig.sendingDomain ?? undefined,
+    subject: `Your tickets for ${displayOrg}`,
+    unsubscribeUrl: null,
+  });
+}
+
+export async function ticketLookup(context: Context<WorkerHonoEnvironment>) {
+  validateStartupConfig(context.env);
+  context.header("Cache-Control", "no-store");
+  const requestId = context.get("requestId");
+  const resolved = await resolveOrganization(new URL(context.req.url), context.env);
+  if (!resolved.ok) {
+    return context.json(
+      {
+        code: "not_found",
+        message: "Ticketing is not available for this hostname.",
+        requestId,
+      } satisfies ProblemDetails,
+      404,
+    );
+  }
+  const parsed = publicTicketLookupRequestSchema.safeParse(
+    await context.req.json<unknown>().catch(() => null),
+  );
+  if (!parsed.success) {
+    return context.json(
+      {
+        code: "validation_failed",
+        message: "Enter a valid email address.",
+        requestId,
+      } satisfies ProblemDetails,
+      400,
+    );
+  }
+
+  const organizationId = resolved.value.organizationId;
+  const clientIp = context.req.header("cf-connecting-ip")?.trim() ?? "unknown";
+  const edgeLimit = await evaluateEdgeRateLimit({
+    clientIp,
+    env: context.env,
+    limiterName: "PUBLIC_MUTATION_RATE_LIMITER",
+    operation: "ticket_lookup",
+    organizationId,
+    requestId,
+  });
+  if (edgeLimit) return edgeLimit;
+
+  const normalizedEmail = parsed.data.email.trim().toLowerCase();
+  const [clientKey, emailKey] = await Promise.all([
+    sha256Hex(clientIp || "unknown"),
+    sha256Hex(normalizedEmail),
+  ]);
+  const stub = organizationStoreStub(context.env, organizationId);
+  const lookup = await stub.lookupUpcomingTicketsByEmail({
+    clientKey,
+    emailKey,
+    normalizedEmail,
+    nowMs: Date.now(),
+    organizationId,
+  });
+  if (lookup.state === "rate_limited") {
+    return context.json(
+      {
+        code: "public_rate_limit_exceeded",
+        message: "Too many ticket lookup requests. Please try again later.",
+        requestId,
+      } satisfies ProblemDetails,
+      429,
+      { "retry-after": String(lookup.retryAfterSeconds) },
+    );
+  }
+  if (lookup.state === "ok" && lookup.orders.length > 0) {
+    try {
+      await sendTicketLookupEmail({
+        buyerEmail: lookup.buyerEmail,
+        env: context.env,
+        orders: lookup.orders,
+        organizationId,
+        organizationName: lookup.organizationName,
+        requestOrigin: new URL(context.req.url).origin,
+      });
+    } catch (error: unknown) {
+      console.error(
+        JSON.stringify({
+          errorType: error instanceof Error ? error.name : typeof error,
+          event: "ticket_lookup_delivery_failed",
+          organizationId,
+          requestId,
+        }),
+      );
+    }
+  }
+  return context.json(publicTicketLookupResponseSchema.parse({ accepted: true, requestId }));
+}

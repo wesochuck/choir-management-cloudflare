@@ -364,6 +364,64 @@
     margin-bottom: var(--spacing-xl);
   }
 
+  .public-tickets-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    margin-bottom: var(--spacing-lg);
+  }
+
+  .public-tickets-header h1 {
+    margin: 0;
+    font-size: var(--font-size-section);
+  }
+
+  .ticket-lookup-panel {
+    margin-bottom: var(--spacing-xl);
+    padding: var(--spacing-lg);
+    display: grid;
+    gap: var(--spacing-md);
+  }
+
+  .ticket-lookup-panel__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+  }
+
+  .ticket-lookup-panel__header h2 {
+    margin: 0 0 var(--spacing-2xs);
+    font-size: var(--font-size-lg);
+  }
+
+  .ticket-lookup-panel__header .field-help {
+    margin: 0;
+  }
+
+  .ticket-lookup-panel__form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-sm);
+  }
+
+  .ticket-lookup-panel__input {
+    flex: 1 1 16rem;
+    min-width: 0;
+  }
+
+  .ticket-lookup-panel__sent p {
+    margin: 0;
+  }
+
+  .ticket-lookup-panel__sent p + p {
+    margin-top: var(--spacing-2xs);
+  }
+
   /* Ticket and pass checkout pages, order confirmation receipts, and donation
      views: match the landing page's tighter top spacing so content sits closer
      to the Organization header. Bottom padding and all in-form spacing stay

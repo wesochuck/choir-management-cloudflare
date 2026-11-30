@@ -188,6 +188,33 @@ const populatedUpgrades = [
       ]);
     },
   },
+  {
+    version: 154,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      sql.exec(
+        `INSERT INTO ticket_purchases
+          (id, checkout_request_id, event_id, event_title, event_starts_at, event_timezone,
+           bundle_id, bundle_title, buyer_name, buyer_email, quantity,
+           unit_price_cents, fee_cents, amount_paid_cents, currency, provider_session_id, status,
+           created_at, updated_at)
+         VALUES
+          ('purchase-lookup', 'req-lookup', 'event-1', 'Winter Concert', '2026-12-12T00:00:00Z',
+           'America/New_York', NULL, '', 'Pat', 'Pat@Example.test', 2,
+           2000, 0, 4000, 'usd', 'sess-lookup', 'paid', '2026-01-01', '2026-01-01')`,
+      );
+      upgrade();
+      const plan = sql
+        .exec<{ readonly detail: string }>(
+          `EXPLAIN QUERY PLAN
+           SELECT id FROM ticket_purchases
+           WHERE status = 'paid' AND normalized_buyer_email = ?
+           ORDER BY created_at DESC`,
+          "pat@example.test",
+        )
+        .one();
+      expect(plan.detail).toContain("idx_ticket_purchases_buyer_email_paid");
+    },
+  },
 ];
 
 afterEach(async () => {

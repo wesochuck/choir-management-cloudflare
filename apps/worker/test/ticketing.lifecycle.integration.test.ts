@@ -332,6 +332,46 @@ describe("Organization ticketing lifecycle", () => {
       provider.mockRestore();
     }
     expect(await walletStore.claimTicketWalletPass(claim)).toEqual({ state: "ready", shareUrl });
+
+    // Public email ticket lookup: validation, anti-enumeration, tenant isolation, and signed link delivery.
+    const lookupRoute = "/api/public/tickets/lookup";
+    expect(
+      (await jsonWrite("tickets.example.test", lookupRoute, "POST", { email: "bad" })).status,
+    ).toBe(400);
+    expect(
+      (
+        await jsonWrite("unknown.example.test", lookupRoute, "POST", {
+          email: "buyer@example.test",
+        })
+      ).status,
+    ).toBe(404);
+    const unknownEmailLookup = await jsonWrite("tickets.example.test", lookupRoute, "POST", {
+      email: "nobody@example.test",
+    });
+    expect(unknownEmailLookup.status).toBe(200);
+    expect(await unknownEmailLookup.json()).toMatchObject({ accepted: true });
+    const crossTenantLookup = await jsonWrite("bravo.localhost", lookupRoute, "POST", {
+      email: "buyer@example.test",
+    });
+    expect(crossTenantLookup.status).toBe(200);
+    expect(await crossTenantLookup.json()).toMatchObject({ accepted: true });
+    const validLookup = await jsonWrite("tickets.example.test", lookupRoute, "POST", {
+      email: "BUYER@example.test",
+    });
+    expect(validLookup.status).toBe(200);
+    expect(await validLookup.json()).toMatchObject({ accepted: true });
+    const lookupOrders = await walletStore.lookupUpcomingTicketsByEmail({
+      clientKey: "test-client",
+      emailKey: "test-email",
+      normalizedEmail: "buyer@example.test",
+      nowMs: Date.now(),
+      organizationId: "organization-alpha",
+    });
+    expect(lookupOrders.state).toBe("ok");
+    if (lookupOrders.state === "ok") {
+      expect(lookupOrders.orders).toHaveLength(1);
+      expect(lookupOrders.orders[0]?.id).toBe(receipt.id);
+    }
     // Simulate a printed legacy code issued long before the event, with its old timeout elapsed.
     const legacyIssuedAt = Math.floor(Date.now() / 1000) - 86400 * 365;
     const legacyNonce = crypto.randomUUID();

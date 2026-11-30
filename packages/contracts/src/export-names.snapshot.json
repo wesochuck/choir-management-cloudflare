@@ -1027,6 +1027,8 @@
   "publicTicketBundleSchema",
   "publicTicketDiscountAvailabilityRequestSchema",
   "publicTicketDiscountAvailabilityResponseSchema",
+  "publicTicketLookupRequestSchema",
+  "publicTicketLookupResponseSchema",
   "publicTicketPurchaseResponseSchema",
   "publicTicketPurchaseSchema",
   "publicWebsiteDocumentDeleteResponseSchema",

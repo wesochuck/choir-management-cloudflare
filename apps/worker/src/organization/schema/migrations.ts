@@ -2672,6 +2672,15 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
        WHERE tp.bundle_id IS NULL AND tp.event_id IS NOT NULL AND tp.event_id != ''`,
     ],
   },
+  {
+    version: 154,
+    statements: [
+      // Public email ticket lookup queries paid purchases for a single normalized email.
+      `CREATE INDEX idx_ticket_purchases_buyer_email_paid
+       ON ticket_purchases(normalized_buyer_email, created_at DESC)
+       WHERE status = 'paid' AND normalized_buyer_email IS NOT NULL`,
+    ],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;
