@@ -34,7 +34,7 @@ import {
   type PublicPlayerLink,
   type PublicPlayerLinkStatus,
   updateOrganizationEvent,
-} from "../../../auth/api";
+} from "../../../api";
 import { copyPlainTextUrl } from "../../../shared/clipboard";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
 

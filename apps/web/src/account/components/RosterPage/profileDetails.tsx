@@ -1,7 +1,7 @@
 import type { DuesRecord, OrganizationProfileFolderNumber, Season } from "@choir/contracts";
 import { useConfirmation } from "@choir/ui";
 import { useState } from "react";
-import { AuthApiError, markOrganizationDuesPaidInCash } from "../../../auth/api";
+import { AuthApiError, markOrganizationDuesPaidInCash } from "../../../api";
 
 import { duesStatusLabel, formatDuesAmount, formatPerformanceDate } from "./utils";
 import type { ProfileDeliveriesState, ProfileDuesState, ProfileFolderNumbersState } from "./types";

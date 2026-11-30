@@ -13,11 +13,11 @@ import {
   getOrganizationRosterConfiguration,
   listOrganizationMemberships,
   listOrganizationProfiles,
-} from "../../../auth/api";
+} from "../../../api";
 import { RosterPage } from "./controller";
 
-vi.mock("../../../auth/api", async () => {
-  const actual = await vi.importActual("../../../auth/api");
+vi.mock("../../../api", async () => {
+  const actual = await vi.importActual("../../../api");
   return {
     ...actual,
     getOrganizationRosterConfiguration: vi.fn(),

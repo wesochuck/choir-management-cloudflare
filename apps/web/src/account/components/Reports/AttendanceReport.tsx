@@ -1,7 +1,7 @@
 import { type OrganizationEvent } from "@choir/contracts";
 import { useEffect, useMemo, useState } from "react";
 import { DataTable } from "@choir/ui";
-import { getOrganizationEventAttendanceReport } from "../../../auth/api";
+import { getOrganizationEventAttendanceReport } from "../../../api";
 import { EventPicker, Status, type LoadState, type SingerAttendance } from "./shared";
 import { downloadCsv, reportEvents } from "./reportHelpers";
 import { getLastName } from "../../nameFormatting";

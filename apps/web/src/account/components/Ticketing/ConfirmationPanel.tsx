@@ -10,7 +10,7 @@ import {
 import {
   listOrganizationCommunicationTemplates,
   updateOrganizationCommunicationTemplate,
-} from "../../../auth/api";
+} from "../../../api";
 import { SystemTemplateResetAction } from "../SystemTemplateResetAction";
 
 const TICKET_TEMPLATE_IDS = new Set([

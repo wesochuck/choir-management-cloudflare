@@ -12,11 +12,11 @@ import {
 import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type * as authApiModule from "../../../auth/api";
-import * as api from "../../../auth/api";
+import type * as authApiModule from "../../../api";
+import * as api from "../../../api";
 import { SeatingManager } from "./controller";
 
-vi.mock("../../../auth/api", async (importOriginal) => {
+vi.mock("../../../api", async (importOriginal) => {
   const actual = await importOriginal<typeof authApiModule>();
   return {
     ...actual,

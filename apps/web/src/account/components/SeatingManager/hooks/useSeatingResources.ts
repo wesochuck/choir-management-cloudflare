@@ -6,7 +6,7 @@ import {
   getOrganizationSeatingConfiguration,
   listOrganizationEvents,
   listOrganizationProfiles,
-} from "../../../../auth/api";
+} from "../../../../api";
 import type { SeatingResources } from "../types";
 
 export function useSeatingResources({ enabled }: { readonly enabled: boolean }) {

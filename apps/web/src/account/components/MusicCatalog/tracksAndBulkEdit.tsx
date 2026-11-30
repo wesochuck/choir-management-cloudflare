@@ -11,7 +11,7 @@ import {
   deletePrivateOrganizationFile,
   uploadPrivateOrganizationFile,
   updateOrganizationMusicPiece,
-} from "../../../auth/api";
+} from "../../../api";
 import { extractAudioDuration } from "../../audioDuration";
 import { learningTrackFileName } from "../../learningTrackFilename";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";

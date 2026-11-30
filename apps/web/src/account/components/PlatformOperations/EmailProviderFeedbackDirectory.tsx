@@ -9,7 +9,7 @@ import {
   listPlatformEmailProviderEvents,
   retryPlatformEmailFeedbackDeadLetter,
   retryPlatformEmailProviderEvent,
-} from "../../../auth/api";
+} from "../../../api";
 import { EmailFeedbackActionDialog } from "./EmailFeedbackActionDialog";
 import { EmailProviderFeedbackContent } from "./EmailProviderFeedbackContent";
 import { type EmailFeedbackActionTarget, type EmailFeedbackState } from "./shared";

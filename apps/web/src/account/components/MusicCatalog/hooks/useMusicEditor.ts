@@ -22,7 +22,7 @@ import {
   deletePrivateOrganizationFile,
   updateOrganizationMusicPiece,
   uploadPrivateOrganizationFile,
-} from "../../../../auth/api";
+} from "../../../../api";
 import { extractAudioDuration, extractAudioDurationFromUrl } from "../../../audioDuration";
 import {
   computeDurationAutoFillDecision,

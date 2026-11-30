@@ -5,7 +5,7 @@ import {
   createPlatformElevation,
   getPlatformOrganizationContext,
   revokePlatformElevation,
-} from "../../../auth/api";
+} from "../../../api";
 import { displayDate, type ElevationState } from "./shared";
 import { StripePaymentReconciliation } from "./StripePaymentReconciliation";
 

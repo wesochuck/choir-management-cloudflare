@@ -12,7 +12,7 @@ import {
   listOrganizationEvents,
   listOrganizationMusic,
   listOrganizationVenues,
-} from "../../../../auth/api";
+} from "../../../../api";
 
 export function useMusicData({
   enabled,

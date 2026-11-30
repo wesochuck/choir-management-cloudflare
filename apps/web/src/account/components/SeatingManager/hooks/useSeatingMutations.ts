@@ -26,7 +26,7 @@ import {
   listOrganizationSeatingCharts,
   reorderOrganizationSeatingCharts,
   setOrganizationEventRsvp,
-} from "../../../../auth/api";
+} from "../../../../api";
 import type { ConfirmState, SaveState, SeatingResources } from "../types";
 import {
   chartRequest,

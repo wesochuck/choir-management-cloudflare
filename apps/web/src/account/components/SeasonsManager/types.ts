@@ -9,7 +9,7 @@ import {
   utcToZonedLocalDateTime,
   zonedLocalDateTimeToUtc,
 } from "@choir/domain";
-import { AuthApiError } from "../../../auth/api";
+import { AuthApiError } from "../../../api";
 
 export type SeasonState =
   | { readonly status: "error" }

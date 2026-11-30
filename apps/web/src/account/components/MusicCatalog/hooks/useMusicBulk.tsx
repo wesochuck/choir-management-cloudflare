@@ -13,7 +13,7 @@ import {
   listOrganizationMusic,
   renameOrganizationMusicCredit,
   updateOrganizationEvent,
-} from "../../../../auth/api";
+} from "../../../../api";
 import { AppLink } from "../../AuthenticatedShell/navigation";
 import { eventRequestFrom, performanceSetListItem } from "../tableUtils";
 export function useMusicBulk({

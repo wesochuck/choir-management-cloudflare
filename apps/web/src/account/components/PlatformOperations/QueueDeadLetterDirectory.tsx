@@ -6,7 +6,7 @@ import {
   dismissPlatformJobDeadLetter,
   listPlatformJobDeadLetters,
   retryPlatformJobDeadLetter,
-} from "../../../auth/api";
+} from "../../../api";
 import { QueueDeadLetterActionDialog } from "./QueueDeadLetterActionDialog";
 import { QueueDeadLetterContent } from "./QueueDeadLetterContent";
 import type { DeadLetterActionTarget, DeadLetterState } from "./shared";

@@ -1,7 +1,7 @@
 import type { PlatformOrganizationSummary } from "@choir/contracts";
 import { useEffect, useState } from "react";
 
-import { AuthApiError, listPlatformOrganizations, provisionOrganization } from "../../../auth/api";
+import { AuthApiError, listPlatformOrganizations, provisionOrganization } from "../../../api";
 import { FleetSchemaPreparation } from "./FleetSchemaPreparation";
 import { PlatformOrganizationDomains } from "./OrganizationDomains";
 import { StripeConnectRecovery } from "./StripeConnectRecovery";

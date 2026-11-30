@@ -4,7 +4,7 @@ import type {
   OrganizationRsvp,
 } from "@choir/contracts";
 import { type CSSProperties, useMemo, useState } from "react";
-import { AuthApiError, setOrganizationEventRsvp } from "../../../auth/api";
+import { AuthApiError, setOrganizationEventRsvp } from "../../../api";
 import { buildRosterBalanceLayout } from "../../rosterBalanceLayout";
 
 import {

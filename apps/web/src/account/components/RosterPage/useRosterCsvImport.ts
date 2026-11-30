@@ -11,7 +11,7 @@ import {
   AuthApiError,
   importOrganizationProfilesCsv,
   listOrganizationProfiles,
-} from "../../../auth/api";
+} from "../../../api";
 import type { RosterState } from "./types";
 
 export function useRosterCsvImport({

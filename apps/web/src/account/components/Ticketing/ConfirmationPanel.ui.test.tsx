@@ -3,8 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import { describe, expect, it, vi } from "vitest";
-import * as apiModule from "../../../auth/api";
-import * as organizationApi from "../../../api";
+import * as apiModule from "../../../api";
 import { ConfirmationPanel } from "./ConfirmationPanel";
 
 describe("ConfirmationPanel", () => {
@@ -254,7 +253,7 @@ describe("ConfirmationPanel", () => {
       updatedAt: "2026-01-03T00:00:00Z",
     };
     const resetSpy = vi
-      .spyOn(organizationApi, "resetOrganizationCommunicationTemplateToSystemDefault")
+      .spyOn(apiModule, "resetOrganizationCommunicationTemplateToSystemDefault")
       .mockResolvedValue(canonicalTemplate);
 
     render(

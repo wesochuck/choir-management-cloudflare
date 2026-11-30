@@ -7,12 +7,12 @@ import {
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as api from "../../../auth/api";
+import * as api from "../../../api";
 import { copyPlainTextUrl } from "../../../shared/clipboard";
 import * as qrCodeModule from "../../../shared/qrCode";
 import { SetListManager } from "./controller";
 
-vi.mock("../../../auth/api", async (importOriginal) => {
+vi.mock("../../../api", async (importOriginal) => {
   const actual = await importOriginal<typeof api>();
   return {
     ...actual,

@@ -25,7 +25,7 @@ import {
   listOrganizationVenues,
   updateOrganizationAudition,
   updateOrganizationAuditionSettings,
-} from "../../../auth/api";
+} from "../../../api";
 import { QRCodeShareCard } from "../../QRCodeShareCard";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
 

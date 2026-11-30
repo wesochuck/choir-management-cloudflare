@@ -6,7 +6,7 @@ import {
   deletePrivateOrganizationFile,
   updateOrganizationMusicPiece,
   uploadPrivateOrganizationFile,
-} from "../../../auth/api";
+} from "../../../api";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
 import { requestFrom } from "./utils";
 

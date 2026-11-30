@@ -7,11 +7,7 @@ import {
   type MusicCsvInspection,
 } from "@choir/domain";
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import {
-  AuthApiError,
-  importOrganizationMusicCsv,
-  listOrganizationMusic,
-} from "../../../../auth/api";
+import { AuthApiError, importOrganizationMusicCsv, listOrganizationMusic } from "../../../../api";
 import type { OrganizationMusicPiece } from "@choir/contracts";
 
 function remapInspectionWarnings(

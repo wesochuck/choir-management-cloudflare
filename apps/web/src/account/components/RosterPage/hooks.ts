@@ -26,7 +26,7 @@ import {
   requestPasswordReset,
   updateOrganizationProfile,
   updateOrganizationProfileFolderNumber,
-} from "../../../auth/api";
+} from "../../../api";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
 import type {
   PerformanceHistoryState,

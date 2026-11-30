@@ -7,7 +7,7 @@ import type {
 } from "@choir/contracts";
 import { formatTimezoneName } from "@choir/domain";
 import { Dialog } from "@choir/ui";
-import { AuthApiError, createOrganizationVenue } from "../../../../auth/api";
+import { AuthApiError, createOrganizationVenue } from "../../../../api";
 import { usePersistedDraft } from "../../../../persistence";
 import { formatDate, slotUtcValue } from "../utils";
 import type { AdministratorRecipient } from "../types";

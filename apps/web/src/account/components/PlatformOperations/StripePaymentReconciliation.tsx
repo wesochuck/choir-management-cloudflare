@@ -10,7 +10,7 @@ import {
   applyPlatformStripeReconciliation,
   previewPlatformStripeReconciliation,
 } from "../../../api/platform";
-import { AuthApiError } from "../../../auth/api";
+import { AuthApiError } from "../../../api";
 import { displayDate, formatApplySuccessMessage } from "./shared";
 
 function formatMoney(cents: number | null | undefined, currency: string | null = "usd"): string {

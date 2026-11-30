@@ -14,7 +14,7 @@ import type {
 import { useDraggable } from "@dnd-kit/core";
 import { Dialog, DialogClose, Tooltip } from "@choir/ui";
 import { useContext, useRef, useState, type DragEvent } from "react";
-import { updateOrganizationSeatingConfiguration } from "../../../auth/api";
+import { updateOrganizationSeatingConfiguration } from "../../../api";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
 import { normalizeFormationOrder, formationOrderOptions, moveFormationOrderItem } from "./utils";
 import type { ConfirmState } from "./types";

@@ -6,7 +6,7 @@ import {
   deletePrivateOrganizationFile,
   updateOrganizationMusicPiece,
   uploadPrivateOrganizationFile,
-} from "../../../auth/api";
+} from "../../../api";
 import { extractAudioDuration } from "../../audioDuration";
 import { learningTrackFileName } from "../../learningTrackFilename";
 import { requestFrom } from "./utils";

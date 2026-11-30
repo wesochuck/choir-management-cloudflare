@@ -6,7 +6,7 @@ import {
   getPlatformOrganizationStripeConnect,
   resetPlatformOrganizationStripeConnect,
 } from "../../../api/platform";
-import { AuthApiError } from "../../../auth/api";
+import { AuthApiError } from "../../../api";
 
 function StripeResetConfirmDialog({
   actionError,

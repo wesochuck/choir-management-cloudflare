@@ -7,7 +7,7 @@ import {
   listPlatformOrganizationPublicDomains,
   registerPlatformOrganizationPublicDomain,
   removePlatformOrganizationPublicDomain,
-} from "../../../auth/api";
+} from "../../../api";
 import type { OrganizationDomainsState } from "./shared";
 
 function providerStatusLabel(status: string): string {

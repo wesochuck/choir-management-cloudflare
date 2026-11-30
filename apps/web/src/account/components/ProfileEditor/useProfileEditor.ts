@@ -21,7 +21,7 @@ import {
   requestPasswordReset,
   updateOrganizationProfile,
   updateOrganizationProfileFolderNumber,
-} from "../../../auth/api";
+} from "../../../api";
 import {
   emptyProfile,
   getModifiedFolderNumbers,
