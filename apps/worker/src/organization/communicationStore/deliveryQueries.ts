@@ -3,9 +3,7 @@ import type { SqlStorageValue } from "@cloudflare/workers-types";
 import {
   communicationDeliveryRecipientSchema,
   communicationDeliverySummarySchema,
-  communicationRecipientSubjectFromLegacy,
   communicationRecipientSubjectId,
-  communicationRecipientSubjectSchema,
   type CommunicationDeliveryIssue,
 } from "@choir/contracts";
 import {
@@ -28,6 +26,7 @@ import {
 import {
   eventCommunicationContext,
   identityMatches,
+  parseDeliverySubject,
   queryUpcomingPerformancesForCommunication,
   readMessage,
 } from "./shared";
@@ -498,18 +497,6 @@ export function listCommunicationRecipientsFromStore(
     nextCursor,
     recipients,
   });
-}
-
-function parseDeliverySubject(value: unknown, profileId: string) {
-  if (typeof value === "string" && value !== "") {
-    try {
-      const parsed = communicationRecipientSubjectSchema.safeParse(JSON.parse(value));
-      if (parsed.success) return parsed.data;
-    } catch {
-      // Fall through to the legacy adapter below.
-    }
-  }
-  return communicationRecipientSubjectFromLegacy(profileId);
 }
 
 export function readCommunicationJobFromStore(

@@ -1,15 +1,11 @@
 import type { SqlStorageValue } from "@cloudflare/workers-types";
-import {
-  communicationRecipientSubjectFromLegacy,
-  communicationRecipientSubjectSchema,
-  type CommunicationRecipientSubject,
-} from "@choir/contracts";
+import type { CommunicationRecipientSubject } from "@choir/contracts";
 import { communicationDeliveryIssueKind, hasAcceptableContactIdentity } from "@choir/domain";
 import { z } from "zod";
 import { wakeOrganizationAlarm } from "../scheduler";
 import { rosterContactConflict } from "../organizationStore/rosterContact";
 import { recordProfileStatusChange } from "../statusAutomation";
-import { audit, identityMatches, readMessage } from "./shared";
+import { audit, identityMatches, parseDeliverySubject, readMessage } from "./shared";
 
 const reviewIssuesInputSchema = z.object({
   actorUserId: z.string().min(1).max(128),
@@ -91,21 +87,6 @@ interface DeliveryLookupRow {
     "accepted" | "bounced" | "complained" | "deferred" | "delivered" | "failed" | "rejected" | null;
   readonly recipientSubjectJson: string | null;
   readonly status: "failed" | "processing" | "queued" | "sent" | "suppressed";
-}
-
-function parseDeliverySubject(
-  value: string | null,
-  profileId: string,
-): CommunicationRecipientSubject {
-  if (value && value !== "") {
-    try {
-      const parsed = communicationRecipientSubjectSchema.safeParse(JSON.parse(value));
-      if (parsed.success) return parsed.data;
-    } catch {
-      // Fall through to legacy profile adapter.
-    }
-  }
-  return communicationRecipientSubjectFromLegacy(profileId);
 }
 
 function clearProfileBounceSuppression(

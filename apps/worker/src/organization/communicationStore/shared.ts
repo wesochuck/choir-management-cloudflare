@@ -1,6 +1,9 @@
 import {
   communicationMessageSchema,
+  communicationRecipientSubjectFromLegacy,
+  communicationRecipientSubjectSchema,
   organizationRosterConfigurationRequestSchema,
+  type CommunicationRecipientSubject,
 } from "@choir/contracts";
 
 import {
@@ -61,6 +64,21 @@ export function parseMessage(row: MessageRow) {
     reach: JSON.parse(row.reachJson) as unknown,
     status: row.canceledAt ? "Canceled" : row.status,
   });
+}
+
+export function parseDeliverySubject(
+  value: unknown,
+  profileId: string,
+): CommunicationRecipientSubject {
+  if (typeof value === "string" && value !== "") {
+    try {
+      const parsed = communicationRecipientSubjectSchema.safeParse(JSON.parse(value));
+      if (parsed.success) return parsed.data;
+    } catch {
+      // Preserve the carrier fallback for malformed stored JSON.
+    }
+  }
+  return communicationRecipientSubjectFromLegacy(profileId);
 }
 
 export function readMessage(storage: DurableObjectStorage, messageId: string) {
