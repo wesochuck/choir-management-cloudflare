@@ -4,7 +4,7 @@ import {
   type OrganizationInvitationRequest,
   type OrganizationInvitationSummary,
 } from "@choir/contracts";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 
 import {
@@ -157,8 +157,6 @@ export function OrganizationInvitations({
 }: {
   readonly context: OrganizationAuthStatusResponse;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [busyInvitationId, setBusyInvitationId] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const [cancelConfirmationId, setCancelConfirmationId] = useState<string | null>(null);
   const [email, setEmail] = useState("");
@@ -200,15 +198,63 @@ export function OrganizationInvitations({
     [queryClient],
   );
 
+  const createInvitationMutation = useMutation({
+    mutationFn: (data: {
+      readonly email: string;
+      readonly role: OrganizationInvitationSummary["role"];
+    }) => createOrganizationInvitation(data),
+    onError: (error: unknown) => {
+      setErrorMessage(
+        error instanceof AuthApiError
+          ? error.message
+          : "The Organization invitation could not be created. Try again.",
+      );
+    },
+    onMutate: () => {
+      setErrorMessage(null);
+      setSuccessMessage(null);
+    },
+    onSuccess: (invitation, variables) => {
+      setEmail("");
+      setRole("member");
+      setSuccessMessage(
+        `Invitation created for ${variables.email}. It expires ${displayDate(invitation.expiresAt)}.`,
+      );
+      void invitationsQuery.refetch();
+    },
+  });
+
+  const cancelInvitationMutation = useMutation({
+    mutationFn: (invitation: OrganizationInvitationSummary) =>
+      cancelOrganizationInvitation(invitation.id),
+    onError: (error: unknown) => {
+      setErrorMessage(
+        error instanceof AuthApiError
+          ? error.message
+          : "The Organization invitation could not be canceled. Try again.",
+      );
+    },
+    onMutate: () => {
+      setErrorMessage(null);
+      setSuccessMessage(null);
+    },
+    onSuccess: (_result, invitation) => {
+      setInvitations((current) => current.filter((candidate) => candidate.id !== invitation.id));
+      setCancelConfirmationId(null);
+      setSuccessMessage(`Invitation for ${invitation.email} canceled.`);
+    },
+  });
+
   if (context.role === "member") {
     return null;
   }
 
-  async function refreshInvitations() {
-    await invitationsQuery.refetch();
-  }
+  const busy = createInvitationMutation.isPending;
+  const busyInvitationId = cancelInvitationMutation.isPending
+    ? cancelInvitationMutation.variables.id
+    : null;
 
-  async function createInvitation() {
+  function createInvitation() {
     const parsed = organizationInvitationRequestSchema.safeParse({
       email: email.trim().toLowerCase(),
       role,
@@ -217,46 +263,11 @@ export function OrganizationInvitations({
       setErrorMessage("Enter a valid email address and Organization role.");
       return;
     }
-    setBusy(true);
-    setErrorMessage(null);
-    setSuccessMessage(null);
-    try {
-      const invitation = await createOrganizationInvitation(parsed.data);
-      setEmail("");
-      setRole("member");
-      setSuccessMessage(
-        `Invitation created for ${parsed.data.email}. It expires ${displayDate(invitation.expiresAt)}.`,
-      );
-      await refreshInvitations();
-    } catch (error: unknown) {
-      setErrorMessage(
-        error instanceof AuthApiError
-          ? error.message
-          : "The Organization invitation could not be created. Try again.",
-      );
-    } finally {
-      setBusy(false);
-    }
+    createInvitationMutation.mutate(parsed.data);
   }
 
-  async function cancelInvitation(invitation: OrganizationInvitationSummary) {
-    setBusyInvitationId(invitation.id);
-    setErrorMessage(null);
-    setSuccessMessage(null);
-    try {
-      await cancelOrganizationInvitation(invitation.id);
-      setInvitations((current) => current.filter((candidate) => candidate.id !== invitation.id));
-      setCancelConfirmationId(null);
-      setSuccessMessage(`Invitation for ${invitation.email} canceled.`);
-    } catch (error: unknown) {
-      setErrorMessage(
-        error instanceof AuthApiError
-          ? error.message
-          : "The Organization invitation could not be canceled. Try again.",
-      );
-    } finally {
-      setBusyInvitationId(null);
-    }
+  function cancelInvitation(invitation: OrganizationInvitationSummary) {
+    cancelInvitationMutation.mutate(invitation);
   }
 
   return (
@@ -298,7 +309,7 @@ export function OrganizationInvitations({
             className="form-stack organization-invitation-form"
             onSubmit={(event) => {
               event.preventDefault();
-              void createInvitation();
+              createInvitation();
             }}
           >
             <div className="field">
@@ -357,7 +368,7 @@ export function OrganizationInvitations({
           listLoading={listLoading}
           mfaBlocked={mfaBlocked}
           onCancel={(invitation) => {
-            void cancelInvitation(invitation);
+            cancelInvitation(invitation);
           }}
           onSetConfirmation={setCancelConfirmationId}
           role={context.role}

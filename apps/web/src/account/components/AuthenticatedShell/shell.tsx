@@ -5,10 +5,12 @@ import { MobileOrganizationAdminNavigation } from "../../organizationFeatures/Mo
 import { organizationModuleContext } from "../../organizationFeatures/moduleStateContext";
 import type { CurrentAuthSession, PlatformMfaStatusResponse } from "@choir/contracts";
 import { Sheet } from "@choir/ui";
-import { Suspense, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Suspense, useCallback, useState } from "react";
 import { signOut } from "../../../api";
 import type { PostSignInBootstrap } from "../../../auth/postSignIn";
 import { requestGlobalLeave, SaveBar, SaveCoordinatorProvider } from "../../../persistence";
+import { prefetchOrganizationRoute } from "../../hooks/prefetchOrganizationRoute";
 import { OrganizationTerminologyProvider } from "../../organizationTerminology";
 import { pageDescription, pageTitle, readRoute, workspaceForPath, workspaceLabel } from "./utils";
 import { useRoute } from "./hooks";
@@ -52,6 +54,7 @@ function AuthenticatedOrganizationShell({
   readonly onSignedOut: () => void;
   readonly shellBootstrap: PostSignInBootstrap | null;
 }) {
+  const queryClient = useQueryClient();
   const [route, navigate] = useRoute();
   const [selectedWorkspace, setSelectedWorkspace] = useState<Workspace>(() =>
     workspaceForPath(readRoute().pathname),
@@ -96,6 +99,17 @@ function AuthenticatedOrganizationShell({
     selectedWorkspace,
     shellBootstrap,
   });
+
+  const handleAdminNavIntent = useCallback(
+    (href: string) => {
+      if (selectedWorkspace !== "organization" || effectiveAccess.status !== "ready") return;
+      if (effectiveAccess.context.mfaRequired && !effectiveAccess.context.mfaSatisfied) return;
+      const targetPath = href.split("?")[0] ?? href;
+      if (targetPath === route.pathname) return;
+      prefetchOrganizationRoute(queryClient, href);
+    },
+    [effectiveAccess, queryClient, route.pathname, selectedWorkspace],
+  );
 
   const {
     closePalette,
@@ -383,6 +397,7 @@ function AuthenticatedOrganizationShell({
                   toggleGroup={organizationNavigation.toggleGroup}
                   onExpandGroup={handleExpandAdminGroup}
                   navigate={navigate}
+                  onIntent={handleAdminNavIntent}
                   onSearch={openPaletteFromSidebar}
                 />
               ) : (
@@ -547,6 +562,7 @@ function AuthenticatedOrganizationShell({
                   if (allowed) setMobileNavOpen(false);
                   return allowed;
                 }}
+                onIntent={handleAdminNavIntent}
                 onSearch={openPaletteFromDrawer}
               />
             ) : (

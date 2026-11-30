@@ -1,6 +1,6 @@
 import { useOrganizationModules } from "./organizationFeatures/moduleStateContext";
 import type { ModuleState } from "@choir/contracts";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
 import { getOrganizationModuleState, saveSetupProgress } from "../api";
@@ -35,17 +35,29 @@ export function ModuleSettingsView() {
       ? { modules: modulesQuery.data, status: "ready" }
       : { status: "loading" };
   const modulesState = shared?.snapshot ?? localModulesState;
-  const [busyModuleId, setBusyModuleId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  async function toggleModule(moduleId: string, enabled: boolean) {
-    setBusyModuleId(moduleId);
-    setMessage(null);
-    setErrorMessage(null);
-    try {
+  const toggleModuleMutation = useMutation({
+    mutationFn: async ({
+      enabled,
+      moduleId,
+    }: {
+      readonly enabled: boolean;
+      readonly moduleId: string;
+    }) => {
       const result = await saveSetupProgress({ step: "modules", data: { [moduleId]: enabled } });
       if (!result.saved) throw new Error("Module save was not acknowledged");
+      return { enabled, moduleId };
+    },
+    onError: () => {
+      setErrorMessage("Module could not be updated. Please try again.");
+    },
+    onMutate: () => {
+      setMessage(null);
+      setErrorMessage(null);
+    },
+    onSuccess: ({ enabled, moduleId }) => {
       shared?.confirmChange(moduleId, enabled);
       queryClient.setQueryData<ModuleState[]>(queryKeys.organization.modules, (current) =>
         current ? current.map((m) => (m.id === moduleId ? { ...m, enabled } : m)) : current,
@@ -56,11 +68,15 @@ export function ModuleSettingsView() {
           : null;
       const label = mod?.label ?? moduleId;
       setMessage(`${label} ${enabled ? "enabled" : "disabled"}.`);
-    } catch {
-      setErrorMessage("Module could not be updated. Please try again.");
-    } finally {
-      setBusyModuleId(null);
-    }
+    },
+  });
+
+  const busyModuleId = toggleModuleMutation.isPending
+    ? toggleModuleMutation.variables.moduleId
+    : null;
+
+  function toggleModule(moduleId: string, enabled: boolean) {
+    toggleModuleMutation.mutate({ enabled, moduleId });
   }
 
   const groupedModules = useMemo(() => {
@@ -162,7 +178,7 @@ export function ModuleSettingsView() {
                       checked={mod.enabled}
                       disabled={busyModuleId !== null}
                       onChange={(e) => {
-                        void toggleModule(mod.id, e.target.checked);
+                        toggleModule(mod.id, e.target.checked);
                       }}
                       type="checkbox"
                     />

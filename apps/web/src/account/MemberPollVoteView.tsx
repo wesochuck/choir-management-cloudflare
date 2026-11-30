@@ -1,5 +1,5 @@
 import type { PublicPollDetailsResponse } from "@choir/contracts";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
 import { getPublicPollDetails, queryKeys, submitPublicPollVote } from "../api";
@@ -104,30 +104,42 @@ export function MemberPollVoteView({
     void pollQuery.refetch();
   };
 
+  const submitVoteMutation = useMutation({
+    mutationFn: ({
+      optionIds,
+      voteToken,
+    }: {
+      readonly details: PollDetails;
+      readonly optionIds: string[];
+      readonly voteToken: string;
+    }) => submitPublicPollVote(voteToken, optionIds),
+    onError: (err: unknown, variables) => {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : "Your vote could not be submitted. Please try again.";
+      setSubmissionState({
+        details: variables.details,
+        errorMessage: message,
+        type: "submit_error",
+      });
+    },
+    onMutate: (variables) => {
+      setSubmissionState({ details: variables.details, type: "submitting" });
+    },
+    onSuccess: (_result, variables) => {
+      setSubmissionState({
+        details: { ...variables.details, responseOptionIds: variables.optionIds },
+        type: "submitted",
+      });
+    },
+  });
+
   const handleSubmit = (optionIds: string[]) => {
     if (!token || (status.type !== "ready" && status.type !== "submit_error")) {
       return;
     }
-    const details = status.details;
-    setSubmissionState({ details, type: "submitting" });
-    submitPublicPollVote(token, optionIds)
-      .then(() => {
-        setSubmissionState({
-          details: { ...details, responseOptionIds: optionIds },
-          type: "submitted",
-        });
-      })
-      .catch((err: unknown) => {
-        const message =
-          err instanceof Error && err.message
-            ? err.message
-            : "Your vote could not be submitted. Please try again.";
-        setSubmissionState({
-          details,
-          errorMessage: message,
-          type: "submit_error",
-        });
-      });
+    submitVoteMutation.mutate({ details: status.details, optionIds, voteToken: token });
   };
 
   if (!enabled) return null;

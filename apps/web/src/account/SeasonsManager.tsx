@@ -1,6 +1,6 @@
 import type { DuesRecord, Season } from "@choir/contracts";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@choir/ui";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 
 import {
@@ -109,12 +109,113 @@ export function SeasonsManager({
   const [seasonDialogOpen, setSeasonDialogOpen] = useState(false);
   const [seasonForm, setSeasonForm] = useState<SeasonForm>(() => emptySeasonForm("UTC"));
   const [refundId, setRefundId] = useState<string | null>(null);
-  const [seasonBusy, setSeasonBusy] = useState(false);
-  const [refundBusy, setRefundBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [tab, setTab] = useState<"settings" | "dues">("dues");
   const [selectedDuesSeasonId, setSelectedDuesSeasonId] = useState<string | null>(null);
+
+  const saveSeasonMutation = useMutation({
+    mutationFn: ({
+      editing,
+      payload,
+    }: {
+      readonly editing: Season | null;
+      readonly payload: ReturnType<typeof seasonPayload>;
+    }) =>
+      editing ? updateOrganizationSeason(editing.id, payload) : createOrganizationSeason(payload),
+    onError: (saveError: unknown) => {
+      setError(apiError(saveError, "The season could not be saved."));
+    },
+    onMutate: () => {
+      setError(null);
+    },
+    onSuccess: (saved, { editing }) => {
+      setSeasonState((current) => {
+        if (current.status !== "ready") return current;
+        const seasons = editing
+          ? current.seasons.map((season) => (season.id === saved.id ? saved : season))
+          : [saved, ...current.seasons];
+        return { seasons, status: "ready" };
+      });
+      setSeasonDialogOpen(false);
+      setMessage(editing ? "Season updated." : "Season created.");
+    },
+  });
+
+  const activateSeasonMutation = useMutation({
+    mutationFn: (season: Season) => activateOrganizationSeason(season.id),
+    onError: (activateError: unknown) => {
+      setError(apiError(activateError, "The season could not be activated."));
+    },
+    onMutate: () => {
+      setError(null);
+    },
+    onSuccess: (activated, season) => {
+      setSeasonState((current) =>
+        current.status === "ready"
+          ? {
+              seasons: current.seasons.map((candidate) =>
+                candidate.id === activated.id ? activated : { ...candidate, isActive: false },
+              ),
+              status: "ready",
+            }
+          : current,
+      );
+      setSelectedDuesSeasonId(activated.id);
+      setMessage(`${season.name} is now active.`);
+    },
+  });
+
+  const removeSeasonMutation = useMutation({
+    mutationFn: (season: Season) => deleteOrganizationSeason(season.id),
+    onError: (deleteError: unknown) => {
+      setError(apiError(deleteError, "The season could not be deleted."));
+    },
+    onMutate: () => {
+      setError(null);
+    },
+    onSuccess: (_result, season) => {
+      setSeasonState((current) =>
+        current.status === "ready"
+          ? {
+              seasons: current.seasons.filter((candidate) => candidate.id !== season.id),
+              status: "ready",
+            }
+          : current,
+      );
+      setSelectedDuesSeasonId((selectedId) => (selectedId === season.id ? null : selectedId));
+      setConfirmSeason(null);
+      setMessage("Season deleted.");
+    },
+  });
+
+  const refundMutation = useMutation({
+    mutationFn: (duesId: string) => refundOrganizationDues(duesId),
+    onError: (refundError: unknown) => {
+      setError(apiError(refundError, "The dues could not be refunded."));
+    },
+    onMutate: () => {
+      setError(null);
+    },
+    onSuccess: (refunded) => {
+      setDuesState((current) =>
+        current.status === "ready"
+          ? {
+              dues: current.dues.map((dues) => (dues.id === refunded.id ? refunded : dues)),
+              status: "ready",
+            }
+          : current,
+      );
+      setRefundId(null);
+      setMessage("Dues refunded.");
+    },
+  });
+
+  const seasonBusy =
+    saveSeasonMutation.isPending ||
+    activateSeasonMutation.isPending ||
+    removeSeasonMutation.isPending;
+  const refundBusy = refundMutation.isPending;
 
   const profilesById = useMemo(
     () =>
@@ -134,113 +235,40 @@ export function SeasonsManager({
     setSeasonDialogOpen(true);
   }
 
-  async function saveSeason() {
+  function saveSeason(): Promise<void> {
     const amount = Number(seasonForm.duesAmount);
     if (!seasonForm.name.trim()) {
       setError("Enter a season name.");
-      return;
+      return Promise.resolve();
     }
     if (!seasonForm.startsAt || !seasonForm.endsAt || seasonForm.endsAt < seasonForm.startsAt) {
       setError("The end date must be on or after the start date.");
-      return;
+      return Promise.resolve();
     }
     if (!seasonForm.duesAmount.trim() || !Number.isFinite(amount) || amount < 0) {
       setError("Enter a valid dues amount.");
-      return;
+      return Promise.resolve();
     }
-    setSeasonBusy(true);
-    setError(null);
-    try {
-      const payload = seasonPayload(seasonForm, timezone);
-      const saved = editingSeason
-        ? await updateOrganizationSeason(editingSeason.id, payload)
-        : await createOrganizationSeason(payload);
-      setSeasonState((current) => {
-        if (current.status !== "ready") return current;
-        const seasons = editingSeason
-          ? current.seasons.map((season) => (season.id === saved.id ? saved : season))
-          : [saved, ...current.seasons];
-        return { seasons, status: "ready" };
-      });
-      setSeasonDialogOpen(false);
-      setMessage(editingSeason ? "Season updated." : "Season created.");
-    } catch (saveError: unknown) {
-      setError(apiError(saveError, "The season could not be saved."));
-    } finally {
-      setSeasonBusy(false);
-    }
+    saveSeasonMutation.mutate({
+      editing: editingSeason,
+      payload: seasonPayload(seasonForm, timezone),
+    });
+    return Promise.resolve();
   }
 
-  async function activateSeason(season: Season) {
-    setSeasonBusy(true);
-    setError(null);
-    try {
-      const activated = await activateOrganizationSeason(season.id);
-      setSeasonState((current) =>
-        current.status === "ready"
-          ? {
-              seasons: current.seasons.map((candidate) =>
-                candidate.id === activated.id ? activated : { ...candidate, isActive: false },
-              ),
-              status: "ready",
-            }
-          : current,
-      );
-      setSelectedDuesSeasonId(activated.id);
-      setMessage(`${season.name} is now active.`);
-    } catch (activateError: unknown) {
-      setError(apiError(activateError, "The season could not be activated."));
-    } finally {
-      setSeasonBusy(false);
-    }
+  function activateSeason(season: Season): void {
+    activateSeasonMutation.mutate(season);
   }
 
-  async function removeSeason() {
-    if (!confirmSeason) return;
-    setSeasonBusy(true);
-    setError(null);
-    try {
-      await deleteOrganizationSeason(confirmSeason.id);
-      setSeasonState((current) =>
-        current.status === "ready"
-          ? {
-              seasons: current.seasons.filter((season) => season.id !== confirmSeason.id),
-              status: "ready",
-            }
-          : current,
-      );
-      setSelectedDuesSeasonId((selectedId) =>
-        selectedId === confirmSeason.id ? null : selectedId,
-      );
-      setConfirmSeason(null);
-      setMessage("Season deleted.");
-    } catch (deleteError: unknown) {
-      setError(apiError(deleteError, "The season could not be deleted."));
-    } finally {
-      setSeasonBusy(false);
-    }
+  function removeSeason(): Promise<void> {
+    if (!confirmSeason) return Promise.resolve();
+    removeSeasonMutation.mutate(confirmSeason);
+    return Promise.resolve();
   }
 
-  async function refund(duesId: string) {
-    setRefundBusy(true);
-    setError(null);
-    try {
-      const refunded = await refundOrganizationDues(duesId);
-      setDuesState((current) =>
-        current.status === "ready"
-          ? {
-              dues: current.dues.map((dues) => (dues.id === refunded.id ? refunded : dues)),
-              status: "ready",
-            }
-          : current,
-      );
-      setRefundId(null);
-      setMessage("Dues refunded.");
-    } catch (refundError: unknown) {
-      setError(apiError(refundError, "The dues could not be refunded."));
-    } finally {
-      setRefundBusy(false);
-    }
+  function refund(duesId: string): Promise<void> {
+    refundMutation.mutate(duesId);
+    return Promise.resolve();
   }
 
   if (!enabled) return null;
@@ -301,7 +329,9 @@ export function SeasonsManager({
             </p>
             <SeasonsTab
               busy={seasonBusy}
-              onActivate={(season) => void activateSeason(season)}
+              onActivate={(season) => {
+                activateSeason(season);
+              }}
               onAddSeason={() => {
                 openSeasonDialog();
               }}

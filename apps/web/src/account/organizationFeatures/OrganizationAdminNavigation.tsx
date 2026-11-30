@@ -11,10 +11,12 @@ function FeatureLinks({
   items,
   currentHref,
   navigate,
+  onIntent,
 }: {
   readonly items: readonly NavigationItem[];
   readonly currentHref: string | undefined;
   readonly navigate: (href: string) => void;
+  readonly onIntent?: ((href: string) => void) | undefined;
 }) {
   return (
     <>
@@ -22,6 +24,7 @@ function FeatureLinks({
         <AppLink
           key={item.href}
           href={item.href}
+          onIntent={onIntent}
           onNavigate={navigate}
           ariaCurrent={item.href === currentHref ? "page" : undefined}
           className="organization-nav__link"
@@ -41,6 +44,7 @@ export function OrganizationAdminNavigation({
   expanded,
   toggleGroup,
   navigate,
+  onIntent,
   onSearch,
 }: {
   readonly groups: readonly NavigationGroup[];
@@ -50,6 +54,7 @@ export function OrganizationAdminNavigation({
   readonly toggleGroup: (id: OrganizationGroupId) => void;
   readonly onExpandGroup?: ((id: OrganizationGroupId) => void) | undefined;
   readonly navigate: (href: string) => Promise<boolean>;
+  readonly onIntent?: ((href: string) => void) | undefined;
   readonly onSearch: () => void;
 }) {
   const prefix = useId();
@@ -122,6 +127,7 @@ export function OrganizationAdminNavigation({
               group={group}
               currentHref={current}
               navigate={navigate}
+              onIntent={onIntent}
               routeKey={path}
             />
           );
@@ -158,6 +164,7 @@ export function OrganizationAdminNavigation({
               <FeatureLinks
                 items={group.items}
                 currentHref={current}
+                onIntent={onIntent}
                 navigate={(href) => {
                   void navigate(href);
                 }}

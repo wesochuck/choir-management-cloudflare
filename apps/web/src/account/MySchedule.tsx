@@ -2,7 +2,7 @@ import { OrganizationFeatureIcon } from "./organizationFeatures/OrganizationFeat
 import type { SingerEvent, SingerEventsResponse } from "@choir/contracts";
 import { normalizeSetListDuration } from "@choir/domain";
 import { Dialog, DialogClose } from "@choir/ui";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AuthApiError, getMySchedule, getMemberPracticeLink, setMyEventRsvp } from "../api";
@@ -669,30 +669,51 @@ export function MySchedule({
     setShowPastEvents(includePast);
   }
 
+  const rsvpMutation = useMutation({
+    mutationFn: async ({
+      eventId,
+      rsvp,
+      rsvpNote,
+    }: {
+      readonly eventId: string;
+      readonly rsvp: "No" | "Pending" | "Yes";
+      readonly rsvpNote: string;
+    }) => {
+      await setMyEventRsvp(eventId, rsvp, rsvpNote);
+      await loadSchedule(showPastEvents);
+    },
+    onError: (error: unknown) => {
+      setFeedback({
+        type: "error",
+        message: error instanceof AuthApiError ? error.message : "Your RSVP could not be updated.",
+      });
+    },
+    onMutate: ({ eventId, rsvp }) => {
+      if (rsvp === "Yes" || rsvp === "No") {
+        setPendingRsvp({ eventId, status: rsvp });
+      }
+      setBusyEventId(eventId);
+      setFeedback(null);
+    },
+    onSettled: () => {
+      setBusyEventId(null);
+      setPendingRsvp(null);
+    },
+    onSuccess: () => {
+      setFeedback({ type: "success", message: "Your RSVP was updated." });
+    },
+  });
+
   async function changeRsvp(
     eventId: string,
     rsvp: "No" | "Pending" | "Yes",
     rsvpNote: string,
   ): Promise<boolean> {
-    if (rsvp === "Yes" || rsvp === "No") {
-      setPendingRsvp({ eventId, status: rsvp });
-    }
-    setBusyEventId(eventId);
-    setFeedback(null);
     try {
-      await setMyEventRsvp(eventId, rsvp, rsvpNote);
-      await loadSchedule(showPastEvents);
-      setFeedback({ type: "success", message: "Your RSVP was updated." });
+      await rsvpMutation.mutateAsync({ eventId, rsvp, rsvpNote });
       return true;
-    } catch (error: unknown) {
-      setFeedback({
-        type: "error",
-        message: error instanceof AuthApiError ? error.message : "Your RSVP could not be updated.",
-      });
+    } catch {
       return false;
-    } finally {
-      setBusyEventId(null);
-      setPendingRsvp(null);
     }
   }
 

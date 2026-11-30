@@ -17,7 +17,6 @@ These instructions inherit the repository root `AGENTS.md` and apply under `apps
   actionable messages; test success, validation, authorization, and operational failures.
 - Keep localized date displays, browser control values, and ISO timestamps distinct. Normalize
   date/time input before timezone conversion and use deterministic timezone tests.
-- Shared query keys belong in one typed registry.
 - For camera features, wait for `loadedmetadata` and successful `video.play()` before enabling
   capture. Stop media tracks when closing or unmounting.
 - Signed-link public views (`/player`, `/rsvp`, `/poll`, `/auditions`, `/unsubscribe`) require that
@@ -54,6 +53,36 @@ These instructions inherit the repository root `AGENTS.md` and apply under `apps
   - `apps/web/public/sw.js` must verify `Content-Type` (`!isHtmlResponse(response)`) before caching
     or serving static assets so Cloudflare's `single-page-application` `index.html` fallback for a
     missing old chunk is never cached under a `.js` or `.css` asset key.
+
+## TanStack Query (Server State)
+
+- Use `@tanstack/react-query` directly for authenticated server state, polling (`refetchInterval`),
+  and debounced search/preview queries. Do not build custom wrapper layers around TanStack Query or
+  hand-roll `useEffect` + `AbortController` data loaders for new screens.
+- Keep the shared application `QueryClient` in `src/api/queryClient.ts` (including its
+  `focusManager` listener for `visibilitychange` + `window` `focus`). Call `appQueryClient.clear()`
+  on every sign-out and impersonation entry/exit so tenant data never leaks across sessions.
+- Register every query key in `src/api/queryKeys.ts` (pruned to active keys only). Reuse the shared
+  30s-stale core Organization `queryOptions` factories in `src/account/hooks/organizationQueries.ts`
+  (`events`, `venues`, `calendarSettings`, `rosterConfiguration`, `profiles`, `memberships`,
+  `music`). Keep `organizationQueries.ts` outside `src/api/` so `vi.mock("../api")` intercepts
+  `queryFn` calls cleanly in tests.
+- Choose the matching TanStack Query v5 primitive:
+  - `useQuery` + `queryOptions` for standard reads and keyed page-by-page pagination (with
+    `placeholderData: keepPreviousData`).
+  - `useInfiniteQuery` for append-style "Load more" cursor lists (`initialPageParam`,
+    `getNextPageParam`, `fetchNextPage`).
+  - `useMutation` for self-contained writes, updating or invalidating affected `queryKeys.*` on
+    success (pass `exact: true` when a parent key prefix would clobber a child key just updated via
+    `setQueryData`). Keep multi-field settings forms on `usePersistedDraft` / `SaveCoordinator`.
+  - `queryClient.query(options)` (never deprecated `fetchQuery` or `prefetchQuery`, which ESLint
+    `@typescript-eslint/no-deprecated` rejects) for imperative reads and route prefetching
+    (`src/account/hooks/prefetchOrganizationRoute.ts`, gated to the `organization` workspace with
+    satisfied MFA and a 100ms hover dwell on sidebar links).
+- In UI/hook tests, use `createTestQueryClient()`, `createQueryClientWrapper()`, and
+  `renderWithQueryClient` from `src/shared/queryTestUtils.tsx` (do not set `gcTime: 0`). Under
+  `vi.useFakeTimers()`, flush TanStack Query notifications with `vi.advanceTimersByTimeAsync(0)` in
+  a separate `act()`.
 
 ## Components and Accessibility
 

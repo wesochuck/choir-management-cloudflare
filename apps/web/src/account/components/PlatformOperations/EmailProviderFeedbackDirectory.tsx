@@ -1,5 +1,5 @@
 import type { PlatformEmailFeedbackView } from "@choir/contracts";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import {
@@ -39,7 +39,6 @@ export function EmailProviderFeedbackDirectory() {
   const [actionTarget, setActionTarget] = useState<EmailFeedbackActionTarget | null>(null);
   const [actionReason, setActionReason] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
-  const [actionBusy, setActionBusy] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
 
   const feedbackQuery = useQuery({
@@ -57,6 +56,40 @@ export function EmailProviderFeedbackDirectory() {
     },
     queryKey: queryKeys.platform.emailFeedback({ view }),
   });
+
+  const actionMutation = useMutation({
+    mutationFn: ({
+      reason,
+      target,
+    }: {
+      readonly reason: string;
+      readonly target: EmailFeedbackActionTarget;
+    }) => performEmailFeedbackAction(target, reason),
+    onError: (failure: unknown) => {
+      setActionError(
+        failure instanceof AuthApiError
+          ? failure.message
+          : "The provider feedback action could not be completed. Refresh and try again.",
+      );
+    },
+    onMutate: () => {
+      setActionError(null);
+    },
+    onSuccess: (result) => {
+      setSuccess(
+        result.actionStatus === "retry_requested"
+          ? "The normalized provider event was queued for another correlation attempt."
+          : result.actionStatus === "retry_unavailable"
+            ? "This record cannot be retried. Malformed queue messages are acknowledge-only."
+            : "The provider feedback record was acknowledged. Its audit history was retained.",
+      );
+      setActionTarget(null);
+      setActionReason("");
+      void queryClient.invalidateQueries({ queryKey: queryKeys.platform.emailFeedback({ view }) });
+    },
+  });
+
+  const actionBusy = actionMutation.isPending;
 
   const feedback: EmailFeedbackState = feedbackQuery.isFetching
     ? { status: "loading" }
@@ -79,36 +112,15 @@ export function EmailProviderFeedbackDirectory() {
     setActionReason("");
   }
 
-  async function submitAction(): Promise<void> {
-    if (!actionTarget) return;
+  function submitAction(): Promise<void> {
+    if (!actionTarget) return Promise.resolve();
     const reason = actionReason.trim();
     if (reason.length < 3 || reason.length > 500) {
       setActionError("Enter a reason between 3 and 500 characters.");
-      return;
+      return Promise.resolve();
     }
-    setActionBusy(true);
-    setActionError(null);
-    try {
-      const result = await performEmailFeedbackAction(actionTarget, reason);
-      setSuccess(
-        result.actionStatus === "retry_requested"
-          ? "The normalized provider event was queued for another correlation attempt."
-          : result.actionStatus === "retry_unavailable"
-            ? "This record cannot be retried. Malformed queue messages are acknowledge-only."
-            : "The provider feedback record was acknowledged. Its audit history was retained.",
-      );
-      setActionTarget(null);
-      setActionReason("");
-      void queryClient.invalidateQueries({ queryKey: queryKeys.platform.emailFeedback({ view }) });
-    } catch (failure: unknown) {
-      setActionError(
-        failure instanceof AuthApiError
-          ? failure.message
-          : "The provider feedback action could not be completed. Refresh and try again.",
-      );
-    } finally {
-      setActionBusy(false);
-    }
+    actionMutation.mutate({ reason, target: actionTarget });
+    return Promise.resolve();
   }
 
   function refresh(): void {

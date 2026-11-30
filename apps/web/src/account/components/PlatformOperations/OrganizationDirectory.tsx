@@ -1,6 +1,11 @@
 import type { PlatformOrganizationSummary } from "@choir/contracts";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import {
+  type InfiniteData,
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 
 import {
   AuthApiError,
@@ -18,70 +23,120 @@ import {
   type DirectoryState,
 } from "./shared";
 
+type OrganizationsPage = Awaited<ReturnType<typeof listPlatformOrganizations>>;
+
 export function OrganizationDirectory() {
   const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [recoveryOrganizationId, setRecoveryOrganizationId] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const directoryQuery = useQuery({
-    queryFn: ({ signal }) => listPlatformOrganizations(null, signal),
+  const directoryQuery = useInfiniteQuery<
+    OrganizationsPage,
+    Error,
+    InfiniteData<OrganizationsPage, string | null>,
+    typeof queryKeys.platform.organizations,
+    string | null
+  >({
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    initialPageParam: null,
+    queryFn: ({ pageParam, signal }) => listPlatformOrganizations(pageParam, signal),
     queryKey: queryKeys.platform.organizations,
   });
 
   const directory: DirectoryState = useMemo(() => {
-    if (directoryQuery.isError) return { status: "error" };
+    if (directoryQuery.isError && !directoryQuery.data) return { status: "error" };
     if (directoryQuery.data !== undefined) {
+      const pages = directoryQuery.data.pages;
+      const lastPage = pages[pages.length - 1];
       return {
-        nextCursor: directoryQuery.data.nextCursor,
-        organizations: directoryQuery.data.organizations,
+        nextCursor: lastPage?.nextCursor ?? null,
+        organizations: pages.flatMap((page) => page.organizations),
         status: "ready",
       };
     }
     return { status: "loading" };
   }, [directoryQuery.data, directoryQuery.isError]);
 
-  const setDirectory = useCallback(
-    (action: DirectoryState | ((current: DirectoryState) => DirectoryState)) => {
-      const next = typeof action === "function" ? action(directory) : action;
-      if (next.status === "ready") {
-        queryClient.setQueryData<Awaited<ReturnType<typeof listPlatformOrganizations>>>(
-          queryKeys.platform.organizations,
-          (current) => ({
-            nextCursor: next.nextCursor,
-            organizations: [...next.organizations],
-            requestId: current?.requestId ?? "",
-          }),
-        );
-      }
+  const createOrganizationMutation = useMutation({
+    mutationFn: (input: { readonly name: string; readonly slug: string }) =>
+      provisionOrganization(input),
+    onError: (error: unknown) => {
+      setActionError(
+        error instanceof AuthApiError
+          ? error.message
+          : "Organization provisioning could not be started. Try again.",
+      );
     },
-    [directory, queryClient],
-  );
+    onMutate: () => {
+      setActionError(null);
+      setSuccessMessage(null);
+    },
+    onSuccess: (result, variables) => {
+      const pendingOrganization: PlatformOrganizationSummary = {
+        canonicalHostname: result.canonicalHostname,
+        canonicalStatus: result.canonicalStatus,
+        lifecycleState: result.lifecycleState,
+        name: variables.name,
+        operationalSchemaVersion: 0,
+        organizationId: result.organizationId,
+        provisionedAt: null,
+        slug: variables.slug,
+      };
+      queryClient.setQueryData<InfiniteData<OrganizationsPage, string | null>>(
+        queryKeys.platform.organizations,
+        (current) => {
+          if (!current || current.pages.length === 0) return current;
+          const [firstPage, ...restPages] = current.pages;
+          if (!firstPage) return current;
+          return {
+            ...current,
+            pages: [
+              {
+                ...firstPage,
+                organizations: [
+                  pendingOrganization,
+                  ...firstPage.organizations.filter(
+                    (organization) => organization.organizationId !== result.organizationId,
+                  ),
+                ],
+              },
+              ...restPages.map((page) => ({
+                ...page,
+                organizations: page.organizations.filter(
+                  (organization) => organization.organizationId !== result.organizationId,
+                ),
+              })),
+            ],
+          };
+        },
+      );
+      setName("");
+      setSlug("");
+      setSuccessMessage(
+        result.canonicalStatus === "active"
+          ? `${variables.name} provisioning started.`
+          : `${variables.name} provisioning started. Its canonical hostname remains pending until a managed Cloudflare domain is configured.`,
+      );
+    },
+  });
+
+  const busy = createOrganizationMutation.isPending || directoryQuery.isFetchingNextPage;
 
   async function loadMore() {
-    if (directory.status !== "ready" || !directory.nextCursor) {
+    if (!directoryQuery.hasNextPage || directoryQuery.isFetchingNextPage) {
       return;
     }
-    setBusy(true);
     setActionError(null);
-    try {
-      const result = await listPlatformOrganizations(directory.nextCursor);
-      setDirectory({
-        nextCursor: result.nextCursor,
-        organizations: [...directory.organizations, ...result.organizations],
-        status: "ready",
-      });
-    } catch {
+    const result = await directoryQuery.fetchNextPage();
+    if (result.isError) {
       setActionError("More Organizations could not be loaded. Try again.");
-    } finally {
-      setBusy(false);
     }
   }
 
-  async function createOrganization() {
+  function createOrganization() {
     const normalizedName = name.trim();
     const normalizedSlug = slug.trim().toLowerCase();
     if (!normalizedName || normalizedName.length > 120) {
@@ -99,50 +154,7 @@ export function OrganizationDirectory() {
       return;
     }
 
-    setBusy(true);
-    setActionError(null);
-    setSuccessMessage(null);
-    try {
-      const result = await provisionOrganization({ name: normalizedName, slug: normalizedSlug });
-      const pendingOrganization: PlatformOrganizationSummary = {
-        canonicalHostname: result.canonicalHostname,
-        canonicalStatus: result.canonicalStatus,
-        lifecycleState: result.lifecycleState,
-        name: normalizedName,
-        operationalSchemaVersion: 0,
-        organizationId: result.organizationId,
-        provisionedAt: null,
-        slug: normalizedSlug,
-      };
-      setDirectory((current) =>
-        current.status === "ready"
-          ? {
-              ...current,
-              organizations: [
-                pendingOrganization,
-                ...current.organizations.filter(
-                  (organization) => organization.organizationId !== result.organizationId,
-                ),
-              ],
-            }
-          : current,
-      );
-      setName("");
-      setSlug("");
-      setSuccessMessage(
-        result.canonicalStatus === "active"
-          ? `${normalizedName} provisioning started.`
-          : `${normalizedName} provisioning started. Its canonical hostname remains pending until a managed Cloudflare domain is configured.`,
-      );
-    } catch (error: unknown) {
-      setActionError(
-        error instanceof AuthApiError
-          ? error.message
-          : "Organization provisioning could not be started. Try again.",
-      );
-    } finally {
-      setBusy(false);
-    }
+    createOrganizationMutation.mutate({ name: normalizedName, slug: normalizedSlug });
   }
 
   return (
@@ -169,7 +181,7 @@ export function OrganizationDirectory() {
         className="form-stack platform-provisioning-form"
         onSubmit={(event) => {
           event.preventDefault();
-          void createOrganization();
+          createOrganization();
         }}
       >
         <div className="field">

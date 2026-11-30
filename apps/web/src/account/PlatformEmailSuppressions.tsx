@@ -1,7 +1,12 @@
 import type { PlatformEmailSuppression } from "@choir/contracts";
 import { DataTable, Dialog, DialogClose } from "@choir/ui";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import {
+  type InfiniteData,
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 
 import {
   AuthApiError,
@@ -41,6 +46,8 @@ function formatDate(value: string): string {
   }).format(new Date(value));
 }
 
+type SuppressionsPage = Awaited<ReturnType<typeof listPlatformEmailSuppressions>>;
+
 // eslint-disable-next-line complexity -- PlatformEmailSuppressions coordinates filtering, release dialog, and local release dialog.
 export function PlatformEmailSuppressions() {
   const queryClient = useQueryClient();
@@ -48,25 +55,30 @@ export function PlatformEmailSuppressions() {
   const [draftStatus, setDraftStatus] = useState<FilterStatus>("active");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<FilterStatus>("active");
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [loadMoreError, setLoadMoreError] = useState(false);
   const [releaseTarget, setReleaseTarget] = useState<PlatformEmailSuppression | null>(null);
   const [releaseReason, setReleaseReason] = useState("");
   const [releaseError, setReleaseError] = useState<string | null>(null);
-  const [releasing, setReleasing] = useState(false);
   const [localReleaseTarget, setLocalReleaseTarget] = useState<{
     readonly local: LocalSuppression;
     readonly row: PlatformEmailSuppression;
   } | null>(null);
   const [localReleaseReason, setLocalReleaseReason] = useState("");
   const [localReleaseError, setLocalReleaseError] = useState<string | null>(null);
-  const [localReleasing, setLocalReleasing] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
 
   const queryKey = queryKeys.platform.emailSuppressions({ query, status: statusFilter });
-  const suppressionsQuery = useQuery({
-    queryFn: ({ signal }) =>
+  const suppressionsQuery = useInfiniteQuery<
+    SuppressionsPage,
+    Error,
+    InfiniteData<SuppressionsPage, string | undefined>,
+    typeof queryKey,
+    string | undefined
+  >({
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    initialPageParam: undefined,
+    queryFn: ({ pageParam, signal }) =>
       listPlatformEmailSuppressions({
+        cursor: pageParam ?? null,
         query,
         signal,
         status: statusFilter,
@@ -75,68 +87,137 @@ export function PlatformEmailSuppressions() {
   });
 
   const state: LoadState = useMemo(() => {
-    if (suppressionsQuery.isError) return { status: "error" };
+    if (suppressionsQuery.isError && !suppressionsQuery.data) return { status: "error" };
     if (suppressionsQuery.data !== undefined) {
+      const pages = suppressionsQuery.data.pages;
+      const lastPage = pages[pages.length - 1];
       return {
-        nextCursor: suppressionsQuery.data.nextCursor,
-        rows: suppressionsQuery.data.suppressions,
+        nextCursor: lastPage?.nextCursor ?? null,
+        rows: pages.flatMap((page) => page.suppressions),
         status: "ready",
       };
     }
     return { status: "loading" };
   }, [suppressionsQuery.data, suppressionsQuery.isError]);
 
-  const setState = useCallback(
-    (action: LoadState | ((current: LoadState) => LoadState)) => {
-      const next = typeof action === "function" ? action(state) : action;
-      if (next.status === "ready") {
-        queryClient.setQueryData<Awaited<ReturnType<typeof listPlatformEmailSuppressions>>>(
-          queryKey,
-          (current) => ({
-            nextCursor: next.nextCursor,
-            requestId: current?.requestId ?? "",
-            suppressions: [...next.rows],
-          }),
-        );
-      }
+  const loadingMore = suppressionsQuery.isFetchingNextPage;
+  const loadMoreError = suppressionsQuery.isFetchNextPageError;
+
+  const releaseMutation = useMutation({
+    mutationFn: ({ email, reason }: { readonly email: string; readonly reason: string }) =>
+      releasePlatformEmailSuppression(email, reason),
+    onError: (error: unknown) => {
+      setReleaseError(
+        error instanceof AuthApiError
+          ? error.message
+          : "The suppression could not be released. Refresh and try again.",
+      );
     },
-    [queryClient, queryKey, state],
-  );
+    onMutate: () => {
+      setReleaseError(null);
+    },
+    onSuccess: (response) => {
+      queryClient.setQueryData<InfiniteData<SuppressionsPage, string | undefined>>(
+        queryKey,
+        (current) => {
+          if (!current) return current;
+          return {
+            ...current,
+            pages: current.pages.map((page) => ({
+              ...page,
+              suppressions: page.suppressions
+                .map((row) =>
+                  row.email === response.email
+                    ? { ...row, active: false, updatedAt: response.updatedAt }
+                    : row,
+                )
+                .filter((row) => statusFilter !== "active" || row.active),
+            })),
+          };
+        },
+      );
+      setSuccess(`Application suppression released for ${response.email}.`);
+      setReleaseTarget(null);
+      setReleaseReason("");
+      setReleaseError(null);
+    },
+  });
+
+  const localReleaseMutation = useMutation({
+    mutationFn: (input: {
+      readonly email: string;
+      readonly organizationId: string;
+      readonly organizationName: string;
+      readonly profileId: string;
+      readonly reason: string;
+    }) =>
+      releaseLocalPlatformEmailSuppression({
+        email: input.email,
+        organizationId: input.organizationId,
+        profileId: input.profileId,
+        reason: input.reason,
+      }),
+    onError: (error: unknown) => {
+      setLocalReleaseError(
+        error instanceof AuthApiError
+          ? error.message
+          : "The local provider suppression could not be released. Refresh and try again.",
+      );
+    },
+    onMutate: () => {
+      setLocalReleaseError(null);
+    },
+    onSuccess: (response, variables) => {
+      queryClient.setQueryData<InfiniteData<SuppressionsPage, string | undefined>>(
+        queryKey,
+        (current) => {
+          if (!current) return current;
+          return {
+            ...current,
+            pages: current.pages.map((page) => ({
+              ...page,
+              suppressions: page.suppressions.map((row) =>
+                row.email === response.email
+                  ? {
+                      ...row,
+                      localSuppressions: row.localSuppressions.map((local) =>
+                        local.organizationId === response.organizationId &&
+                        local.profileId === response.profileId
+                          ? { ...local, active: false, updatedAt: response.updatedAt }
+                          : local,
+                      ),
+                    }
+                  : row,
+              ),
+            })),
+          };
+        },
+      );
+      setSuccess(
+        `Local provider suppression released for ${variables.email} in ${variables.organizationName}. Manual or Cloudflare-managed suppression may still block delivery.`,
+      );
+      setLocalReleaseTarget(null);
+      setLocalReleaseReason("");
+      setLocalReleaseError(null);
+    },
+  });
+
+  const releasing = releaseMutation.isPending;
+  const localReleasing = localReleaseMutation.isPending;
 
   async function loadMore(): Promise<void> {
-    if (state.status !== "ready" || !state.nextCursor || loadingMore) return;
-    setLoadMoreError(false);
-    setLoadingMore(true);
-    try {
-      const response = await listPlatformEmailSuppressions({
-        cursor: state.nextCursor,
-        query,
-        status: statusFilter,
-      });
-      setState({
-        nextCursor: response.nextCursor,
-        rows: [...state.rows, ...response.suppressions],
-        status: "ready",
-      });
-    } catch {
-      setLoadMoreError(true);
-    } finally {
-      setLoadingMore(false);
-    }
+    if (!suppressionsQuery.hasNextPage || suppressionsQuery.isFetchingNextPage) return;
+    await suppressionsQuery.fetchNextPage();
   }
 
   function applyFilters(): void {
-    setLoadMoreError(false);
     setSuccess(null);
-    setState({ status: "loading" });
     setQuery(draftQuery.trim());
     setStatusFilter(draftStatus);
   }
 
   function clearFilters(): void {
-    setLoadMoreError(false);
     setSuccess(null);
-    setState({ status: "loading" });
     setDraftQuery("");
     setDraftStatus("active");
     setQuery("");
@@ -156,7 +237,7 @@ export function PlatformEmailSuppressions() {
     setReleaseError(null);
   }
 
-  async function releaseSuppression(): Promise<void> {
+  function releaseSuppression(): void {
     if (!releaseTarget || releasing) return;
     const reason = releaseReason.trim();
     if (reason.length < 3) {
@@ -165,34 +246,7 @@ export function PlatformEmailSuppressions() {
       );
       return;
     }
-    setReleaseError(null);
-    setReleasing(true);
-    try {
-      const response = await releasePlatformEmailSuppression(releaseTarget.email, reason);
-      setState((current) => {
-        if (current.status !== "ready") return current;
-        const rows = current.rows
-          .map((row) =>
-            row.email === response.email
-              ? { ...row, active: false, updatedAt: response.updatedAt }
-              : row,
-          )
-          .filter((row) => statusFilter !== "active" || row.active);
-        return { ...current, rows };
-      });
-      setSuccess(`Application suppression released for ${response.email}.`);
-      setReleaseTarget(null);
-      setReleaseReason("");
-      setReleaseError(null);
-    } catch (error: unknown) {
-      setReleaseError(
-        error instanceof AuthApiError
-          ? error.message
-          : "The suppression could not be released. Refresh and try again.",
-      );
-    } finally {
-      setReleasing(false);
-    }
+    releaseMutation.mutate({ email: releaseTarget.email, reason });
   }
 
   function openLocalReleaseDialog(row: PlatformEmailSuppression, local: LocalSuppression): void {
@@ -208,7 +262,7 @@ export function PlatformEmailSuppressions() {
     setLocalReleaseError(null);
   }
 
-  async function releaseLocalSuppression(): Promise<void> {
+  function releaseLocalSuppression(): void {
     if (!localReleaseTarget || localReleasing) return;
     const reason = localReleaseReason.trim();
     if (reason.length < 3) {
@@ -217,49 +271,13 @@ export function PlatformEmailSuppressions() {
       );
       return;
     }
-    setLocalReleaseError(null);
-    setLocalReleasing(true);
-    try {
-      const response = await releaseLocalPlatformEmailSuppression({
-        email: localReleaseTarget.row.email,
-        organizationId: localReleaseTarget.local.organizationId,
-        profileId: localReleaseTarget.local.profileId,
-        reason,
-      });
-      setState((current) => {
-        if (current.status !== "ready") return current;
-        return {
-          ...current,
-          rows: current.rows.map((row) =>
-            row.email === response.email
-              ? {
-                  ...row,
-                  localSuppressions: row.localSuppressions.map((local) =>
-                    local.organizationId === response.organizationId &&
-                    local.profileId === response.profileId
-                      ? { ...local, active: false, updatedAt: response.updatedAt }
-                      : local,
-                  ),
-                }
-              : row,
-          ),
-        };
-      });
-      setSuccess(
-        `Local provider suppression released for ${localReleaseTarget.row.email} in ${localReleaseTarget.local.organizationName}. Manual or Cloudflare-managed suppression may still block delivery.`,
-      );
-      setLocalReleaseTarget(null);
-      setLocalReleaseReason("");
-      setLocalReleaseError(null);
-    } catch (error: unknown) {
-      setLocalReleaseError(
-        error instanceof AuthApiError
-          ? error.message
-          : "The local provider suppression could not be released. Refresh and try again.",
-      );
-    } finally {
-      setLocalReleasing(false);
-    }
+    localReleaseMutation.mutate({
+      email: localReleaseTarget.row.email,
+      organizationId: localReleaseTarget.local.organizationId,
+      organizationName: localReleaseTarget.local.organizationName,
+      profileId: localReleaseTarget.local.profileId,
+      reason,
+    });
   }
 
   return (
@@ -450,7 +468,7 @@ export function PlatformEmailSuppressions() {
           className="form-stack"
           onSubmit={(event) => {
             event.preventDefault();
-            void releaseSuppression();
+            releaseSuppression();
           }}
         >
           {releaseError ? (
@@ -511,7 +529,7 @@ export function PlatformEmailSuppressions() {
           className="form-stack"
           onSubmit={(event) => {
             event.preventDefault();
-            void releaseLocalSuppression();
+            releaseLocalSuppression();
           }}
         >
           {localReleaseError ? (

@@ -1,5 +1,5 @@
 import type { PlatformJobDeadLetterSummary, PlatformJobDeadLetterView } from "@choir/contracts";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import {
@@ -26,13 +26,44 @@ export function QueueDeadLetterDirectory() {
   const [actionTarget, setActionTarget] = useState<DeadLetterActionTarget | null>(null);
   const [actionReason, setActionReason] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
-  const [actionBusy, setActionBusy] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
 
   const deadLettersQuery = useQuery({
     queryFn: ({ signal }) => listPlatformJobDeadLetters(null, signal, view),
     queryKey: queryKeys.platform.deadLetters({ view }),
   });
+
+  const actionMutation = useMutation({
+    mutationFn: ({
+      reason,
+      target,
+    }: {
+      readonly reason: string;
+      readonly target: DeadLetterActionTarget;
+    }) => performQueueAction(target, reason),
+    onError: (failure: unknown) => {
+      setActionError(
+        failure instanceof AuthApiError
+          ? failure.message
+          : "The queue failure action could not be completed. Refresh and try again.",
+      );
+    },
+    onMutate: () => {
+      setActionError(null);
+    },
+    onSuccess: (result) => {
+      setSuccess(
+        result.actionStatus === "retry_queued"
+          ? "The job was reset and a fresh queue attempt was created."
+          : "The dead-letter record was dismissed. The originating job was not deleted.",
+      );
+      setActionTarget(null);
+      setActionReason("");
+      void queryClient.invalidateQueries({ queryKey: queryKeys.platform.deadLetters({ view }) });
+    },
+  });
+
+  const actionBusy = actionMutation.isPending;
 
   const deadLetters: DeadLetterState = deadLettersQuery.isFetching
     ? { status: "loading" }
@@ -62,34 +93,15 @@ export function QueueDeadLetterDirectory() {
     setActionReason("");
   }
 
-  async function submitAction(): Promise<void> {
-    if (!actionTarget) return;
+  function submitAction(): Promise<void> {
+    if (!actionTarget) return Promise.resolve();
     const reason = actionReason.trim();
     if (reason.length < 3 || reason.length > 500) {
       setActionError("Enter a reason between 3 and 500 characters.");
-      return;
+      return Promise.resolve();
     }
-    setActionBusy(true);
-    setActionError(null);
-    try {
-      const result = await performQueueAction(actionTarget, reason);
-      setSuccess(
-        result.actionStatus === "retry_queued"
-          ? "The job was reset and a fresh queue attempt was created."
-          : "The dead-letter record was dismissed. The originating job was not deleted.",
-      );
-      setActionTarget(null);
-      setActionReason("");
-      void queryClient.invalidateQueries({ queryKey: queryKeys.platform.deadLetters({ view }) });
-    } catch (failure: unknown) {
-      setActionError(
-        failure instanceof AuthApiError
-          ? failure.message
-          : "The queue failure action could not be completed. Refresh and try again.",
-      );
-    } finally {
-      setActionBusy(false);
-    }
+    actionMutation.mutate({ reason, target: actionTarget });
+    return Promise.resolve();
   }
 
   function refresh(): void {

@@ -1,6 +1,6 @@
 import type { OrganizationResource, OrganizationResourceRequest } from "@choir/contracts";
 import { DataTable, Dialog, DialogClose, useConfirmation } from "@choir/ui";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useCallback,
   useEffect,
@@ -129,6 +129,163 @@ function useOrganizationResourcesData(enabled: boolean) {
   return { loadError, loading, resources, setResources };
 }
 
+function useOrganizationResourceMutations({
+  flashMovedResource,
+  onSaved,
+  resources,
+  setError,
+  setResources,
+  setSuccess,
+}: {
+  readonly flashMovedResource: (resourceId: string) => void;
+  readonly onSaved: (editing: OrganizationResource | null) => void;
+  readonly resources: readonly OrganizationResource[];
+  readonly setError: (value: string | null) => void;
+  readonly setResources: (
+    action:
+      | readonly OrganizationResource[]
+      | ((current: readonly OrganizationResource[]) => readonly OrganizationResource[]),
+  ) => void;
+  readonly setSuccess: (value: string | null) => void;
+}) {
+  const saveResourceMutation = useMutation({
+    mutationFn: async ({
+      editing,
+      nextFile,
+      nextTitle,
+      nextUrl,
+    }: {
+      readonly editing: OrganizationResource | null;
+      readonly nextFile: File | null;
+      readonly nextTitle: string;
+      readonly nextUrl: string;
+    }) => {
+      let uploadedFileId: string | null = null;
+      try {
+        if (nextFile) uploadedFileId = (await uploadPrivateOrganizationFile(nextFile)).id;
+        const normalizedUrl = nextUrl.trim();
+        const request: OrganizationResourceRequest = {
+          fileId: uploadedFileId,
+          sortOrder: editing?.sortOrder ?? resources.length,
+          title: nextTitle.trim(),
+          url: uploadedFileId ? null : normalizedUrl ? normalizedUrl : (editing?.url ?? null),
+        };
+        const saved = editing
+          ? await updateOrganizationResource(editing.id, {
+              ...request,
+              fileId: uploadedFileId ?? editing.fileId,
+              url: uploadedFileId ? null : normalizedUrl ? normalizedUrl : editing.url,
+            })
+          : await createOrganizationResource(request);
+        try {
+          return { editing, refreshed: await listOrganizationResources(), saved };
+        } catch {
+          return { editing, refreshed: null, saved };
+        }
+      } catch (failure: unknown) {
+        if (uploadedFileId) {
+          await deletePrivateOrganizationFile(uploadedFileId).catch(() => undefined);
+        }
+        throw failure;
+      }
+    },
+    onError: (failure: unknown) => {
+      setError(message(failure));
+    },
+    onMutate: () => {
+      setError(null);
+      setSuccess(null);
+    },
+    onSuccess: ({ editing, refreshed, saved }) => {
+      if (refreshed) {
+        setResources(refreshed);
+      } else {
+        setResources((current) =>
+          editing
+            ? current.map((item) => (item.id === saved.id ? saved : item))
+            : [...current, saved],
+        );
+      }
+      onSaved(editing);
+    },
+  });
+
+  const removeResourceMutation = useMutation({
+    mutationFn: async (resource: OrganizationResource) => {
+      await deleteOrganizationResource(resource.id);
+      try {
+        return { refreshed: await listOrganizationResources(), resource };
+      } catch {
+        return { refreshed: null, resource };
+      }
+    },
+    onError: (failure: unknown) => {
+      setError(message(failure));
+    },
+    onMutate: () => {
+      setError(null);
+    },
+    onSuccess: ({ refreshed, resource }) => {
+      if (refreshed) {
+        setResources(refreshed);
+      } else {
+        setResources((current) => current.filter(({ id }) => id !== resource.id));
+      }
+      setSuccess("Resource deleted.");
+    },
+  });
+
+  const reorderResourcesMutation = useMutation({
+    mutationFn: async ({
+      movedResourceId,
+      next,
+      rollbackResources,
+    }: {
+      readonly movedResourceId?: string | undefined;
+      readonly next: readonly OrganizationResource[];
+      readonly rollbackResources?: readonly OrganizationResource[] | undefined;
+    }) => {
+      await reorderOrganizationResources(next.map(({ id }) => id));
+      try {
+        return {
+          movedResourceId,
+          next,
+          refreshed: await listOrganizationResources(),
+          rollbackResources,
+        };
+      } catch {
+        return { movedResourceId, next, refreshed: null, rollbackResources };
+      }
+    },
+    onError: (failure: unknown, variables) => {
+      if (variables.rollbackResources) setResources(variables.rollbackResources);
+      setError(message(failure));
+    },
+    onMutate: () => {
+      setError(null);
+      setSuccess(null);
+    },
+    onSuccess: ({ movedResourceId, next, refreshed }) => {
+      if (refreshed) {
+        setResources(refreshed);
+      } else {
+        setResources(next.map((item, sortOrder) => ({ ...item, sortOrder })));
+      }
+      if (movedResourceId) flashMovedResource(movedResourceId);
+    },
+  });
+
+  return {
+    busy:
+      saveResourceMutation.isPending ||
+      removeResourceMutation.isPending ||
+      reorderResourcesMutation.isPending,
+    removeResourceMutation,
+    reorderResourcesMutation,
+    saveResourceMutation,
+  };
+}
+
 export function OrganizationResources({
   enabled,
   manager,
@@ -142,7 +299,6 @@ export function OrganizationResources({
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
   const [actionError, setError] = useState<string | null>(null);
   const error = actionError ?? loadError;
   const [success, setSuccess] = useState<string | null>(null);
@@ -195,55 +351,35 @@ export function OrganizationResources({
     };
   }, []);
 
-  // eslint-disable-next-line complexity -- add/edit source validation and cleanup are intentionally co-located.
-  async function saveResource() {
+  const { busy, removeResourceMutation, reorderResourcesMutation, saveResourceMutation } =
+    useOrganizationResourceMutations({
+      flashMovedResource,
+      onSaved: (editing) => {
+        setDialogOpen(false);
+        resetForm();
+        setSuccess(editing ? "Resource updated." : "Resource added.");
+      },
+      resources,
+      setError,
+      setResources,
+      setSuccess,
+    });
+
+  function saveResource(): Promise<void> {
     const keepsExistingSource = Boolean(
       editingResource && (editingResource.fileId ?? editingResource.url),
     );
     if (!title.trim() || (!file && !url.trim() && !keepsExistingSource) || (file && url.trim())) {
       setError("Enter a title and choose either one file or one HTTPS link.");
-      return;
+      return Promise.resolve();
     }
-    setBusy(true);
-    setError(null);
-    setSuccess(null);
-    let uploadedFileId: string | null = null;
-    try {
-      if (file) uploadedFileId = (await uploadPrivateOrganizationFile(file)).id;
-      const normalizedUrl = url.trim();
-      const request: OrganizationResourceRequest = {
-        fileId: uploadedFileId,
-        sortOrder: editingResource?.sortOrder ?? resources.length,
-        title: title.trim(),
-        url: uploadedFileId ? null : normalizedUrl ? normalizedUrl : (editingResource?.url ?? null),
-      };
-      const saved = editingResource
-        ? await updateOrganizationResource(editingResource.id, {
-            ...request,
-            fileId: uploadedFileId ?? editingResource.fileId,
-            url: uploadedFileId ? null : normalizedUrl ? normalizedUrl : editingResource.url,
-          })
-        : await createOrganizationResource(request);
-      try {
-        const refreshed = await listOrganizationResources();
-        setResources(refreshed);
-      } catch {
-        setResources((current) =>
-          editingResource
-            ? current.map((item) => (item.id === saved.id ? saved : item))
-            : [...current, saved],
-        );
-      }
-      setDialogOpen(false);
-      resetForm();
-      setSuccess(editingResource ? "Resource updated." : "Resource added.");
-    } catch (failure: unknown) {
-      setError(message(failure));
-      if (uploadedFileId)
-        await deletePrivateOrganizationFile(uploadedFileId).catch(() => undefined);
-    } finally {
-      setBusy(false);
-    }
+    saveResourceMutation.mutate({
+      editing: editingResource,
+      nextFile: file,
+      nextTitle: title,
+      nextUrl: url,
+    });
+    return Promise.resolve();
   }
 
   async function remove(resource: OrganizationResource) {
@@ -254,22 +390,7 @@ export function OrganizationResources({
       title: "Delete resource?",
     });
     if (!shouldDelete) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await deleteOrganizationResource(resource.id);
-      try {
-        const refreshed = await listOrganizationResources();
-        setResources(refreshed);
-      } catch {
-        setResources((current) => current.filter(({ id }) => id !== resource.id));
-      }
-      setSuccess("Resource deleted.");
-    } catch (failure: unknown) {
-      setError(message(failure));
-    } finally {
-      setBusy(false);
-    }
+    removeResourceMutation.mutate(resource);
   }
 
   function flashMovedResource(resourceId: string): void {
@@ -284,35 +405,18 @@ export function OrganizationResources({
     }, 900);
   }
 
-  async function persistResourceOrder(
+  function persistResourceOrder(
     next: readonly OrganizationResource[],
     rollbackResources?: readonly OrganizationResource[],
     movedResourceId?: string,
-  ): Promise<void> {
+  ): void {
     const previousResources = rollbackResources ?? resources;
     if (next.length < 2 || resourceOrdersMatch(previousResources, next)) {
       setResources(next.map((resource, sortOrder) => ({ ...resource, sortOrder })));
       setSuccess("Resource order unchanged.");
       return;
     }
-    setBusy(true);
-    setError(null);
-    setSuccess(null);
-    try {
-      await reorderOrganizationResources(next.map(({ id }) => id));
-      try {
-        const refreshed = await listOrganizationResources();
-        setResources(refreshed);
-      } catch {
-        setResources(next.map((item, sortOrder) => ({ ...item, sortOrder })));
-      }
-      if (movedResourceId) flashMovedResource(movedResourceId);
-    } catch (failure: unknown) {
-      if (rollbackResources) setResources(rollbackResources);
-      setError(message(failure));
-    } finally {
-      setBusy(false);
-    }
+    reorderResourcesMutation.mutate({ movedResourceId, next, rollbackResources });
   }
 
   function clearPointerReorder(): void {
@@ -333,7 +437,7 @@ export function OrganizationResources({
       boundary > currentDragIndex ? boundary - 1 : boundary,
     );
     clearPointerReorder();
-    void persistResourceOrder(next, undefined, movedResource?.id);
+    persistResourceOrder(next, undefined, movedResource?.id);
   }
 
   function startResourceDrag(index: number): void {
@@ -400,7 +504,7 @@ export function OrganizationResources({
       setSuccess(`${resource?.title ?? "Resource"} dropped at position ${String(index + 1)}.`);
       return;
     }
-    void persistResourceOrder(resources, originResources ?? undefined, resource?.id);
+    persistResourceOrder(resources, originResources ?? undefined, resource?.id);
   }
 
   function handleKeyboardReorderKeyDown(

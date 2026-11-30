@@ -17,12 +17,15 @@ export function ThemeIcon({ preference }: { readonly preference: ThemePreference
   );
 }
 
+const NAV_INTENT_DWELL_MS = 100;
+
 export function AppLink({
   ariaCurrent,
   ariaLabel,
   children,
   className,
   href,
+  onIntent,
   onNavigate,
 }: {
   readonly ariaCurrent?: "page" | undefined;
@@ -30,14 +33,44 @@ export function AppLink({
   readonly children: ReactNode;
   readonly className?: string | undefined;
   readonly href: string;
+  readonly onIntent?: ((href: string) => void) | undefined;
   readonly onNavigate: (href: string) => void;
 }) {
+  const intentTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (intentTimerRef.current !== null) {
+        window.clearTimeout(intentTimerRef.current);
+      }
+    };
+  }, []);
+
+  const clearIntentTimer = () => {
+    if (intentTimerRef.current !== null) {
+      window.clearTimeout(intentTimerRef.current);
+      intentTimerRef.current = null;
+    }
+  };
+
   return (
     <a
       href={href}
       aria-current={ariaCurrent}
       aria-label={ariaLabel}
       className={className}
+      onPointerEnter={() => {
+        if (!onIntent) return;
+        clearIntentTimer();
+        intentTimerRef.current = window.setTimeout(() => {
+          intentTimerRef.current = null;
+          onIntent(href);
+        }, NAV_INTENT_DWELL_MS);
+      }}
+      onPointerLeave={clearIntentTimer}
+      onFocus={() => {
+        onIntent?.(href);
+      }}
       onClick={(event) => {
         if (
           event.button !== 0 ||
@@ -48,6 +81,7 @@ export function AppLink({
         ) {
           return;
         }
+        clearIntentTimer();
         event.preventDefault();
         onNavigate(href);
       }}
@@ -69,12 +103,14 @@ export function RailGroup({
   group,
   currentHref,
   navigate,
+  onIntent,
   routeKey,
 }: {
   readonly group: NavigationGroup;
   readonly currentHref: string | undefined;
   readonly routeKey: string;
   readonly navigate: (href: string) => unknown;
+  readonly onIntent?: ((href: string) => void) | undefined;
 }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -172,6 +208,7 @@ export function RailGroup({
           <AppLink
             key={item.href}
             href={item.href}
+            onIntent={onIntent}
             onNavigate={(href) => {
               const res = navigate(href);
               if (res instanceof Promise) {
