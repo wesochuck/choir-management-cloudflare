@@ -14,7 +14,7 @@ export type RsvpState =
       readonly status: "ready";
     };
 
-export type RsvpFilter = "active" | "Yes" | "No" | "Pending";
+export type RsvpFilter = "active" | "Yes" | "No" | "Pending" | "AlwaysEmailed";
 export type RsvpView = "roster" | "history";
 export type RsvpAssignmentFilter =
   | { readonly kind: "section"; readonly value: string }
@@ -22,6 +22,7 @@ export type RsvpAssignmentFilter =
 
 export interface RsvpCounts {
   readonly active: number;
+  readonly alwaysEmailed: number;
   readonly attending: number;
   readonly declined: number;
   readonly pending: number;

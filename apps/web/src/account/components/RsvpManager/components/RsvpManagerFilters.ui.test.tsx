@@ -50,6 +50,7 @@ const mockEvent: OrganizationEvent = organizationEventSchema.parse({
 
 const mockCounts = {
   active: 4,
+  alwaysEmailed: 0,
   attending: 2,
   declined: 1,
   pending: 1,

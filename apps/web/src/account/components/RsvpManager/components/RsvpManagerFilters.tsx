@@ -8,6 +8,19 @@ import { displayEventDate } from "../rsvpFormat";
 import type { RsvpAssignmentFilter, RsvpCounts, RsvpFilter, RsvpView } from "../types";
 import { RsvpDeadlineNotice } from "./RsvpDeadlineNotice";
 
+function buildStatusFilterOptions(counts: RsvpCounts): readonly (readonly [RsvpFilter, string])[] {
+  const options: (readonly [RsvpFilter, string])[] = [
+    ["active", `All active (${String(counts.active)})`],
+    ["Yes", `Attending (${String(counts.attending)})`],
+    ["No", `Declined (${String(counts.declined)})`],
+    ["Pending", `No response (${String(counts.pending)})`],
+  ];
+  if (counts.alwaysEmailed > 0) {
+    options.push(["AlwaysEmailed", `Always emailed (${String(counts.alwaysEmailed)})`]);
+  }
+  return options;
+}
+
 export interface RsvpManagerFiltersProps {
   readonly assignmentFilter: RsvpAssignmentFilter | null;
   readonly canManageEvents?: boolean | undefined;
@@ -135,14 +148,7 @@ export function RsvpManagerFilters({
         <RsvpDeadlineNotice event={selectedEvent} />
       </div>
       <div aria-label="RSVP filters and views" className="rsvp-status-filters" role="group">
-        {(
-          [
-            ["active", `All active (${String(counts.active)})`],
-            ["Yes", `Attending (${String(counts.attending)})`],
-            ["No", `Declined (${String(counts.declined)})`],
-            ["Pending", `No response (${String(counts.pending)})`],
-          ] as const
-        ).map(([value, label]) => (
+        {buildStatusFilterOptions(counts).map(([value, label]) => (
           <button
             aria-pressed={view === "roster" && filter === value}
             className={view === "roster" && filter === value ? "is-active" : undefined}

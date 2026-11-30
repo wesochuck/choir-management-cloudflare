@@ -621,6 +621,19 @@
     min-width: 48rem;
   }
 
+  .rsvp-name-cell {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+  }
+
+  .rsvp-manager .status-pill.status-pill--info {
+    border-color: color-mix(in srgb, var(--color-primary) 50%, var(--color-border));
+    background: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface));
+    color: var(--color-text);
+  }
+
   .rsvp-profile-link {
     background: none;
     border: none;
@@ -728,5 +741,11 @@
     background: color-mix(in srgb, var(--color-accent) 22%, var(--color-surface));
     color: var(--color-accent);
     border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-border));
+  }
+
+  .rsvp-status-badge--AlwaysEmailed {
+    background: color-mix(in srgb, var(--color-primary) 22%, var(--color-surface));
+    color: var(--color-primary);
+    border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
   }
 }

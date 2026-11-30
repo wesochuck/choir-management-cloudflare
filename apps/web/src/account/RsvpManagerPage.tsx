@@ -210,18 +210,58 @@ export function RsvpManagerPage({
     () => rows.filter((row) => profileById.get(row.profileId)?.globalStatus === "Active"),
     [profileById, rows],
   );
-  const counts: RsvpCounts = useMemo(
-    () => ({
+  const alwaysEmailedProfileIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const [id, profile] of profileById) {
+      if (profile.receiveAllCommunications) ids.add(id);
+    }
+    return ids;
+  }, [profileById]);
+  const counts: RsvpCounts = useMemo(() => {
+    let alwaysEmailed = 0;
+    let attending = 0;
+    let declined = 0;
+    let pending = 0;
+    for (const row of activeRows) {
+      if (
+        !isOtherEvent &&
+        row.voicePart.trim() === "" &&
+        alwaysEmailedProfileIds.has(row.profileId)
+      ) {
+        alwaysEmailed += 1;
+      } else if (row.rsvp === "Yes") {
+        attending += 1;
+      } else if (row.rsvp === "No") {
+        declined += 1;
+      } else {
+        pending += 1;
+      }
+    }
+    return {
       active: activeRows.length,
-      attending: activeRows.filter((row) => row.rsvp === "Yes").length,
-      declined: activeRows.filter((row) => row.rsvp === "No").length,
-      pending: activeRows.filter((row) => row.rsvp === "Pending").length,
-    }),
-    [activeRows],
-  );
+      alwaysEmailed,
+      attending,
+      declined,
+      pending,
+    };
+  }, [activeRows, alwaysEmailedProfileIds, isOtherEvent]);
+  const effectiveFilter: RsvpFilter =
+    filter === "AlwaysEmailed" && counts.alwaysEmailed === 0 ? "active" : filter;
   const balanceRows = useMemo(
-    () => (filter === "active" ? activeRows : activeRows.filter((row) => row.rsvp === filter)),
-    [activeRows, filter],
+    () =>
+      effectiveFilter === "active"
+        ? activeRows
+        : effectiveFilter === "AlwaysEmailed"
+          ? []
+          : activeRows.filter(
+              (row) =>
+                !(
+                  !isOtherEvent &&
+                  row.voicePart.trim() === "" &&
+                  alwaysEmailedProfileIds.has(row.profileId)
+                ) && row.rsvp === effectiveFilter,
+            ),
+    [activeRows, alwaysEmailedProfileIds, effectiveFilter, isOtherEvent],
   );
   const voicePartCounts = useMemo(() => {
     const values = new Map<string, number>();
@@ -253,22 +293,38 @@ export function RsvpManagerPage({
     const normalized = query.trim().toLocaleLowerCase();
     return activeRows
       .filter((row) => {
+        const isAlwaysEmailed = alwaysEmailedProfileIds.has(row.profileId);
+        const isAlwaysEmailedOnly = !isOtherEvent && row.voicePart.trim() === "" && isAlwaysEmailed;
         const matchesAssignment =
           assignmentFilter === null ||
           (assignmentFilter.kind === "voicePart"
             ? row.voicePart === assignmentFilter.value
             : sectionByVoicePart.get(row.voicePart) === assignmentFilter.value);
-        const matchesFilter = filter === "active" || row.rsvp === filter;
+        const matchesFilter =
+          effectiveFilter === "active" ||
+          (effectiveFilter === "AlwaysEmailed"
+            ? isAlwaysEmailedOnly
+            : !isAlwaysEmailedOnly && row.rsvp === effectiveFilter);
         const matchesQuery =
           !normalized ||
-          `${row.displayName} ${row.voicePart}`.toLocaleLowerCase().includes(normalized);
+          `${row.displayName} ${row.voicePart}${isAlwaysEmailed ? " always emailed" : ""}`
+            .toLocaleLowerCase()
+            .includes(normalized);
         return matchesAssignment && matchesFilter && matchesQuery;
       })
       .sort((left, right) => {
         const byLastName = lastName(left.displayName).localeCompare(lastName(right.displayName));
         return byLastName === 0 ? left.displayName.localeCompare(right.displayName) : byLastName;
       });
-  }, [activeRows, assignmentFilter, filter, query, sectionByVoicePart]);
+  }, [
+    activeRows,
+    alwaysEmailedProfileIds,
+    assignmentFilter,
+    effectiveFilter,
+    isOtherEvent,
+    query,
+    sectionByVoicePart,
+  ]);
   const filteredHistory = useMemo(() => {
     const normalized = historyQuery.trim().toLocaleLowerCase();
     return history.filter((entry) => {
@@ -394,10 +450,20 @@ export function RsvpManagerPage({
     }
   }
 
+  function handleSetFilter(next: RsvpFilter) {
+    setFilter(next);
+    if (next === "AlwaysEmailed") {
+      setAssignmentFilter(null);
+    }
+  }
+
   function toggleAssignmentFilter(next: RsvpAssignmentFilter) {
     setAssignmentFilter((current) =>
       current?.kind === next.kind && current.value === next.value ? null : next,
     );
+    if (effectiveFilter === "AlwaysEmailed") {
+      setFilter("active");
+    }
     setView("roster");
   }
 
@@ -436,8 +502,11 @@ export function RsvpManagerPage({
     {
       header: "Name",
       id: "name",
-      render: (row) =>
-        canEditProfiles ? (
+      render: (row) => {
+        const isAlwaysEmailed = alwaysEmailedProfileIds.has(row.profileId);
+        const isAlwaysEmailedOnly = !isOtherEvent && row.voicePart.trim() === "" && isAlwaysEmailed;
+        const showInlinePill = isAlwaysEmailed && !isAlwaysEmailedOnly;
+        const nameControl = canEditProfiles ? (
           <button
             aria-label={`Open profile for ${row.displayName}`}
             className="rsvp-profile-link"
@@ -451,7 +520,21 @@ export function RsvpManagerPage({
           </button>
         ) : (
           <strong>{row.displayName}</strong>
-        ),
+        );
+
+        if (!showInlinePill) return nameControl;
+        return (
+          <span className="rsvp-name-cell">
+            {nameControl}
+            <span
+              className="status-pill status-pill--info"
+              title="Copied on all organization emails and automatic event reminders"
+            >
+              Always emailed
+            </span>
+          </span>
+        );
+      },
       sortValue: (row) => lastName(row.displayName),
     },
     {
@@ -463,21 +546,43 @@ export function RsvpManagerPage({
     {
       header: "RSVP status",
       id: "rsvpStatus",
-      render: (row) => (
-        <span className={`rsvp-status-badge rsvp-status-badge--${row.rsvp}`}>
-          {statusText(row.rsvp)}
-        </span>
-      ),
-      sortValue: (row) => row.rsvp,
+      render: (row) => {
+        if (
+          !isOtherEvent &&
+          row.voicePart.trim() === "" &&
+          alwaysEmailedProfileIds.has(row.profileId)
+        ) {
+          return (
+            <span
+              className="rsvp-status-badge rsvp-status-badge--AlwaysEmailed"
+              title="Copied on all organization emails and automatic event reminders without a singing part or RSVP."
+            >
+              Always emailed
+            </span>
+          );
+        }
+        return (
+          <span className={`rsvp-status-badge rsvp-status-badge--${row.rsvp}`}>
+            {statusText(row.rsvp)}
+          </span>
+        );
+      },
+      sortValue: (row) =>
+        !isOtherEvent && row.voicePart.trim() === "" && alwaysEmailedProfileIds.has(row.profileId)
+          ? "AlwaysEmailed"
+          : row.rsvp,
     },
     {
       header: "Actions",
       id: "actions",
       render: (row) => {
         if (!isOtherEvent && !row.voicePart.trim()) {
+          const message = alwaysEmailedProfileIds.has(row.profileId)
+            ? "Copied on event emails (no singing part)."
+            : "Assign a part before managing RSVP.";
           return (
             <div className="rsvp-row-actions">
-              <span className="rsvp-row-actions__message">Assign a part before managing RSVP.</span>
+              <span className="rsvp-row-actions__message">{message}</span>
             </div>
           );
         }
@@ -578,7 +683,7 @@ export function RsvpManagerPage({
                 counts={counts}
                 eventId={eventId}
                 events={state.events}
-                filter={filter}
+                filter={effectiveFilter}
                 navigate={navigate}
                 onEventChange={(nextEventId) => {
                   setEventId(nextEventId);
@@ -603,7 +708,7 @@ export function RsvpManagerPage({
                 roster={state.roster}
                 sectionCounts={sectionCounts}
                 selectedEvent={selectedEvent}
-                setFilter={setFilter}
+                setFilter={handleSetFilter}
                 setView={setView}
                 toggleAssignmentFilter={toggleAssignmentFilter}
                 view={view}

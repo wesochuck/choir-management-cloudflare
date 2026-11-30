@@ -498,6 +498,115 @@ describe("RsvpManagerPage Other event RSVP management", () => {
     );
   });
 
+  it("shows Always emailed status and filter for unassigned copy-all profiles on Performance events without affecting singer counts, and inline pills for RSVP-eligible copy-all profiles", async () => {
+    const user = userEvent.setup();
+    const eventId2 = "22222222-2222-4222-8222-222222222222";
+    const profileId3 = "33333333-3333-4333-8333-333333333333";
+
+    const otherEvent = organizationEventSchema.parse({
+      callTime: "",
+      createdAt: "2026-08-01T00:00:00Z",
+      details: "Banquet",
+      endsAt: futureIsoDate({ days: 95, hours: 2 }),
+      id: eventId2,
+      location: "Social Hall",
+      rsvpDeadlineDate: futureDateString({ days: 90 }),
+      rsvpDeadlinePassed: false,
+      startsAt: futureIsoDate({ days: 95 }),
+      title: "Spring Banquet",
+      type: "Other",
+      updatedAt: "2026-08-01T00:00:00Z",
+    });
+
+    const assignedCopyAllProfile = organizationProfileSchema.parse({
+      ...first(mockProfiles),
+      receiveAllCommunications: true,
+    });
+    const unassignedCopyAllProfile = organizationProfileSchema.parse({
+      createdAt: "2026-08-01T00:00:00Z",
+      displayName: "Mark Severance",
+      email: "mark@example.com",
+      globalStatus: "Active",
+      id: profileId3,
+      receiveAllCommunications: true,
+      updatedAt: "2026-08-01T00:00:00Z",
+      voicePart: "",
+    });
+
+    const attendanceWithCopyAll: readonly OrganizationAttendanceRow[] = [
+      ...mockAttendance,
+      {
+        attendance: "Pending",
+        displayName: "Mark Severance",
+        profileId: profileId3,
+        rsvp: "No",
+        updatedAt: "2026-08-30T10:00:00Z",
+        voicePart: "",
+      },
+    ];
+
+    vi.mocked(listOrganizationEvents).mockResolvedValue([first(mockEvents), otherEvent]);
+    vi.mocked(listOrganizationProfiles).mockResolvedValue([
+      assignedCopyAllProfile,
+      ...mockProfiles.slice(1),
+      unassignedCopyAllProfile,
+    ]);
+    vi.mocked(listOrganizationEventAttendance).mockResolvedValue(attendanceWithCopyAll);
+
+    // 1. Performance event: Mark is separated into Always emailed (1), not Declined (0)
+    const { unmount } = renderPage(true, eventId1);
+
+    expect(await screen.findByRole("button", { name: "All active (3)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Attending (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Declined (0)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "No response (1)" })).toBeInTheDocument();
+    const alwaysEmailedFilter = screen.getByRole("button", { name: "Always emailed (1)" });
+    expect(alwaysEmailedFilter).toBeInTheDocument();
+
+    // Assigned singer (Alice Singer, default Attending view) keeps RSVP + shows inline pill
+    const aliceName = first(
+      screen.getAllByRole("button", { name: "Open profile for Alice Singer" }),
+    );
+    const aliceRow = aliceName.closest("tr") ?? aliceName.closest("[role='row']");
+    if (!aliceRow) throw new Error("Expected Alice row");
+    expect(within(aliceRow).getByText("Always emailed")).toBeInTheDocument();
+    expect(within(aliceRow).getByRole("button", { name: "Attending" })).toBeInTheDocument();
+
+    // Filter to Always emailed: shows Mark with neutral status badge and calm actions note
+    await user.click(alwaysEmailedFilter);
+    const markName = first(
+      screen.getAllByRole("button", { name: "Open profile for Mark Severance" }),
+    );
+    const markRow = markName.closest("tr") ?? markName.closest("[role='row']");
+    if (!markRow) throw new Error("Expected Mark row");
+    expect(within(markRow).getByText("Always emailed")).toBeInTheDocument();
+    expect(within(markRow).queryByText("Declined")).not.toBeInTheDocument();
+    expect(
+      within(markRow).getByText("Copied on event emails (no singing part)."),
+    ).toBeInTheDocument();
+    expect(within(markRow).getByRole("checkbox", { name: "Select Mark Severance" })).toBeDisabled();
+
+    unmount();
+
+    // 2. Other event: Mark is RSVP-eligible, no separate Always emailed filter pill, inline pill shown
+    renderPage(true, eventId2);
+
+    expect(await screen.findByRole("button", { name: "Declined (1)" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Always emailed/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Declined (1)" }));
+    const markNameOther = first(
+      screen.getAllByRole("button", { name: "Open profile for Mark Severance" }),
+    );
+    const markRowOther = markNameOther.closest("tr") ?? markNameOther.closest("[role='row']");
+    if (!markRowOther) throw new Error("Expected Mark row on Other event");
+    expect(within(markRowOther).getByText("Always emailed")).toBeInTheDocument();
+    expect(within(markRowOther).getByRole("button", { name: "Attending" })).toBeEnabled();
+    expect(
+      within(markRowOther).getByRole("checkbox", { name: "Select Mark Severance" }),
+    ).toBeEnabled();
+  });
+
   describe("RsvpManagerPage tabs", () => {
     it("renders Event RSVPs tab as default and allows switching to RSVP automation", async () => {
       const user = userEvent.setup();
