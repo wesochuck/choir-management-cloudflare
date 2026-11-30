@@ -3,16 +3,11 @@ import "@testing-library/jest-dom/vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PublishedOrganizationProjection } from "@choir/contracts";
 import { PublicDonations } from "./PublicDonations";
-import * as authApi from "../auth/api";
 import * as api from "../api";
 
-vi.mock("../auth/api", () => ({
-  getPublicCommerceProjection: vi.fn(),
-  getPublicDonationReceipt: vi.fn(),
-  getPublishedOrganizationProjection: vi.fn(),
-}));
-
 vi.mock("../api", () => ({
+  getPublicCommerceProjection: vi.fn(),
+  getPublishedOrganizationProjection: vi.fn(),
   checkoutPublicDonation: vi.fn(),
   getPublicDonationReceipt: vi.fn(),
   getPublicDonationSettings: vi.fn(),
@@ -50,8 +45,8 @@ const mockProjection: PublishedOrganizationProjection = {
 describe("PublicDonations", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(authApi.getPublishedOrganizationProjection).mockResolvedValue(null);
-    vi.mocked(authApi.getPublicCommerceProjection).mockResolvedValue(mockProjection);
+    vi.mocked(api.getPublishedOrganizationProjection).mockResolvedValue(null);
+    vi.mocked(api.getPublicCommerceProjection).mockResolvedValue(mockProjection);
     vi.mocked(api.getPublicDonationSettings).mockResolvedValue({
       buttonText: "Donate Now",
       description: "Support our choir.",
@@ -116,7 +111,7 @@ describe("PublicDonations", () => {
         },
       },
     };
-    vi.mocked(authApi.getPublishedOrganizationProjection).mockResolvedValue(brandedProjection);
+    vi.mocked(api.getPublishedOrganizationProjection).mockResolvedValue(brandedProjection);
 
     render(<PublicDonations pathname="/donate" />);
 

@@ -12,7 +12,7 @@ import {
   getPublicTicketConfirmationSettings,
   getPublicTicketPurchase,
   getPublishedOrganizationProjection,
-} from "../../../auth/api";
+} from "../../../api";
 import { mediaUrl } from "../../publicMedia";
 import { BundlePassCredentialCard, SingleTicketCredentialCard } from "./TicketCredentialCard";
 import { BundlePurchaseSummary, SingleTicketOrderSummary } from "./TicketOrderSummary";

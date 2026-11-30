@@ -6,7 +6,7 @@ import type { PublishedOrganizationProjection } from "@choir/contracts";
 import { prioritizeTicketedPerformances, ticketSalesPath } from "@choir/domain";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 
-import { getPublishedOrganizationProjection } from "../auth/api";
+import { getPublishedOrganizationProjection } from "../api";
 import { PublicOrganizationBrand } from "./PublicOrganizationBrand";
 import { mediaUrl } from "./publicMedia";
 import { PublicGraphicImage } from "./PublicGraphicImage";

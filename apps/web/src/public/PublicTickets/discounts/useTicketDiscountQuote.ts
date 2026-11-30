@@ -5,7 +5,7 @@ import type {
 } from "@choir/contracts";
 import { ticketProcessingFeeCents } from "@choir/domain";
 import { useEffect, useState } from "react";
-import { getPublicTicketDiscountAvailability, quotePublicTicketCheckout } from "../../../auth/api";
+import { getPublicTicketDiscountAvailability, quotePublicTicketCheckout } from "../../../api";
 
 export interface TicketDiscountTarget {
   readonly bundleId?: string;

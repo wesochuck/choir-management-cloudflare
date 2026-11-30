@@ -2,16 +2,12 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PublicTicketReceipt, PublishedOrganizationProjection } from "@choir/contracts";
-import type * as AuthApiModule from "../auth/api";
-import {
-  AuthApiError,
-  getPublicTicketConfirmationSettings,
-  getPublicTicketPurchase,
-} from "../auth/api";
+import type * as AuthApiModule from "../api";
+import { AuthApiError, getPublicTicketConfirmationSettings, getPublicTicketPurchase } from "../api";
 import { checkoutProjection } from "./PublicTickets.ui.fixture";
 import { TicketReceipt } from "./PublicTickets";
 
-vi.mock("../auth/api", async (importOriginal) => {
+vi.mock("../api", async (importOriginal) => {
   const actual = await importOriginal<typeof AuthApiModule>();
   return {
     ...actual,

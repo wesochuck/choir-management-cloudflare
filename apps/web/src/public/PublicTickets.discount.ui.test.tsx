@@ -2,10 +2,10 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import { describe, expect, it, vi } from "vitest";
-import type * as AuthApiModule from "../auth/api";
+import type * as AuthApiModule from "../api";
 import { TicketDiscountControls, type TicketDiscountState } from "./PublicTickets";
 
-vi.mock("../auth/api", async (importOriginal) => {
+vi.mock("../api", async (importOriginal) => {
   const actual = await importOriginal<typeof AuthApiModule>();
   return {
     ...actual,

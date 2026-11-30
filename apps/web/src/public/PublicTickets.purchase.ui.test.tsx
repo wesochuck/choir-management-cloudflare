@@ -3,17 +3,17 @@ import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import { describe, expect, it, vi } from "vitest";
 import type { PublishedOrganizationProjection } from "@choir/contracts";
-import type * as AuthApiModule from "../auth/api";
+import type * as AuthApiModule from "../api";
 import {
   createPublicTicketCheckout,
   getPublicTicketDiscountAvailability,
   quotePublicTicketCheckout,
-} from "../auth/api";
+} from "../api";
 import { TicketBundlePurchaseForm, TicketsContent } from "./PublicTickets";
 import { getEventVenueDetails } from "./venueDetails";
 import { checkoutProjection, feeSettings } from "./PublicTickets.ui.fixture";
 
-vi.mock("../auth/api", async (importOriginal) => {
+vi.mock("../api", async (importOriginal) => {
   const actual = await importOriginal<typeof AuthApiModule>();
   return {
     ...actual,

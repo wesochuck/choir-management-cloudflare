@@ -2,10 +2,10 @@ import type { PublishedOrganizationProjection } from "@choir/contracts";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as authApi from "../auth/api";
+import * as authApi from "../api";
 import { PublicOrganizationSite } from "./PublicOrganizationSite";
 
-vi.mock("../auth/api", async (importOriginal) => {
+vi.mock("../api", async (importOriginal) => {
   const actual = await importOriginal<typeof authApi>();
   return {
     ...actual,

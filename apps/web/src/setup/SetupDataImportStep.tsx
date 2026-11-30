@@ -13,11 +13,7 @@ import {
 } from "@choir/domain";
 import { useState } from "react";
 
-import {
-  AuthApiError,
-  importOrganizationMusicCsv,
-  importOrganizationProfilesCsv,
-} from "../auth/api";
+import { AuthApiError, importOrganizationMusicCsv, importOrganizationProfilesCsv } from "../api";
 import {
   CsvImportDialog,
   type CsvImportColumnMapping,

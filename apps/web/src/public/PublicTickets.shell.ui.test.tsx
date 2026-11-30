@@ -3,16 +3,16 @@ import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { describe, expect, it, vi } from "vitest";
 import type { PublishedOrganizationProjection } from "@choir/contracts";
-import type * as AuthApiModule from "../auth/api";
+import type * as AuthApiModule from "../api";
 import {
   getPublicCommerceProjection,
   getPublicTransactionFeeSettings,
   getPublishedOrganizationProjection,
-} from "../auth/api";
+} from "../api";
 import { PublicTickets } from "./PublicTickets";
 import { feeSettings } from "./PublicTickets.ui.fixture";
 
-vi.mock("../auth/api", async (importOriginal) => {
+vi.mock("../api", async (importOriginal) => {
   const actual = await importOriginal<typeof AuthApiModule>();
   return {
     ...actual,

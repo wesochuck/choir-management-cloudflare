@@ -6,7 +6,7 @@ import {
   getPublicCommerceProjection,
   getPublicTransactionFeeSettings,
   getPublishedOrganizationProjection,
-} from "../auth/api";
+} from "../api";
 import { OrganizationLayout, PublicTransactionLayout } from "./PublicOrganizationSite";
 import {
   type TicketDiscountState,
