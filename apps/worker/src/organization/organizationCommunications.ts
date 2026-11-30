@@ -23,50 +23,22 @@ import {
   type CommunicationSendRequest,
   type CommunicationTemplate,
   type CommunicationTemplateRequest,
-  type CommunicationTestEmailRequest,
-  type OrganizationEvent,
 } from "@choir/contracts";
 import {
-  DEFAULT_COMMUNICATION_RENDER_BODY_LIMIT,
-  DEFAULT_COMMUNICATION_RENDER_SUBJECT_LIMIT,
   communicationReach,
   dedupeCommunicationCandidates,
-  extractCommunicationPlaceholders,
-  formatClockTime12Hour,
-  formatCommunicationEventDate,
-  formatCommunicationEventLocation,
-  formatCommunicationSetList,
-  formatUpcomingPerformancesList,
   normalizeEmail,
-  renderCommunicationTemplate,
-  renderOrganizationLogoPlaceholder,
-  replaceUpcomingPerformancesPlaceholder,
-  shouldIncludeUnpublishedUpcomingPerformances,
-  ticketSalesPath,
-  usesUpcomingPerformancesPlaceholder,
   type CommunicationRecipientCandidate,
-  type CommunicationRenderLimits,
 } from "@choir/domain";
 import { z } from "zod";
 
 import type { Env } from "../env";
-import {
-  listOrganizationEvents,
-  listOrganizationVenues,
-  readOrganizationCalendarSettings,
-} from "../calendar/organizationCalendar";
-import { assertEmailProviderRecipientAvailable } from "../communications/emailFeedback";
-import { deliverOrganizationCommunication } from "../communications/provider";
-import {
-  readOrganizationBrandingConfig,
-  readOrganizationEmailSenderConfig,
-  renderEventTicketLink,
-} from "../jobs/deliveries/shared";
 import { issueSignedLink } from "../security/signedLinks";
 import {
   issuePromotionReviewSnapshot,
   verifyPromotionReviewSnapshot,
 } from "../communications/promotionReviewSnapshot";
+import { CommunicationRepositoryError } from "./communicationRepositoryError";
 import { listOrganizationProfileEmails } from "./profiles";
 import { organizationStoreStub } from "./rpc/client";
 import type { communicationAutomationSchema } from "./communicationStore/contracts";
@@ -102,22 +74,13 @@ const candidateResponseSchema = z.object({
 });
 // D1 permits at most 100 bound parameters per statement. Each email uses one.
 const EMAIL_SUPPRESSION_LOOKUP_BATCH_SIZE = 100;
+export { CommunicationRepositoryError } from "./communicationRepositoryError";
+export { handleTestEmailDelivery, renderTestEmailPayload } from "./communicationTestEmail";
 export { deliveryJobResponseSchema } from "./communicationStore/contracts";
 const retryResponseSchema = z.object({
   messageId: z.uuid(),
   retried: z.number().int().nonnegative(),
 });
-
-export class CommunicationRepositoryError extends Error {
-  constructor(
-    readonly code: string,
-    readonly status: 400 | 404 | 409 | 500 | 503,
-    options?: ErrorOptions,
-  ) {
-    super(code, options);
-    this.name = "CommunicationRepositoryError";
-  }
-}
 
 async function failure(response: Response): Promise<CommunicationRepositoryError> {
   return new CommunicationRepositoryError(
@@ -901,254 +864,4 @@ export async function recordCommunicationDeliveryResults(
     { action: "delivery-result", ...input },
   );
   if (!response.ok) throw new Error("The Organization store rejected communication results.");
-}
-
-interface TestEmailTemplateOptions {
-  readonly baseDomain: string;
-  readonly branding: { readonly logoFileId: string | null; readonly organizationName: string };
-  readonly contentMarkdown: string;
-  readonly event: OrganizationEvent | null;
-  readonly fromName: string | null;
-  readonly renderLimits?: CommunicationRenderLimits | undefined;
-  readonly subject: string;
-  readonly timezone: string;
-  readonly venueAddress?: string | null | undefined;
-  readonly venueName?: string | null | undefined;
-}
-
-function resolveTestEmailEventContext(
-  event: OrganizationEvent | null,
-  timezone: string,
-  venueName: string | null | undefined,
-  venueAddress: string | null | undefined,
-): {
-  readonly bodyContext: Record<string, string>;
-  readonly subjectContext: Record<string, string>;
-} {
-  if (!event) return { bodyContext: {}, subjectContext: {} };
-  const locationInput = {
-    location: event.location,
-    venueAddress,
-    venueName,
-  };
-  const shared = {
-    eventCallTime: formatClockTime12Hour(event.callTime),
-    eventDate: formatCommunicationEventDate(event.startsAt, timezone),
-    eventDetails: event.details,
-    eventId: event.id,
-    eventTitle: event.title,
-    eventType: event.type,
-    setlist: formatCommunicationSetList(event.setList),
-  };
-  return {
-    bodyContext: {
-      ...shared,
-      eventLocation: formatCommunicationEventLocation(locationInput),
-    },
-    subjectContext: {
-      ...shared,
-      eventLocation: formatCommunicationEventLocation(locationInput, { includeMapLink: false }),
-    },
-  };
-}
-
-export function renderTestEmailPayload(options: TestEmailTemplateOptions): {
-  fromName: string | undefined;
-  templatedContent: string;
-  templatedSubject: string;
-} {
-  const bodyLimit = options.renderLimits?.body ?? DEFAULT_COMMUNICATION_RENDER_BODY_LIMIT;
-  const subjectLimit = options.renderLimits?.subject ?? DEFAULT_COMMUNICATION_RENDER_SUBJECT_LIMIT;
-  const testRecipientName = "Test recipient";
-  const trimmedOrgName = options.branding.organizationName.trim();
-  const orgName =
-    trimmedOrgName.length > 0 ? trimmedOrgName : (options.fromName ?? "Choir Management");
-  const logoUrl = options.branding.logoFileId
-    ? `https://${options.baseDomain || "localhost"}/api/public/logo`
-    : null;
-  const logoPlaceholder = renderOrganizationLogoPlaceholder({
-    channel: "email",
-    logoUrl,
-    organizationName: orgName,
-  });
-  const { bodyContext, subjectContext } = resolveTestEmailEventContext(
-    options.event,
-    options.timezone,
-    options.venueName,
-    options.venueAddress,
-  );
-
-  const testRsvpLink = `[Open RSVP page](https://${options.baseDomain || "localhost"}/rsvp?sample=1) (No login required.)`;
-  const testPlayerLink = `[Open practice player](https://${options.baseDomain || "localhost"}/player?sample=1) (No login required.)`;
-
-  const templatedContent = renderCommunicationTemplate(
-    options.contentMarkdown,
-    testRecipientName,
-    {
-      PLAYER_LINK: testPlayerLink,
-      RSVP_LINKS: testRsvpLink,
-      organizationLogo: logoPlaceholder,
-      organizationName: orgName,
-      ...bodyContext,
-    },
-    { field: "body", maxLength: bodyLimit },
-  );
-
-  const templatedSubject = renderCommunicationTemplate(
-    options.subject,
-    testRecipientName,
-    {
-      organizationName: orgName,
-      ...subjectContext,
-    },
-    { field: "subject", maxLength: subjectLimit },
-  );
-
-  return {
-    fromName: options.fromName ?? undefined,
-    templatedContent,
-    templatedSubject,
-  };
-}
-
-function assertTestEmailPlaceholdersResolved(subject: string, content: string): void {
-  const unresolvedSubjectPlaceholders = extractCommunicationPlaceholders(subject);
-  const unresolvedContentPlaceholders = extractCommunicationPlaceholders(content);
-  const unresolved = [
-    ...new Set([...unresolvedSubjectPlaceholders, ...unresolvedContentPlaceholders]),
-  ];
-  if (unresolved.length > 0) {
-    throw new Error(
-      `Cannot send test email due to unresolvable placeholders: ${unresolved.join(", ")}`,
-    );
-  }
-}
-
-function finalizeTestEmailContent(input: {
-  readonly bodyLimit: number;
-  readonly canonicalOrigin: string;
-  readonly selectedEvent: OrganizationEvent | null;
-  readonly templatedContent: string;
-  readonly upcomingContext: Awaited<
-    ReturnType<ReturnType<typeof organizationStoreStub>["readUpcomingPerformancesContext"]>
-  > | null;
-}): string {
-  const contentWithEventTicketLink = renderEventTicketLink(
-    input.templatedContent,
-    input.selectedEvent ? ticketSalesPath(input.selectedEvent) : null,
-    input.canonicalOrigin,
-    input.bodyLimit,
-  );
-  if (!input.upcomingContext) return contentWithEventTicketLink;
-  return replaceUpcomingPerformancesPlaceholder(
-    contentWithEventTicketLink,
-    formatUpcomingPerformancesList(input.upcomingContext.performances, {
-      canonicalOrigin: input.canonicalOrigin,
-      timezone: input.upcomingContext.timezone,
-    }),
-    input.bodyLimit,
-  );
-}
-
-export async function handleTestEmailDelivery(
-  env: Env,
-  organizationId: string,
-  data: CommunicationTestEmailRequest,
-  canonicalOrigin: string,
-  idempotencyKey?: string,
-  renderLimits?: CommunicationRenderLimits,
-): Promise<void> {
-  const bodyLimit = renderLimits?.body ?? DEFAULT_COMMUNICATION_RENDER_BODY_LIMIT;
-  await assertEmailProviderRecipientAvailable(env.CONTROL_DB, data.email);
-  const eventId = data.eventId ?? data.audience?.eventId ?? null;
-  const includeUpcoming = usesUpcomingPerformancesPlaceholder(data.contentMarkdown);
-  const [senderConfig, branding, selectedEvent, venues, timezone, upcomingContext] =
-    await Promise.all([
-      readOrganizationEmailSenderConfig(env, organizationId),
-      readOrganizationBrandingConfig(env, organizationId),
-      loadTestEmailEvent(env, organizationId, eventId),
-      loadTestEmailVenues(env, organizationId, eventId),
-      loadTestEmailTimezone(env, organizationId),
-      includeUpcoming
-        ? organizationStoreStub(env, organizationId).readUpcomingPerformancesContext({
-            includeUnpublished: data.audience
-              ? shouldIncludeUnpublishedUpcomingPerformances(data.audience.targetAudiences)
-              : false,
-            organizationId,
-          })
-        : Promise.resolve(null),
-    ]);
-
-  const { address: venueAddress, name: venueName } = resolveTestEmailVenue(selectedEvent, venues);
-  const { fromName, templatedContent, templatedSubject } = renderTestEmailPayload({
-    baseDomain: env.PRODUCT_BASE_DOMAIN || "localhost",
-    branding,
-    contentMarkdown: data.contentMarkdown,
-    event: selectedEvent,
-    fromName: senderConfig.fromName,
-    renderLimits,
-    subject: data.subject,
-    timezone,
-    venueAddress,
-    venueName,
-  });
-  const contentWithUpcomingPerformances = finalizeTestEmailContent({
-    bodyLimit,
-    canonicalOrigin,
-    selectedEvent,
-    templatedContent,
-    upcomingContext,
-  });
-
-  assertTestEmailPlaceholdersResolved(templatedSubject, contentWithUpcomingPerformances);
-
-  const delivery = await deliverOrganizationCommunication(env, {
-    channel: "email",
-    contentMarkdown: contentWithUpcomingPerformances,
-    deliveryId: crypto.randomUUID(),
-    destination: data.email,
-    fromName,
-    messageId: crypto.randomUUID(),
-    organizationId,
-    physicalAddress: branding.physicalAddress,
-    recipientName: "Test recipient",
-    replyTo: senderConfig.replyTo ?? undefined,
-    sendingDomain: senderConfig.sendingDomain ?? undefined,
-    sourceId: idempotencyKey ?? crypto.randomUUID(),
-    sourceKind: "test_email",
-    subject: "[Test] " + templatedSubject,
-    unsubscribeUrl: null,
-  });
-  if (delivery.status === "suppressed") {
-    throw new Error(delivery.failureDetail || "Organization email delivery is disabled.");
-  }
-}
-
-async function loadTestEmailEvent(env: Env, organizationId: string, eventId: string | null) {
-  if (!eventId) return null;
-  const events = await listOrganizationEvents(env, organizationId).catch(() => []);
-  return events.find((event) => event.id === eventId) ?? null;
-}
-
-async function loadTestEmailVenues(env: Env, organizationId: string, eventId: string | null) {
-  if (!eventId) return [];
-  return listOrganizationVenues(env, organizationId).catch(() => []);
-}
-
-function resolveTestEmailVenue(
-  event: OrganizationEvent | null,
-  venues: readonly { readonly address: string; readonly id: string; readonly name: string }[],
-): { readonly address: string | null; readonly name: string | null } {
-  if (!event?.venueId) return { address: null, name: null };
-  const venue = venues.find((item) => item.id === event.venueId);
-  return { address: venue?.address ?? null, name: venue?.name ?? null };
-}
-
-async function loadTestEmailTimezone(env: Env, organizationId: string): Promise<string> {
-  try {
-    const settings = await readOrganizationCalendarSettings(env, organizationId);
-    return settings.timezone;
-  } catch (cause) {
-    throw new CommunicationRepositoryError("organization_timezone_unavailable", 503, { cause });
-  }
 }
