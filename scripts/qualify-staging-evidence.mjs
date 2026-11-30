@@ -128,10 +128,11 @@ if (anonymous) {
       row.result = "PLANNED";
       continue;
     }
-    const url = `${hostFor(row)}${materializeRoutePath(row.route)}`;
+    const url = new URL(materializeRoutePath(row.route), hostFor(row));
+    for (const [name, value] of Object.entries(row.query ?? {})) url.searchParams.set(name, value);
     const method = row.method;
     const cookie = row.kind === "read-anon" ? undefined : sessionCookie;
-    const result = await request(url, method, cookie);
+    const result = await request(url.href, method, cookie);
     const passed = result.error === undefined && result.status === row.expected;
     row.result =
       result.error !== undefined

@@ -33,7 +33,11 @@ export const probePlan = new Map([
   ["GET /api/organization/dashboard-summary", { expected: 200, kind: "read-auth" }],
   [
     "GET /api/organization/profile-reconciliations/candidates",
-    { expected: 200, kind: "read-auth" },
+    {
+      expected: 200,
+      kind: "read-auth",
+      query: { membershipId: "00000000-0000-4000-8000-000000000000" },
+    },
   ],
 
   ["GET /api/organization/music/loudness", { expected: 200, kind: "read-auth" }],

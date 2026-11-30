@@ -80,6 +80,12 @@ describe("staging Organization-export qualification helpers", () => {
     expect(exportDownloadHeadersMatch(headers, exportId, "checksum", 12)).toBe(true);
     expect(exportDownloadHeadersMatch(headers, exportId, "wrong", 12)).toBe(false);
     expect(exportDownloadHeadersMatch(headers, exportId, "checksum", 13)).toBe(false);
+    headers.set(
+      "content-disposition",
+      `attachment; filename="organization-export-${exportId}_2026-Nov-30_01-49-07-AM-UTC.json"`,
+    );
+    expect(exportDownloadHeadersMatch(headers, exportId, "checksum", 12)).toBe(true);
+    expect(exportDownloadHeadersMatch(headers, organizationId, "checksum", 12)).toBe(false);
   });
 
   it("accepts only a rejected or target-absent wrong-host response", () => {

@@ -1,3 +1,4 @@
+import { organizationEventRequestSchema } from "@choir/contracts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -5,6 +6,7 @@ import {
   safeSchedulerQualificationSummary,
   schedulerBoundaryResponsesSafe,
   schedulerBoundaryStatusesRejected,
+  schedulerEventRequest,
   schedulerProfileReachFailure,
   schedulerQualificationPlan,
   validateAttendanceReportRecipient,
@@ -20,6 +22,20 @@ describe("staging scheduler qualification helpers", () => {
     expect(plan).toContain("parent Performance RSVP roster");
     expect(plan).toContain("attendance_report");
     expect(plan).toContain("archive all qualification-owned Performance/Rehearsal fixtures");
+  });
+
+  it("builds valid Performance and linked Rehearsal fixtures for the event API", () => {
+    const startsAt = "2026-11-30T02:00:00.000Z";
+    const venueId = "33333333-3333-4333-8333-333333333333";
+    const performance = schedulerEventRequest("QUAL Performance", startsAt, { venueId });
+    expect(organizationEventRequestSchema.parse(performance).rsvpDeadlineDate).toBe("2026-11-29");
+
+    const rehearsal = schedulerEventRequest("QUAL Rehearsal", startsAt, {
+      parentPerformanceId: eventId,
+      type: "Rehearsal",
+      venueId,
+    });
+    expect(organizationEventRequestSchema.parse(rehearsal).rsvpDeadlineDate).toBeNull();
   });
 
   it("accepts only rejected cross-Organization statuses", () => {

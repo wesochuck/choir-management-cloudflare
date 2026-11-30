@@ -524,7 +524,8 @@ async function ensureQualificationVenue(cookie) {
   return cachedVenueId;
 }
 
-function eventRequest(title, startsAt, options = {}) {
+export function schedulerEventRequest(title, startsAt, options = {}) {
+  const type = options.type ?? "Performance";
   return {
     advancePriceCents: 0,
     callTime: "",
@@ -538,6 +539,10 @@ function eventRequest(title, startsAt, options = {}) {
     publicDetails: "",
     publicGraphicFileId: null,
     publishOnWebsite: false,
+    rsvpDeadlineDate:
+      type === "Performance"
+        ? new Date(Date.parse(startsAt) - 86_400_000).toISOString().slice(0, 10)
+        : null,
     rsvpFollowUpLeadHours: null,
     rsvpFollowUpMode: "inherit",
     setList: [],
@@ -545,7 +550,7 @@ function eventRequest(title, startsAt, options = {}) {
     startsAt,
     ticketCapacity: null,
     title,
-    type: options.type ?? "Performance",
+    type,
     venueId: options.venueId ?? null,
   };
 }
@@ -561,7 +566,7 @@ async function createEvent(cookie, title, startsAt, options = {}) {
     `${organizationHost}/api/organization/events`,
     "POST",
     cookie,
-    eventRequest(title, startsAt, { ...options, venueId }),
+    schedulerEventRequest(title, startsAt, { ...options, venueId }),
   );
   if (result.response.status !== 201 || typeof result.body?.id !== "string") {
     throw new Error(
@@ -899,7 +904,8 @@ async function main() {
     const reportEventId = await createEvent(
       cookie,
       fixtureTitle("post-event report"),
-      new Date(Date.now() - 13 * 60 * 60 * 1_000).toISOString(),
+      // Reports become due at 1 a.m. on the next local calendar day.
+      new Date(Date.now() - 36 * 60 * 60 * 1_000).toISOString(),
     );
     createdEventIds.push(reportEventId);
     await setRsvp(cookie, reportEventId, targetProfile.id);

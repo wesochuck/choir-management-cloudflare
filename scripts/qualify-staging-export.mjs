@@ -119,7 +119,14 @@ export function exportDownloadHeadersMatch(headers, exportId, checksumSha256, by
   const cacheValid =
     (cacheControl.includes("no-store") || cacheControl.includes("private")) &&
     !cacheControl.includes("public");
-  const dispositionValid = contentDisposition.includes(`organization-export-${exportId}.json`);
+  const filename = /^attachment;\s*filename="([^"]+)"$/iu.exec(contentDisposition)?.[1];
+  const filenamePrefix = `organization-export-${exportId}`;
+  const dispositionValid =
+    filename === `${filenamePrefix}.json` ||
+    (filename?.startsWith(`${filenamePrefix}_`) === true &&
+      /^\d{4}-[A-Z][a-z]{2}-\d{2}_\d{2}-\d{2}-\d{2}-(?:AM|PM)-UTC\.json$/u.test(
+        filename.slice(filenamePrefix.length + 1),
+      ));
   const checksumValid =
     !exportChecksum || !checksumSha256
       ? exportChecksum === checksumSha256

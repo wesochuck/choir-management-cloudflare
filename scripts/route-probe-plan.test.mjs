@@ -43,6 +43,18 @@ describe("route staging qualification and evidence plan", () => {
     expect(probePlan.get("GET /api/setup/health")).toEqual({ kind: "read-auth", expected: 200 });
   });
 
+  test("supplies the required membership query for the reconciliation candidates read", () => {
+    expect(
+      buildProbePlan().find(
+        (row) => row.route === "/api/organization/profile-reconciliations/candidates",
+      ),
+    ).toMatchObject({
+      expected: 200,
+      kind: "read-auth",
+      query: { membershipId: "00000000-0000-4000-8000-000000000000" },
+    });
+  });
+
   test("routes canonical public and Organization-scoped probes to an Organization host", () => {
     const rowFor = (method, path) => ({
       method,
