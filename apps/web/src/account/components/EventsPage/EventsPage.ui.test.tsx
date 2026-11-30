@@ -8,29 +8,20 @@ import { queryKeys } from "../../../api/queryKeys";
 import { EventsPage } from "./page";
 import { resetEventEditorMocks } from "./EventEditorDialog/testHarness";
 
-vi.mock("../../../auth/api", async (importOriginal) => {
+vi.mock("../../../api", async (importOriginal) => {
   const actual = await importOriginal();
-  if (typeof actual !== "object" || actual === null) throw new Error("Unexpected auth api shape");
+  if (typeof actual !== "object" || actual === null) throw new Error("Unexpected api shape");
   return {
     ...actual,
     createOrganizationVenue: vi.fn(),
     getOrganizationBranding: vi.fn(),
     getOrganizationCalendarSettings: vi.fn(),
     getOrganizationProviderStatus: vi.fn(),
-    getOrganizationRosterConfiguration: vi.fn(),
     listOrganizationCommunicationTemplates: vi.fn(),
     listOrganizationEventPromotionMessages: vi.fn(),
     listOrganizationEvents: vi.fn(),
     listOrganizationVenues: vi.fn(),
     updateOrganizationEvent: vi.fn(),
-  };
-});
-
-vi.mock("../../../api", async (importOriginal) => {
-  const actual = await importOriginal();
-  if (typeof actual !== "object" || actual === null) throw new Error("Unexpected api shape");
-  return {
-    ...actual,
     getOrganizationRosterConfiguration: vi.fn(),
     listOrganizationContactLists: vi.fn(),
     listOrganizationEventAttendance: vi.fn(),
@@ -45,7 +36,7 @@ import {
   listOrganizationEvents,
   listOrganizationVenues,
   updateOrganizationEvent,
-} from "../../../auth/api";
+} from "../../../api";
 
 const venueId = "22222222-2222-4222-8222-222222222222";
 const perfId = "11111111-1111-4111-8111-111111111111";

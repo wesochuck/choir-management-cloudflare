@@ -1,7 +1,7 @@
 import type { CommunicationMessage, OrganizationEvent } from "@choir/contracts";
 import { TabsContent } from "@choir/ui";
 import type { ComponentProps } from "react";
-import type { getOrganizationCommunicationDeliverySummary } from "../../../../auth/api";
+import type { getOrganizationCommunicationDeliverySummary } from "../../../../api";
 import { CommunicationDeliveryDetails } from "../../CommunicationCenter/CommunicationDeliveryDetails";
 import { CommunicationReviewDialog } from "../../CommunicationCenter/CommunicationReviewDialog";
 import { MessageComposer } from "../../CommunicationCenter/MessageComposer";

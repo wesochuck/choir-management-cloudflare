@@ -20,7 +20,7 @@ import {
   listOrganizationCommunicationTemplates,
   listOrganizationEventPromotionMessages,
   listOrganizationVenues,
-} from "../../../../auth/api";
+} from "../../../../api";
 import type { EventsState } from "../types";
 
 export const readyState: Extract<EventsState, { status: "ready" }> = {

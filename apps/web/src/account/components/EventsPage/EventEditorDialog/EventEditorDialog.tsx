@@ -12,7 +12,7 @@ import {
 } from "react";
 import { lazyWithRetry } from "../../../../offline/chunkRecovery";
 import { zonedLocalDateTimeToUtc } from "@choir/domain";
-import { createOrganizationVenue, listOrganizationVenues } from "../../../../auth/api";
+import { createOrganizationVenue, listOrganizationVenues } from "../../../../api";
 
 import {
   eventDialogDescription,

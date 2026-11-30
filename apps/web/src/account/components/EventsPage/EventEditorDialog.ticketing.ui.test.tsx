@@ -11,9 +11,9 @@ import {
 } from "./EventEditorDialog/testHarness";
 import { emptyEvent } from "./utils";
 
-vi.mock("../../../auth/api", async (importOriginal) => {
+vi.mock("../../../api", async (importOriginal) => {
   const actual = await importOriginal();
-  if (typeof actual !== "object" || actual === null) throw new Error("Unexpected auth api shape");
+  if (typeof actual !== "object" || actual === null) throw new Error("Unexpected api shape");
   return {
     ...actual,
     createOrganizationVenue: vi.fn(),
@@ -22,14 +22,6 @@ vi.mock("../../../auth/api", async (importOriginal) => {
     listOrganizationCommunicationTemplates: vi.fn(),
     listOrganizationEventPromotionMessages: vi.fn(),
     listOrganizationVenues: vi.fn(),
-  };
-});
-
-vi.mock("../../../api", async (importOriginal) => {
-  const actual = await importOriginal();
-  if (typeof actual !== "object" || actual === null) throw new Error("Unexpected api shape");
-  return {
-    ...actual,
     getOrganizationRosterConfiguration: vi.fn(),
     listOrganizationEventAttendance: vi.fn(),
     listOrganizationContactLists: vi.fn(),

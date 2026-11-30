@@ -2,7 +2,7 @@ import { UnusualTimeInput } from "../../../shared/UnusualTimeInput";
 import type { OrganizationEvent, OrganizationVenue } from "@choir/contracts";
 import { Dialog } from "@choir/ui";
 import { useState } from "react";
-import { createOrganizationVenue, listOrganizationVenues } from "../../../auth/api";
+import { createOrganizationVenue, listOrganizationVenues } from "../../../api";
 
 import { DAYS_OF_WEEK } from "./utils";
 import { ensureTbdVenue, findTbdVenue } from "./tbdVenue";

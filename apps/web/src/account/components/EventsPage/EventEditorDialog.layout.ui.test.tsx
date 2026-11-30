@@ -20,9 +20,9 @@ import {
 import { defaultAudience } from "../CommunicationCenter/utils";
 import { emptyEvent } from "./utils";
 
-vi.mock("../../../auth/api", async (importOriginal) => {
+vi.mock("../../../api", async (importOriginal) => {
   const actual = await importOriginal();
-  if (typeof actual !== "object" || actual === null) throw new Error("Unexpected auth api shape");
+  if (typeof actual !== "object" || actual === null) throw new Error("Unexpected api shape");
   return {
     ...actual,
     createOrganizationVenue: vi.fn(),
@@ -33,14 +33,6 @@ vi.mock("../../../auth/api", async (importOriginal) => {
     listOrganizationVenues: vi.fn(),
     saveOrganizationCommunicationDraft: vi.fn(),
     sendOrganizationCommunicationTestEmail: vi.fn(),
-  };
-});
-
-vi.mock("../../../api", async (importOriginal) => {
-  const actual = await importOriginal();
-  if (typeof actual !== "object" || actual === null) throw new Error("Unexpected api shape");
-  return {
-    ...actual,
     getOrganizationRosterConfiguration: vi.fn(),
     listOrganizationEventAttendance: vi.fn(),
     listOrganizationContactLists: vi.fn(),
@@ -55,7 +47,7 @@ import {
   listOrganizationVenues,
   saveOrganizationCommunicationDraft,
   sendOrganizationCommunicationTestEmail,
-} from "../../../auth/api";
+} from "../../../api";
 
 beforeEach(() => {
   resetEventEditorMocks();

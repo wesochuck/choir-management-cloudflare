@@ -31,7 +31,7 @@ import {
   saveOrganizationCommunicationTemplate,
   sendOrganizationCommunication,
   sendOrganizationCommunicationTestEmail,
-} from "../../../../auth/api";
+} from "../../../../api";
 import { listOrganizationContactLists } from "../../../../api";
 import type {
   CommunicationReachState,

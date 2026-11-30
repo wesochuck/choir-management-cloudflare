@@ -16,7 +16,7 @@ import {
   listOrganizationVenues,
   updateOrganizationEvent,
   uploadPrivateOrganizationFile,
-} from "../../../auth/api";
+} from "../../../api";
 import { OrganizationMfaPrompt } from "../../OrganizationMfaPrompt";
 
 import { AppLink } from "../AuthenticatedShell/navigation";
