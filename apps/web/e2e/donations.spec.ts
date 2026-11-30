@@ -806,7 +806,7 @@ test.describe("public donation checkout", () => {
       await expect(page.getByText(publicDonationSettings.description)).toBeVisible();
       await page.getByRole("button", { name: /Patron/ }).click();
       const input = page.locator('input[type="file"]');
-      await expect(input).toHaveCSS("clip", "rect(0px, 0px, 0px, 0px)");
+      await expect(input).toHaveCSS("clip-path", "inset(50%)");
       await input.setInputFiles({
         name: "program-ad.png",
         mimeType: "image/png",
@@ -816,7 +816,7 @@ test.describe("public donation checkout", () => {
       await expect(chip.getByText("program-ad.png")).toBeVisible();
       const replace = chip.locator("label");
       await expect(replace).toHaveText("Replace");
-      await expect(input).toHaveCSS("clip", "rect(0px, 0px, 0px, 0px)");
+      await expect(input).toHaveCSS("clip-path", "inset(50%)");
       const bounds = await replace.boundingBox();
       expect(bounds?.width).toBeLessThan(160);
       // Tab from the preceding sponsor name to the file input inside Replace.
