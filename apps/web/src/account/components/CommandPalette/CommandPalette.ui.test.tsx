@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { describe, expect, it, vi } from "vitest";
 
+import { renderWithQueryClient as render } from "../../../shared/queryTestUtils";
 import { CommandPaletteModal } from "./CommandPaletteModal";
 
 describe("CommandPaletteModal workspace scoping", () => {

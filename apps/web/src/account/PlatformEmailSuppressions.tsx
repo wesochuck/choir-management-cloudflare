@@ -1,10 +1,12 @@
 import type { PlatformEmailSuppression } from "@choir/contracts";
 import { DataTable, Dialog, DialogClose } from "@choir/ui";
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useState } from "react";
 
 import {
   AuthApiError,
   listPlatformEmailSuppressions,
+  queryKeys,
   releaseLocalPlatformEmailSuppression,
   releasePlatformEmailSuppression,
 } from "../api";
@@ -41,11 +43,11 @@ function formatDate(value: string): string {
 
 // eslint-disable-next-line complexity -- PlatformEmailSuppressions coordinates filtering, release dialog, and local release dialog.
 export function PlatformEmailSuppressions() {
+  const queryClient = useQueryClient();
   const [draftQuery, setDraftQuery] = useState("");
   const [draftStatus, setDraftStatus] = useState<FilterStatus>("active");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<FilterStatus>("active");
-  const [state, setState] = useState<LoadState>({ status: "loading" });
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState(false);
   const [releaseTarget, setReleaseTarget] = useState<PlatformEmailSuppression | null>(null);
@@ -61,29 +63,45 @@ export function PlatformEmailSuppressions() {
   const [localReleasing, setLocalReleasing] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    listPlatformEmailSuppressions({
-      query,
-      signal: controller.signal,
-      status: statusFilter,
-    })
-      .then((response) => {
-        setState({
-          nextCursor: response.nextCursor,
-          rows: response.suppressions,
-          status: "ready",
-        });
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) {
-          setState({ status: "error" });
-        }
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [query, statusFilter]);
+  const queryKey = queryKeys.platform.emailSuppressions({ query, status: statusFilter });
+  const suppressionsQuery = useQuery({
+    queryFn: ({ signal }) =>
+      listPlatformEmailSuppressions({
+        query,
+        signal,
+        status: statusFilter,
+      }),
+    queryKey,
+  });
+
+  const state: LoadState = useMemo(() => {
+    if (suppressionsQuery.isError) return { status: "error" };
+    if (suppressionsQuery.data !== undefined) {
+      return {
+        nextCursor: suppressionsQuery.data.nextCursor,
+        rows: suppressionsQuery.data.suppressions,
+        status: "ready",
+      };
+    }
+    return { status: "loading" };
+  }, [suppressionsQuery.data, suppressionsQuery.isError]);
+
+  const setState = useCallback(
+    (action: LoadState | ((current: LoadState) => LoadState)) => {
+      const next = typeof action === "function" ? action(state) : action;
+      if (next.status === "ready") {
+        queryClient.setQueryData<Awaited<ReturnType<typeof listPlatformEmailSuppressions>>>(
+          queryKey,
+          (current) => ({
+            nextCursor: next.nextCursor,
+            requestId: current?.requestId ?? "",
+            suppressions: [...next.rows],
+          }),
+        );
+      }
+    },
+    [queryClient, queryKey, state],
+  );
 
   async function loadMore(): Promise<void> {
     if (state.status !== "ready" || !state.nextCursor || loadingMore) return;

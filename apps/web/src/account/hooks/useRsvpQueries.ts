@@ -7,17 +7,20 @@ import type {
   OrganizationRsvpRequest,
 } from "@choir/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo } from "react";
 
 import {
   bulkUpdateOrganizationEventRsvp,
   getOrganizationEventRsvpHistory,
-  getOrganizationRosterConfiguration,
   listOrganizationEventAttendance,
-  listOrganizationEvents,
-  listOrganizationProfiles,
   setOrganizationEventRsvp,
 } from "../../api";
 import { queryKeys } from "../../api/queryKeys";
+import {
+  organizationEventsQueryOptions,
+  organizationProfilesQueryOptions,
+  organizationRosterConfigurationQueryOptions,
+} from "./organizationQueries";
 
 export interface RsvpBootstrapData {
   readonly events: readonly OrganizationEvent[];
@@ -26,19 +29,55 @@ export interface RsvpBootstrapData {
 }
 
 export function useRsvpBootstrapQuery(enabled: boolean) {
-  return useQuery<RsvpBootstrapData>({
-    enabled,
-    queryFn: async ({ signal }) => {
-      const [events, profiles, roster] = await Promise.all([
-        listOrganizationEvents(signal),
-        listOrganizationProfiles(signal),
-        getOrganizationRosterConfiguration(signal),
-      ]);
-      return { events, profiles, roster };
-    },
-    queryKey: queryKeys.organization.rsvpBootstrap,
-    staleTime: 60 * 1000,
-  });
+  const eventsQuery = useQuery({ ...organizationEventsQueryOptions(), enabled });
+  const profilesQuery = useQuery({ ...organizationProfilesQueryOptions(), enabled });
+  const rosterQuery = useQuery({ ...organizationRosterConfigurationQueryOptions(), enabled });
+
+  const data: RsvpBootstrapData | undefined = useMemo(() => {
+    if (
+      eventsQuery.data === undefined ||
+      profilesQuery.data === undefined ||
+      rosterQuery.data === undefined
+    ) {
+      return undefined;
+    }
+    return {
+      events: eventsQuery.data,
+      profiles: profilesQuery.data,
+      roster: rosterQuery.data,
+    };
+  }, [eventsQuery.data, profilesQuery.data, rosterQuery.data]);
+
+  const error = eventsQuery.error ?? profilesQuery.error ?? rosterQuery.error;
+  const isError = eventsQuery.isError || profilesQuery.isError || rosterQuery.isError;
+  const isLoading =
+    enabled &&
+    data === undefined &&
+    !isError &&
+    (eventsQuery.isLoading || profilesQuery.isLoading || rosterQuery.isLoading);
+
+  const refetch = useCallback(async () => {
+    await Promise.all([eventsQuery.refetch(), profilesQuery.refetch(), rosterQuery.refetch()]);
+  }, [eventsQuery, profilesQuery, rosterQuery]);
+
+  if (data !== undefined && !isError) {
+    return {
+      data,
+      error: null,
+      isError: false as const,
+      isLoading: false as const,
+      isSuccess: true as const,
+      refetch,
+    };
+  }
+  return {
+    data: undefined,
+    error,
+    isError,
+    isLoading,
+    isSuccess: false as const,
+    refetch,
+  };
 }
 
 export function useEventAttendanceQuery(eventId: string, enabled: boolean) {

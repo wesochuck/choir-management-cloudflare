@@ -1,10 +1,12 @@
 import type { OrganizationAuthStatusResponse } from "@choir/contracts";
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useState } from "react";
 
 import {
   AuthApiError,
   beginAccountMfaEnrollment,
   getOrganizationAuthStatus,
+  queryKeys,
   regenerateAccountRecoveryCodes,
   setOrganizationMfaPolicy,
   verifyAccountTotpEnrollment,
@@ -391,7 +393,20 @@ export function OrganizationAccess({
 }: {
   readonly section?: "invitations" | "security";
 }) {
-  const [accessState, setAccessState] = useState<AccessState>({ status: "loading" });
+  const queryClient = useQueryClient();
+  const accessQuery = useQuery({
+    queryFn: ({ signal }) => readAccessState(signal),
+    queryKey: queryKeys.organization.access,
+  });
+  const accessState: AccessState = accessQuery.isError
+    ? { status: "error" }
+    : (accessQuery.data ?? { status: "loading" });
+  const setAccessState = useCallback(
+    (next: AccessState) => {
+      queryClient.setQueryData<AccessState>(queryKeys.organization.access, next);
+    },
+    [queryClient],
+  );
   const [acknowledgedRecoveryCodes, setAcknowledgedRecoveryCodes] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -403,20 +418,6 @@ export function OrganizationAccess({
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [verificationCode, setVerificationCode] = useState("");
   const [verificationMethod, setVerificationMethod] = useState<"recovery_code" | "totp">("totp");
-
-  useEffect(() => {
-    const abortController = new AbortController();
-    readAccessState(abortController.signal)
-      .then(setAccessState)
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) {
-          setAccessState({ status: "error" });
-        }
-      });
-    return () => {
-      abortController.abort();
-    };
-  }, []);
 
   async function changePolicy(mfaRequired: boolean) {
     if (accessState.status !== "ready" || accessState.context.role !== "owner") {

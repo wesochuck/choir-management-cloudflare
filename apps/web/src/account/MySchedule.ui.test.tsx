@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SingerEvent } from "@choir/contracts";
 
 import { AuthApiError, getMySchedule, getMemberPracticeLink, setMyEventRsvp } from "../api";
+import { renderWithQueryClient as render } from "../shared/queryTestUtils";
 import { MySchedule } from "./MySchedule";
 
 vi.mock("./CalendarSubscription", () => ({

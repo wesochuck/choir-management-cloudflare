@@ -1,7 +1,8 @@
 import type { OrganizationEvent, OrganizationEventRequest } from "@choir/contracts";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithQueryClient as render } from "../../../shared/queryTestUtils";
 import { EventEditorDialog } from "./dialogs";
 import {
   resetEventEditorMocks,

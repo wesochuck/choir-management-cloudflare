@@ -1,10 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 import type { PlatformContextResponse, PlatformMfaStatusResponse } from "@choir/contracts";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as platformApi from "../api/platform";
 import * as authApi from "../api";
+import { renderWithQueryClient as render } from "../shared/queryTestUtils";
 import { PlatformAccess } from "./PlatformAccess";
 import { PlatformOperations } from "./PlatformOperations";
 

@@ -11,9 +11,11 @@ import type {
   OrganizationAuthStatusResponse,
   OrganizationDashboardSummaryResponse,
 } from "@choir/contracts";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo, type ReactNode } from "react";
 
 import { getOrganizationDashboardSummary, listOrganizationAuditions } from "../api";
+import { queryKeys } from "../api/queryKeys";
 import { routeHasModule } from "./components/AuthenticatedShell/utils";
 import { QuickSearchTrigger } from "./components/CommandPalette";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
@@ -435,6 +437,31 @@ function PlatformAccessBanner({
   );
 }
 
+function useOverviewSummaryData(modules: readonly ModuleState[], platformReadOnly: boolean) {
+  const summaryQuery = useQuery({
+    queryFn: ({ signal }) => getOrganizationDashboardSummary(signal),
+    queryKey: queryKeys.organization.dashboardSummary,
+  });
+  const auditionsEnabled = moduleIsEnabled(modules, "auditions") && !platformReadOnly;
+  const auditionsQuery = useQuery({
+    enabled: auditionsEnabled,
+    queryFn: ({ signal }) => listOrganizationAuditions(signal),
+    queryKey: queryKeys.organization.auditions,
+  });
+
+  const summary: SummaryState = summaryQuery.isError
+    ? { status: "error" }
+    : summaryQuery.data !== undefined
+      ? { data: summaryQuery.data, status: "ready" }
+      : { status: "loading" };
+  const pendingAuditionCount =
+    auditionsEnabled && auditionsQuery.data !== undefined
+      ? auditionsQuery.data.filter((audition) => audition.status === "pending").length
+      : null;
+
+  return { pendingAuditionCount, summary };
+}
+
 export function OrganizationAdminOverview({
   context,
   displayName,
@@ -453,41 +480,7 @@ export function OrganizationAdminOverview({
   readonly platformReadOnly?: boolean;
 }) {
   const { performerLabel, performerLabelPlural } = useOrganizationTerminology();
-  const [summary, setSummary] = useState<SummaryState>({ status: "loading" });
-  const [pendingAuditionCount, setPendingAuditionCount] = useState<number | null>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    getOrganizationDashboardSummary(controller.signal)
-      .then((data) => {
-        if (!controller.signal.aborted) setSummary({ data, status: "ready" });
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) {
-          setSummary({ status: "error" });
-        }
-      });
-
-    if (moduleIsEnabled(modules, "auditions") && !platformReadOnly) {
-      listOrganizationAuditions(controller.signal)
-        .then((auditions) => {
-          if (!controller.signal.aborted) {
-            setPendingAuditionCount(
-              auditions.filter((audition) => audition.status === "pending").length,
-            );
-          }
-        })
-        .catch((error: unknown) => {
-          if (!(error instanceof DOMException && error.name === "AbortError")) {
-            setPendingAuditionCount(null);
-          }
-        });
-    }
-
-    return () => {
-      controller.abort();
-    };
-  }, [modules, platformReadOnly]);
+  const { pendingAuditionCount, summary } = useOverviewSummaryData(modules, platformReadOnly);
 
   const { sections, visibleQuickActions, displayModules, modulesReady } = useOverviewFeatures(
     modules,

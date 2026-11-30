@@ -1,6 +1,8 @@
 import type { SearchCategory, SearchResultItem } from "@choir/contracts";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
 
+import { queryKeys } from "../../../api/queryKeys";
 import { searchOrganization } from "../../../api/search";
 
 import { paletteEligibility } from "./eligibility";
@@ -44,6 +46,161 @@ export function parseQuery(rawQuery: string): ParsedSearchQuery {
   return { cleanTerm: trimmed, prefix: null, scopedCategory: null };
 }
 
+function isServerSearchEligible({
+  open,
+  organizationContext,
+  parsed,
+  workspace,
+}: {
+  readonly open: boolean;
+  readonly organizationContext?: OrganizationFeatureContext | undefined;
+  readonly parsed: ParsedSearchQuery;
+  readonly workspace: CommandPaletteWorkspace;
+}): boolean {
+  if (!open || !parsed.cleanTerm || workspace !== "organization") return false;
+  if (organizationContext?.scopedReadOnly) return false;
+  if ((organizationContext?.status ?? "ready") !== "ready") return false;
+  return parsed.scopedCategory !== "settings" && parsed.scopedCategory !== "actions";
+}
+
+interface DebouncedSearchParams {
+  readonly category: SearchCategory | undefined;
+  readonly includeHidden: boolean;
+  readonly key: string;
+  readonly modulesKey: string;
+  readonly query: string;
+  readonly workspace: CommandPaletteWorkspace;
+}
+
+function useDebouncedSearchParams({
+  includeHidden,
+  liveSearchKey,
+  modulesKey,
+  open,
+  parsed,
+  workspace,
+}: {
+  readonly includeHidden: boolean;
+  readonly liveSearchKey: string | null;
+  readonly modulesKey: string;
+  readonly open: boolean;
+  readonly parsed: ParsedSearchQuery;
+  readonly workspace: CommandPaletteWorkspace;
+}): DebouncedSearchParams | null {
+  const queryClient = useQueryClient();
+  const [wasOpen, setWasOpen] = useState(open);
+  const [debouncedSearch, setDebouncedSearch] = useState<DebouncedSearchParams | null>(null);
+
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (!open) {
+      setDebouncedSearch(null);
+    }
+  }
+
+  useEffect(() => {
+    if (!liveSearchKey) return;
+    const category = parsed.scopedCategory ?? undefined;
+    const cleanTerm = parsed.cleanTerm;
+    const timeout = setTimeout(() => {
+      setDebouncedSearch({
+        category,
+        includeHidden,
+        key: liveSearchKey,
+        modulesKey,
+        query: cleanTerm,
+        workspace,
+      });
+    }, 120);
+    return () => {
+      clearTimeout(timeout);
+      void queryClient.cancelQueries({ queryKey: ["organization", "admin-search"] });
+    };
+  }, [
+    includeHidden,
+    liveSearchKey,
+    modulesKey,
+    parsed.cleanTerm,
+    parsed.scopedCategory,
+    queryClient,
+    workspace,
+  ]);
+
+  return debouncedSearch;
+}
+
+function useDebouncedServerSearch({
+  includeHidden,
+  open,
+  organizationContext,
+  parsed,
+  workspace,
+}: {
+  readonly includeHidden: boolean;
+  readonly open: boolean;
+  readonly organizationContext?: OrganizationFeatureContext | undefined;
+  readonly parsed: ParsedSearchQuery;
+  readonly workspace: CommandPaletteWorkspace;
+}) {
+  const canSearchServer = isServerSearchEligible({ open, organizationContext, parsed, workspace });
+  const modulesKey = useMemo(
+    () => JSON.stringify(organizationContext?.modules ?? null),
+    [organizationContext?.modules],
+  );
+  const liveSearchKey = canSearchServer
+    ? `${parsed.cleanTerm}\0${parsed.scopedCategory ?? ""}\0${String(includeHidden)}\0${workspace}\0${modulesKey}`
+    : null;
+  const active = useDebouncedSearchParams({
+    includeHidden,
+    liveSearchKey,
+    modulesKey,
+    open,
+    parsed,
+    workspace,
+  });
+
+  const isDebouncing = Boolean(liveSearchKey && active?.key !== liveSearchKey);
+  const queryParams = active ?? {
+    category: parsed.scopedCategory ?? undefined,
+    includeHidden,
+    modulesKey,
+    query: parsed.cleanTerm,
+    workspace,
+  };
+  const searchQuery = useQuery({
+    enabled: Boolean(liveSearchKey && !isDebouncing && active),
+    queryFn: ({ signal }) =>
+      searchOrganization(
+        {
+          category: queryParams.category,
+          includeHidden: queryParams.includeHidden,
+          limit: 15,
+          query: queryParams.query,
+        },
+        signal,
+      ),
+    queryKey: queryKeys.organization.adminSearch({
+      category: queryParams.category,
+      includeHidden: queryParams.includeHidden,
+      modulesKey: queryParams.modulesKey,
+      query: queryParams.query,
+      workspace: queryParams.workspace,
+    }),
+    staleTime: 15_000,
+  });
+
+  const isSearching = canSearchServer && (isDebouncing || searchQuery.isFetching);
+  const serverResults = useMemo(
+    (): readonly SearchResultItem[] =>
+      canSearchServer && !isDebouncing && !searchQuery.isError && searchQuery.data
+        ? searchQuery.data
+        : [],
+    [canSearchServer, isDebouncing, searchQuery.data, searchQuery.isError],
+  );
+
+  return { isSearching, serverResults };
+}
+
 export function useAdminSearch({
   hostname,
   open = true,
@@ -60,8 +217,6 @@ export function useAdminSearch({
   readonly workspace?: CommandPaletteWorkspace | undefined;
 }) {
   const [query, setQuery] = useState("");
-  const [serverResults, setServerResults] = useState<readonly SearchResultItem[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
   const [includeHidden, setIncludeHidden] = useState(false);
   const recentScope = `${hostname}:${workspace}`;
   const [recentState, setRecentState] = useState(() => ({
@@ -126,73 +281,13 @@ export function useAdminSearch({
   }, [parsed.cleanTerm, parsed.scopedCategory, eligibility, isOwner, workspace]);
 
   // Server-side debounced entity search
-  const abortControllerRef = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    if (!open || !parsed.cleanTerm) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- clear results when query becomes empty
-      setServerResults([]);
-      setIsSearching(false);
-      return;
-    }
-
-    // Only the Organization workspace performs entity search. Revalidate an open query
-    // when its module snapshot changes, so newly enabled entities can return immediately.
-    if (
-      workspace !== "organization" ||
-      organizationContext?.scopedReadOnly ||
-      (organizationContext?.status ?? "ready") !== "ready" ||
-      parsed.scopedCategory === "settings" ||
-      parsed.scopedCategory === "actions"
-    ) {
-      setServerResults([]);
-      setIsSearching(false);
-      return;
-    }
-
-    setIsSearching(true);
-    abortControllerRef.current?.abort();
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
-    const timeout = setTimeout(() => {
-      searchOrganization(
-        {
-          category: parsed.scopedCategory ?? undefined,
-          includeHidden,
-          limit: 15,
-          query: parsed.cleanTerm,
-        },
-        controller.signal,
-      )
-        .then((items) => {
-          if (!controller.signal.aborted) {
-            setServerResults(items);
-            setIsSearching(false);
-          }
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) {
-            setServerResults([]);
-            setIsSearching(false);
-          }
-        });
-    }, 120);
-
-    return () => {
-      clearTimeout(timeout);
-      controller.abort();
-    };
-  }, [
-    open,
+  const { isSearching, serverResults } = useDebouncedServerSearch({
     includeHidden,
-    parsed.cleanTerm,
-    parsed.scopedCategory,
+    open,
+    organizationContext,
+    parsed,
     workspace,
-    organizationContext?.scopedReadOnly,
-    organizationContext?.status,
-    organizationContext?.modules,
-  ]);
+  });
 
   const combinedResults = useMemo((): readonly SearchResultItem[] => {
     if (!parsed.cleanTerm && !parsed.scopedCategory) return [];

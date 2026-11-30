@@ -78,7 +78,6 @@ export function RosterConfigurationDraftProvider({
     onSaveSuccess: (saved) => {
       queryClient.setQueryData(queryKeys.organization.rosterConfiguration, saved);
       void queryClient.invalidateQueries({ queryKey: queryKeys.organization.rosterConfiguration });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.rsvpBootstrap });
       void queryClient.invalidateQueries({ queryKey: queryKeys.organization.profiles });
       setPerformerLabel(saved.performerLabel);
       setRosterStructure?.(saved.rosterStructure ?? "sections_with_parts");

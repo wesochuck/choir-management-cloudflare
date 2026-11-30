@@ -1,8 +1,9 @@
 import type { SetupStatus } from "@choir/contracts";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSetupStatus } from "../api/setup";
+import { renderWithQueryClient as render } from "../shared/queryTestUtils";
 import { SetupChecklistView } from "./SetupChecklistView";
 
 vi.mock("../api/setup", () => ({ getSetupStatus: vi.fn() }));

@@ -1,12 +1,12 @@
-import type {
-  OrganizationEventRequest,
-  OrganizationProfile,
-  OrganizationRosterConfiguration,
-} from "@choir/contracts";
+import type { OrganizationEventRequest, OrganizationProfile } from "@choir/contracts";
 import { Autocomplete, type AutocompleteOption, NumberInput, TabsContent } from "@choir/ui";
-import { type Dispatch, type SetStateAction, useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { type Dispatch, type SetStateAction, useMemo, useState } from "react";
 
-import { getOrganizationRosterConfiguration, listOrganizationProfiles } from "../../../../api";
+import {
+  organizationProfilesQueryOptions,
+  organizationRosterConfigurationQueryOptions,
+} from "../../../hooks/organizationQueries";
 import { useOrganizationTerminology } from "../../../organizationTerminologyContext";
 import { EventRsvpDeadlineNotice } from "../shared";
 import type { EventsState } from "../types";
@@ -228,23 +228,10 @@ function OtherEventRsvpPanel({
   state,
 }: RsvpSectionProps) {
   const { partLabelPlural } = useOrganizationTerminology();
-  const [profiles, setProfiles] = useState<readonly OrganizationProfile[]>([]);
-  const [configuration, setConfiguration] = useState<OrganizationRosterConfiguration | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    void Promise.all([listOrganizationProfiles(), getOrganizationRosterConfiguration()])
-      .then(([loaded, roster]) => {
-        if (active) {
-          setProfiles(loaded);
-          setConfiguration(roster);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, []);
+  const profilesQuery = useQuery(organizationProfilesQueryOptions());
+  const rosterConfigQuery = useQuery(organizationRosterConfigurationQueryOptions());
+  const profiles = useMemo(() => profilesQuery.data ?? [], [profilesQuery.data]);
+  const configuration = rosterConfigQuery.data ?? null;
 
   const activeProfiles = useMemo(() => {
     return profiles.filter((p) => p.globalStatus === "Active");

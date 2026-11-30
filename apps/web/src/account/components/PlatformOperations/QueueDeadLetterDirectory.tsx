@@ -1,10 +1,12 @@
 import type { PlatformJobDeadLetterSummary, PlatformJobDeadLetterView } from "@choir/contracts";
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 
 import {
   AuthApiError,
   dismissPlatformJobDeadLetter,
   listPlatformJobDeadLetters,
+  queryKeys,
   retryPlatformJobDeadLetter,
 } from "../../../api";
 import { QueueDeadLetterActionDialog } from "./QueueDeadLetterActionDialog";
@@ -19,34 +21,30 @@ async function performQueueAction(target: DeadLetterActionTarget, reason: string
 }
 
 export function QueueDeadLetterDirectory() {
-  const [deadLetters, setDeadLetters] = useState<DeadLetterState>({ status: "loading" });
+  const queryClient = useQueryClient();
   const [view, setView] = useState<PlatformJobDeadLetterView>("open");
-  const [refreshKey, setRefreshKey] = useState(0);
   const [actionTarget, setActionTarget] = useState<DeadLetterActionTarget | null>(null);
   const [actionReason, setActionReason] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
 
-  useEffect(() => {
-    const abortController = new AbortController();
-    listPlatformJobDeadLetters(null, abortController.signal, view)
-      .then((result) => {
-        setDeadLetters({
-          deadLetters: result.deadLetters,
-          hasMore: result.nextCursor !== null,
-          status: "ready",
-        });
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) {
-          setDeadLetters({ status: "error" });
-        }
-      });
-    return () => {
-      abortController.abort();
-    };
-  }, [refreshKey, view]);
+  const deadLettersQuery = useQuery({
+    queryFn: ({ signal }) => listPlatformJobDeadLetters(null, signal, view),
+    queryKey: queryKeys.platform.deadLetters({ view }),
+  });
+
+  const deadLetters: DeadLetterState = deadLettersQuery.isFetching
+    ? { status: "loading" }
+    : deadLettersQuery.isError
+      ? { status: "error" }
+      : deadLettersQuery.data !== undefined
+        ? {
+            deadLetters: deadLettersQuery.data.deadLetters,
+            hasMore: deadLettersQuery.data.nextCursor !== null,
+            status: "ready",
+          }
+        : { status: "loading" };
 
   function openAction(
     action: DeadLetterActionTarget["action"],
@@ -80,10 +78,9 @@ export function QueueDeadLetterDirectory() {
           ? "The job was reset and a fresh queue attempt was created."
           : "The dead-letter record was dismissed. The originating job was not deleted.",
       );
-      setDeadLetters({ status: "loading" });
       setActionTarget(null);
       setActionReason("");
-      setRefreshKey((current) => current + 1);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.platform.deadLetters({ view }) });
     } catch (failure: unknown) {
       setActionError(
         failure instanceof AuthApiError
@@ -97,11 +94,10 @@ export function QueueDeadLetterDirectory() {
 
   function refresh(): void {
     setSuccess(null);
-    setRefreshKey((current) => current + 1);
+    void deadLettersQuery.refetch();
   }
 
   function changeView(nextView: PlatformJobDeadLetterView): void {
-    setDeadLetters({ status: "loading" });
     setView(nextView);
   }
 

@@ -158,7 +158,6 @@ export function useRosterPageController({
             truncated: current?.truncated ?? false,
           }),
         );
-        void queryClient.invalidateQueries({ queryKey: queryKeys.organization.rsvpBootstrap });
       }
     },
     [queryClient],
@@ -792,7 +791,6 @@ export function useRosterPageController({
         queryClient.invalidateQueries({ queryKey: queryKeys.organization.profiles }),
         queryClient.invalidateQueries({ queryKey: queryKeys.organization.memberships }),
         queryClient.invalidateQueries({ queryKey: queryKeys.organization.rosterConfiguration }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.organization.rsvpBootstrap }),
       ]);
     } catch {
       // Preserve current roster state if refetch fails

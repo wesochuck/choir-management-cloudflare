@@ -1,5 +1,6 @@
 import type { PlatformEmailFeedbackView } from "@choir/contracts";
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 
 import {
   acknowledgePlatformEmailFeedbackDeadLetter,
@@ -7,6 +8,7 @@ import {
   AuthApiError,
   listPlatformEmailFeedbackDeadLetters,
   listPlatformEmailProviderEvents,
+  queryKeys,
   retryPlatformEmailFeedbackDeadLetter,
   retryPlatformEmailProviderEvent,
 } from "../../../api";
@@ -32,39 +34,37 @@ async function performEmailFeedbackAction(target: EmailFeedbackActionTarget, rea
 }
 
 export function EmailProviderFeedbackDirectory() {
-  const [feedback, setFeedback] = useState<EmailFeedbackState>({ status: "loading" });
+  const queryClient = useQueryClient();
   const [view, setView] = useState<PlatformEmailFeedbackView>("open");
-  const [refreshKey, setRefreshKey] = useState(0);
   const [actionTarget, setActionTarget] = useState<EmailFeedbackActionTarget | null>(null);
   const [actionReason, setActionReason] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
 
-  useEffect(() => {
-    const abortController = new AbortController();
-    Promise.all([
-      listPlatformEmailProviderEvents(null, abortController.signal, view),
-      listPlatformEmailFeedbackDeadLetters(null, abortController.signal, view),
-    ])
-      .then(([events, deadLetters]) => {
-        setFeedback({
-          deadLetters: deadLetters.deadLetters,
-          events: events.events,
-          hasMoreDeadLetters: deadLetters.nextCursor !== null,
-          hasMoreEvents: events.nextCursor !== null,
-          status: "ready",
-        });
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) {
-          setFeedback({ status: "error" });
-        }
-      });
-    return () => {
-      abortController.abort();
-    };
-  }, [refreshKey, view]);
+  const feedbackQuery = useQuery({
+    queryFn: async ({ signal }) => {
+      const [events, deadLetters] = await Promise.all([
+        listPlatformEmailProviderEvents(null, signal, view),
+        listPlatformEmailFeedbackDeadLetters(null, signal, view),
+      ]);
+      return {
+        deadLetters: deadLetters.deadLetters,
+        events: events.events,
+        hasMoreDeadLetters: deadLetters.nextCursor !== null,
+        hasMoreEvents: events.nextCursor !== null,
+      };
+    },
+    queryKey: queryKeys.platform.emailFeedback({ view }),
+  });
+
+  const feedback: EmailFeedbackState = feedbackQuery.isFetching
+    ? { status: "loading" }
+    : feedbackQuery.isError
+      ? { status: "error" }
+      : feedbackQuery.data !== undefined
+        ? { ...feedbackQuery.data, status: "ready" }
+        : { status: "loading" };
 
   function openAction(target: EmailFeedbackActionTarget): void {
     setActionTarget(target);
@@ -97,10 +97,9 @@ export function EmailProviderFeedbackDirectory() {
             ? "This record cannot be retried. Malformed queue messages are acknowledge-only."
             : "The provider feedback record was acknowledged. Its audit history was retained.",
       );
-      setFeedback({ status: "loading" });
       setActionTarget(null);
       setActionReason("");
-      setRefreshKey((current) => current + 1);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.platform.emailFeedback({ view }) });
     } catch (failure: unknown) {
       setActionError(
         failure instanceof AuthApiError
@@ -114,12 +113,11 @@ export function EmailProviderFeedbackDirectory() {
 
   function refresh(): void {
     setSuccess(null);
-    setRefreshKey((current) => current + 1);
+    void feedbackQuery.refetch();
   }
 
   function changeView(nextView: PlatformEmailFeedbackView): void {
     setSuccess(null);
-    setFeedback({ status: "loading" });
     setView(nextView);
   }
 

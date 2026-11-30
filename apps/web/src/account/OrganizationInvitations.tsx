@@ -4,13 +4,15 @@ import {
   type OrganizationInvitationRequest,
   type OrganizationInvitationSummary,
 } from "@choir/contracts";
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useState } from "react";
 
 import {
   AuthApiError,
   cancelOrganizationInvitation,
   createOrganizationInvitation,
   listOrganizationInvitations,
+  queryKeys,
 } from "../api";
 import { MembershipProfileLinks } from "./MembershipProfileLinks";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
@@ -157,52 +159,53 @@ export function OrganizationInvitations({
 }) {
   const [busy, setBusy] = useState(false);
   const [busyInvitationId, setBusyInvitationId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const [cancelConfirmationId, setCancelConfirmationId] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [invitations, setInvitations] = useState<readonly OrganizationInvitationSummary[]>([]);
-  const [listError, setListError] = useState(false);
-  const [listLoading, setListLoading] = useState(true);
   const [role, setRole] = useState<OrganizationInvitationRequest["role"]>("member");
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [truncated, setTruncated] = useState(false);
   const mfaBlocked = context.mfaRequired && !context.mfaSatisfied;
+  const canLoad = context.role !== "member" && !mfaBlocked;
 
-  useEffect(() => {
-    if (context.role === "member" || mfaBlocked) {
-      return;
-    }
-    const abortController = new AbortController();
-    listOrganizationInvitations(abortController.signal)
-      .then((result) => {
-        setInvitations(result.invitations);
-        setTruncated(result.truncated);
-        setListError(false);
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) {
-          setListError(true);
-        }
-      })
-      .finally(() => {
-        if (!abortController.signal.aborted) {
-          setListLoading(false);
-        }
-      });
-    return () => {
-      abortController.abort();
-    };
-  }, [context.role, mfaBlocked]);
+  const invitationsQuery = useQuery({
+    enabled: canLoad,
+    queryFn: ({ signal }) => listOrganizationInvitations(signal),
+    queryKey: queryKeys.organization.invitations,
+  });
+
+  const invitations = useMemo(
+    () => invitationsQuery.data?.invitations ?? [],
+    [invitationsQuery.data],
+  );
+  const truncated = invitationsQuery.data?.truncated ?? false;
+  const listError = invitationsQuery.isError;
+  const listLoading = canLoad && invitationsQuery.isLoading;
+
+  const setInvitations = useCallback(
+    (
+      updater: (
+        current: readonly OrganizationInvitationSummary[],
+      ) => readonly OrganizationInvitationSummary[],
+    ) => {
+      queryClient.setQueryData<Awaited<ReturnType<typeof listOrganizationInvitations>>>(
+        queryKeys.organization.invitations,
+        (current) => ({
+          invitations: [...updater(current?.invitations ?? [])],
+          requestId: current?.requestId ?? "",
+          truncated: current?.truncated ?? false,
+        }),
+      );
+    },
+    [queryClient],
+  );
 
   if (context.role === "member") {
     return null;
   }
 
   async function refreshInvitations() {
-    const result = await listOrganizationInvitations();
-    setInvitations(result.invitations);
-    setTruncated(result.truncated);
-    setListError(false);
+    await invitationsQuery.refetch();
   }
 
   async function createInvitation() {
@@ -224,9 +227,7 @@ export function OrganizationInvitations({
       setSuccessMessage(
         `Invitation created for ${parsed.data.email}. It expires ${displayDate(invitation.expiresAt)}.`,
       );
-      await refreshInvitations().catch(() => {
-        setListError(true);
-      });
+      await refreshInvitations();
     } catch (error: unknown) {
       setErrorMessage(
         error instanceof AuthApiError

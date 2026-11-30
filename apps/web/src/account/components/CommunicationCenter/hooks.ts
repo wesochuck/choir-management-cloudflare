@@ -1,27 +1,24 @@
 import { requestGlobalLeave, useOptionalSaveCoordinator } from "../../../persistence";
 import { useCommunicationOverview } from "./useCommunicationOverview";
-import type {
-  ContactList,
-  OrganizationBranding,
-  OrganizationEmailSettings,
-  OrganizationEvent,
-  OrganizationProviderStatusResponse,
-  OrganizationRosterConfiguration,
-  OrganizationVenue,
-} from "@choir/contracts";
+import type { CommunicationTemplate } from "@choir/contracts";
 import { useConfirmation } from "@choir/ui";
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   getOrganizationBranding,
-  getOrganizationCalendarSettings,
   getOrganizationEmailSettings,
   getOrganizationProviderStatus,
-  getOrganizationRosterConfiguration,
   listOrganizationCommunicationTemplates,
   listOrganizationCommunications,
-  listOrganizationEvents,
+  listOrganizationContactLists,
+  queryKeys,
 } from "../../../api";
-import { listOrganizationContactLists, listOrganizationVenues } from "../../../api";
+import {
+  organizationCalendarSettingsQueryOptions,
+  organizationEventsQueryOptions,
+  organizationRosterConfigurationQueryOptions,
+  organizationVenuesQueryOptions,
+} from "../../hooks/organizationQueries";
 import type {
   CommunicationCenterControllerModel,
   CommunicationSection,
@@ -35,6 +32,101 @@ import { useCommunicationTemplates } from "./useCommunicationTemplates";
 import { audienceOptions, failureMessage, parseCommunicationSearch } from "./utils";
 
 export type { CommunicationCenterControllerModel } from "./types";
+
+function useCommunicationResourceQueries(enabled: boolean) {
+  const calendarQuery = useQuery({ ...organizationCalendarSettingsQueryOptions(), enabled });
+  const brandingQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => getOrganizationBranding(signal).catch(() => null),
+    queryKey: queryKeys.organization.branding,
+  });
+  const eventsQuery = useQuery({
+    ...organizationEventsQueryOptions(),
+    enabled,
+    refetchOnWindowFocus: true,
+    staleTime: 0,
+  });
+  const templatesQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => listOrganizationCommunicationTemplates(signal),
+    queryKey: queryKeys.organization.communicationTemplates,
+  });
+  const providerStatusQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => getOrganizationProviderStatus(signal),
+    queryKey: queryKeys.organization.providerStatus,
+  });
+  const emailSettingsQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => getOrganizationEmailSettings(signal),
+    queryKey: queryKeys.organization.emailSettings,
+  });
+  const rosterConfigQuery = useQuery({
+    ...organizationRosterConfigurationQueryOptions(),
+    enabled,
+  });
+  const contactListsQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => listOrganizationContactLists(signal).catch(() => []),
+    queryKey: queryKeys.organization.contactLists,
+  });
+  const venuesQuery = useQuery({
+    ...organizationVenuesQueryOptions(),
+    enabled,
+  });
+
+  const requiredError =
+    calendarQuery.error ??
+    eventsQuery.error ??
+    templatesQuery.error ??
+    providerStatusQuery.error ??
+    emailSettingsQuery.error ??
+    rosterConfigQuery.error;
+
+  const refreshEvents = useCallback(async () => {
+    await Promise.all([eventsQuery.refetch(), venuesQuery.refetch()]);
+  }, [eventsQuery, venuesQuery]);
+
+  const refetchAll = useCallback(() => {
+    void Promise.all([
+      calendarQuery.refetch(),
+      brandingQuery.refetch(),
+      eventsQuery.refetch(),
+      templatesQuery.refetch(),
+      providerStatusQuery.refetch(),
+      emailSettingsQuery.refetch(),
+      rosterConfigQuery.refetch(),
+      contactListsQuery.refetch(),
+      venuesQuery.refetch(),
+    ]);
+  }, [
+    brandingQuery,
+    calendarQuery,
+    contactListsQuery,
+    emailSettingsQuery,
+    eventsQuery,
+    providerStatusQuery,
+    rosterConfigQuery,
+    templatesQuery,
+    venuesQuery,
+  ]);
+
+  return {
+    branding: brandingQuery.data ?? null,
+    contactLists: useMemo(() => contactListsQuery.data ?? [], [contactListsQuery.data]),
+    emailSettings: emailSettingsQuery.data ?? null,
+    events: useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]),
+    eventsLoaded: eventsQuery.isSuccess,
+    providerStatus: providerStatusQuery.data ?? null,
+    refetchAll,
+    refreshEvents,
+    requiredError,
+    rosterConfiguration: rosterConfigQuery.data ?? null,
+    templatesData: templatesQuery.data,
+    timezone: calendarQuery.data?.timezone ?? null,
+    venues: useMemo(() => venuesQuery.data ?? [], [venuesQuery.data]),
+  };
+}
 
 export function useCommunicationCenterController({
   enabled,
@@ -55,38 +147,25 @@ export function useCommunicationCenterController({
   const [activeSection, setActiveSection] = useState<CommunicationSection>(initialNav.section);
   const [messageMode, setMessageMode] = useState<MessageWorkspaceMode>(initialNav.messageMode);
 
-  const [branding, setBranding] = useState<OrganizationBranding | null>(null);
-  const [timezone, setTimezone] = useState<string | null>(null);
-  const [resourceAttempt, setResourceAttempt] = useState(0);
-  const [events, setEvents] = useState<readonly OrganizationEvent[]>([]);
-  const [eventsLoaded, setEventsLoaded] = useState(false);
-  const [venues, setVenues] = useState<readonly OrganizationVenue[]>([]);
-
-  const refreshEvents = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const [loadedEvents, loadedVenues] = await Promise.all([
-        listOrganizationEvents(signal),
-        listOrganizationVenues(signal).catch(() => []),
-      ]);
-      if (!signal?.aborted) {
-        setEvents(loadedEvents);
-        setEventsLoaded(true);
-        setVenues(loadedVenues);
-      }
-    } catch {
-      // Keep previous events if refresh fails
-    }
-  }, []);
-  const [contactLists, setContactLists] = useState<readonly ContactList[]>([]);
-  const [providerStatus, setProviderStatus] = useState<OrganizationProviderStatusResponse | null>(
-    null,
-  );
-  const [emailSettings, setEmailSettings] = useState<OrganizationEmailSettings | null>(null);
-  const [rosterConfiguration, setRosterConfiguration] =
-    useState<OrganizationRosterConfiguration | null>(null);
+  const {
+    branding,
+    contactLists,
+    emailSettings,
+    events,
+    eventsLoaded,
+    providerStatus,
+    refetchAll,
+    refreshEvents,
+    requiredError,
+    rosterConfiguration,
+    templatesData,
+    timezone,
+    venues,
+  } = useCommunicationResourceQueries(enabled);
 
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setError] = useState<string | null>(null);
+  const error = actionError ?? (requiredError ? failureMessage(requiredError) : null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
 
   const { confirm, confirmationDialog } = useConfirmation();
@@ -243,102 +322,34 @@ export function useCommunicationCenterController({
     subject: composer.subject,
   });
 
-  const { loadHistoryPage } = history;
   const { resumeDraft } = composer;
   const { setTemplates } = templates;
+  const [syncedTemplates, setSyncedTemplates] = useState<
+    readonly CommunicationTemplate[] | undefined
+  >(undefined);
+
+  if (templatesData && templatesData !== syncedTemplates) {
+    setSyncedTemplates(templatesData);
+    setTemplates(templatesData);
+  }
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !initialNav.draftId) return;
     const controller = new AbortController();
-    void Promise.resolve().then(() => {
-      if (!controller.signal.aborted && initialNav.section === "messages") {
-        void loadHistoryPage(initialNav.statusFilter, initialNav.originFilter, null);
-      }
-    });
-
-    Promise.all([
-      getOrganizationCalendarSettings(controller.signal),
-      getOrganizationBranding(controller.signal).catch(() => null),
-      listOrganizationEvents(controller.signal),
-      listOrganizationCommunicationTemplates(controller.signal),
-      getOrganizationProviderStatus(controller.signal),
-      getOrganizationEmailSettings(controller.signal),
-      getOrganizationRosterConfiguration(controller.signal),
-      listOrganizationContactLists(controller.signal).catch(() => []),
-      listOrganizationVenues(controller.signal).catch(() => []),
-    ])
-      .then(
-        ([
-          loadedCalendarSettings,
-          loadedBranding,
-          loadedEvents,
-          loadedTemplates,
-          loadedStatus,
-          loadedEmailSettings,
-          loadedRosterConfig,
-          loadedContactLists,
-          loadedVenues,
-        ]) => {
-          setTimezone(loadedCalendarSettings.timezone);
-          setBranding(loadedBranding);
-          setEvents(loadedEvents);
-          setEventsLoaded(true);
-          setTemplates(loadedTemplates);
-          setProviderStatus(loadedStatus);
-          setEmailSettings(loadedEmailSettings);
-          setRosterConfiguration(loadedRosterConfig);
-          setContactLists(loadedContactLists);
-          setVenues(loadedVenues);
-        },
-      )
-      .catch((err: unknown) => {
-        if (!controller.signal.aborted) setError(failureMessage(err));
-      });
-
-    if (initialNav.draftId) {
-      listOrganizationCommunications(controller.signal)
-        .then((loadedMessages) => {
-          const draft = loadedMessages.find(
-            (m) => m.id === initialNav.draftId && m.status === "Draft",
-          );
-          if (draft) {
-            resumeDraft(draft);
-          }
-        })
-        .catch(() => undefined);
-    }
-
+    listOrganizationCommunications(controller.signal)
+      .then((loadedMessages) => {
+        const draft = loadedMessages.find(
+          (m) => m.id === initialNav.draftId && m.status === "Draft",
+        );
+        if (draft) {
+          resumeDraft(draft);
+        }
+      })
+      .catch(() => undefined);
     return () => {
       controller.abort();
     };
-  }, [
-    enabled,
-    initialNav.draftId,
-    initialNav.section,
-    initialNav.originFilter,
-    initialNav.statusFilter,
-    resourceAttempt,
-    loadHistoryPage,
-    resumeDraft,
-    setTemplates,
-  ]);
-
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
-        void refreshEvents(controller.signal);
-      }
-    };
-    window.addEventListener("focus", handleVisibility);
-    document.addEventListener("visibilitychange", handleVisibility);
-    return () => {
-      controller.abort();
-      window.removeEventListener("focus", handleVisibility);
-      document.removeEventListener("visibilitychange", handleVisibility);
-    };
-  }, [enabled, refreshEvents]);
+  }, [enabled, initialNav.draftId, resumeDraft]);
 
   const selectedEvent = useMemo(
     () =>
@@ -471,7 +482,7 @@ export function useCommunicationCenterController({
     timezone,
     retryResources: () => {
       setError(null);
-      setResourceAttempt((attempt) => attempt + 1);
+      refetchAll();
     },
     unifiedMessages: history.unifiedMessages,
     updateAudience: composer.updateAudience,

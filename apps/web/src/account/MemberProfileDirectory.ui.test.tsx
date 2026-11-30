@@ -1,5 +1,5 @@
 import { memberProfileSchema, type MemberProfile } from "@choir/contracts";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,6 +7,7 @@ import { AuthApiError } from "../api";
 import * as filesApi from "../api/files";
 import * as profilesApi from "../api/profiles";
 import { SaveBar, SaveCoordinatorProvider } from "../persistence";
+import { renderWithQueryClient as render } from "../shared/queryTestUtils";
 import { MemberProfileDirectory } from "./MemberProfileDirectory";
 
 vi.mock("../api/files", async (importOriginal) => {

@@ -8,16 +8,20 @@ import {
 } from "@choir/contracts";
 import { allowedRoleOptionsForActor } from "@choir/domain";
 import { Dialog, DialogClose, useConfirmation } from "@choir/ui";
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   AuthApiError,
   getCurrentSession,
   linkOrganizationMembershipProfile,
-  listOrganizationMemberships,
-  listOrganizationProfiles,
+  queryKeys,
   updateOrganizationMemberRole,
 } from "../api";
+import {
+  organizationMembershipsQueryOptions,
+  organizationProfilesQueryOptions,
+} from "./hooks/organizationQueries";
 import { createOrganizationProfile } from "../api/profiles";
 import { updateOrganizationWebsiteAccess } from "../api/organization";
 import { ResolveDuplicateDialog } from "./ResolveDuplicateDialog";
@@ -464,6 +468,72 @@ function MembershipProfileLinkList({
   );
 }
 
+function deriveMembershipLinkState(
+  membershipsError: boolean,
+  profilesError: boolean,
+  membershipsData:
+    | {
+        readonly memberships: readonly OrganizationMembershipSummary[];
+        readonly truncated: boolean;
+      }
+    | undefined,
+  profilesData: readonly OrganizationProfile[] | undefined,
+): MembershipLinkState {
+  if (membershipsError || profilesError) return { status: "error" };
+  if (membershipsData !== undefined && profilesData !== undefined) {
+    return {
+      memberships: membershipsData.memberships,
+      profiles: profilesData,
+      status: "ready",
+      truncated: membershipsData.truncated,
+    };
+  }
+  return { status: "loading" };
+}
+
+function useMembershipProfileData(context: OrganizationAuthStatusResponse) {
+  const mfaBlocked = context.mfaRequired && !context.mfaSatisfied;
+  const canLoad = context.role !== "member" && !mfaBlocked;
+  const queryClient = useQueryClient();
+  const membershipsQuery = useQuery({ ...organizationMembershipsQueryOptions(), enabled: canLoad });
+  const profilesQuery = useQuery({ ...organizationProfilesQueryOptions(), enabled: canLoad });
+
+  const state: MembershipLinkState = useMemo(
+    () =>
+      deriveMembershipLinkState(
+        membershipsQuery.isError,
+        profilesQuery.isError,
+        membershipsQuery.data,
+        profilesQuery.data,
+      ),
+    [membershipsQuery.data, membershipsQuery.isError, profilesQuery.data, profilesQuery.isError],
+  );
+
+  const setState = useCallback(
+    (updater: (current: MembershipLinkState) => MembershipLinkState) => {
+      const next = updater(state);
+      if (next.status === "ready") {
+        queryClient.setQueryData(queryKeys.organization.memberships, {
+          memberships: [...next.memberships],
+          requestId: membershipsQuery.data?.requestId ?? "",
+          truncated: next.truncated,
+        });
+        queryClient.setQueryData(queryKeys.organization.profiles, [...next.profiles]);
+      }
+    },
+    [membershipsQuery.data?.requestId, queryClient, state],
+  );
+
+  return { canLoad, mfaBlocked, queryClient, setState, state };
+}
+
+function buildBaseSelectedProfiles(state: MembershipLinkState): Record<string, string> {
+  if (state.status !== "ready") return {};
+  return Object.fromEntries(
+    state.memberships.map((membership) => [membership.id, membership.profileId ?? ""]),
+  );
+}
+
 export function MembershipProfileLinks({
   context,
 }: {
@@ -471,15 +541,19 @@ export function MembershipProfileLinks({
 }) {
   const [busyMembershipId, setBusyMembershipId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [selectedProfiles, setSelectedProfiles] = useState<Record<string, string>>({});
-  const [state, setState] = useState<MembershipLinkState>({ status: "loading" });
+  const [selectedProfileOverrides, setSelectedProfiles] = useState<Record<string, string>>({});
   const [currentUser, setCurrentUser] = useState<CurrentAuthSession | null>(null);
   const [roleDialogMembership, setRoleDialogMembership] =
     useState<OrganizationMembershipSummary | null>(null);
   const [resolveDuplicateMembership, setResolveDuplicateMembership] =
     useState<OrganizationMembershipSummary | null>(null);
-  const mfaBlocked = context.mfaRequired && !context.mfaSatisfied;
   const { confirm, confirmationDialog } = useConfirmation();
+  const { mfaBlocked, queryClient, setState, state } = useMembershipProfileData(context);
+
+  const selectedProfiles = useMemo(
+    () => ({ ...buildBaseSelectedProfiles(state), ...selectedProfileOverrides }),
+    [selectedProfileOverrides, state],
+  );
 
   async function changeWebsiteAccess(membership: OrganizationMembershipSummary) {
     const enabled = membership.websiteEditor !== true;
@@ -507,61 +581,21 @@ export function MembershipProfileLinks({
   }
 
   async function reloadMembershipLinks() {
-    try {
-      const [membershipResult, profiles] = await Promise.all([
-        listOrganizationMemberships(),
-        listOrganizationProfiles(),
-      ]);
-      setState({
-        memberships: membershipResult.memberships,
-        profiles,
-        status: "ready",
-        truncated: membershipResult.truncated,
-      });
-      setSelectedProfiles(
-        Object.fromEntries(
-          membershipResult.memberships.map((membership) => [
-            membership.id,
-            membership.profileId ?? "",
-          ]),
-        ),
-      );
-    } catch (error: unknown) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) {
-        setState({ status: "error" });
-      }
-    }
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.organization.memberships }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.organization.profiles }),
+    ]);
   }
 
   useEffect(() => {
     if (context.role === "member" || mfaBlocked) return;
     const abortController = new AbortController();
-    Promise.all([
-      listOrganizationMemberships(abortController.signal),
-      listOrganizationProfiles(abortController.signal),
-      getCurrentSession(abortController.signal).catch(() => null),
-    ])
-      .then(([membershipResult, profiles, session]) => {
-        setState({
-          memberships: membershipResult.memberships,
-          profiles,
-          status: "ready",
-          truncated: membershipResult.truncated,
-        });
+    getCurrentSession(abortController.signal)
+      .then((session) => {
         setCurrentUser(session);
-        setSelectedProfiles(
-          Object.fromEntries(
-            membershipResult.memberships.map((membership) => [
-              membership.id,
-              membership.profileId ?? "",
-            ]),
-          ),
-        );
       })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) {
-          setState({ status: "error" });
-        }
+      .catch(() => {
+        if (!abortController.signal.aborted) setCurrentUser(null);
       });
     return () => {
       abortController.abort();

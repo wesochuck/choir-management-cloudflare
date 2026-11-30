@@ -24,10 +24,19 @@ export const queryKeys = {
       ["notifications", organizationId, userId] as const,
   },
   organization: {
+    access: ["organization", "access"] as const,
+    adminSearch: (params: {
+      readonly category?: string | undefined;
+      readonly includeHidden: boolean;
+      readonly modulesKey?: string | undefined;
+      readonly query: string;
+      readonly workspace: string;
+    }) => ["organization", "admin-search", params] as const,
     all: ["organization"] as const,
     attendance: (eventId: string) => ["organization", "events", eventId, "attendance"] as const,
     auditionSettings: ["organization", "audition-settings"] as const,
     auditions: ["organization", "auditions"] as const,
+    branding: ["organization", "branding"] as const,
     calendarFeedUrls: ["organization", "calendar-feed-urls"] as const,
     calendarSettings: ["organization", "calendar-settings"] as const,
     communicationHistory: (params: {
@@ -41,6 +50,7 @@ export const queryKeys = {
     communicationOverview: ["organization", "communications", "overview"] as const,
     communicationRecipients: (messageId: string, cursor: string | null) =>
       ["organization", "communications", messageId, "recipients", cursor] as const,
+    communicationTemplates: ["organization", "communication-templates"] as const,
     contactDetail: (contactId: string) => ["organization", "contacts", contactId] as const,
     contactLists: ["organization", "contact-lists"] as const,
     contactProfiles: ["organization", "contacts", "profiles"] as const,
@@ -50,31 +60,53 @@ export const queryKeys = {
       readonly source?: string | undefined;
       readonly status?: string | undefined;
     }) => ["organization", "contacts", "list", filters] as const,
+    dashboardSummary: ["organization", "dashboard-summary"] as const,
+    directory: ["organization", "directory"] as const,
+    discountCodes: ["organization", "discount-codes"] as const,
     donationPublicationReview: (publicationId: string, filter: string, cursor?: string) =>
       ["organization", "donations", "publication-review", publicationId, filter, cursor] as const,
     donationPublications: (cursor?: string) =>
       ["organization", "donation-settings", "publications", cursor] as const,
     donationSettings: ["organization", "donation-settings"] as const,
     donations: ["organization", "donations"] as const,
+    dues: ["organization", "dues"] as const,
+    emailSettings: ["organization", "email-settings"] as const,
     events: ["organization", "events"] as const,
+    invitations: ["organization", "invitations"] as const,
     loudnessStatuses: ["organization", "loudness", "statuses"] as const,
+    memberPolls: ["organization", "member-polls"] as const,
     memberships: ["organization", "memberships"] as const,
+    modules: ["organization", "modules"] as const,
     music: ["organization", "music"] as const,
     musicLibrarySettings: ["organization", "music-library-settings"] as const,
     myDues: ["organization", "my-dues"] as const,
+    mySchedule: ["organization", "my-schedule"] as const,
     patrons: ["organization", "patrons"] as const,
     polls: (archived = false) => ["organization", "polls", { archived }] as const,
     profiles: ["organization", "profiles"] as const,
+    providerStatus: ["organization", "provider-status"] as const,
+    resources: ["organization", "resources"] as const,
+    rosterAutomationPreview: (configKey: string, profileId: string | null) =>
+      ["organization", "roster-automation-preview", configKey, profileId] as const,
     rosterConfiguration: ["organization", "roster-configuration"] as const,
-    rsvpBootstrap: ["organization", "rsvp", "bootstrap"] as const,
     rsvpHistory: (eventId: string) => ["organization", "events", eventId, "history"] as const,
+    seasons: ["organization", "seasons"] as const,
+    seatingCharts: (eventId: string) => ["organization", "seating-charts", eventId] as const,
     seatingConfiguration: ["organization", "seating-configuration"] as const,
+    setupChecklist: ["organization", "setup-checklist"] as const,
     ticketBundles: ["organization", "ticket-bundles"] as const,
     ticketConfirmationSettings: ["organization", "ticket-confirmation-settings"] as const,
     ticketOrders: ["organization", "ticket-orders"] as const,
     venues: ["organization", "venues"] as const,
   },
   platform: {
+    deadLetters: (filters: Record<string, string | undefined>) =>
+      ["platform", "dead-letters", filters] as const,
+    emailFeedback: (filters: Record<string, string | undefined>) =>
+      ["platform", "email-feedback", filters] as const,
+    emailSuppressions: (filters: Record<string, string | undefined>) =>
+      ["platform", "email-suppressions", filters] as const,
+    organizations: ["platform", "organizations"] as const,
     setupStatus: ["platform", "setup-status"] as const,
   },
 } as const;

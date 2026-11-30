@@ -4,12 +4,13 @@ import {
   type OrganizationRosterAutomationPreviewResponse,
   type OrganizationRosterConfiguration,
 } from "@choir/contracts";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PersistedDraftReturn } from "../persistence";
 import * as api from "../api";
+import { renderWithQueryClient as render } from "../shared/queryTestUtils";
 import { RosterAutomationSettings } from "./RosterAutomationSettings";
 import {
   rosterConfigurationDraftContext,

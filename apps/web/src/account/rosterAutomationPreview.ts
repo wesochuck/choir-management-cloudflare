@@ -2,9 +2,11 @@ import type {
   OrganizationRosterAutomationPreviewResponse,
   OrganizationRosterConfiguration,
 } from "@choir/contracts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { previewOrganizationRosterAutomation } from "../api";
+import { queryKeys } from "../api/queryKeys";
 
 export type RosterPreviewState =
   | { readonly status: "idle" }
@@ -56,74 +58,108 @@ export function useRosterAutomationPreview(
   effectiveProfileId: string | null,
   enabled: boolean,
 ) {
-  const [previewState, setPreviewState] = useState<RosterPreviewState>({ status: "idle" });
-  const [retryTrigger, setRetryTrigger] = useState(0);
-  const isManualRetryRef = useRef(false);
-
-  const handleRetry = useCallback(() => {
-    isManualRetryRef.current = true;
-    setRetryTrigger((prev) => prev + 1);
-  }, []);
+  const queryClient = useQueryClient();
+  const configKey = useMemo(
+    () => (configuration ? JSON.stringify(configuration) : null),
+    [configuration],
+  );
+  const liveKey =
+    configuration && enabled && configKey ? `${configKey}:${effectiveProfileId ?? ""}` : null;
+  const [debouncedKey, setDebouncedKey] = useState<string | null>(null);
+  const [slowFetchKey, setSlowFetchKey] = useState<string | null>(null);
+  const [lastPreview, setLastPreview] =
+    useState<OrganizationRosterAutomationPreviewResponse | null>(null);
 
   useEffect(() => {
-    if (!configuration || !enabled) return;
-
-    const controller = new AbortController();
-    let slowTimer: number | undefined;
-
-    const executePreview = () => {
-      setPreviewState((current) => ({
-        isSlow: false,
-        preview: "preview" in current ? current.preview : null,
-        status: "loading",
-      }));
-
-      slowTimer = window.setTimeout(() => {
-        if (!controller.signal.aborted) {
-          setPreviewState((current) =>
-            current.status === "loading" ? { ...current, isSlow: true } : current,
-          );
-        }
-      }, 3000);
-
-      previewOrganizationRosterAutomation(configuration, effectiveProfileId, controller.signal)
-        .then((nextPreview) => {
-          if (!controller.signal.aborted) {
-            if (slowTimer) window.clearTimeout(slowTimer);
-            setPreviewState({
-              preview: nextPreview,
-              status: "ready",
-            });
-          }
-        })
-        .catch((err: unknown) => {
-          if (controller.signal.aborted) return;
-          if (slowTimer) window.clearTimeout(slowTimer);
-          const message =
-            err instanceof Error && err.message
-              ? err.message
-              : "Failed to load roster automation preview.";
-          setPreviewState((current) => ({
-            error: message,
-            preview: "preview" in current ? current.preview : null,
-            status: "error",
-          }));
-        });
-    };
-
-    const isRetry = isManualRetryRef.current;
-    isManualRetryRef.current = false;
-    const delay = isRetry ? 0 : 250;
-    const debounceTimer = window.setTimeout(executePreview, delay);
-
+    if (!liveKey) return;
+    const timer = window.setTimeout(() => {
+      setDebouncedKey(liveKey);
+    }, 250);
     return () => {
-      controller.abort();
-      window.clearTimeout(debounceTimer);
-      if (slowTimer) window.clearTimeout(slowTimer);
+      window.clearTimeout(timer);
+      void queryClient.cancelQueries({
+        queryKey: ["organization", "roster-automation-preview"],
+      });
     };
-  }, [configuration, effectiveProfileId, enabled, retryTrigger]);
+  }, [liveKey, queryClient]);
 
-  const activeState = !configuration || !enabled ? { status: "idle" as const } : previewState;
+  const queryReady = Boolean(configuration && enabled && configKey && debouncedKey === liveKey);
+  const previewQuery = useQuery({
+    enabled: queryReady,
+    queryFn: ({ signal }) => {
+      if (!configuration) {
+        return Promise.reject(new Error("Roster configuration is unavailable."));
+      }
+      return previewOrganizationRosterAutomation(configuration, effectiveProfileId, signal);
+    },
+    queryKey: queryKeys.organization.rosterAutomationPreview(configKey ?? "", effectiveProfileId),
+  });
+
+  if (previewQuery.data && previewQuery.data !== lastPreview) {
+    setLastPreview(previewQuery.data);
+  }
+
+  useEffect(() => {
+    if (!liveKey || !previewQuery.isFetching) return;
+    const timer = window.setTimeout(() => {
+      setSlowFetchKey(liveKey);
+    }, 3000);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [liveKey, previewQuery.isFetching]);
+
+  const handleRetry = useCallback(() => {
+    if (!liveKey) return;
+    setSlowFetchKey(null);
+    if (debouncedKey !== liveKey) {
+      setDebouncedKey(liveKey);
+      return;
+    }
+    void previewQuery.refetch();
+  }, [debouncedKey, liveKey, previewQuery]);
+
+  const activeState: RosterPreviewState = useMemo(() => {
+    if (!configuration || !enabled || !liveKey) {
+      return { status: "idle" };
+    }
+    if (previewQuery.isFetching) {
+      return {
+        isSlow: slowFetchKey === liveKey,
+        preview: previewQuery.data ?? lastPreview,
+        status: "loading",
+      };
+    }
+    if (previewQuery.isError) {
+      const err = previewQuery.error;
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : "Failed to load roster automation preview.";
+      return {
+        error: message,
+        preview: lastPreview,
+        status: "error",
+      };
+    }
+    if (previewQuery.data) {
+      return {
+        preview: previewQuery.data,
+        status: "ready",
+      };
+    }
+    return lastPreview ? { preview: lastPreview, status: "ready" } : { status: "idle" };
+  }, [
+    configuration,
+    enabled,
+    lastPreview,
+    liveKey,
+    previewQuery.data,
+    previewQuery.error,
+    previewQuery.isError,
+    previewQuery.isFetching,
+    slowFetchKey,
+  ]);
 
   return { handleRetry, previewState: activeState };
 }

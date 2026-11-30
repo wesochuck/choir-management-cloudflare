@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import { describe, expect, it, vi, beforeEach } from "vitest";
@@ -11,6 +11,7 @@ import type {
 } from "@choir/contracts";
 import { organizationProfileSchema } from "@choir/contracts";
 import type * as BrowserApi from "../api";
+import { renderWithQueryClient as render } from "../shared/queryTestUtils";
 import { OrganizationInvitations } from "./OrganizationInvitations";
 
 vi.mock("../api", async (importOriginal) => {

@@ -38,8 +38,13 @@ const initialAttendance: readonly OrganizationAttendanceRow[] = [
 ];
 
 describe("RSVP TanStack Query hooks & cache updates", () => {
-  it("useRsvpBootstrapQuery uses canonical queryKeys.organization.rsvpBootstrap", () => {
-    expect(queryKeys.organization.rsvpBootstrap).toEqual(["organization", "rsvp", "bootstrap"]);
+  it("useRsvpBootstrapQuery composes canonical shared core query keys", () => {
+    expect(queryKeys.organization.events).toEqual(["organization", "events"]);
+    expect(queryKeys.organization.profiles).toEqual(["organization", "profiles"]);
+    expect(queryKeys.organization.rosterConfiguration).toEqual([
+      "organization",
+      "roster-configuration",
+    ]);
   });
 
   it("useEventAttendanceQuery uses canonical queryKeys.organization.attendance", () => {

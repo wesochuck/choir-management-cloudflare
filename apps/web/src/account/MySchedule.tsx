@@ -2,9 +2,11 @@ import { OrganizationFeatureIcon } from "./organizationFeatures/OrganizationFeat
 import type { SingerEvent, SingerEventsResponse } from "@choir/contracts";
 import { normalizeSetListDuration } from "@choir/domain";
 import { Dialog, DialogClose } from "@choir/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AuthApiError, getMySchedule, getMemberPracticeLink, setMyEventRsvp } from "../api";
+import { queryKeys } from "../api/queryKeys";
 import { MemberEventCard } from "./MemberEventCard";
 import { CalendarSubscription } from "./CalendarSubscription";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
@@ -608,44 +610,41 @@ export function MySchedule({
     message: string;
   } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const [declineEvent, setDeclineEvent] = useState<SingerEvent | null>(null);
   const [declineNote, setDeclineNote] = useState("");
-  const [state, setState] = useState<ScheduleState>({ status: "loading" });
   const [showPastEvents, setShowPastEvents] = useState(false);
+
+  const scheduleQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => getMySchedule(signal, showPastEvents),
+    queryKey: [...queryKeys.organization.mySchedule, showPastEvents] as const,
+  });
+
+  const state: ScheduleState = useMemo(() => {
+    if (scheduleQuery.isError) {
+      return {
+        status:
+          scheduleQuery.error instanceof AuthApiError && scheduleQuery.error.status === 404
+            ? "missing"
+            : "error",
+      };
+    }
+    if (scheduleQuery.data !== undefined) {
+      return { ...scheduleQuery.data, status: "ready" };
+    }
+    return { status: "loading" };
+  }, [scheduleQuery.data, scheduleQuery.error, scheduleQuery.isError]);
 
   const loadSchedule = useCallback(
     async (past = showPastEvents): Promise<void> => {
       if (!enabled) return;
-      try {
-        const schedule = await getMySchedule(undefined, past);
-        setState({ ...schedule, status: "ready" });
-      } catch (error: unknown) {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-        setState({
-          status: error instanceof AuthApiError && error.status === 404 ? "missing" : "error",
-        });
-      }
-    },
-    [enabled, showPastEvents],
-  );
-
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    getMySchedule(controller.signal, showPastEvents)
-      .then((schedule) => {
-        setState({ ...schedule, status: "ready" });
-      })
-      .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-        setState({
-          status: error instanceof AuthApiError && error.status === 404 ? "missing" : "error",
-        });
+      await queryClient.invalidateQueries({
+        queryKey: [...queryKeys.organization.mySchedule, past],
       });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled, showPastEvents]);
+    },
+    [enabled, queryClient, showPastEvents],
+  );
 
   useEffect(() => {
     if (!enabled) return;
@@ -668,7 +667,6 @@ export function MySchedule({
 
   function togglePastEvents(includePast: boolean): void {
     setShowPastEvents(includePast);
-    setState({ status: "loading" });
   }
 
   async function changeRsvp(

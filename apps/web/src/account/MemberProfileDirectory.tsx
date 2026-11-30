@@ -1,10 +1,12 @@
 import type { MemberProfile, OrganizationDirectoryProfile } from "@choir/contracts";
-import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useState } from "react";
 
 import {
   AuthApiError,
   getMemberProfile,
   listOrganizationDirectory,
+  queryKeys,
   requestMemberEmailChange,
   updateMemberProfile,
 } from "../api";
@@ -51,9 +53,57 @@ function MemberProfileEditor({
   readonly onSaved: () => void;
 }) {
   const { partLabel } = useOrganizationTerminology();
-  const [state, setState] = useState<ProfileState>({ status: "loading" });
-  const [initialDraft, setInitialDraft] = useState<ProfileDraft | null>(null);
-  const [email, setEmail] = useState("");
+  const queryClient = useQueryClient();
+  const profileQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => getMemberProfile(signal),
+    queryKey: [...queryKeys.organization.directory, "self"] as const,
+  });
+
+  const state: ProfileState = useMemo(() => {
+    if (profileQuery.isError) {
+      return {
+        status:
+          profileQuery.error instanceof AuthApiError && profileQuery.error.status === 404
+            ? "missing"
+            : "error",
+      };
+    }
+    if (profileQuery.data !== undefined) {
+      return { profile: profileQuery.data, status: "ready" };
+    }
+    return { status: "loading" };
+  }, [profileQuery.data, profileQuery.error, profileQuery.isError]);
+
+  const setState = useCallback(
+    (updater: (current: ProfileState) => ProfileState) => {
+      const next = updater(state);
+      if (next.status === "ready") {
+        queryClient.setQueryData([...queryKeys.organization.directory, "self"], next.profile);
+      }
+    },
+    [queryClient, state],
+  );
+
+  const initialDraft: ProfileDraft | null = useMemo(
+    () =>
+      profileQuery.data
+        ? {
+            displayName: profileQuery.data.displayName,
+            phone: profileQuery.data.phone,
+            receiveOtherEventReminders: profileQuery.data.receiveOtherEventReminders,
+            receivePerformanceReminders: profileQuery.data.receivePerformanceReminders,
+            receiveRehearsalReminders: profileQuery.data.receiveRehearsalReminders,
+            showEmailInDirectory: profileQuery.data.showEmailInDirectory,
+            showInDirectory: profileQuery.data.showInDirectory,
+            showPhoneInDirectory: profileQuery.data.showPhoneInDirectory,
+          }
+        : null,
+    [profileQuery.data],
+  );
+
+  const [emailOverride, setEmail] = useState<string | null>(null);
+  const email = emailOverride ?? profileQuery.data?.email ?? "";
   const [emailBusy, setEmailBusy] = useState(false);
   const [emailMessage, setEmailMessage] = useState<EmailChangeMessage>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -84,6 +134,10 @@ function MemberProfileEditor({
             }
           : current,
       );
+      void queryClient.invalidateQueries({
+        exact: true,
+        queryKey: queryKeys.organization.directory,
+      });
       setMessage("Your Organization Profile was updated.");
       onSaved();
     },
@@ -102,37 +156,6 @@ function MemberProfileEditor({
       };
     },
   });
-
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    getMemberProfile(controller.signal)
-      .then((profile) => {
-        setState({ profile, status: "ready" });
-        setEmail(profile.email);
-        setInitialDraft({
-          displayName: profile.displayName,
-          phone: profile.phone,
-          receiveOtherEventReminders: profile.receiveOtherEventReminders,
-          receivePerformanceReminders: profile.receivePerformanceReminders,
-          receiveRehearsalReminders: profile.receiveRehearsalReminders,
-          showInDirectory: profile.showInDirectory,
-          showEmailInDirectory: profile.showEmailInDirectory,
-          showPhoneInDirectory: profile.showPhoneInDirectory,
-        });
-      })
-      .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-        setState(
-          error instanceof AuthApiError && error.status === 404
-            ? { status: "missing" }
-            : { status: "error" },
-        );
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled]);
 
   async function requestEmailChange(): Promise<void> {
     if (state.status !== "ready") return;
@@ -209,10 +232,10 @@ function MemberProfileEditor({
           <ProfilePhotoEditor
             profile={state.profile}
             onChanged={(photoFileId) => {
-              setState({
+              setState(() => ({
                 profile: { ...state.profile, photoFileId },
                 status: "ready",
-              });
+              }));
               onSaved();
             }}
           />
@@ -406,7 +429,20 @@ function Directory({
   readonly revision: number;
 }) {
   const { partLabel, partLabelPlural } = useOrganizationTerminology();
-  const [state, setState] = useState<DirectoryState>({ status: "loading" });
+  const directoryQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => listOrganizationDirectory(signal),
+    queryKey: [...queryKeys.organization.directory, revision] as const,
+  });
+  const state: DirectoryState = useMemo(
+    () =>
+      directoryQuery.isError
+        ? { status: "error" }
+        : directoryQuery.data !== undefined
+          ? { profiles: directoryQuery.data, status: "ready" }
+          : { status: "loading" },
+    [directoryQuery.data, directoryQuery.isError],
+  );
   const [search, setSearch] = useState("");
   const [voicePart, setVoicePart] = useState("");
   const [viewerPhoto, setViewerPhoto] = useState<{ displayName: string; src: string } | null>(null);
@@ -415,23 +451,6 @@ function Directory({
     ((href: string) => {
       window.location.assign(href);
     });
-
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    listOrganizationDirectory(controller.signal)
-      .then((profiles) => {
-        setState({ profiles, status: "ready" });
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) {
-          setState({ status: "error" });
-        }
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled, revision]);
 
   const voiceParts = useMemo(
     () =>

@@ -1,7 +1,8 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ModuleState } from "@choir/contracts";
 import { getOrganizationModuleState, saveSetupProgress } from "../../api";
+import { renderWithQueryClient as render } from "../../shared/queryTestUtils";
 import { ModuleSettingsView } from "../ModuleSettingsView";
 import { organizationModuleContext } from "./moduleStateContext";
 import { useOrganizationModuleState } from "./useOrganizationModuleState";

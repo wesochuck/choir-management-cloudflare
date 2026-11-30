@@ -1,7 +1,13 @@
 import type { PlatformOrganizationSummary } from "@choir/contracts";
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useState } from "react";
 
-import { AuthApiError, listPlatformOrganizations, provisionOrganization } from "../../../api";
+import {
+  AuthApiError,
+  listPlatformOrganizations,
+  provisionOrganization,
+  queryKeys,
+} from "../../../api";
 import { FleetSchemaPreparation } from "./FleetSchemaPreparation";
 import { PlatformOrganizationDomains } from "./OrganizationDomains";
 import { StripeConnectRecovery } from "./StripeConnectRecovery";
@@ -13,33 +19,47 @@ import {
 } from "./shared";
 
 export function OrganizationDirectory() {
+  const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [directory, setDirectory] = useState<DirectoryState>({ status: "loading" });
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [recoveryOrganizationId, setRecoveryOrganizationId] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    const abortController = new AbortController();
-    listPlatformOrganizations(null, abortController.signal)
-      .then((result) => {
-        setDirectory({
-          nextCursor: result.nextCursor,
-          organizations: result.organizations,
-          status: "ready",
-        });
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) {
-          setDirectory({ status: "error" });
-        }
-      });
-    return () => {
-      abortController.abort();
-    };
-  }, []);
+  const directoryQuery = useQuery({
+    queryFn: ({ signal }) => listPlatformOrganizations(null, signal),
+    queryKey: queryKeys.platform.organizations,
+  });
+
+  const directory: DirectoryState = useMemo(() => {
+    if (directoryQuery.isError) return { status: "error" };
+    if (directoryQuery.data !== undefined) {
+      return {
+        nextCursor: directoryQuery.data.nextCursor,
+        organizations: directoryQuery.data.organizations,
+        status: "ready",
+      };
+    }
+    return { status: "loading" };
+  }, [directoryQuery.data, directoryQuery.isError]);
+
+  const setDirectory = useCallback(
+    (action: DirectoryState | ((current: DirectoryState) => DirectoryState)) => {
+      const next = typeof action === "function" ? action(directory) : action;
+      if (next.status === "ready") {
+        queryClient.setQueryData<Awaited<ReturnType<typeof listPlatformOrganizations>>>(
+          queryKeys.platform.organizations,
+          (current) => ({
+            nextCursor: next.nextCursor,
+            organizations: [...next.organizations],
+            requestId: current?.requestId ?? "",
+          }),
+        );
+      }
+    },
+    [directory, queryClient],
+  );
 
   async function loadMore() {
     if (directory.status !== "ready" || !directory.nextCursor) {

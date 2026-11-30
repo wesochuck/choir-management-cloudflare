@@ -175,7 +175,7 @@ describe("EventsPage RSVP deep-link and returnTo round-trip", () => {
       );
     });
     expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: queryKeys.organization.rsvpBootstrap,
+      queryKey: queryKeys.organization.events,
     });
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: queryKeys.organization.attendance(perfId),

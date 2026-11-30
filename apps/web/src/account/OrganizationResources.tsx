@@ -1,7 +1,10 @@
 import type { OrganizationResource, OrganizationResourceRequest } from "@choir/contracts";
 import { DataTable, Dialog, DialogClose, useConfirmation } from "@choir/ui";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type DragEvent,
@@ -15,6 +18,7 @@ import {
   deleteOrganizationResource,
   deletePrivateOrganizationFile,
   listOrganizationResources,
+  queryKeys,
   reorderOrganizationResources,
   updateOrganizationResource,
   uploadPrivateOrganizationFile,
@@ -95,6 +99,36 @@ function resourceRowClassName(options: {
   return classes.join(" ");
 }
 
+function useOrganizationResourcesData(enabled: boolean) {
+  const queryClient = useQueryClient();
+  const resourcesQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => listOrganizationResources(signal),
+    queryKey: queryKeys.organization.resources,
+  });
+  const resources = useMemo(() => resourcesQuery.data ?? [], [resourcesQuery.data]);
+  const loading = enabled && resourcesQuery.isLoading;
+  const loadError = resourcesQuery.error ? message(resourcesQuery.error) : null;
+  const setResources = useCallback(
+    (
+      action:
+        | readonly OrganizationResource[]
+        | ((current: readonly OrganizationResource[]) => readonly OrganizationResource[]),
+    ) => {
+      queryClient.setQueryData<OrganizationResource[]>(
+        queryKeys.organization.resources,
+        (current) => {
+          const existing = current ?? [];
+          const next = typeof action === "function" ? action(existing) : action;
+          return [...next];
+        },
+      );
+    },
+    [queryClient],
+  );
+  return { loadError, loading, resources, setResources };
+}
+
 export function OrganizationResources({
   enabled,
   manager,
@@ -102,15 +136,15 @@ export function OrganizationResources({
   readonly enabled: boolean;
   readonly manager: boolean;
 }) {
-  const [resources, setResources] = useState<readonly OrganizationResource[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { loadError, loading, resources, setResources } = useOrganizationResourcesData(enabled);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingResource, setEditingResource] = useState<OrganizationResource | null>(null);
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setError] = useState<string | null>(null);
+  const error = actionError ?? loadError;
   const [success, setSuccess] = useState<string | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverBoundary, setDragOverBoundary] = useState<number | null>(null);
@@ -152,25 +186,6 @@ export function OrganizationResources({
     setSuccess(null);
     setDialogOpen(true);
   }
-
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    listOrganizationResources(controller.signal)
-      .then((items) => {
-        setResources(items);
-        setLoading(false);
-      })
-      .catch((failure: unknown) => {
-        if (!controller.signal.aborted) {
-          setError(message(failure));
-          setLoading(false);
-        }
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled]);
 
   useEffect(() => {
     return () => {

@@ -111,11 +111,9 @@ function createTestQueryClient() {
 describe("RsvpManagerPage rendering & error decoupling", () => {
   it("renders roster view successfully when bootstrap and attendance succeed", () => {
     const queryClient = createTestQueryClient();
-    queryClient.setQueryData(queryKeys.organization.rsvpBootstrap, {
-      events: mockEvents,
-      profiles: mockProfiles,
-      roster: mockRoster,
-    });
+    queryClient.setQueryData(queryKeys.organization.events, mockEvents);
+    queryClient.setQueryData(queryKeys.organization.profiles, mockProfiles);
+    queryClient.setQueryData(queryKeys.organization.rosterConfiguration, mockRoster);
     queryClient.setQueryData(queryKeys.organization.attendance(eventId1), mockAttendance);
     queryClient.setQueryData(queryKeys.organization.rsvpHistory(eventId1), mockHistory);
 
@@ -133,11 +131,9 @@ describe("RsvpManagerPage rendering & error decoupling", () => {
 
   it("renders roster view normally when history query fails (decoupled error state)", () => {
     const queryClient = createTestQueryClient();
-    queryClient.setQueryData(queryKeys.organization.rsvpBootstrap, {
-      events: mockEvents,
-      profiles: mockProfiles,
-      roster: mockRoster,
-    });
+    queryClient.setQueryData(queryKeys.organization.events, mockEvents);
+    queryClient.setQueryData(queryKeys.organization.profiles, mockProfiles);
+    queryClient.setQueryData(queryKeys.organization.rosterConfiguration, mockRoster);
     queryClient.setQueryData(queryKeys.organization.attendance(eventId1), mockAttendance);
 
     const historyQuery = queryClient.getQueryCache().build(queryClient, {
@@ -168,11 +164,9 @@ describe("RsvpManagerPage rendering & error decoupling", () => {
 
   it("displays error notice when attendance fails", () => {
     const queryClient = createTestQueryClient();
-    queryClient.setQueryData(queryKeys.organization.rsvpBootstrap, {
-      events: mockEvents,
-      profiles: mockProfiles,
-      roster: mockRoster,
-    });
+    queryClient.setQueryData(queryKeys.organization.events, mockEvents);
+    queryClient.setQueryData(queryKeys.organization.profiles, mockProfiles);
+    queryClient.setQueryData(queryKeys.organization.rosterConfiguration, mockRoster);
 
     const attendanceQuery = queryClient.getQueryCache().build(queryClient, {
       queryKey: queryKeys.organization.attendance(eventId1),

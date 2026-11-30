@@ -354,7 +354,6 @@ export function EventsPage({
         await deletePrivateOrganizationFile(previousGraphicId).catch(() => undefined);
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.organization.events });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.rsvpBootstrap });
       if (editingId) {
         void queryClient.invalidateQueries({
           queryKey: queryKeys.organization.attendance(saved.id),
@@ -400,7 +399,6 @@ export function EventsPage({
         (current ?? []).filter((candidate) => candidate.id !== archiveCandidate.id),
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.organization.events });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.rsvpBootstrap });
       setArchiveCandidate(null);
       setSuccess("Event archived.");
     } catch (archiveError: unknown) {
@@ -429,7 +427,6 @@ export function EventsPage({
         ),
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.organization.events });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.rsvpBootstrap });
       setCancelCandidate(null);
       setSuccess("Event canceled.");
     } catch (cancelError: unknown) {
@@ -516,7 +513,6 @@ export function EventsPage({
         ),
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.organization.events });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.rsvpBootstrap });
       setBulkRehearsalOpen(false);
       setSuccess(`${String(created.length)} rehearsals created leading up to ${target.title}.`);
     } catch (bulkError: unknown) {

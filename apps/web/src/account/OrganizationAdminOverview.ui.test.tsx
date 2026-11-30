@@ -1,9 +1,10 @@
 import { moduleIdSchema } from "@choir/contracts";
 import type { ModuleState, OrganizationAuthStatusResponse } from "@choir/contracts";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getOrganizationDashboardSummary, listOrganizationAuditions } from "../api";
+import { renderWithQueryClient as render } from "../shared/queryTestUtils";
 import { OrganizationAdminOverview } from "./OrganizationAdminOverview";
 import { organizationModuleContext } from "./organizationFeatures/moduleStateContext";
 import { organizationTerminologyContext } from "./organizationTerminologyContext";

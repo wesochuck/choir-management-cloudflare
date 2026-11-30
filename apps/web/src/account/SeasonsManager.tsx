@@ -1,18 +1,22 @@
-import type { Season } from "@choir/contracts";
+import type { DuesRecord, Season } from "@choir/contracts";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@choir/ui";
-import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useState } from "react";
 
 import {
   activateOrganizationSeason,
   createOrganizationSeason,
   deleteOrganizationSeason,
-  getOrganizationCalendarSettings,
   listOrganizationDues,
-  listOrganizationProfiles,
   listOrganizationSeasons,
+  queryKeys,
   refundOrganizationDues,
   updateOrganizationSeason,
 } from "../api";
+import {
+  organizationCalendarSettingsQueryOptions,
+  organizationProfilesQueryOptions,
+} from "./hooks/organizationQueries";
 import { DeleteSeasonDialog } from "./components/SeasonsManager/DeleteSeasonDialog";
 import { DuesTab } from "./components/SeasonsManager/DuesTab";
 import { SeasonDialog } from "./components/SeasonsManager/SeasonDialog";
@@ -36,9 +40,70 @@ export function SeasonsManager({
   readonly enabled: boolean;
   readonly onOpenProfile: (profileId: string) => void;
 }) {
-  const [seasonState, setSeasonState] = useState<SeasonState>({ status: "loading" });
-  const [duesState, setDuesState] = useState<DuesState>({ status: "loading" });
-  const [profilesState, setProfilesState] = useState<ProfilesState>({ status: "loading" });
+  const queryClient = useQueryClient();
+  const calendarQuery = useQuery({ ...organizationCalendarSettingsQueryOptions(), enabled });
+  const seasonsQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => listOrganizationSeasons(signal),
+    queryKey: queryKeys.organization.seasons,
+  });
+  const duesQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => listOrganizationDues(signal),
+    queryKey: queryKeys.organization.dues,
+  });
+  const profilesQuery = useQuery({ ...organizationProfilesQueryOptions(), enabled });
+
+  const timezone = calendarQuery.data?.timezone ?? "UTC";
+  const seasonState: SeasonState = useMemo(
+    () =>
+      seasonsQuery.isError
+        ? { status: "error" }
+        : seasonsQuery.data !== undefined
+          ? { seasons: seasonsQuery.data, status: "ready" }
+          : { status: "loading" },
+    [seasonsQuery.data, seasonsQuery.isError],
+  );
+  const duesState: DuesState = useMemo(
+    () =>
+      duesQuery.isError
+        ? { status: "error" }
+        : duesQuery.data !== undefined
+          ? { dues: duesQuery.data, status: "ready" }
+          : { status: "loading" },
+    [duesQuery.data, duesQuery.isError],
+  );
+  const profilesState: ProfilesState = useMemo(
+    () =>
+      profilesQuery.isError
+        ? { status: "error" }
+        : profilesQuery.data !== undefined
+          ? { profiles: profilesQuery.data, status: "ready" }
+          : { status: "loading" },
+    [profilesQuery.data, profilesQuery.isError],
+  );
+
+  const setSeasonState = useCallback(
+    (updater: (current: SeasonState) => SeasonState) => {
+      const next = updater(seasonState);
+      if (next.status === "ready") {
+        queryClient.setQueryData<Season[]>(queryKeys.organization.seasons, [...next.seasons]);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.organization.myDues });
+      }
+    },
+    [queryClient, seasonState],
+  );
+  const setDuesState = useCallback(
+    (updater: (current: DuesState) => DuesState) => {
+      const next = updater(duesState);
+      if (next.status === "ready") {
+        queryClient.setQueryData<DuesRecord[]>(queryKeys.organization.dues, [...next.dues]);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.organization.myDues });
+      }
+    },
+    [duesState, queryClient],
+  );
+
   const [confirmSeason, setConfirmSeason] = useState<Season | null>(null);
   const [editingSeason, setEditingSeason] = useState<Season | null>(null);
   const [seasonDialogOpen, setSeasonDialogOpen] = useState(false);
@@ -50,49 +115,6 @@ export function SeasonsManager({
   const [message, setMessage] = useState<string | null>(null);
   const [tab, setTab] = useState<"settings" | "dues">("dues");
   const [selectedDuesSeasonId, setSelectedDuesSeasonId] = useState<string | null>(null);
-  const [timezone, setTimezone] = useState("UTC");
-
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    getOrganizationCalendarSettings(controller.signal)
-      .then(({ timezone: nextTimezone }) => {
-        setTimezone(nextTimezone);
-      })
-      .catch(() => {
-        // Keep UTC as a safe fallback while the rest of the manager loads.
-      });
-    listOrganizationSeasons(controller.signal)
-      .then((seasons) => {
-        setSeasonState({ seasons, status: "ready" });
-      })
-      .catch((loadError: unknown) => {
-        if (!(loadError instanceof DOMException && loadError.name === "AbortError")) {
-          setSeasonState({ status: "error" });
-        }
-      });
-    listOrganizationDues(controller.signal)
-      .then((dues) => {
-        setDuesState({ dues, status: "ready" });
-      })
-      .catch((loadError: unknown) => {
-        if (!(loadError instanceof DOMException && loadError.name === "AbortError")) {
-          setDuesState({ status: "error" });
-        }
-      });
-    listOrganizationProfiles(controller.signal)
-      .then((profiles) => {
-        setProfilesState({ profiles, status: "ready" });
-      })
-      .catch((loadError: unknown) => {
-        if (!(loadError instanceof DOMException && loadError.name === "AbortError")) {
-          setProfilesState({ status: "error" });
-        }
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled]);
 
   const profilesById = useMemo(
     () =>

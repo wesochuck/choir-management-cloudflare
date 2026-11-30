@@ -1,7 +1,8 @@
-import type { OrganizationSeatingChart, SingerEvent, SingerSeatingProfile } from "@choir/contracts";
-import { useEffect, useState } from "react";
+import type { SingerSeatingProfile } from "@choir/contracts";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 
-import { getMyEventSeating, getMySchedule } from "../api";
+import { getMyEventSeating, getMySchedule, queryKeys } from "../api";
 
 function seatDetail(
   profile: SingerSeatingProfile | null | undefined,
@@ -12,55 +13,53 @@ function seatDetail(
   return suggestion ?? `Seat ${String(seat + 1)}`;
 }
 
+function useSeatingFinderData(enabled: boolean, selectedEventId: string, selectedChartId: string) {
+  const scheduleQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => getMySchedule(signal),
+    queryKey: [...queryKeys.organization.mySchedule, false] as const,
+  });
+
+  const events = useMemo(
+    () => (scheduleQuery.data?.events ?? []).filter(({ type }) => type === "Performance"),
+    [scheduleQuery.data],
+  );
+  const eventId =
+    selectedEventId && events.some((event) => event.id === selectedEventId)
+      ? selectedEventId
+      : (events[0]?.id ?? "");
+
+  const seatingQuery = useQuery({
+    enabled: enabled && Boolean(eventId),
+    queryFn: ({ signal }) => getMyEventSeating(eventId, signal),
+    queryKey: queryKeys.organization.seatingCharts(eventId),
+  });
+
+  const charts = useMemo(() => seatingQuery.data?.charts ?? [], [seatingQuery.data]);
+  const profiles = useMemo(() => seatingQuery.data?.profiles ?? [], [seatingQuery.data]);
+  const selfProfileId = seatingQuery.data?.selfProfileId ?? "";
+  const chartId =
+    selectedChartId && charts.some((chart) => chart.id === selectedChartId)
+      ? selectedChartId
+      : (charts[0]?.id ?? "");
+
+  const error = scheduleQuery.isError
+    ? "Your seating schedule could not be loaded."
+    : seatingQuery.isError
+      ? "Seating is available only after you are added to this performance roster."
+      : null;
+
+  return { chartId, charts, error, eventId, events, profiles, selfProfileId };
+}
+
 export function SeatingFinder({ enabled }: { readonly enabled: boolean }) {
-  const [events, setEvents] = useState<readonly SingerEvent[]>([]);
-  const [eventId, setEventId] = useState("");
-  const [charts, setCharts] = useState<readonly OrganizationSeatingChart[]>([]);
-  const [chartId, setChartId] = useState("");
-  const [profiles, setProfiles] = useState<readonly SingerSeatingProfile[]>([]);
-  const [selfProfileId, setSelfProfileId] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    getMySchedule(controller.signal)
-      .then(({ events: schedule }) => {
-        const performances = schedule.filter(({ type }) => type === "Performance");
-        setEvents(performances);
-        const first = performances[0];
-        if (first) setEventId(first.id);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setError("Your seating schedule could not be loaded.");
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled]);
-
-  useEffect(() => {
-    if (!enabled || !eventId) return;
-    const controller = new AbortController();
-    getMyEventSeating(eventId, controller.signal)
-      .then((result) => {
-        setCharts(result.charts);
-        setProfiles(result.profiles);
-        setSelfProfileId(result.selfProfileId);
-        setChartId(result.charts[0]?.id ?? "");
-        setError(null);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setCharts([]);
-          setProfiles([]);
-          setError("Seating is available only after you are added to this performance roster.");
-        }
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled, eventId]);
+  const [selectedEventId, setEventId] = useState("");
+  const [selectedChartId, setChartId] = useState("");
+  const { chartId, charts, error, eventId, events, profiles, selfProfileId } = useSeatingFinderData(
+    enabled,
+    selectedEventId,
+    selectedChartId,
+  );
 
   if (!enabled) return null;
   const chart = charts.find(({ id }) => id === chartId) ?? charts[0] ?? null;

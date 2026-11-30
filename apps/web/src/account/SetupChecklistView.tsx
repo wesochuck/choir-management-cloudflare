@@ -1,8 +1,9 @@
 import type { SetupStatus } from "@choir/contracts";
 import { isSetupComplete } from "@choir/domain";
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 
 import { getSetupStatus } from "../api/setup";
+import { queryKeys } from "../api/queryKeys";
 
 import {
   OrganizationProviderStatus,
@@ -59,27 +60,19 @@ function stepLabel(step: SetupStep): string {
 }
 
 export function SetupChecklistView() {
-  const [checkState, setCheckState] = useState<CheckState>({ status: "loading" });
+  const setupQuery = useQuery({
+    queryFn: ({ signal }) => getSetupStatus(signal),
+    queryKey: queryKeys.organization.setupChecklist,
+  });
+  const checkState: CheckState = setupQuery.isError
+    ? { status: "error" }
+    : setupQuery.data !== undefined
+      ? { setup: setupQuery.data, status: "ready" }
+      : { status: "loading" };
   const stripeResult =
     typeof window === "undefined"
       ? null
       : new URLSearchParams(window.location.search).get("stripe");
-
-  useEffect(() => {
-    const controller = new AbortController();
-    getSetupStatus(controller.signal)
-      .then((setup) => {
-        setCheckState({ setup, status: "ready" });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setCheckState({ status: "error" });
-        }
-      });
-    return () => {
-      controller.abort();
-    };
-  }, []);
 
   if (checkState.status === "loading")
     return (

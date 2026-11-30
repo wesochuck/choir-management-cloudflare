@@ -3,10 +3,11 @@ import type {
   OrganizationEventRequest,
   OrganizationVenue,
 } from "@choir/contracts";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { SetStateAction } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithQueryClient as render } from "../../../shared/queryTestUtils";
 import { EventEditorDialog } from "./dialogs";
 import {
   eventStateWithPromotion,

@@ -260,6 +260,31 @@ function useTicketingPerformanceSelection(params: {
   };
 }
 
+function useDiscountCodesQuery(enabled: boolean, scanOnly: boolean, activeTab: TicketingTab) {
+  const queryClient = useQueryClient();
+  const discountCodesQuery = useQuery({
+    enabled: enabled && !scanOnly && activeTab === "discounts",
+    queryFn: ({ signal }) => listOrganizationDiscountCodes(signal),
+    queryKey: queryKeys.organization.discountCodes,
+  });
+  const discountCodes = useMemo(() => discountCodesQuery.data ?? [], [discountCodesQuery.data]);
+  const discountCodesLoading = discountCodesQuery.isLoading;
+  const discountCodesLoadError = discountCodesQuery.isError
+    ? "Discount codes could not be loaded."
+    : null;
+  const setDiscountCodes = useCallback(
+    (action: SetStateAction<readonly DiscountCode[]>) => {
+      queryClient.setQueryData<DiscountCode[]>(queryKeys.organization.discountCodes, (current) => {
+        const existing = current ?? [];
+        const next = typeof action === "function" ? action(existing) : action;
+        return [...next];
+      });
+    },
+    [queryClient],
+  );
+  return { discountCodes, discountCodesLoadError, discountCodesLoading, setDiscountCodes };
+}
+
 // This component coordinates three intentionally co-located manager tools and their shared state.
 export function TicketingManager({
   enabled,
@@ -321,9 +346,8 @@ export function TicketingManager({
   const [bundleGraphicFileId, setBundleGraphicFileId] = useState<string | null>(null);
   const [confirmationSaving, setConfirmationSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<TicketingTab>(initialTab);
-  const [discountCodes, setDiscountCodes] = useState<readonly DiscountCode[]>([]);
-  const [discountCodesLoading, setDiscountCodesLoading] = useState(false);
-  const [discountCodesLoadError, setDiscountCodesLoadError] = useState<string | null>(null);
+  const { discountCodes, discountCodesLoadError, discountCodesLoading, setDiscountCodes } =
+    useDiscountCodesQuery(enabled, scanOnly, activeTab);
   const [discountDialogOpen, setDiscountDialogOpen] = useState(false);
   const [editingDiscountCodeId, setEditingDiscountCodeId] = useState<string | null>(null);
   const [discountDraft, setDiscountDraft] = useState<DiscountDraft>(EMPTY_DISCOUNT_DRAFT);
@@ -335,31 +359,7 @@ export function TicketingManager({
   function selectTicketingTab(value: TicketingTab): void {
     clearScopedNoticeWhenLeavingTab(value);
     setActiveTab(value);
-    if (value === "discounts") {
-      setDiscountCodesLoading(true);
-      setDiscountCodesLoadError(null);
-    }
   }
-
-  useEffect(() => {
-    if (!enabled || scanOnly || activeTab !== "discounts") return;
-    const controller = new AbortController();
-    void listOrganizationDiscountCodes(controller.signal)
-      .then((codes) => {
-        if (!controller.signal.aborted) setDiscountCodes(codes);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setDiscountCodesLoadError("Discount codes could not be loaded.");
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setDiscountCodesLoading(false);
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [activeTab, enabled, scanOnly]);
 
   const refreshOrders = useCallback(async () => {
     setRefreshingOrders(true);

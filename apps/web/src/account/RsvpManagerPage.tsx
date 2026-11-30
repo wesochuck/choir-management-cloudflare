@@ -175,7 +175,7 @@ export function RsvpManagerPage({
     },
     onSaved: () => {
       setFeedback({ type: "success", message: "Profile updated." });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.rsvpBootstrap });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.profiles });
       if (eventId) invalidateRsvpForEvent(eventId);
     },
     rosterConfiguration: state.status === "ready" ? state.roster : undefined,

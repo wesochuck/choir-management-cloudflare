@@ -1,9 +1,10 @@
 import type { OrganizationResource } from "@choir/contracts";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as api from "../api";
+import { renderWithQueryClient as render } from "../shared/queryTestUtils";
 import { OrganizationResources } from "./OrganizationResources";
 
 vi.mock("../api", async (importOriginal) => {

@@ -1,5 +1,6 @@
 import { LoudnessAnalysisPanel } from "./loudness/LoudnessAnalysisPanel";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useState } from "react";
 import type { OrganizationMusicLibrarySettings, OrganizationMusicPiece } from "@choir/contracts";
 import { NumberInput, DataTable, type DataTableColumn, useConfirmation } from "@choir/ui";
 import {
@@ -7,13 +8,14 @@ import {
   batchAddOrganizationMusicGenres,
   deleteOrganizationMusicGenre,
   getOrganizationMusicLibrarySettings,
-  listOrganizationMusic,
+  queryKeys,
   renameOrganizationMusicGenre,
   updateOrganizationMusicLibrarySettings,
 } from "../api";
 import { usePersistedDraft } from "../persistence";
 import { AppLink } from "./components/AuthenticatedShell/navigation";
 import { genreKey, uniqueGenreLabels } from "./components/MusicCatalog/utils";
+import { organizationMusicQueryOptions } from "./hooks/organizationQueries";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
 
 interface MusicCatalogSettingsProps {
@@ -450,6 +452,49 @@ function MusicGenreSettingsSection({
   );
 }
 
+function useMusicLibrarySettingsData(enabled: boolean) {
+  const queryClient = useQueryClient();
+  const settingsQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => getOrganizationMusicLibrarySettings(signal),
+    queryKey: queryKeys.organization.musicLibrarySettings,
+  });
+  const musicQuery = useQuery({ ...organizationMusicQueryOptions(), enabled });
+
+  const initialSettings = settingsQuery.data ?? null;
+  const pieces = useMemo(() => musicQuery.data ?? [], [musicQuery.data]);
+  const loading = enabled && (settingsQuery.isLoading || musicQuery.isLoading);
+  const queryError = settingsQuery.error ?? musicQuery.error;
+  const loadError = queryError
+    ? queryError instanceof AuthApiError
+      ? queryError.message
+      : "Music library settings could not be loaded."
+    : null;
+
+  const setInitialSettings = useCallback(
+    (next: OrganizationMusicLibrarySettings) => {
+      queryClient.setQueryData(queryKeys.organization.musicLibrarySettings, next);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.musicLibrarySettings });
+    },
+    [queryClient],
+  );
+
+  const setPieces = useCallback(
+    (
+      updater: (current: readonly OrganizationMusicPiece[]) => readonly OrganizationMusicPiece[],
+    ) => {
+      queryClient.setQueryData<OrganizationMusicPiece[]>(
+        queryKeys.organization.music,
+        (current) => [...updater(current ?? [])],
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.music });
+    },
+    [queryClient],
+  );
+
+  return { initialSettings, loadError, loading, pieces, setInitialSettings, setPieces };
+}
+
 export function MusicLibrarySettingsPage({
   enabled,
   navigate,
@@ -457,16 +502,15 @@ export function MusicLibrarySettingsPage({
   readonly enabled: boolean;
   readonly navigate: (href: string) => void;
 }) {
-  const [initialSettings, setInitialSettings] = useState<OrganizationMusicLibrarySettings | null>(
-    null,
-  );
-  const [pieces, setPieces] = useState<readonly OrganizationMusicPiece[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { initialSettings, loadError, loading, pieces, setInitialSettings, setPieces } =
+    useMusicLibrarySettingsData(enabled);
   const [genreBusy, setGenreBusy] = useState<string | null>(null);
   const [pendingGenres, setPendingGenres] = useState<readonly string[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const { confirm: requestConfirmation, confirmationDialog } = useConfirmation();
+
+  const error = actionError ?? loadError;
 
   const {
     draft: settings,
@@ -481,38 +525,13 @@ export function MusicLibrarySettingsPage({
       ...item,
       publisherSearchTemplate: item.publisherSearchTemplate.trim(),
     }),
-    onSaveSuccess: () => {
+    onSaveSuccess: (saved) => {
+      setInitialSettings(saved);
       setSuccess("Music library settings saved.");
     },
     resourceKey: "organization-music-library-settings",
     save: updateOrganizationMusicLibrarySettings,
   });
-
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    Promise.all([
-      getOrganizationMusicLibrarySettings(controller.signal),
-      listOrganizationMusic(controller.signal),
-    ])
-      .then(([loaded, catalog]) => {
-        setInitialSettings(loaded);
-        setPieces(catalog);
-        setLoading(false);
-      })
-      .catch((caught: unknown) => {
-        if (caught instanceof DOMException && caught.name === "AbortError") return;
-        setError(
-          caught instanceof AuthApiError
-            ? caught.message
-            : "Music library settings could not be loaded.",
-        );
-        setLoading(false);
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [enabled]);
 
   const genreCounts = useMemo(() => {
     const counts = new Map<string, number>();

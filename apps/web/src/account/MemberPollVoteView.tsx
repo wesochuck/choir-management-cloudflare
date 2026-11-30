@@ -1,7 +1,8 @@
 import type { PublicPollDetailsResponse } from "@choir/contracts";
-import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 
-import { getPublicPollDetails, submitPublicPollVote } from "../api";
+import { getPublicPollDetails, queryKeys, submitPublicPollVote } from "../api";
 import { PollForm } from "../public/PublicPollView";
 
 type PollDetails = PublicPollDetailsResponse;
@@ -25,6 +26,61 @@ function formatExpiry(iso: string): string {
   });
 }
 
+function derivePollViewStatus(
+  token: string | null,
+  pollId: string,
+  isError: boolean,
+  data: PollDetails | undefined,
+): ViewStatus {
+  if (!token) return { type: "no_token" };
+  if (isError) return { type: "not_found" };
+  if (data === undefined) return { type: "loading" };
+  if (pollId && data.pollId !== pollId) {
+    return { message: "The poll link does not match the requested poll ID.", type: "not_found" };
+  }
+  return { details: data, type: "ready" };
+}
+
+function useMemberPollVoteState({
+  enabled,
+  pollId,
+  search,
+}: {
+  readonly enabled: boolean;
+  readonly pollId: string;
+  readonly search: string;
+}) {
+  const token = useMemo(() => {
+    const rawSearch = search ? search : typeof window !== "undefined" ? window.location.search : "";
+    return new URLSearchParams(rawSearch).get("token")?.trim() ?? null;
+  }, [search]);
+
+  const [submissionState, setSubmissionState] = useState<
+    | { readonly type: "ready"; readonly details: PollDetails }
+    | { readonly type: "submitting"; readonly details: PollDetails }
+    | {
+        readonly type: "submit_error";
+        readonly details: PollDetails;
+        readonly errorMessage: string;
+      }
+    | { readonly type: "submitted"; readonly details: PollDetails }
+    | null
+  >(null);
+
+  const pollQuery = useQuery({
+    enabled: enabled && Boolean(token),
+    queryFn: ({ signal }) => getPublicPollDetails(token ?? "", signal),
+    queryKey: [...queryKeys.organization.memberPolls, token ?? ""] as const,
+  });
+
+  const status: ViewStatus = useMemo(
+    () => submissionState ?? derivePollViewStatus(token, pollId, pollQuery.isError, pollQuery.data),
+    [pollId, pollQuery.data, pollQuery.isError, submissionState, token],
+  );
+
+  return { pollQuery, setSubmissionState, status, token };
+}
+
 export function MemberPollVoteView({
   enabled,
   navigate,
@@ -36,56 +92,16 @@ export function MemberPollVoteView({
   readonly pollId: string;
   readonly search: string;
 }) {
-  const token = useMemo(() => {
-    const rawSearch = search ? search : typeof window !== "undefined" ? window.location.search : "";
-    return new URLSearchParams(rawSearch).get("token")?.trim() ?? null;
-  }, [search]);
-
-  const [status, setStatus] = useState<ViewStatus>(() => ({
-    type: token ? "loading" : "no_token",
-  }));
-
-  useEffect(() => {
-    if (!enabled || !token) return;
-    const controller = new AbortController();
-    getPublicPollDetails(token, controller.signal)
-      .then((details) => {
-        if (pollId && details.pollId !== pollId) {
-          setStatus({
-            message: "The poll link does not match the requested poll ID.",
-            type: "not_found",
-          });
-          return;
-        }
-        setStatus({ details, type: "ready" });
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        setStatus({ type: "not_found" });
-      });
-
-    return () => {
-      controller.abort();
-    };
-  }, [enabled, pollId, token]);
+  const { pollQuery, setSubmissionState, status, token } = useMemberPollVoteState({
+    enabled,
+    pollId,
+    search,
+  });
 
   const handleRetry = () => {
     if (!token) return;
-    setStatus({ type: "loading" });
-    getPublicPollDetails(token)
-      .then((details) => {
-        if (pollId && details.pollId !== pollId) {
-          setStatus({
-            message: "The poll link does not match the requested poll ID.",
-            type: "not_found",
-          });
-          return;
-        }
-        setStatus({ details, type: "ready" });
-      })
-      .catch(() => {
-        setStatus({ type: "not_found" });
-      });
+    setSubmissionState(null);
+    void pollQuery.refetch();
   };
 
   const handleSubmit = (optionIds: string[]) => {
@@ -93,10 +109,10 @@ export function MemberPollVoteView({
       return;
     }
     const details = status.details;
-    setStatus({ details, type: "submitting" });
+    setSubmissionState({ details, type: "submitting" });
     submitPublicPollVote(token, optionIds)
       .then(() => {
-        setStatus({
+        setSubmissionState({
           details: { ...details, responseOptionIds: optionIds },
           type: "submitted",
         });
@@ -106,7 +122,7 @@ export function MemberPollVoteView({
           err instanceof Error && err.message
             ? err.message
             : "Your vote could not be submitted. Please try again.";
-        setStatus({
+        setSubmissionState({
           details,
           errorMessage: message,
           type: "submit_error",
@@ -197,7 +213,7 @@ export function MemberPollVoteView({
               <button
                 className="button button--primary"
                 onClick={() => {
-                  setStatus({ details: currentStatus.details, type: "ready" });
+                  setSubmissionState({ details: currentStatus.details, type: "ready" });
                 }}
                 type="button"
               >

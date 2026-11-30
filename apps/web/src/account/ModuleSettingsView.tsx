@@ -1,8 +1,10 @@
 import { useOrganizationModules } from "./organizationFeatures/moduleStateContext";
 import type { ModuleState } from "@choir/contracts";
-import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 
 import { getOrganizationModuleState, saveSetupProgress } from "../api";
+import { queryKeys } from "../api/queryKeys";
 
 type ModulesState =
   | { readonly status: "error" }
@@ -20,29 +22,22 @@ const categoryLabels: Record<string, string> = {
 const categoryOrder = ["people", "events", "content", "finance", "insights"];
 
 export function ModuleSettingsView() {
+  const queryClient = useQueryClient();
   const shared = useOrganizationModules();
-  const [localModulesState, setModulesState] = useState<ModulesState>({ status: "loading" });
+  const modulesQuery = useQuery({
+    enabled: !shared,
+    queryFn: ({ signal }) => getOrganizationModuleState(signal),
+    queryKey: queryKeys.organization.modules,
+  });
+  const localModulesState: ModulesState = modulesQuery.isError
+    ? { status: "error" }
+    : modulesQuery.data !== undefined
+      ? { modules: modulesQuery.data, status: "ready" }
+      : { status: "loading" };
   const modulesState = shared?.snapshot ?? localModulesState;
   const [busyModuleId, setBusyModuleId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (shared) return;
-    const controller = new AbortController();
-    getOrganizationModuleState(controller.signal)
-      .then((modules) => {
-        setModulesState({ modules, status: "ready" });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setModulesState({ status: "error" });
-        }
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [shared]);
 
   async function toggleModule(moduleId: string, enabled: boolean) {
     setBusyModuleId(moduleId);
@@ -52,13 +47,8 @@ export function ModuleSettingsView() {
       const result = await saveSetupProgress({ step: "modules", data: { [moduleId]: enabled } });
       if (!result.saved) throw new Error("Module save was not acknowledged");
       shared?.confirmChange(moduleId, enabled);
-      setModulesState((current) =>
-        current.status === "ready"
-          ? {
-              modules: current.modules.map((m) => (m.id === moduleId ? { ...m, enabled } : m)),
-              status: "ready",
-            }
-          : current,
+      queryClient.setQueryData<ModuleState[]>(queryKeys.organization.modules, (current) =>
+        current ? current.map((m) => (m.id === moduleId ? { ...m, enabled } : m)) : current,
       );
       const mod =
         modulesState.status === "ready"

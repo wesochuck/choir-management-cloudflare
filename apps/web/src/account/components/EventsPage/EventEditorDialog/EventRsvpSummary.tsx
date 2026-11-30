@@ -1,12 +1,10 @@
-import type {
-  OrganizationAttendanceRow,
-  OrganizationEventRequest,
-  OrganizationProfile,
-} from "@choir/contracts";
-import { useEffect, useMemo, useState } from "react";
+import type { OrganizationEventRequest } from "@choir/contracts";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { isPerformer } from "@choir/domain";
 import { RsvpNotificationAction } from "../../RsvpManager/RsvpNotificationAction";
-import { listOrganizationEventAttendance, listOrganizationProfiles } from "../../../../api";
+import { listOrganizationEventAttendance, queryKeys } from "../../../../api";
+import { organizationProfilesQueryOptions } from "../../../hooks/organizationQueries";
 
 export interface EventRsvpSummaryProps {
   readonly editingId: string | null;
@@ -23,39 +21,21 @@ function ActiveEventRsvpSummary({
   staffingGoal,
   onNavigate,
 }: EventRsvpSummaryProps & { readonly editingId: string }) {
-  const [rows, setRows] = useState<readonly OrganizationAttendanceRow[]>([]);
-  const [profiles, setProfiles] = useState<readonly OrganizationProfile[]>([]);
-  const [state, setState] = useState<"error" | "loading" | "ready">("loading");
+  const attendanceQuery = useQuery({
+    queryFn: ({ signal }) => listOrganizationEventAttendance(editingId, signal),
+    queryKey: queryKeys.organization.attendance(editingId),
+    staleTime: 10_000,
+  });
+  const profilesQuery = useQuery(organizationProfilesQueryOptions());
 
-  useEffect(() => {
-    const controller = new AbortController();
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset state when editingId changes
-    setState("loading");
-
-    Promise.all([
-      listOrganizationEventAttendance(editingId, controller.signal),
-      listOrganizationProfiles(controller.signal),
-    ])
-      .then(([data, loadedProfiles]) => {
-        if (!controller.signal.aborted) {
-          setRows(data);
-          setProfiles(loadedProfiles);
-          setState("ready");
-        }
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
-          if (error instanceof DOMException && error.name === "AbortError") {
-            return;
-          }
-          setState("error");
-        }
-      });
-
-    return () => {
-      controller.abort();
-    };
-  }, [editingId]);
+  const rows = useMemo(() => attendanceQuery.data ?? [], [attendanceQuery.data]);
+  const profiles = useMemo(() => profilesQuery.data ?? [], [profilesQuery.data]);
+  const state: "error" | "loading" | "ready" =
+    attendanceQuery.isError || profilesQuery.isError
+      ? "error"
+      : attendanceQuery.data !== undefined && profilesQuery.data !== undefined
+        ? "ready"
+        : "loading";
 
   const profileById = useMemo(
     () => new Map(profiles.map((profile) => [profile.id, profile])),

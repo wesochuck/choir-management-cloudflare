@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { searchOrganization } from "../../../api/search";
+import { createQueryClientWrapper } from "../../../shared/queryTestUtils";
 import { useAdminSearch } from "./useAdminSearch";
 import type { OrganizationFeatureContext } from "../../organizationFeatures/types";
 vi.mock("../../../api/search", () => ({ searchOrganization: vi.fn() }));
@@ -29,7 +30,10 @@ describe("full Organization entity search survives registry migration", () => {
         href: category === "music" ? "/admin/library?pieceId=1" : `/admin/${category}?id=1`,
       };
       vi.mocked(searchOrganization).mockResolvedValue([entity]);
-      const { result, rerender } = renderHook((p) => useAdminSearch(p), { initialProps: props });
+      const { result, rerender } = renderHook((p) => useAdminSearch(p), {
+        initialProps: props,
+        wrapper: createQueryClientWrapper(),
+      });
       act(() => {
         result.current.setQuery(`${category}: Record`);
         result.current.setIncludeHidden(true);
@@ -37,6 +41,9 @@ describe("full Organization entity search survives registry migration", () => {
       expect(searchOrganization).not.toHaveBeenCalled();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(121);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
       });
       expect(searchOrganization).toHaveBeenCalledWith(
         { category, includeHidden: true, limit: 15, query: "Record" },
@@ -54,7 +61,11 @@ describe("full Organization entity search survives registry migration", () => {
     },
   );
   it("cancels on query change and close, ignores late responses, and retains settings/action local search", async () => {
-    const { result, rerender } = renderHook((p) => useAdminSearch(p), { initialProps: props });
+    vi.mocked(searchOrganization).mockImplementation(() => new Promise(() => undefined));
+    const { result, rerender } = renderHook((p) => useAdminSearch(p), {
+      initialProps: props,
+      wrapper: createQueryClientWrapper(),
+    });
     act(() => {
       result.current.setQuery("old");
     });
@@ -93,12 +104,18 @@ it("requeries an open entity search after a module is enabled, without changing 
     ...props,
     organizationContext: { ...context, modules: [{ id: "music_library", enabled: false }] },
   };
-  const { result, rerender } = renderHook((p) => useAdminSearch(p), { initialProps: disabled });
+  const { result, rerender } = renderHook((p) => useAdminSearch(p), {
+    initialProps: disabled,
+    wrapper: createQueryClientWrapper(),
+  });
   act(() => {
     result.current.setQuery("music: Mozart");
   });
   await act(async () => {
     await vi.advanceTimersByTimeAsync(121);
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
   });
   expect(result.current.results).toEqual([]);
   const entity = {
@@ -114,6 +131,9 @@ it("requeries an open entity search after a module is enabled, without changing 
   });
   await act(async () => {
     await vi.advanceTimersByTimeAsync(121);
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
   });
   expect(result.current.query).toBe("music: Mozart");
   expect(result.current.results).toContainEqual(entity);
