@@ -235,18 +235,6 @@ export function getActiveFileStateMap(state: ReviewState | undefined) {
   return new Map((state?.files ?? []).map((file) => [file.clientFileId, file]));
 }
 
-export function getGroupFileMap(group: GroupReviewItem | undefined) {
-  return new Map((group?.files ?? []).map((file) => [file.clientFileId, file]));
-}
-
-export function getOptionalGroupConflictAnalysis(
-  group: GroupReviewItem | undefined,
-  state: ReviewState | undefined,
-) {
-  if (!group || !state) return undefined;
-  return getGroupConflictAnalysis(group, state);
-}
-
 export function buildPartOptions(roster: OrganizationRosterConfiguration | null) {
   const options: { key: string; label: string }[] = [{ key: "tutti", label: "Tutti" }];
   const seen = new Set(["tutti", "accompaniment"]);
@@ -293,7 +281,7 @@ export function markReviewGroupAndAdvance(
   onAdvance();
 }
 
-function getGroupConflictAnalysis(group: GroupReviewItem, state: ReviewState) {
+export function getGroupConflictAnalysis(group: GroupReviewItem, state: ReviewState) {
   const filesById = new Map(group.files.map((file) => [file.clientFileId, file]));
   const conflicts = state.files.filter((file) => file.status === "conflict");
   const partCounts = new Map<string, number>();

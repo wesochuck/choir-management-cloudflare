@@ -1,37 +1,28 @@
 import { TuttiSuggestions } from "./TuttiSuggestionActions";
 import type { useTuttiSuggestions } from "./useTuttiSuggestions";
-import { presentAiMatch } from "./aiMatchPresentation";
 import type {
   MusicTrackImportGroupRepairSuggestion,
   OrganizationMusicPiece,
   OrganizationRosterConfiguration,
 } from "@choir/contracts";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import {
-  DestinationPiecePicker,
-  type DestinationPieceOption,
-  type DestinationPiecePickerHandle,
-} from "./DestinationPiecePicker";
+import type { DestinationPiecePickerHandle } from "./DestinationPiecePicker";
 import { BatchOverview } from "./ReviewBatchOverview";
-import { FilesSection } from "./ReviewFileRow";
+import { ReviewGroupDetail } from "./ReviewGroupDetail";
+import { ReviewQueue } from "./ReviewQueue";
 import {
   buildDestinationOptions,
   buildPartOptions,
   buildQueueRows,
-  FILTERS,
   filterReviewQueueRows,
-  getActiveFileStateMap,
   getActiveGroup,
   getActiveGroupState,
   getAdjacentGroupId,
   getGroupEvidence,
-  getGroupFileMap,
   getNextUnresolvedGroup,
-  getOptionalGroupConflictAnalysis,
   getSelectedPiece,
   markReviewGroupAndAdvance,
   selectNextGroup,
-  statusClass,
   summarizeReviewGroups,
   type ReviewFilter,
   type ReviewQueueRow,
@@ -41,11 +32,9 @@ import {
 import {
   areAllReviewGroupsResolved,
   getReviewGroupState,
-  getReviewStatusLabel,
   getReviewNextAction,
-  type ReviewGroupStatus,
 } from "./reviewState";
-import type { GroupFileAssignment, GroupReviewItem } from "./types";
+import type { GroupReviewItem } from "./types";
 
 function ReviewSummary({
   blockingConflicts,
@@ -131,344 +120,6 @@ function ReviewToolbar({
   );
 }
 
-function ReviewQueueItem({
-  active,
-  disabled,
-  piece,
-  row,
-  onSelect,
-}: {
-  readonly active: boolean;
-  readonly disabled: boolean;
-  readonly piece: OrganizationMusicPiece | undefined;
-  readonly row: ReviewQueueRow;
-  readonly onSelect: () => void;
-}) {
-  const { group, ordinal, state } = row;
-  const pieceLabel = piece ? ` · ${piece.title}` : " · No destination";
-  return (
-    <button
-      aria-current={active ? "true" : undefined}
-      className={`track-import-review-queue-item ${active ? "is-active" : ""}`}
-      disabled={disabled}
-      type="button"
-      onClick={onSelect}
-    >
-      <span className="track-import-review-queue-item__ordinal">{String(ordinal)}</span>
-      <span className="track-import-review-queue-item__copy">
-        <strong>{group.inferredTitle}</strong>
-        <small>
-          {String(group.files.length)} {group.files.length === 1 ? "file" : "files"}
-          {pieceLabel}
-        </small>
-      </span>
-      <span className={statusClass(state.groupStatus)}>
-        {getReviewStatusLabel(state, Boolean(piece))}
-      </span>
-    </button>
-  );
-}
-
-function ReviewQueue({
-  activeGroupId,
-  filteredRows,
-  matching,
-  onFilterChange,
-  onQueueSearchChange,
-  onSelectGroup,
-  pieceMap,
-  queueSearch,
-  filter,
-  groupCount,
-}: {
-  readonly activeGroupId: string;
-  readonly filteredRows: readonly ReviewQueueRow[];
-  readonly filter: ReviewFilter;
-  readonly groupCount: number;
-  readonly matching: boolean;
-  readonly onFilterChange: (filter: ReviewFilter) => void;
-  readonly onQueueSearchChange: (search: string) => void;
-  readonly onSelectGroup: (groupId: string) => void;
-  readonly pieceMap: ReadonlyMap<string, OrganizationMusicPiece>;
-  readonly queueSearch: string;
-}) {
-  const activeIsVisible = filteredRows.some((row) => row.group.groupId === activeGroupId);
-  return (
-    <aside aria-label="Song group queue" className="track-import-review-queue">
-      <div className="track-import-review-queue__header">
-        <div>
-          <h2>Song groups</h2>
-          <span>{String(groupCount)} in this import batch</span>
-        </div>
-        <label className="track-import-review-queue__search">
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <circle cx="10.8" cy="10.8" r="6.8" />
-            <path d="m16 16 5 5" />
-          </svg>
-          <span className="sr-only">Search this import batch</span>
-          <input
-            disabled={matching}
-            onChange={(event) => {
-              onQueueSearchChange(event.target.value);
-            }}
-            placeholder="Find a song in this batch"
-            type="search"
-            value={queueSearch}
-          />
-        </label>
-        <div aria-label="Filter song groups" className="track-import-review-filters" role="group">
-          {FILTERS.map((item) => (
-            <button
-              aria-pressed={filter === item.id}
-              className={filter === item.id ? "is-active" : ""}
-              disabled={matching}
-              key={item.id}
-              type="button"
-              onClick={() => {
-                onFilterChange(item.id);
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="track-import-review-queue__list">
-        {filteredRows.length === 0 ? (
-          <div className="track-import-review-empty">
-            <p>No song groups match this search or filter.</p>
-            <button
-              className="button button--secondary"
-              type="button"
-              onClick={() => {
-                onQueueSearchChange("");
-                onFilterChange("all");
-              }}
-            >
-              Clear search and filters
-            </button>
-            <p>All groups are also available in Batch overview.</p>
-          </div>
-        ) : (
-          filteredRows.map((row) => (
-            <ReviewQueueItem
-              active={row.group.groupId === activeGroupId}
-              disabled={matching}
-              key={row.group.groupId}
-              onSelect={() => {
-                onSelectGroup(row.group.groupId);
-              }}
-              piece={pieceMap.get(row.group.selectedPieceId ?? "")}
-              row={row}
-            />
-          ))
-        )}
-      </div>
-      {!activeIsVisible ? (
-        <p className="track-import-review-queue__hidden-note">
-          The selected group is hidden by these filters. Clear the filter or search to show it.
-        </p>
-      ) : null}
-    </aside>
-  );
-}
-
-function GroupDetailHeader({
-  reviewLabel,
-  groupStatus,
-  group,
-  groupCount,
-  matching,
-  ordinal,
-  onNavigate,
-}: {
-  readonly reviewLabel: string;
-  readonly group: GroupReviewItem;
-  readonly groupStatus: ReviewGroupStatus;
-  readonly groupCount: number;
-  readonly matching: boolean;
-  readonly ordinal: number;
-  readonly onNavigate: (direction: -1 | 1) => void;
-}) {
-  return (
-    <div className="track-import-review-detail__header">
-      <div>
-        <div className="track-import-review-detail__ordinal">
-          <h2 id="track-import-review-group-heading">
-            Recording group {String(ordinal)} of {String(groupCount)}
-          </h2>
-          <span className={statusClass(groupStatus)}>{reviewLabel}</span>
-        </div>
-        <p>
-          {String(group.files.length)} {group.files.length === 1 ? "file" : "files"}
-          {group.sequenceNumber ? ` · Track #${group.sequenceNumber}` : ""}
-        </p>
-      </div>
-      <div className="track-import-review-detail__navigation">
-        <button
-          aria-label="Previous song group"
-          className="button button--secondary"
-          disabled={matching || groupCount < 2}
-          type="button"
-          onClick={() => {
-            onNavigate(-1);
-          }}
-        >
-          ← Previous
-        </button>
-        <button
-          aria-label="Next song group"
-          className="button button--secondary"
-          disabled={matching || groupCount < 2}
-          type="button"
-          onClick={() => {
-            onNavigate(1);
-          }}
-        >
-          Next →
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function DestinationSection({
-  activeEvidence,
-  group,
-  matching,
-  options,
-  performanceIds,
-  pickerRef,
-  onSelect,
-}: {
-  readonly activeEvidence: readonly string[];
-  readonly group: GroupReviewItem;
-  readonly matching: boolean;
-  readonly onSelect: (pieceId: string | null) => void;
-  readonly options: readonly DestinationPieceOption[];
-  readonly performanceIds: ReadonlySet<string>;
-  readonly pickerRef: RefObject<DestinationPiecePickerHandle | null>;
-}) {
-  const aiPresentation = useMemo(() => presentAiMatch(group, options), [group, options]);
-
-  const evidence =
-    activeEvidence.length > 0
-      ? activeEvidence.join(" · ")
-      : group.selectedPieceId
-        ? "This piece was selected manually."
-        : "Choose a destination from the Music Library to continue.";
-  return (
-    <section aria-label="Destination piece" className="track-import-review-destination">
-      <div className="track-import-review-destination__heading">
-        <div>
-          <h3>Music Library destination</h3>
-        </div>
-      </div>
-      <DestinationPiecePicker
-        disabled={matching || group.groupSkipped === true}
-        id={`group-piece-${group.groupId}`}
-        key={group.groupId}
-        onSelect={onSelect}
-        options={options}
-        performancePieceIds={performanceIds}
-        ref={pickerRef}
-        selectedPieceId={group.selectedPieceId}
-        suggestedAlternatives={aiPresentation.alternatives}
-        aiMatchOutcome={aiPresentation.outcome}
-      />
-      {group.selectedPieceId ? (
-        <details className="track-import-review-evidence" key={`evidence-${group.groupId}`}>
-          <summary>Why this match?</summary>
-          <p>{evidence}</p>
-        </details>
-      ) : null}
-    </section>
-  );
-}
-
-function ConflictSection({
-  conflicts,
-  duplicateConflict,
-  filesById,
-  groupId,
-  matching,
-  onOpenLibrary,
-  onSkipFile,
-  onFocusPart,
-  occupiedConflict,
-  selectedPieceTitle,
-}: {
-  readonly conflicts: ReviewState["files"];
-  readonly duplicateConflict: boolean;
-  readonly filesById: ReadonlyMap<string, GroupFileAssignment>;
-  readonly groupId: string;
-  readonly matching: boolean;
-  readonly onFocusPart: (clientFileId: string) => void;
-  readonly onOpenLibrary: () => void;
-  readonly onSkipFile: (groupId: string, clientFileId: string) => void;
-  readonly occupiedConflict: boolean;
-  readonly selectedPieceTitle: string | undefined;
-}) {
-  const conflictText = [
-    ...(duplicateConflict
-      ? ["This song group assigns the same incoming voice part more than once."]
-      : []),
-    ...(occupiedConflict
-      ? [
-          `${selectedPieceTitle ?? "The selected destination"} already contains one or more selected voice parts. Existing recordings remain protected.`,
-        ]
-      : []),
-  ].join(" ");
-  const firstConflict = conflicts[0];
-  return (
-    <section
-      aria-labelledby="track-import-review-conflict-heading"
-      className="track-import-review-conflict"
-      role="alert"
-    >
-      <h3 id="track-import-review-conflict-heading">Resolve these conflicts before review</h3>
-      <p>{conflictText}</p>
-      <ul>
-        {conflicts.map((conflict) => (
-          <li key={conflict.clientFileId}>
-            {filesById.get(conflict.clientFileId)?.fileName}: {conflict.conflictReason}
-          </li>
-        ))}
-      </ul>
-      <div className="track-import-review-conflict__actions">
-        <button
-          className="button button--secondary"
-          disabled={matching}
-          type="button"
-          onClick={() => {
-            if (firstConflict) onFocusPart(firstConflict.clientFileId);
-          }}
-        >
-          Choose another section or voice part
-        </button>
-        <button
-          className="button button--secondary"
-          disabled={matching}
-          type="button"
-          onClick={onOpenLibrary}
-        >
-          Search library to change piece
-        </button>
-        <button
-          className="button button--secondary"
-          disabled={matching}
-          type="button"
-          onClick={() => {
-            if (firstConflict) onSkipFile(groupId, firstConflict.clientFileId);
-          }}
-        >
-          Skip this file
-        </button>
-      </div>
-    </section>
-  );
-}
-
 function ReviewNotices({
   groups,
   matchError,
@@ -517,46 +168,6 @@ function ReviewModePanel({
   if (view === "guided") return guidedContent;
   return (
     <BatchOverview onReviewGroup={onReviewGroup} pieceMap={pieceMap} roster={roster} rows={rows} />
-  );
-}
-
-function ReviewConflictPanel({
-  conflicts,
-  duplicateConflict,
-  filesById,
-  groupId,
-  matching,
-  onFocusPart,
-  onOpenLibrary,
-  onSkipFile,
-  occupiedConflict,
-  selectedPieceTitle,
-}: {
-  readonly conflicts: ReviewState["files"];
-  readonly duplicateConflict: boolean;
-  readonly filesById: ReadonlyMap<string, GroupFileAssignment>;
-  readonly groupId: string;
-  readonly matching: boolean;
-  readonly onFocusPart: (clientFileId: string) => void;
-  readonly onOpenLibrary: () => void;
-  readonly onSkipFile: (groupId: string, clientFileId: string) => void;
-  readonly occupiedConflict: boolean;
-  readonly selectedPieceTitle: string | undefined;
-}) {
-  if (conflicts.length === 0) return null;
-  return (
-    <ConflictSection
-      conflicts={conflicts}
-      duplicateConflict={duplicateConflict}
-      filesById={filesById}
-      groupId={groupId}
-      matching={matching}
-      onFocusPart={onFocusPart}
-      onOpenLibrary={onOpenLibrary}
-      onSkipFile={onSkipFile}
-      occupiedConflict={occupiedConflict}
-      selectedPieceTitle={selectedPieceTitle}
-    />
   );
 }
 
@@ -882,23 +493,10 @@ export function StepReviewMatches({
     markReviewGroupAndAdvance(activeGroup, activeState, onMarkGroupReviewed, selectNextUnresolved);
   }
 
+  const selectedPiece = getSelectedPiece(activeGroup, pieceMap);
   const hasOtherUnresolvedGroup = nextUnresolvedGroup !== undefined;
   const { needsDestination, canResolveCurrent, resolveLabel, resolveCurrentGroup } =
-    useReviewAction(
-      activeState,
-      Boolean(getSelectedPiece(activeGroup, pieceMap)),
-      view,
-      setView,
-      partSelectRefs,
-    );
-  const selectedPiece = getSelectedPiece(activeGroup, pieceMap);
-  const activeFileStates = getActiveFileStateMap(activeState);
-  const activeGroupFilesById = getGroupFileMap(activeGroup);
-  const conflictAnalysis = getOptionalGroupConflictAnalysis(activeGroup, activeState);
-  const activeGroupConflicts = conflictAnalysis?.conflicts ?? [];
-  const duplicatePartKeys = conflictAnalysis?.duplicatePartKeys ?? new Set<string>();
-  const hasDuplicatePartConflict = conflictAnalysis?.duplicateConflict ?? false;
-  const hasOccupiedSlotConflict = conflictAnalysis?.occupiedConflict ?? false;
+    useReviewAction(activeState, Boolean(selectedPiece), view, setView, partSelectRefs);
 
   function navigateGroup(direction: -1 | 1): void {
     setSelectedGroupId(getAdjacentGroupId(groups, activeGroup, direction));
@@ -924,62 +522,28 @@ export function StepReviewMatches({
         pieceMap={pieceMap}
         queueSearch={queueSearch}
       />
-      <section aria-label={activeGroup.inferredTitle} className="track-import-review-detail">
-        <GroupDetailHeader
-          group={activeGroup}
-          groupCount={groups.length}
-          groupStatus={activeState.groupStatus}
-          reviewLabel={getReviewStatusLabel(activeState, Boolean(selectedPiece))}
-          matching={matching}
-          onNavigate={navigateGroup}
-          ordinal={groupOrdinals.get(activeGroup.groupId) ?? 1}
-        />
-        <DestinationSection
-          activeEvidence={activeEvidence}
-          group={activeGroup}
-          matching={matching}
-          onSelect={(pieceId) => {
-            onGroupPieceChanged(activeGroup.groupId, pieceId);
-          }}
-          options={destinationOptions}
-          performanceIds={performanceIds}
-          pickerRef={destinationPickerRef}
-        />
-        <ReviewConflictPanel
-          conflicts={activeGroupConflicts}
-          duplicateConflict={hasDuplicatePartConflict}
-          filesById={activeGroupFilesById}
-          groupId={activeGroup.groupId}
-          matching={matching}
-          onFocusPart={(clientFileId) => {
-            partSelectRefs.current.get(clientFileId)?.focus();
-          }}
-          onOpenLibrary={() => {
-            destinationPickerRef.current?.openSearch();
-          }}
-          onSkipFile={(groupId, clientFileId) => {
-            onFileExclusionChanged(groupId, clientFileId, true);
-          }}
-          occupiedConflict={hasOccupiedSlotConflict}
-          selectedPieceTitle={selectedPiece?.title}
-        />
-        <FilesSection
-          activeFileStates={activeFileStates}
-          duplicatePartKeys={duplicatePartKeys}
-          group={activeGroup}
-          groupState={activeState}
-          matching={matching}
-          onDismissPartSuggestion={onDismissPartSuggestion ?? (() => undefined)}
-          onFileExclusionChanged={onFileExclusionChanged}
-          onPartChanged={onPartChanged}
-          onSplitFile={onSplitFile}
-          partOptions={partOptions}
-          piece={selectedPiece}
-          roster={roster}
-          selectRefs={partSelectRefs}
-          setSelectedGroupId={setSelectedGroupId}
-        />
-      </section>
+      <ReviewGroupDetail
+        activeEvidence={activeEvidence}
+        activeGroup={activeGroup}
+        activeState={activeState}
+        destinationOptions={destinationOptions}
+        destinationPickerRef={destinationPickerRef}
+        groupCount={groups.length}
+        matching={matching}
+        onDismissPartSuggestion={onDismissPartSuggestion}
+        onFileExclusionChanged={onFileExclusionChanged}
+        onGroupPieceChanged={onGroupPieceChanged}
+        onNavigate={navigateGroup}
+        onPartChanged={onPartChanged}
+        onSplitFile={onSplitFile}
+        ordinal={groupOrdinals.get(activeGroup.groupId) ?? 1}
+        partOptions={partOptions}
+        partSelectRefs={partSelectRefs}
+        performanceIds={performanceIds}
+        roster={roster}
+        selectedPiece={selectedPiece}
+        setSelectedGroupId={setSelectedGroupId}
+      />
     </div>
   );
 
