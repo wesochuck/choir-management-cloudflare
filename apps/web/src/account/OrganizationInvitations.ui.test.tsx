@@ -10,10 +10,11 @@ import type {
   OrganizationProfile,
 } from "@choir/contracts";
 import { organizationProfileSchema } from "@choir/contracts";
+import type * as BrowserApi from "../api";
 import { OrganizationInvitations } from "./OrganizationInvitations";
 
 vi.mock("../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../api")>();
+  const actual = await importOriginal<typeof BrowserApi>();
   class MockAuthApiError extends Error {
     readonly code: string;
     readonly status: number;
