@@ -186,6 +186,8 @@ overwrite a staging receipt), but build-once `release:promote` is the preferred 
    - `https://musicsite.org/api/health` -> HTTP 200 with matching `BUILD_VERSION`.
    - `https://musicsite.org/api/ready` -> HTTP 200.
 2. Verify tenant isolation:
-   - Unregistered wildcard subdomain (e.g. `https://unknown-org.musicsite.org`) -> HTTP 404.
+   - An unregistered wildcard subdomain (e.g. `https://unknown-org.musicsite.org`) passes this check
+     with HTTP 403 when Cloudflare blocks it at the edge, or HTTP 404 when the Worker rejects the
+     hostname. A successful response fails the check.
 3. Provision the first production Organization via the Platform Admin portal.
 4. Validate live Stripe Connect onboarding, transactional emails, and DNS routing.
