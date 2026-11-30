@@ -5,22 +5,14 @@ import { publishedOrganizationProjectionSchema } from "@choir/contracts";
 
 import { App } from "./App";
 import * as api from "./api";
-import * as authApi from "./auth/api";
 import { setSessionHint } from "./auth/sessionHint";
 
 vi.mock("./api", async (importOriginal) => {
   const actual = await importOriginal<typeof api>();
   return {
     ...actual,
-    getHealth: vi.fn(),
-  };
-});
-
-vi.mock("./auth/api", async (importOriginal) => {
-  const actual = await importOriginal<typeof authApi>();
-  return {
-    ...actual,
     getCurrentSession: vi.fn(),
+    getHealth: vi.fn(),
     getPublishedOrganizationProjection: vi.fn(),
     signOut: vi.fn(),
   };
@@ -68,21 +60,21 @@ describe("App startup network optimization (#317)", () => {
   it("on anonymous visit to published Organization home page (/), calls getPublishedOrganizationProjection once and skips getHealth and getCurrentSession", async () => {
     setSessionHint(false);
     window.history.pushState({}, "", "/");
-    vi.mocked(authApi.getPublishedOrganizationProjection).mockResolvedValue(mockProjection);
+    vi.mocked(api.getPublishedOrganizationProjection).mockResolvedValue(mockProjection);
 
     render(<App />);
 
     await screen.findByRole("heading", { name: "Welcome to Test Chorus" });
 
-    expect(authApi.getPublishedOrganizationProjection).toHaveBeenCalledTimes(1);
+    expect(api.getPublishedOrganizationProjection).toHaveBeenCalledTimes(1);
     expect(api.getHealth).not.toHaveBeenCalled();
-    expect(authApi.getCurrentSession).not.toHaveBeenCalled();
+    expect(api.getCurrentSession).not.toHaveBeenCalled();
   });
 
   it("on visit to published Organization page with active session hint, verifies session and renders dashboard link", async () => {
     setSessionHint(true);
     window.history.pushState({}, "", "/");
-    vi.mocked(authApi.getCurrentSession).mockResolvedValue({
+    vi.mocked(api.getCurrentSession).mockResolvedValue({
       session: {
         activeOrganizationId: "11111111-1111-4111-8111-111111111111",
         createdAt: "2026-07-20T12:00:00.000Z",
@@ -104,13 +96,13 @@ describe("App startup network optimization (#317)", () => {
         updatedAt: "2026-07-20T12:00:00.000Z",
       },
     });
-    vi.mocked(authApi.getPublishedOrganizationProjection).mockResolvedValue(mockProjection);
+    vi.mocked(api.getPublishedOrganizationProjection).mockResolvedValue(mockProjection);
 
     render(<App />);
 
     await screen.findByRole("heading", { name: "Welcome to Test Chorus" });
     expect(await screen.findByRole("link", { name: "My dashboard" })).toBeInTheDocument();
-    expect(authApi.getCurrentSession).toHaveBeenCalledTimes(1);
+    expect(api.getCurrentSession).toHaveBeenCalledTimes(1);
     expect(api.getHealth).not.toHaveBeenCalled();
   });
 
@@ -121,14 +113,14 @@ describe("App startup network optimization (#317)", () => {
     render(<App />);
 
     expect(api.getHealth).not.toHaveBeenCalled();
-    expect(authApi.getCurrentSession).not.toHaveBeenCalled();
+    expect(api.getCurrentSession).not.toHaveBeenCalled();
     await screen.findByRole("heading", { name: "Tickets" });
   });
 
   it("on visit to unpublished home page (/), triggers health and session check to determine platform fallback", async () => {
     setSessionHint(false);
     window.history.pushState({}, "", "/");
-    vi.mocked(authApi.getPublishedOrganizationProjection).mockResolvedValue(null);
+    vi.mocked(api.getPublishedOrganizationProjection).mockResolvedValue(null);
     vi.mocked(api.getHealth).mockResolvedValue({
       baseHostname: "localhost",
       environment: "local",
@@ -138,13 +130,13 @@ describe("App startup network optimization (#317)", () => {
       status: "ok",
       version: "test-ver",
     });
-    vi.mocked(authApi.getCurrentSession).mockResolvedValue(null);
+    vi.mocked(api.getCurrentSession).mockResolvedValue(null);
 
     render(<App />);
 
     await waitFor(() => {
       expect(api.getHealth).toHaveBeenCalledTimes(1);
-      expect(authApi.getCurrentSession).toHaveBeenCalledTimes(1);
+      expect(api.getCurrentSession).toHaveBeenCalledTimes(1);
     });
   });
 });

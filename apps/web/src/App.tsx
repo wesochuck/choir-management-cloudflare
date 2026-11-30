@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 
 import { clearAuthenticatedLayoutMetadata } from "./account/layoutMetadataCache";
-import { getHealth } from "./api";
+import { getCurrentSession, getHealth, getPublishedOrganizationProjection } from "./api";
 import { clearPublishedOrganizationProjectionCache } from "./api/public";
 import {
   handleSignInLanding,
@@ -22,7 +22,6 @@ import {
   type ServiceState,
   type SessionState,
 } from "./appRouting";
-import { getCurrentSession, getPublishedOrganizationProjection } from "./auth/api";
 import { readOAuthCompletionState } from "./auth/googleAuth";
 import {
   isAuthenticatedRoute,
