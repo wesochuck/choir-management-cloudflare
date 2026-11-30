@@ -89,7 +89,7 @@ function PollOptionItem({
     <button
       aria-checked={isSelected}
       className={`w-full rounded border px-4 py-3 text-left font-medium transition-colors ${
-        isSelected ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"
+        isSelected ? "border-primary bg-primary text-primary-foreground" : "hover:bg-background"
       }`}
       onClick={() => {
         onToggle(option.id);
@@ -473,7 +473,7 @@ export function PublicPollView() {
           <p className="whitespace-pre-wrap text-sm">{pageStatus.details.description}</p>
         )}
         {pageStatus.details.expiresAt && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-text-muted">
             Closes {formatExpiry(pageStatus.details.expiresAt)}
           </p>
         )}

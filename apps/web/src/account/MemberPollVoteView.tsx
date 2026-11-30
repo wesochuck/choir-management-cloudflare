@@ -254,7 +254,7 @@ export function MemberPollVoteView({
             <p className="whitespace-pre-wrap text-sm">{currentStatus.details.description}</p>
           ) : null}
           {currentStatus.details.expiresAt ? (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-text-muted">
               Closes {formatExpiry(currentStatus.details.expiresAt)}
             </p>
           ) : null}

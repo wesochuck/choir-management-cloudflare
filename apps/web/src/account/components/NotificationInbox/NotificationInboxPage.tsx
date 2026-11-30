@@ -129,7 +129,7 @@ export function NotificationInboxPage({
 
       <section aria-label="Notification inbox" className="notification-inbox-content">
         {isLoading && notifications.length === 0 ? (
-          <div className="surface-card p-6 text-center text-muted">Loading notifications…</div>
+          <div className="surface-card p-6 text-center text-text-muted">Loading notifications…</div>
         ) : isError ? (
           <div className="notice notice--error form-stack p-6" role="alert">
             <p>Could not load notifications.</p>
@@ -144,7 +144,7 @@ export function NotificationInboxPage({
             </div>
           </div>
         ) : notifications.length === 0 ? (
-          <div className="surface-card p-8 text-center text-muted">
+          <div className="surface-card p-8 text-center text-text-muted">
             {selectedFilter === "unread"
               ? "No unread notifications."
               : "No notifications found in this view."}

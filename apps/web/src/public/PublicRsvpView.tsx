@@ -363,7 +363,7 @@ export function RsvpEventBody({ details }: { readonly details: RsvpDetails }) {
   return (
     <>
       <header className="flex flex-col gap-1.5">
-        <h1 className="m-0 text-[length:var(--font-size-hero)] leading-tight" id="rsvp-title">
+        <h1 className="m-0 text-hero leading-tight" id="rsvp-title">
           {details.event.title}
         </h1>
         <p className="m-0 text-sm font-medium text-text-muted">{details.event.type}</p>
@@ -496,7 +496,7 @@ export function PublicRsvpView() {
     return (
       <main className="auth-layout">
         <section aria-labelledby="rsvp-title" className="auth-card flex flex-col gap-4">
-          <h1 className="m-0 text-[length:var(--font-size-hero)] leading-tight" id="rsvp-title">
+          <h1 className="m-0 text-hero leading-tight" id="rsvp-title">
             RSVP Link Required
           </h1>
           <p className="notice notice--info m-0" role="status">
@@ -514,7 +514,7 @@ export function PublicRsvpView() {
     return (
       <main className="auth-layout">
         <section aria-labelledby="rsvp-title" className="auth-card flex flex-col gap-4">
-          <h1 className="m-0 text-[length:var(--font-size-hero)] leading-tight" id="rsvp-title">
+          <h1 className="m-0 text-hero leading-tight" id="rsvp-title">
             Loading RSVP...
           </h1>
           <p className="notice notice--info m-0" role="status">
@@ -529,7 +529,7 @@ export function PublicRsvpView() {
     return (
       <main className="auth-layout">
         <section aria-labelledby="rsvp-title" className="auth-card flex flex-col gap-4">
-          <h1 className="m-0 text-[length:var(--font-size-hero)] leading-tight" id="rsvp-title">
+          <h1 className="m-0 text-hero leading-tight" id="rsvp-title">
             Link Not Found
           </h1>
           <p className="notice notice--error m-0" role="alert">
@@ -552,7 +552,7 @@ export function PublicRsvpView() {
     return (
       <main className="auth-layout">
         <section aria-labelledby="rsvp-title" className="auth-card flex flex-col gap-4">
-          <h1 className="m-0 text-[length:var(--font-size-hero)] leading-tight" id="rsvp-title">
+          <h1 className="m-0 text-hero leading-tight" id="rsvp-title">
             RSVP Submitted
           </h1>
           <p className="notice notice--success m-0" role="status">

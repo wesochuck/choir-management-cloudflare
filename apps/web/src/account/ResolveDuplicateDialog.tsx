@@ -54,10 +54,10 @@ function ConflictNotices({
           <h4 className="font-bold mb-1">Event Attendance Conflicts</h4>
           <ul className="space-y-1">
             {conflictInventory.eventRosterConflicts.map((c) => (
-              <li key={c.eventId} className="text-secondary">
-                <span className="font-medium text-foreground">{c.eventTitle ?? c.eventId}:</span>{" "}
-                Source ({c.sourceRsvp}/{c.sourceAttendance}) vs Target ({c.targetRsvp}/
-                {c.targetAttendance}) — {c.reason}
+              <li key={c.eventId} className="text-text-muted">
+                <span className="font-medium text-text">{c.eventTitle ?? c.eventId}:</span> Source (
+                {c.sourceRsvp}/{c.sourceAttendance}) vs Target ({c.targetRsvp}/{c.targetAttendance})
+                — {c.reason}
               </li>
             ))}
           </ul>
@@ -69,9 +69,9 @@ function ConflictNotices({
           <h4 className="font-bold mb-1">Dues Payment Conflicts</h4>
           <ul className="space-y-1">
             {conflictInventory.duesConflicts.map((d) => (
-              <li key={d.seasonId} className="text-secondary">
-                <span className="font-medium text-foreground">Season {d.seasonId}:</span> Source
-                status: {d.sourceStatus}, Target status: {d.targetStatus ?? "None"} ({d.reason})
+              <li key={d.seasonId} className="text-text-muted">
+                <span className="font-medium text-text">Season {d.seasonId}:</span> Source status:{" "}
+                {d.sourceStatus}, Target status: {d.targetStatus ?? "None"} ({d.reason})
               </li>
             ))}
           </ul>
@@ -83,9 +83,8 @@ function ConflictNotices({
           <h4 className="font-bold mb-1">Poll Response Conflicts</h4>
           <ul className="space-y-1">
             {conflictInventory.pollConflicts.map((p) => (
-              <li key={p.pollId} className="text-secondary">
-                <span className="font-medium text-foreground">{p.pollTitle ?? p.pollId}:</span>{" "}
-                {p.reason}
+              <li key={p.pollId} className="text-text-muted">
+                <span className="font-medium text-text">{p.pollTitle ?? p.pollId}:</span> {p.reason}
               </li>
             ))}
           </ul>
@@ -97,9 +96,8 @@ function ConflictNotices({
           <h4 className="font-bold mb-1">Contact Conflicts</h4>
           <ul className="space-y-1">
             {conflictInventory.contactConflicts.map((c) => (
-              <li key={c.contactId} className="text-secondary">
-                <span className="font-medium text-foreground">Contact {c.contactId}:</span>{" "}
-                {c.reason}
+              <li key={c.contactId} className="text-text-muted">
+                <span className="font-medium text-text">Contact {c.contactId}:</span> {c.reason}
               </li>
             ))}
           </ul>
@@ -111,8 +109,8 @@ function ConflictNotices({
           <h4 className="font-bold mb-1">Message Delivery Conflicts</h4>
           <ul className="space-y-1">
             {conflictInventory.deliveryConflicts.map((d) => (
-              <li key={`${d.messageId}-${d.channel}`} className="text-secondary">
-                <span className="font-medium text-foreground">
+              <li key={`${d.messageId}-${d.channel}`} className="text-text-muted">
+                <span className="font-medium text-text">
                   {d.messageId} ({d.channel}):
                 </span>{" "}
                 {d.reason}
@@ -125,7 +123,7 @@ function ConflictNotices({
       {conflictInventory.noteConflict ? (
         <div className="surface-card p-3 rounded border text-xs" role="region">
           <h4 className="font-bold mb-1">Notes Differ</h4>
-          <p className="text-secondary">
+          <p className="text-text-muted">
             Both profiles contain different notes. Choose whether to keep target, overwrite, or
             append via Field Resolution Options below.
           </p>
@@ -152,29 +150,29 @@ function TransferSummaryCard({ counts }: { readonly counts: ProfileReconciliatio
       <h4 className="font-bold mb-2">Records to be Consolidated</h4>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         <div>
-          <span className="text-secondary block">Event Rosters:</span>
+          <span className="text-text-muted block">Event Rosters:</span>
           <span className="font-medium">
             {counts.eventRostersMoved} moved, {counts.eventRostersCombined} merged
           </span>
         </div>
         <div>
-          <span className="text-secondary block">Dues Records:</span>
+          <span className="text-text-muted block">Dues Records:</span>
           <span className="font-medium">{counts.duesMoved}</span>
         </div>
         <div>
-          <span className="text-secondary block">Poll Votes:</span>
+          <span className="text-text-muted block">Poll Votes:</span>
           <span className="font-medium">{counts.pollResponsesMoved}</span>
         </div>
         <div>
-          <span className="text-secondary block">Seating Seats:</span>
+          <span className="text-text-muted block">Seating Seats:</span>
           <span className="font-medium">{counts.seatingAssignmentsUpdated}</span>
         </div>
         <div>
-          <span className="text-secondary block">Suppressions:</span>
+          <span className="text-text-muted block">Suppressions:</span>
           <span className="font-medium">{counts.suppressionsMoved}</span>
         </div>
         <div>
-          <span className="text-secondary block">History Log:</span>
+          <span className="text-text-muted block">History Log:</span>
           <span className="font-medium">{counts.historyRowsRetained} retained</span>
         </div>
       </div>
@@ -197,7 +195,7 @@ function ProfileCard({
   return (
     <div
       className={`surface-card p-3 rounded border ${
-        badgeType === "success" ? "border-success" : "border-warning"
+        badgeType === "success" ? "border-success" : "border-attendance-warning"
       }`}
     >
       <div className="flex justify-between items-start mb-2">
@@ -206,58 +204,58 @@ function ProfileCard({
       </div>
       <dl className="text-xs space-y-1">
         <div>
-          <dt className="text-secondary inline">ID: </dt>
+          <dt className="text-text-muted inline">ID: </dt>
           <dd className="font-mono text-xs inline">{profile.id}</dd>
         </div>
         <div>
-          <dt className="text-secondary inline">Name: </dt>
+          <dt className="text-text-muted inline">Name: </dt>
           <dd className="font-medium inline">{profile.displayName}</dd>
         </div>
         <div>
-          <dt className="text-secondary inline">{partLabel}: </dt>
+          <dt className="text-text-muted inline">{partLabel}: </dt>
           <dd className="inline">
             {profile.voicePart || "None"} {profile.isSectionLeader ? "(Section Leader)" : ""}
           </dd>
         </div>
         <div>
-          <dt className="text-secondary inline">Status: </dt>
+          <dt className="text-text-muted inline">Status: </dt>
           <dd className="inline">
             {profile.globalStatus}
             {profile.statusIsManual ? " (Manual override)" : " (Automatic)"}
           </dd>
         </div>
         <div>
-          <dt className="text-secondary inline">Phone: </dt>
+          <dt className="text-text-muted inline">Phone: </dt>
           <dd className="inline">{profile.phone || "None"}</dd>
         </div>
         <div>
-          <dt className="text-secondary inline">Email Preference: </dt>
+          <dt className="text-text-muted inline">Email Preference: </dt>
           <dd className="inline">{profile.doNotEmail ? "Do Not Email" : "Normal"}</dd>
         </div>
         <div>
-          <dt className="text-secondary inline">Directory: </dt>
+          <dt className="text-text-muted inline">Directory: </dt>
           <dd className="inline">{profile.showInDirectory ? "Visible" : "Hidden"}</dd>
         </div>
         {profile.createdAt ? (
           <div>
-            <dt className="text-secondary inline">Created: </dt>
+            <dt className="text-text-muted inline">Created: </dt>
             <dd className="inline">{profile.createdAt}</dd>
           </div>
         ) : null}
         {profile.updatedAt ? (
           <div>
-            <dt className="text-secondary inline">Updated: </dt>
+            <dt className="text-text-muted inline">Updated: </dt>
             <dd className="inline">{profile.updatedAt}</dd>
           </div>
         ) : null}
         {profile.providerEmailSuppressed ? (
           <div>
-            <dt className="text-secondary inline">Email Suppression: </dt>
+            <dt className="text-text-muted inline">Email Suppression: </dt>
             <dd className="inline text-danger font-semibold">Suppressed by Provider</dd>
           </div>
         ) : null}
         <div>
-          <dt className="text-secondary inline">Notes: </dt>
+          <dt className="text-text-muted inline">Notes: </dt>
           <dd className="inline">{profile.notes || "None"}</dd>
         </div>
       </dl>
@@ -348,7 +346,7 @@ function ExecutionNotice({ result }: { readonly result: ProfileReconciliationRes
           Reconciliation Partially Applied (Pending Background Repair)
         </p>
         <p className="text-sm mt-1">{result.message}</p>
-        <p className="text-sm mt-2 text-secondary">
+        <p className="text-sm mt-2 text-text-muted">
           The membership has been relinked to the canonical profile, but some operational records
           could not be transferred immediately. A background repair process will finish
           consolidating the remaining records.
@@ -396,7 +394,7 @@ function CandidateSelector({
       <label className="form-label font-bold" htmlFor="target-profile-select">
         Target Canonical Profile to Keep:
       </label>
-      <p className="text-sm text-secondary mb-2">
+      <p className="text-sm text-text-muted mb-2">
         Select the existing unlinked Profile whose ID, historical attendance, and records should be
         preserved.
       </p>
@@ -405,7 +403,7 @@ function CandidateSelector({
         <p className="text-sm italic">Scanning for potential duplicates…</p>
       ) : candidates.length > 0 ? (
         <div className="mb-3">
-          <span className="text-xs font-semibold text-secondary">Suggested Matches:</span>
+          <span className="text-xs font-semibold text-text-muted">Suggested Matches:</span>
           <div className="flex flex-wrap gap-2 mt-1">
             {candidates.map((cand) => (
               <button
@@ -455,19 +453,19 @@ function MembershipSummaryCard({
       <h4 className="font-bold mb-1">Verified Membership</h4>
       <dl className="space-y-1">
         <div>
-          <dt className="text-secondary inline">Name: </dt>
+          <dt className="text-text-muted inline">Name: </dt>
           <dd className="font-medium inline">{preview.memberName}</dd>
         </div>
         <div>
-          <dt className="text-secondary inline">Email: </dt>
+          <dt className="text-text-muted inline">Email: </dt>
           <dd className="inline">{preview.memberEmail}</dd>
         </div>
         <div>
-          <dt className="text-secondary inline">Role: </dt>
+          <dt className="text-text-muted inline">Role: </dt>
           <dd className="inline">{preview.memberRole}</dd>
         </div>
         <div>
-          <dt className="text-secondary inline">Membership ID: </dt>
+          <dt className="text-text-muted inline">Membership ID: </dt>
           <dd className="font-mono inline">{preview.membershipId}</dd>
         </div>
       </dl>

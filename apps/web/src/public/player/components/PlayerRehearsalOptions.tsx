@@ -69,7 +69,7 @@ export function PlayerRehearsalOptions({
             />
           </label>
         ) : !showVolume ? (
-          <p className="public-player__option-note text-xs text-muted-foreground">
+          <p className="public-player__option-note text-xs text-text-muted">
             Audio playback level is controlled using your device&apos;s physical buttons on mobile
             browsers.
           </p>

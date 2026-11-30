@@ -472,7 +472,7 @@ export function MemberPracticeView({ enabled }: { readonly enabled: boolean }) {
             <TabsTrigger value="all-tracks">All tracks</TabsTrigger>
           </TabsList>
 
-          <TabsContent className="grid gap-(--spacing-md) md:gap-(--spacing-lg)" value="set-lists">
+          <TabsContent className="grid gap-md md:gap-lg" value="set-lists">
             <PublishedSetListsTabContent
               approvedSetLists={approvedSetLists}
               currentSetList={currentSetList}
@@ -492,7 +492,7 @@ export function MemberPracticeView({ enabled }: { readonly enabled: boolean }) {
             />
           </TabsContent>
 
-          <TabsContent className="grid gap-(--spacing-md) md:gap-(--spacing-lg)" value="all-tracks">
+          <TabsContent className="grid gap-md md:gap-lg" value="all-tracks">
             <AllTracksTabContent
               allTracksPlayableCount={allTracksPlayableCount}
               allTracksPlaylistItems={allTracksPlaylistItems}

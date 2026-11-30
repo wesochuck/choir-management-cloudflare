@@ -107,7 +107,7 @@ export function TicketNotificationDetails({
         ) : null}
         {details ? (
           <>
-            <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-[var(--spacing-md)] gap-y-[var(--spacing-sm)] [&_dt]:font-semibold [&_dd]:m-0 [&_dd]:min-w-0 [&_dd]:[overflow-wrap:anywhere]">
+            <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-md gap-y-sm [&_dt]:font-semibold [&_dd]:m-0 [&_dd]:min-w-0 [&_dd]:[overflow-wrap:anywhere]">
               <dt>Buyer</dt>
               <dd>{details.buyerName}</dd>
               <dt>Recipient</dt>

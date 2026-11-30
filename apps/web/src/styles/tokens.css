@@ -1,13 +1,35 @@
 /* === Design tokens ===
- * Theme values (colors, type scale, radii) live in the @theme block in
- * main.css; this file keeps the non-theme custom properties, aliases, and
- * the dark-mode overrides that swap the @theme values.
+ * Theme values (colors, type scale, radii, spacing) live in the @theme block
+ * in main.css; this file lives in @layer theme (after @theme) and owns
+ * non-theme custom properties, BEM typography/color aliases, and dark-mode
+ * overrides that swap the @theme values.
  */
-@layer tokens {
+@layer theme {
   :root {
     color-scheme: light;
-    font-family: var(--font-family-sans);
-    font-synthesis: none;
+    /* BEM typography aliases mapped to Tailwind v4 @theme tokens in main.css. */
+    --font-family-sans: var(--font-sans);
+    --font-size-3xs: var(--text-3xs);
+    --font-size-2xs: var(--text-2xs);
+    --font-size-xs: var(--text-xs);
+    --font-size-sm: var(--text-sm);
+    --font-size-md: var(--text-md);
+    --font-size-base: var(--text-base);
+    --font-size-body: var(--text-body);
+    --font-size-lg: var(--text-lg);
+    --font-size-xl: var(--text-xl);
+    --font-size-2xl: var(--text-2xl);
+    --font-size-3xl: var(--text-3xl);
+    --font-size-4xl: var(--text-4xl);
+    --font-size-hero: var(--text-hero);
+    --font-size-hero-compact: var(--text-hero-compact);
+    --font-size-section: var(--text-section);
+    --line-height-none: var(--leading-none);
+    --line-height-tight: var(--leading-tight);
+    --line-height-snug: var(--leading-snug);
+    --line-height-normal: var(--leading-normal);
+    --line-height-relaxed: var(--leading-relaxed);
+    --font-weight-regular: 500;
     --color-danger-text: var(--color-danger);
     --color-danger-bg: var(--color-danger-surface);
     --color-success-text: var(--color-success);

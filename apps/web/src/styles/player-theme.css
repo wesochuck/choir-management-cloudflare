@@ -2,7 +2,6 @@
  * Minimal critical stylesheet for public /player route.
  */
 @import "../main.css";
-@layer tokens, base, components;
 @import "./tokens.css";
 @import "./base.css";
 @import "./components/forms-layouts.css";

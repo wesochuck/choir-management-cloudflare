@@ -466,17 +466,17 @@ function AuditionDetailView({
         </p>
       ) : null}
       <div className="rounded border p-4">
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-text-muted">
           Status: <strong>{statusLabel[details.status] ?? details.status}</strong>
         </p>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-text-muted">
           Submitted:{" "}
           {new Date(details.createdAt).toLocaleDateString(undefined, {
             ...(details.timezone ? { timeZone: details.timezone } : {}),
           })}
         </p>
         {details.scheduledTimeSlot && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-text-muted">
             Scheduled audition:{" "}
             {details.timezone
               ? formatAuditionDate(details.scheduledTimeSlot, details.timezone)
@@ -484,7 +484,7 @@ function AuditionDetailView({
           </p>
         )}
         {details.requestedSlots && details.requestedSlots.length > 0 && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-text-muted">
             Preferred times:{" "}
             {details.requestedSlots
               .map((slot) =>
