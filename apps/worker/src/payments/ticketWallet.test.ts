@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { issueWalletPass, resolveWalletPassEvent, walletPassBody } from "./ticketWallet";
+import {
+  isWalletPassEventExpired,
+  issueWalletPass,
+  resolveWalletPassEvent,
+  walletPassBody,
+} from "./ticketWallet";
 
 const event = {
   id: "concert",
@@ -220,5 +225,13 @@ describe("wallet ticket issuance", () => {
       rejected: true,
       status: 302,
     });
+  });
+
+  it("treats a concert as expired only after 24 hours past its start time", () => {
+    const startMs = Date.parse(event.startsAt);
+    expect(isWalletPassEventExpired(event.startsAt, startMs - 1)).toBe(false);
+    expect(isWalletPassEventExpired(event.startsAt, startMs + 24 * 60 * 60 * 1_000)).toBe(false);
+    expect(isWalletPassEventExpired(event.startsAt, startMs + 24 * 60 * 60 * 1_000 + 1)).toBe(true);
+    expect(isWalletPassEventExpired("not-a-date", startMs + 48 * 60 * 60 * 1_000)).toBe(false);
   });
 });

@@ -88,3 +88,10 @@ export function formatTicketDisplayNumber(id: string): string {
   const parts = trimmed.split("-").filter(Boolean);
   return parts[parts.length - 1] ?? trimmed;
 }
+
+const CONCERT_PASS_EXPIRATION_BUFFER_MS = 24 * 60 * 60 * 1_000;
+
+export function isTicketEventPast(startsAt: string, nowMs: number): boolean {
+  const time = Date.parse(startsAt);
+  return Number.isFinite(time) && time + CONCERT_PASS_EXPIRATION_BUFFER_MS < nowMs;
+}

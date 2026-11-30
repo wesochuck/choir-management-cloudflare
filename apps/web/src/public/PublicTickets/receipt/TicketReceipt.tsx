@@ -6,7 +6,7 @@ import type {
   PublishedOrganizationProjection,
   TicketConfirmationSettings,
 } from "@choir/contracts";
-import { DEFAULT_TICKET_CONFIRMATION_SETTINGS } from "../shared";
+import { DEFAULT_TICKET_CONFIRMATION_SETTINGS, isTicketEventPast } from "../shared";
 import {
   AuthApiError,
   getPublicTicketConfirmationSettings,
@@ -104,6 +104,7 @@ function TicketReceiptContent({
   readonly settings: TicketConfirmationSettings;
   readonly token: string;
 }) {
+  const [nowMs] = useState(() => Date.now());
   const [purchase, setPurchase] = useState<PublicTicketReceipt | null>(null);
   const [isUnavailable, setIsUnavailable] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -278,6 +279,7 @@ function TicketReceiptContent({
         <div className="ticket-confirmation-ticket">
           {purchase.bundleId ? (
             <BundlePassCredentialCard
+              nowMs={nowMs}
               purchase={purchase}
               settings={settings}
               walletToken={walletToken}
@@ -289,7 +291,9 @@ function TicketReceiptContent({
                 purchase={purchase}
                 settings={settings}
               />
-              {walletToken && <TicketWalletButton eventId={purchase.eventId} token={walletToken} />}
+              {walletToken && !isTicketEventPast(purchase.eventStartsAt, nowMs) ? (
+                <TicketWalletButton eventId={purchase.eventId} token={walletToken} />
+              ) : null}
             </>
           )}
 

@@ -201,10 +201,179 @@ describe("TicketReceipt", () => {
     },
   );
 
+  it("groups past bundle concerts below upcoming concerts, hides their wallet buttons, and keeps receipts complete", async () => {
+    vi.setSystemTime(new Date("2026-11-30T18:30:00Z"));
+    vi.mocked(getPublicTicketPurchase).mockResolvedValue({
+      ...baseSampleReceipt,
+      bundleId: "bundle-1",
+      bundleTitle: "2026 - 2027 Season",
+      includedEvents: [
+        {
+          doorsOpenTime: "14:30",
+          id: "event-past",
+          location: "",
+          startsAt: "2026-11-15T20:00:00Z",
+          title: "Earth and Sky and Sea",
+          venueAddress: "100 Main St",
+          venueName: "Symphony Hall",
+        },
+        {
+          doorsOpenTime: "14:30",
+          id: "event-spring",
+          location: "",
+          startsAt: "2027-03-07T20:00:00Z",
+          title: "Lullaby of Broadway",
+          venueAddress: "100 Main St",
+          venueName: "Symphony Hall",
+        },
+        {
+          doorsOpenTime: "14:30",
+          id: "event-summer",
+          location: "",
+          startsAt: "2027-06-13T19:00:00Z",
+          title: "Singing the 70s",
+          venueAddress: "100 Main St",
+          venueName: "Symphony Hall",
+        },
+      ],
+      quantity: 1,
+      scanToken: "bundle-scan-token",
+      status: "paid",
+      walletAvailable: true,
+    });
+
+    render(
+      <TicketReceipt token="bundle-receipt-token" projection={checkoutProjection(2000, 3000)} />,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+
+    const includedSection = screen.getByRole("region", { name: "Included concerts" });
+    const concertItems = within(includedSection)
+      .getAllByRole("listitem")
+      .map((item) => within(item).getByRole("heading").textContent);
+    expect(concertItems).toEqual([
+      "Lullaby of Broadway",
+      "Singing the 70s",
+      "Earth and Sky and Sea",
+    ]);
+    expect(
+      within(includedSection).getByRole("heading", { name: "Past concerts" }),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("button", { name: "Add Lullaby of Broadway to Wallet" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Add Singing the 70s to Wallet" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Add Earth and Sky and Sea to Wallet" }),
+    ).not.toBeInTheDocument();
+    expect(within(includedSection).getByText("Past")).toBeInTheDocument();
+    expect(
+      within(includedSection).getByText(/Save each concert to Apple Wallet or Google Wallet/),
+    ).toBeInTheDocument();
+  });
+
+  it("hides wallet buttons and wallet help when all concerts in a bundle or single order have passed", async () => {
+    vi.setSystemTime(new Date("2026-12-20T18:00:00Z"));
+    vi.mocked(getPublicTicketPurchase).mockResolvedValue({
+      ...baseSampleReceipt,
+      bundleId: "bundle-past",
+      bundleTitle: "Past Season",
+      includedEvents: [
+        {
+          doorsOpenTime: "18:30",
+          id: "event-past-1",
+          location: "",
+          startsAt: "2026-10-15T23:00:00Z",
+          title: "Fall Concert",
+          venueAddress: "100 Main St",
+          venueName: "Symphony Hall",
+        },
+      ],
+      scanToken: "bundle-scan-token",
+      status: "paid",
+      walletAvailable: true,
+    });
+
+    const { unmount } = render(
+      <TicketReceipt token="bundle-past-token" projection={checkoutProjection(2000, 3000)} />,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(screen.queryByRole("button", { name: /Add .*to Wallet/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Save each concert to Apple Wallet or Google Wallet/),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Past concerts" })).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(getPublicTicketPurchase).mockResolvedValue({
+      ...baseSampleReceipt,
+      eventStartsAt: "2026-10-15T19:30:00Z",
+      scanToken: "single-scan-token",
+      status: "paid",
+      walletAvailable: true,
+    });
+    render(<TicketReceipt token="single-past-token" projection={checkoutProjection(2000, 3000)} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(screen.queryByRole("button", { name: "Add to Wallet" })).not.toBeInTheDocument();
+  });
+
+  it("links the word Print in venue instructions to window.print()", async () => {
+    vi.mocked(getPublicTicketConfirmationSettings).mockResolvedValue({
+      admissionInstructions: "Print or show this ticket at the door.",
+      pendingMessage: "Order processing message.",
+      qrCodeInstructions:
+        "Print or screenshot this entire page and bring it with you. We also sent a confirmation email with a link back to this page.",
+      successMessage: "Order success message.",
+      willCallInstructions: "Pick up at will call.",
+    });
+    vi.mocked(getPublicTicketPurchase).mockResolvedValue({
+      ...baseSampleReceipt,
+      bundleId: "bundle-1",
+      bundleTitle: "2026 Season Pass",
+      includedEvents: [
+        {
+          doorsOpenTime: "18:30",
+          id: "event-winter",
+          location: "",
+          startsAt: "2026-12-12T23:00:00Z",
+          title: "Winter Gala",
+          venueAddress: "100 Main St",
+          venueName: "Symphony Hall",
+        },
+      ],
+      scanToken: "bundle-scan-token",
+      status: "paid",
+    });
+    const printSpy = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    try {
+      render(
+        <TicketReceipt token="bundle-receipt-token" projection={checkoutProjection(2000, 3000)} />,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      const inlinePrintButton = screen.getByRole("button", { name: "Print" });
+      fireEvent.click(inlinePrintButton);
+      expect(printSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      printSpy.mockRestore();
+    }
+  });
+
   beforeEach(() => {
     delete window.dataLayer;
     sessionStorage.clear();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    vi.setSystemTime(new Date("2026-03-01T12:00:00Z"));
     vi.mocked(getPublicTicketConfirmationSettings).mockResolvedValue({
       admissionInstructions: "Keep this confirmation available on your phone.",
       pendingMessage: "Order processing message.",

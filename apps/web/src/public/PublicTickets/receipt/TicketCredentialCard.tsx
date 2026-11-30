@@ -5,12 +5,44 @@ import { getEventVenueDetails } from "../../venueDetails";
 import {
   DEFAULT_TICKET_CONFIRMATION_SETTINGS,
   formatTicketDisplayNumber,
+  isTicketEventPast,
   publicDate,
   publicDateWithWeekday,
   publicTime,
   publicTimeFromIso,
 } from "../shared";
 import { TicketWalletButton } from "./TicketWalletButton";
+
+const INLINE_PRINT_WORD_PATTERN = /\b(print)\b/i;
+
+function triggerTicketPrint(): void {
+  window.print();
+}
+
+function InstructionsTextWithPrintAction({
+  onPrint = triggerTicketPrint,
+  text,
+}: {
+  readonly onPrint?: (() => void) | undefined;
+  readonly text: string;
+}) {
+  const match = INLINE_PRINT_WORD_PATTERN.exec(text);
+  if (!match) {
+    return <>{text}</>;
+  }
+  const before = text.slice(0, match.index);
+  const matchedWord = match[0];
+  const after = text.slice(match.index + matchedWord.length);
+  return (
+    <>
+      {before}
+      <button className="admission-ticket__inline-print-link" onClick={onPrint} type="button">
+        {matchedWord}
+      </button>
+      {after}
+    </>
+  );
+}
 
 function TicketTimesBox({
   doorsOpenFormatted,
@@ -168,7 +200,9 @@ export function SingleTicketCredentialCard({
         ) : null}
         <div className="admission-ticket__instructions-block">
           <h3 className="admission-ticket__instructions-heading">At the venue</h3>
-          <p className="admission-ticket__instructions-text">{venueInstructions}</p>
+          <p className="admission-ticket__instructions-text">
+            <InstructionsTextWithPrintAction text={venueInstructions} />
+          </p>
         </div>
       </div>
 
@@ -296,45 +330,110 @@ function BundlePassSharedVenue({ venue }: { readonly venue: BundlePassVenueSumma
   );
 }
 
+function BundlePassEventItem({
+  event,
+  isPast,
+  sharedVenue,
+  timezone,
+  venue,
+  walletToken,
+}: {
+  readonly event: PublicTicketReceipt["includedEvents"][number];
+  readonly isPast: boolean;
+  readonly sharedVenue: BundlePassVenueSummary;
+  readonly timezone: string;
+  readonly venue: ReturnType<typeof getEventVenueDetails>;
+  readonly walletToken?: string | null | undefined;
+}) {
+  const HeadingTag = isPast ? "h5" : "h4";
+  return (
+    <li className={isPast ? "ticket-pass-event ticket-pass-event--past" : "ticket-pass-event"}>
+      <div className="ticket-pass-event__header">
+        <HeadingTag>{event.title}</HeadingTag>
+        {isPast ? <span className="ticket-pass-event__status">Past</span> : null}
+      </div>
+      <p>{publicDate(event.startsAt, timezone)}</p>
+      <BundlePassEventVenue sharedVenue={sharedVenue} venue={venue} />
+      {!isPast && walletToken ? (
+        <TicketWalletButton
+          className="ticket-pass-event__wallet"
+          compact
+          eventId={event.id}
+          eventTitle={event.title}
+          token={walletToken}
+        />
+      ) : null}
+    </li>
+  );
+}
+
 function BundlePassIncludedEvents({
   events,
+  nowMs,
   sharedVenue,
   timezone,
   walletToken,
 }: {
   readonly events: readonly BundlePassEvent[];
+  readonly nowMs: number;
   readonly sharedVenue: BundlePassVenueSummary;
   readonly timezone: string;
   readonly walletToken?: string | null | undefined;
 }) {
+  const upcomingEvents: BundlePassEvent[] = [];
+  const pastEvents: BundlePassEvent[] = [];
+  for (const entry of events) {
+    if (isTicketEventPast(entry.event.startsAt, nowMs)) {
+      pastEvents.push(entry);
+    } else {
+      upcomingEvents.push(entry);
+    }
+  }
+
   return (
     <section aria-label="Included concerts" className="ticket-pass-card__events">
       <h3>Included concerts</h3>
       {events.length > 0 ? (
         <>
-          <ul className="ticket-pass-event-list">
-            {events.map(({ event, venue }) => (
-              <li className="ticket-pass-event" key={event.id}>
-                <h4>{event.title}</h4>
-                <p>{publicDate(event.startsAt, timezone)}</p>
-                <BundlePassEventVenue sharedVenue={sharedVenue} venue={venue} />
-                {walletToken ? (
-                  <TicketWalletButton
-                    className="ticket-pass-event__wallet"
-                    compact
-                    eventId={event.id}
-                    eventTitle={event.title}
-                    token={walletToken}
+          {upcomingEvents.length > 0 ? (
+            <>
+              <ul className="ticket-pass-event-list">
+                {upcomingEvents.map(({ event, venue }) => (
+                  <BundlePassEventItem
+                    event={event}
+                    isPast={false}
+                    key={event.id}
+                    sharedVenue={sharedVenue}
+                    timezone={timezone}
+                    venue={venue}
+                    walletToken={walletToken}
                   />
-                ) : null}
-              </li>
-            ))}
-          </ul>
-          {walletToken ? (
-            <p className="field-help no-print ticket-pass-card__wallet-help">
-              Save each concert to Apple Wallet or Google Wallet as its own pass. Each pass expires
-              after its concert.
-            </p>
+                ))}
+              </ul>
+              {walletToken ? (
+                <p className="field-help no-print ticket-pass-card__wallet-help">
+                  Save each concert to Apple Wallet or Google Wallet as its own pass. Each pass
+                  expires after its concert.
+                </p>
+              ) : null}
+            </>
+          ) : null}
+          {pastEvents.length > 0 ? (
+            <div className="ticket-pass-card__past-events">
+              <h4 className="ticket-pass-card__past-heading">Past concerts</h4>
+              <ul className="ticket-pass-event-list ticket-pass-event-list--past">
+                {pastEvents.map(({ event, venue }) => (
+                  <BundlePassEventItem
+                    event={event}
+                    isPast
+                    key={event.id}
+                    sharedVenue={sharedVenue}
+                    timezone={timezone}
+                    venue={venue}
+                  />
+                ))}
+              </ul>
+            </div>
           ) : null}
         </>
       ) : (
@@ -346,14 +445,18 @@ function BundlePassIncludedEvents({
 }
 
 export function BundlePassCredentialCard({
+  nowMs: providedNowMs,
   purchase,
   settings,
   walletToken,
 }: {
+  readonly nowMs?: number | undefined;
   readonly purchase: PublicTicketReceipt;
   readonly settings: TicketConfirmationSettings;
   readonly walletToken?: string | null | undefined;
 }) {
+  const [defaultNowMs] = useState(() => Date.now());
+  const nowMs = providedNowMs ?? defaultNowMs;
   const [qrFailedToken, setQrFailedToken] = useState<string | null>(null);
   const events = getBundlePassEvents(purchase);
   const sharedVenue = getBundlePassVenueSummary(events);
@@ -402,6 +505,7 @@ export function BundlePassCredentialCard({
 
       <BundlePassIncludedEvents
         events={events}
+        nowMs={nowMs}
         sharedVenue={sharedVenue}
         timezone={purchase.timezone}
         walletToken={walletToken}
@@ -428,7 +532,9 @@ export function BundlePassCredentialCard({
           <div className="admission-ticket__instructions-block">
             <h3 className="admission-ticket__instructions-heading">At the venue</h3>
             <p className="admission-ticket__instructions-text">
-              {qrInstructions} This same pass QR code is valid for every included concert.
+              <InstructionsTextWithPrintAction
+                text={`${qrInstructions} This same pass QR code is valid for every included concert.`}
+              />
             </p>
           </div>
         </div>

@@ -466,5 +466,11 @@
     .ticket-pass-event {
       break-inside: avoid;
     }
+
+    .admission-ticket__inline-print-link {
+      color: inherit;
+      font-weight: inherit;
+      text-decoration: none;
+    }
   }
 }

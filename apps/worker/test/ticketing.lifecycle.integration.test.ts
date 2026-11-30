@@ -328,6 +328,32 @@ describe("Organization ticketing lifecycle", () => {
       expect(payload).toContain("A public concert.");
       expect(payload).not.toContain("Private backstage details");
       expect(payload).not.toContain("buyer@example.test");
+
+      // Past concerts (>24h after start) return 410 without calling the wallet provider
+      // even when the receipt token itself is still valid (e.g. a mid-season bundle pass).
+      const afterConcertMs = Date.parse("2027-12-21T00:00:01.000Z");
+      const longLivedReceiptToken = await issueSignedLink(env.SIGNED_LINK_SECRET, {
+        algorithm: "HS256",
+        expiresAt: Math.floor(afterConcertMs / 1_000) + 7 * 24 * 60 * 60,
+        issuedAt: Math.floor(afterConcertMs / 1_000),
+        nonce: crypto.randomUUID(),
+        organizationId: "organization-alpha",
+        purpose: "ticket_receipt",
+        resourceId: receipt.id,
+        version: 1,
+      });
+      vi.useFakeTimers({ now: afterConcertMs, toFake: ["Date"] });
+      try {
+        const expiredResponse = await requestWallet({
+          eventId: event.id,
+          token: longLivedReceiptToken,
+        });
+        expect(expiredResponse.status).toBe(410);
+        expect(await expiredResponse.json()).toMatchObject({ code: "ticket_wallet_expired" });
+        expect(provider).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
     } finally {
       provider.mockRestore();
     }

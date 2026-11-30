@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { WorkerHonoEnvironment } from "../helpers";
 import { validateStartupConfig } from "../../env";
 import {
+  isWalletPassEventExpired,
   issueWalletPass,
   resolveWalletPassEvent,
   walletApiKey,
@@ -38,12 +39,15 @@ async function resolveOrIssueWalletPass(params: {
   readonly key: string;
   readonly organizationId: string;
   readonly purchaseId: string;
-}): Promise<{ readonly status: "missing" | "unavailable" } | { readonly shareUrl: string }> {
+}): Promise<
+  { readonly status: "expired" | "missing" | "unavailable" } | { readonly shareUrl: string }
+> {
   const { env, eventId, key, organizationId, purchaseId } = params;
   const order = await readPublicTicketPurchase(env, organizationId, purchaseId);
   if (!order.scanToken) return { status: "missing" };
   const targetEvent = resolveWalletPassEvent(order, eventId);
   if (!targetEvent) return { status: "missing" };
+  if (isWalletPassEventExpired(targetEvent.startsAt)) return { status: "expired" };
   const stub = organizationStoreStub(env, organizationId);
   const claim = await stub.claimTicketWalletPass({
     eventId: targetEvent.id,
@@ -103,6 +107,15 @@ export async function ticketWallet(context: Context<WorkerHonoEnvironment>) {
       },
       404,
     );
+  const expired = () =>
+    context.json(
+      {
+        code: "ticket_wallet_expired",
+        message: "This concert has already passed.",
+        requestId: context.get("requestId"),
+      },
+      410,
+    );
   const unavailable = () =>
     context.json(
       {
@@ -138,6 +151,7 @@ export async function ticketWallet(context: Context<WorkerHonoEnvironment>) {
       purchaseId,
     });
     if ("shareUrl" in result) return context.json(result);
+    if (result.status === "expired") return expired();
     return result.status === "missing" ? missing() : unavailable();
   } catch (error: unknown) {
     logWalletUnavailable({

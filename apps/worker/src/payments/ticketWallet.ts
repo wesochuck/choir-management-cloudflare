@@ -47,6 +47,11 @@ function walletPassExpirationDate(startsAt: string): string | undefined {
   return new Date(time + EXPIRATION_BUFFER_MS).toISOString();
 }
 
+export function isWalletPassEventExpired(startsAt: string, nowMs = Date.now()): boolean {
+  const time = Date.parse(startsAt);
+  return Number.isFinite(time) && time + EXPIRATION_BUFFER_MS < nowMs;
+}
+
 type WalletOrder = Pick<
   PublicTicketReceipt,
   | "eventId"
