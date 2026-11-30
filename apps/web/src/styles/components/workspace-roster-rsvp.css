@@ -481,27 +481,27 @@
     overflow-wrap: anywhere;
   }
 
-  .rsvp-manager__balance .roster-balance__header {
-    margin-bottom: var(--spacing-sm);
-  }
-
-  .rsvp-manager__balance .roster-balance__header > div:first-child {
-    min-width: 0;
-    flex: 1;
-  }
-
   .rsvp-manager__performance-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spacing-sm);
+    margin: 0 0 var(--spacing-md);
+  }
+
+  .rsvp-manager__top-bar {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
+    justify-content: space-between;
     gap: var(--spacing-sm) var(--spacing-md);
-    margin: 0 0 var(--spacing-md);
+    width: 100%;
   }
 
   .rsvp-manager__performance {
     min-width: 0;
-    width: min(100%, 46rem);
-    flex: 0 1 46rem;
+    flex: 1 1 24rem;
+    max-width: 46rem;
     margin: 0;
   }
 
@@ -537,7 +537,6 @@
     border-radius: var(--radius-control);
     font-size: var(--font-size-sm);
     line-height: var(--line-height-normal);
-    align-self: flex-end;
   }
 
   .rsvp-manager__summary-actions {
@@ -546,6 +545,7 @@
     align-items: center;
     justify-content: flex-end;
     gap: var(--spacing-xs);
+    min-height: var(--control-height, 2.5rem);
   }
 
   .rsvp-status-filters {

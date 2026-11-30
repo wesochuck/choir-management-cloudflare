@@ -79,6 +79,16 @@ These instructions inherit the repository root `AGENTS.md` and apply under `apps
     `@typescript-eslint/no-deprecated` rejects) for imperative reads and route prefetching
     (`src/account/hooks/prefetchOrganizationRoute.ts`, gated to the `organization` workspace with
     satisfied MFA and a 100ms hover dwell on sidebar links).
+- Avoid calling `invalidateQueries` on the same key (or an ancestor prefix) immediately after
+  `setQueryData` when the mutation response is already authoritative; pass `exact: true` when
+  invalidating a parent key that shares a prefix with a freshly updated child key (for example,
+  `directory` vs. `[...directory, "self"]`).
+- When a debounced, toggleable, or modal-scoped query must abort an in-flight request on input
+  change, disable, or close, call `queryClient.cancelQueries({ queryKey })` in effect cleanup
+  (flipping `enabled: false` alone does not abort an active `AbortSignal` in TanStack Query v5).
+- Before adding sidebar/route prefetching or eager background queries, verify every prefetched
+  endpoint is mocked in `apps/web/e2e/fixtures/apiMocks.ts` (or in the relevant spec) so strict
+  Playwright E2E suites (`strict: true`) do not fail on unexpected requests.
 - In UI/hook tests, use `createTestQueryClient()`, `createQueryClientWrapper()`, and
   `renderWithQueryClient` from `src/shared/queryTestUtils.tsx` (do not set `gcTime: 0`). Under
   `vi.useFakeTimers()`, flush TanStack Query notifications with `vi.advanceTimersByTimeAsync(0)` in
@@ -119,6 +129,11 @@ These instructions inherit the repository root `AGENTS.md` and apply under `apps
 - Do not use eyebrows (small uppercase kicker labels above headings). Use the `h1`/`h2` with
   `page-heading__description` or section-heading copy directly. `npm run check:no-eyebrows` and the
   global `.eyebrow` E2E assertion enforce this.
+- Keep card and fieldset headers vertically compact: omit redundant or self-evident `.field-help`
+  instructional lines (for example, explaining that filter buttons filter the list below). Avoid
+  creating a separate top header row solely for summary pills or secondary actions when they can sit
+  inline on the right side of the primary control row (using `.button--control-height` so inline
+  buttons align with neighboring inputs and selects).
 - Redefine tokens for dark mode instead of adding raw component-level dark-mode overrides.
 - Use the existing `--font-size-*`, `--line-height-*`, `--font-weight-*`, `--radius-*`, and
   `--shadow-*` scales. Adjust the nearest shared token when a scale step is genuinely wrong rather
@@ -153,7 +168,9 @@ These instructions inherit the repository root `AGENTS.md` and apply under `apps
 
 ## Web Verification
 
-- Run focused component or browser tests for changed flows.
+- Run focused component or browser tests for changed flows. For `*.ui.test.{ts,tsx}` files, use
+  `npm run test:ui -- <path>` (which loads the root `vitest.ui.config.ts`; default `vitest run`
+  excludes UI tests).
 - Check light and dark themes, responsive layouts, focus states, keyboard interactions, and relevant
   print views after visual-system changes.
 - Follow the root release order: commit the candidate locally, qualify the clean commit with

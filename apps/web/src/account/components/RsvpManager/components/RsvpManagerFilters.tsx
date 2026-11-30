@@ -89,59 +89,55 @@ export function RsvpManagerFilters({
   return (
     <fieldset className="surface-card roster-balance rsvp-manager__balance">
       <legend id="rsvp-balance-title">{partLabel} RSVP balance</legend>
-      <div className="roster-balance__header">
-        <div>
-          <p className="field-help">
-            Select a section or {partLabel.toLowerCase()} to filter the roster below.
-          </p>
-        </div>
-        <div className="rsvp-manager__summary-actions">
-          <span className="status-pill">Total: {counts.active} active</span>
-          {eventId ? (
-            <a
-              className="button button--secondary button--sm"
-              href={`/api/organization/events/${encodeURIComponent(eventId)}/rsvp-export.csv?sort=lastName`}
-            >
-              Export CSV
-            </a>
-          ) : null}
-        </div>
-      </div>
       <div className="rsvp-manager__performance-row">
-        <div className="field rsvp-manager__performance">
-          <label htmlFor="rsvp-manager-select-event">Performance</label>
-          <div className="rsvp-manager__performance-control-row">
-            <select
-              id="rsvp-manager-select-event"
-              onChange={(event) => {
-                onEventChange(event.target.value);
-              }}
-              value={eventId}
-            >
-              <option value="">Choose performance or event</option>
-              {events
-                .filter((event) => event.type === "Performance" || event.type === "Other")
-                .sort((left, right) => left.startsAt.localeCompare(right.startsAt))
-                .map((event) => (
-                  <option key={event.id} value={event.id}>
-                    {event.title}
-                    {event.type === "Other" ? " (Other)" : ""} · {displayEventDate(event.startsAt)}
-                  </option>
-                ))}
-            </select>
-            {editRsvpSettingsHref ? (
-              <AppLink
-                className="button button--secondary button--control-height rsvp-manager__edit-settings-button"
-                href={editRsvpSettingsHref}
-                onNavigate={
-                  navigate ??
-                  ((href) => {
-                    window.location.assign(href);
-                  })
-                }
+        <div className="rsvp-manager__top-bar">
+          <div className="field rsvp-manager__performance">
+            <label htmlFor="rsvp-manager-select-event">Performance</label>
+            <div className="rsvp-manager__performance-control-row">
+              <select
+                id="rsvp-manager-select-event"
+                onChange={(event) => {
+                  onEventChange(event.target.value);
+                }}
+                value={eventId}
               >
-                Edit RSVP settings →
-              </AppLink>
+                <option value="">Choose performance or event</option>
+                {events
+                  .filter((event) => event.type === "Performance" || event.type === "Other")
+                  .sort((left, right) => left.startsAt.localeCompare(right.startsAt))
+                  .map((event) => (
+                    <option key={event.id} value={event.id}>
+                      {event.title}
+                      {event.type === "Other" ? " (Other)" : ""} ·{" "}
+                      {displayEventDate(event.startsAt)}
+                    </option>
+                  ))}
+              </select>
+              {editRsvpSettingsHref ? (
+                <AppLink
+                  className="button button--secondary button--control-height rsvp-manager__edit-settings-button"
+                  href={editRsvpSettingsHref}
+                  onNavigate={
+                    navigate ??
+                    ((href) => {
+                      window.location.assign(href);
+                    })
+                  }
+                >
+                  Edit RSVP settings →
+                </AppLink>
+              ) : null}
+            </div>
+          </div>
+          <div className="rsvp-manager__summary-actions">
+            <span className="status-pill">Total: {counts.active} active</span>
+            {eventId ? (
+              <a
+                className="button button--secondary button--control-height"
+                href={`/api/organization/events/${encodeURIComponent(eventId)}/rsvp-export.csv?sort=lastName`}
+              >
+                Export CSV
+              </a>
             ) : null}
           </div>
         </div>

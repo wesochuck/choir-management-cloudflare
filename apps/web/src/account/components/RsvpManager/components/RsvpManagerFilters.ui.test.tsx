@@ -410,4 +410,33 @@ describe("RsvpManagerFilters", () => {
 
     expect(screen.queryByRole("link", { name: /Edit RSVP settings/i })).not.toBeInTheDocument();
   });
+
+  it("omits the redundant filter helper line and places summary actions in the top bar", () => {
+    const { container } = render(
+      <RsvpManagerFilters
+        assignmentFilter={null}
+        counts={mockCounts}
+        eventId={mockEventId}
+        events={[mockEvent]}
+        filter="active"
+        onEventChange={vi.fn()}
+        partLabel="Section"
+        roster={baseRoster}
+        sectionCounts={new Map()}
+        selectedEvent={mockEvent}
+        setFilter={vi.fn()}
+        setView={vi.fn()}
+        toggleAssignmentFilter={vi.fn()}
+        view="roster"
+        voicePartCounts={new Map()}
+      />,
+    );
+
+    expect(screen.queryByText(/to filter the roster below/i)).not.toBeInTheDocument();
+    const topBar = container.querySelector(".rsvp-manager__top-bar");
+    expect(topBar).not.toBeNull();
+    expect(topBar?.contains(screen.getByLabelText("Performance"))).toBe(true);
+    expect(topBar?.contains(screen.getByText("Total: 4 active"))).toBe(true);
+    expect(topBar?.contains(screen.getByRole("link", { name: "Export CSV" }))).toBe(true);
+  });
 });
