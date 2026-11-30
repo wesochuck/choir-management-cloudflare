@@ -1,7 +1,7 @@
 import { ticketSalesPath } from "@choir/domain";
 import type { OrganizationEventRequest } from "@choir/contracts";
 import { TabsContent } from "@choir/ui";
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, MouseEvent, SetStateAction } from "react";
 
 import { dayOfPriceStartLabel } from "../../../eventPricing";
 import { QRCodeShareCard } from "../../../QRCodeShareCard";
@@ -9,13 +9,121 @@ import type { EventsState } from "../types";
 import type { SectionErrors } from "../eventSections";
 import { currencyCentsFromDraft, currencyDraftFromCents, optionalInteger } from "../utils";
 
+function isPrimaryUnmodifiedClick(clickEvent: MouseEvent<HTMLAnchorElement>): boolean {
+  return (
+    !clickEvent.defaultPrevented &&
+    clickEvent.button === 0 &&
+    !clickEvent.metaKey &&
+    !clickEvent.ctrlKey &&
+    !clickEvent.shiftKey &&
+    !clickEvent.altKey
+  );
+}
+
+function TicketSalesJumpLink({
+  busy,
+  editingId,
+  onOpenTicketSales,
+}: {
+  readonly busy: boolean;
+  readonly editingId: string;
+  readonly onOpenTicketSales?: (() => void) | undefined;
+}) {
+  return (
+    <a
+      aria-disabled={busy ? "true" : undefined}
+      className="button button--secondary button--control-height event-editor-tickets__sales-link"
+      href={`/admin/tickets?eventId=${encodeURIComponent(editingId)}`}
+      onClick={(clickEvent) => {
+        if (busy) {
+          clickEvent.preventDefault();
+          return;
+        }
+        if (isPrimaryUnmodifiedClick(clickEvent)) {
+          clickEvent.preventDefault();
+          onOpenTicketSales?.();
+        }
+      }}
+    >
+      View ticket sales →
+    </a>
+  );
+}
+
+function resolveSavedEvent(state: EventsState, editingId: string | null) {
+  if (!editingId || state.status !== "ready") return undefined;
+  return state.events.find((saved) => saved.id === editingId);
+}
+
+function resolveTicketSalesEventId({
+  canManageTicketing,
+  editingId,
+  isTicketingEnabled,
+  savedEventTicketingEnabled,
+}: {
+  readonly canManageTicketing: boolean;
+  readonly editingId: string | null;
+  readonly isTicketingEnabled: boolean;
+  readonly savedEventTicketingEnabled: boolean | undefined;
+}): string | null {
+  if (!editingId || !canManageTicketing || !isTicketingEnabled) return null;
+  return (savedEventTicketingEnabled ?? true) ? editingId : null;
+}
+
+function TicketPageShareFieldset({
+  editingId,
+  eventTitle,
+  isPastEvent,
+  ticketSlug,
+}: {
+  readonly editingId: string | null;
+  readonly eventTitle: string;
+  readonly isPastEvent: boolean;
+  readonly ticketSlug: string | null;
+}) {
+  return (
+    <fieldset className="event-ticketing-links">
+      <legend>Ticket page and QR code</legend>
+      <p className="field-help">
+        Share the ticket page with your audience or download its QR code for printed programs and
+        signs.
+      </p>
+      {editingId ? (
+        <>
+          <QRCodeShareCard
+            description={`Tickets for ${eventTitle}.`}
+            path={ticketSalesPath({
+              id: editingId,
+              ticketSlug,
+            })}
+            title={`${eventTitle} tickets`}
+          />
+          {isPastEvent ? (
+            <p className="notice notice--warning" role="alert">
+              Ticket sales are currently closed for this link because the event date has passed. Set
+              a future date above to reopen sales.
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <p className="ticketing-price-note" role="status">
+          Save this Performance to generate its ticket page and QR code.
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
 export function TicketingSection({
   advancePriceDraft,
+  busy = false,
+  canManageTicketing = true,
   dayOfPriceDraft,
   editingId,
   event,
   eventStart,
   isPastEvent,
+  onOpenTicketSales,
   sectionErrors,
   setAdvancePriceDraft,
   setDayOfPriceDraft,
@@ -25,11 +133,14 @@ export function TicketingSection({
   tbdInfo,
 }: {
   readonly advancePriceDraft: string;
+  readonly busy?: boolean | undefined;
+  readonly canManageTicketing?: boolean | undefined;
   readonly dayOfPriceDraft: string;
   readonly editingId: string | null;
   readonly event: OrganizationEventRequest;
   readonly eventStart: string;
   readonly isPastEvent: boolean;
+  readonly onOpenTicketSales?: (() => void) | undefined;
   readonly sectionErrors: SectionErrors;
   readonly setAdvancePriceDraft: (value: string) => void;
   readonly setDayOfPriceDraft: (value: string) => void;
@@ -38,6 +149,14 @@ export function TicketingSection({
   readonly state: EventsState;
   readonly tbdInfo: { readonly isTbd: boolean };
 }) {
+  const savedEvent = resolveSavedEvent(state, editingId);
+  const ticketSalesEventId = resolveTicketSalesEventId({
+    canManageTicketing,
+    editingId,
+    isTicketingEnabled: event.isTicketingEnabled,
+    savedEventTicketingEnabled: savedEvent?.isTicketingEnabled,
+  });
+
   return (
     <TabsContent
       aria-labelledby="event-editor-tickets-tab"
@@ -63,21 +182,30 @@ export function TicketingSection({
         id="event-editor-section-tickets"
         tabIndex={-1}
       >
-        <label className="checkbox-row">
-          <input
-            checked={event.isTicketingEnabled}
-            id="events-page-enable-ticketing"
-            onChange={(change) => {
-              setEvent((current) => ({
-                ...current,
-                isTicketingEnabled: change.target.checked,
-                publishOnWebsite: change.target.checked || current.publishOnWebsite,
-              }));
-            }}
-            type="checkbox"
-          />
-          Enable ticket sales
-        </label>
+        <div className="event-editor-tickets__toolbar">
+          <label className="checkbox-row">
+            <input
+              checked={event.isTicketingEnabled}
+              id="events-page-enable-ticketing"
+              onChange={(change) => {
+                setEvent((current) => ({
+                  ...current,
+                  isTicketingEnabled: change.target.checked,
+                  publishOnWebsite: change.target.checked || current.publishOnWebsite,
+                }));
+              }}
+              type="checkbox"
+            />
+            Enable ticket sales
+          </label>
+          {ticketSalesEventId ? (
+            <TicketSalesJumpLink
+              busy={busy}
+              editingId={ticketSalesEventId}
+              onOpenTicketSales={onOpenTicketSales}
+            />
+          ) : null}
+        </div>
         {event.isTicketingEnabled ? (
           <div className="form-grid">
             {isPastEvent ? (
@@ -159,38 +287,12 @@ export function TicketingSection({
                 {sectionErrors.tickets[0]}
               </p>
             ) : null}
-            <fieldset className="event-ticketing-links">
-              <legend>Ticket page and QR code</legend>
-              <p className="field-help">
-                Share the ticket page with your audience or download its QR code for printed
-                programs and signs.
-              </p>
-              {editingId ? (
-                <>
-                  <QRCodeShareCard
-                    description={`Tickets for ${event.title}.`}
-                    path={ticketSalesPath({
-                      id: editingId,
-                      ticketSlug:
-                        state.status === "ready"
-                          ? state.events.find((saved) => saved.id === editingId)?.ticketSlug
-                          : null,
-                    })}
-                    title={`${event.title} tickets`}
-                  />
-                  {isPastEvent ? (
-                    <p className="notice notice--warning" role="alert">
-                      Ticket sales are currently closed for this link because the event date has
-                      passed. Set a future date above to reopen sales.
-                    </p>
-                  ) : null}
-                </>
-              ) : (
-                <p className="ticketing-price-note" role="status">
-                  Save this Performance to generate its ticket page and QR code.
-                </p>
-              )}
-            </fieldset>
+            <TicketPageShareFieldset
+              editingId={editingId}
+              eventTitle={event.title}
+              isPastEvent={isPastEvent}
+              ticketSlug={savedEvent?.ticketSlug ?? null}
+            />
           </div>
         ) : null}
       </section>

@@ -1,4 +1,4 @@
-import type { OrganizationEventRequest } from "@choir/contracts";
+import type { OrganizationEvent, OrganizationEventRequest } from "@choir/contracts";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -248,5 +248,224 @@ describe("EventEditorDialog ticketing section and returnTo navigation", () => {
     expect(screen.getByLabelText(/Member RSVP deadline/)).toBeInTheDocument();
     const region = within(screen.getByRole("region", { name: /Event editor save bar/ }));
     expect(region.getByRole("button", { name: /Create event|Save event/ })).toBeInTheDocument();
+  });
+
+  it("renders View ticket sales link for saved ticketed Performances and navigates on click", async () => {
+    const user = userEvent.setup();
+    const navigate = vi.fn();
+    const performanceEvent: OrganizationEventRequest = {
+      ...emptyEvent,
+      isTicketingEnabled: true,
+      title: "2026 Christmas Concert",
+      type: "Performance",
+      venueId: venueHall.id,
+      rsvpDeadlineDate: "2026-10-10",
+    };
+
+    render(
+      <EventEditorDialog
+        busy={false}
+        dialogOpen={true}
+        editingId="event-perf-1"
+        error={null}
+        event={performanceEvent}
+        eventStart="2028-12-01T19:00"
+        graphicFile={null}
+        initialSection="tickets"
+        navigate={navigate}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        setEvent={vi.fn()}
+        setEventStart={vi.fn()}
+        setGraphicFile={vi.fn()}
+        state={stateWithVenues([venueHall])}
+      />,
+    );
+
+    const salesLink = screen.getByRole("link", { name: "View ticket sales →" });
+    expect(salesLink).toHaveAttribute("href", "/admin/tickets?eventId=event-perf-1");
+
+    await user.click(salesLink);
+    expect(navigate).toHaveBeenCalledWith("/admin/tickets?eventId=event-perf-1");
+  });
+
+  it("omits View ticket sales link for new events, non-ticketed events, unsaved ticketing enablement, or without ticketing access", () => {
+    const baseState = stateWithVenues([venueHall]);
+    if (baseState.status !== "ready") throw new Error("Expected ready state");
+    const savedDisabledEvent: OrganizationEvent = {
+      ...emptyEvent,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      id: "event-unsaved-ticketing",
+      isCanceled: false,
+      isTicketingEnabled: false,
+      rsvpDeadlineAt: null,
+      rsvpDeadlinePassed: false,
+      rsvpSelfServiceOpen: false,
+      startsAt: "2028-12-01T19:00:00.000Z",
+      ticketSlug: null,
+      title: "Spring Concert",
+      type: "Performance",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      venueId: venueHall.id,
+    };
+    const performanceEvent: OrganizationEventRequest = {
+      ...emptyEvent,
+      isTicketingEnabled: true,
+      title: "Spring Concert",
+      type: "Performance",
+      venueId: venueHall.id,
+      rsvpDeadlineDate: "2026-10-10",
+    };
+
+    // New (unsaved) event
+    const { rerender } = render(
+      <EventEditorDialog
+        busy={false}
+        dialogOpen={true}
+        editingId={null}
+        error={null}
+        event={performanceEvent}
+        eventStart="2028-12-01T19:00"
+        graphicFile={null}
+        initialSection="tickets"
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        setEvent={vi.fn()}
+        setEventStart={vi.fn()}
+        setGraphicFile={vi.fn()}
+        state={baseState}
+      />,
+    );
+    expect(screen.queryByRole("link", { name: "View ticket sales →" })).not.toBeInTheDocument();
+
+    // Ticketing disabled in form
+    rerender(
+      <EventEditorDialog
+        busy={false}
+        dialogOpen={true}
+        editingId="event-perf-1"
+        error={null}
+        event={{ ...performanceEvent, isTicketingEnabled: false }}
+        eventStart="2028-12-01T19:00"
+        graphicFile={null}
+        initialSection="tickets"
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        setEvent={vi.fn()}
+        setEventStart={vi.fn()}
+        setGraphicFile={vi.fn()}
+        state={baseState}
+      />,
+    );
+    expect(screen.queryByRole("link", { name: "View ticket sales →" })).not.toBeInTheDocument();
+
+    // Ticketing toggled on in form, but not yet saved on server
+    rerender(
+      <EventEditorDialog
+        busy={false}
+        dialogOpen={true}
+        editingId="event-unsaved-ticketing"
+        error={null}
+        event={performanceEvent}
+        eventStart="2028-12-01T19:00"
+        graphicFile={null}
+        initialSection="tickets"
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        setEvent={vi.fn()}
+        setEventStart={vi.fn()}
+        setGraphicFile={vi.fn()}
+        state={{ ...baseState, events: [savedDisabledEvent] }}
+      />,
+    );
+    expect(screen.queryByRole("link", { name: "View ticket sales →" })).not.toBeInTheDocument();
+
+    // User lacks ticketing module access
+    rerender(
+      <EventEditorDialog
+        busy={false}
+        canManageTicketing={false}
+        dialogOpen={true}
+        editingId="event-perf-1"
+        error={null}
+        event={performanceEvent}
+        eventStart="2028-12-01T19:00"
+        graphicFile={null}
+        initialSection="tickets"
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        setEvent={vi.fn()}
+        setEventStart={vi.fn()}
+        setGraphicFile={vi.fn()}
+        state={baseState}
+      />,
+    );
+    expect(screen.queryByRole("link", { name: "View ticket sales →" })).not.toBeInTheDocument();
+  });
+
+  it("prompts before discarding unsaved changes when clicking View ticket sales", async () => {
+    const user = userEvent.setup();
+    const navigate = vi.fn();
+    const initialEvent: OrganizationEventRequest = {
+      ...emptyEvent,
+      isTicketingEnabled: true,
+      title: "2026 Christmas Concert",
+      type: "Performance",
+      venueId: venueHall.id,
+      rsvpDeadlineDate: "2026-10-10",
+    };
+
+    const { rerender } = render(
+      <EventEditorDialog
+        busy={false}
+        dialogOpen={true}
+        editingId="event-perf-1"
+        error={null}
+        event={initialEvent}
+        eventStart="2028-12-01T19:00"
+        graphicFile={null}
+        initialSection="tickets"
+        navigate={navigate}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        setEvent={vi.fn()}
+        setEventStart={vi.fn()}
+        setGraphicFile={vi.fn()}
+        state={stateWithVenues([venueHall])}
+      />,
+    );
+
+    rerender(
+      <EventEditorDialog
+        busy={false}
+        dialogOpen={true}
+        editingId="event-perf-1"
+        error={null}
+        event={{ ...initialEvent, ticketCapacity: 550 }}
+        eventStart="2028-12-01T19:00"
+        graphicFile={null}
+        initialSection="tickets"
+        navigate={navigate}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        setEvent={vi.fn()}
+        setEventStart={vi.fn()}
+        setGraphicFile={vi.fn()}
+        state={stateWithVenues([venueHall])}
+      />,
+    );
+
+    await user.click(screen.getByRole("link", { name: "View ticket sales →" }));
+    expect(await screen.findByText("Discard unsaved changes?")).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
+
+    // Cancel keeps user in dialog
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(navigate).not.toHaveBeenCalled();
+
+    // Confirm discard navigates to ticket sales
+    await user.click(screen.getByRole("link", { name: "View ticket sales →" }));
+    await user.click(await screen.findByRole("button", { name: "Discard changes" }));
+    expect(navigate).toHaveBeenCalledWith("/admin/tickets?eventId=event-perf-1");
   });
 });

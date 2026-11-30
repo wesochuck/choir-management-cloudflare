@@ -49,6 +49,7 @@ function buildEventReturnUrl(returnTo: string, eventId: string): string {
 // eslint-disable-next-line complexity -- the main events manager screen coordinates multiple modals, bulk actions, and filters.
 export function EventsPage({
   canManageSetLists = true,
+  canManageTicketing = true,
   enabled,
   initialAction = null,
   initialEventId = null,
@@ -58,6 +59,7 @@ export function EventsPage({
   returnTo = null,
 }: {
   readonly canManageSetLists?: boolean | undefined;
+  readonly canManageTicketing?: boolean | undefined;
   readonly enabled: boolean;
   readonly initialAction?: "create" | null | undefined;
   readonly initialEventId?: string | null | undefined;
@@ -688,6 +690,7 @@ export function EventsPage({
       <EventEditorDialog
         busy={busy}
         canManageSetLists={canManageSetLists}
+        canManageTicketing={canManageTicketing}
         dialogOpen={dialogOpen}
         editingId={editingId}
         error={error}

@@ -282,11 +282,13 @@ function resolveOrganizationRouteKey(pathname: string): string {
 
 function eventsPageElement({
   canManageSetLists,
+  canManageTicketing,
   focusedEnabled,
   navigate,
   search,
 }: {
   readonly canManageSetLists: boolean;
+  readonly canManageTicketing: boolean;
   readonly focusedEnabled: boolean;
   readonly navigate: (href: string) => void;
   readonly search: string;
@@ -302,6 +304,7 @@ function eventsPageElement({
   return (
     <EventsPage
       canManageSetLists={canManageSetLists}
+      canManageTicketing={canManageTicketing}
       enabled={focusedEnabled}
       initialAction={eventsProps.initialAction}
       initialEventId={eventsProps.initialEventId}
@@ -351,6 +354,7 @@ export function renderOrganizationPage(
   canReviewRsvps = false,
   canManageSetLists = true,
   canManageEvents = true,
+  canManageTicketing = true,
 ) {
   const focusedEnabled = enabled && manager;
   const { pathname } = routeState;
@@ -446,6 +450,7 @@ export function renderOrganizationPage(
     "/admin/website": <PublicWebsiteManager enabled={focusedEnabled} />,
     "/admin/events": eventsPageElement({
       canManageSetLists,
+      canManageTicketing,
       focusedEnabled,
       navigate,
       search: routeState.search,

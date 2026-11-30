@@ -75,6 +75,7 @@ function isEventEditorSection(value: string): value is EventEditorSection {
 export function EventEditorDialog({
   busy,
   canManageSetLists = true,
+  canManageTicketing = true,
   dialogOpen,
   editingId,
   error,
@@ -94,6 +95,7 @@ export function EventEditorDialog({
 }: {
   readonly busy: boolean;
   readonly canManageSetLists?: boolean | undefined;
+  readonly canManageTicketing?: boolean | undefined;
   readonly dialogOpen: boolean;
   readonly editingId: string | null;
   readonly error: string | null;
@@ -197,6 +199,25 @@ export function EventEditorDialog({
       if (!shouldDiscard) return;
     }
     const targetUrl = destination ?? `/admin/rsvp?eventId=${encodeURIComponent(editingId)}`;
+    if (navigate) {
+      navigate(targetUrl);
+    } else {
+      window.location.assign(targetUrl);
+    }
+  }
+
+  async function handleOpenTicketSales(): Promise<void> {
+    if (!editingId) return;
+    if (dirty || promotionDraftDirty) {
+      const shouldDiscard = await confirm({
+        confirmLabel: "Discard changes",
+        description: "Your unsaved event or communication changes will be lost if you leave.",
+        destructive: true,
+        title: "Discard unsaved changes?",
+      });
+      if (!shouldDiscard) return;
+    }
+    const targetUrl = `/admin/tickets?eventId=${encodeURIComponent(editingId)}`;
     if (navigate) {
       navigate(targetUrl);
     } else {
@@ -731,11 +752,16 @@ export function EventEditorDialog({
                   {visibleSections.includes("tickets") ? (
                     <TicketingSection
                       advancePriceDraft={advancePriceDraft}
+                      busy={busy}
+                      canManageTicketing={canManageTicketing}
                       dayOfPriceDraft={dayOfPriceDraft}
                       editingId={editingId}
                       event={event}
                       eventStart={eventStart}
                       isPastEvent={isPastEvent}
+                      onOpenTicketSales={() => {
+                        void handleOpenTicketSales();
+                      }}
                       sectionErrors={sectionErrors}
                       setAdvancePriceDraft={setAdvancePriceDraft}
                       setDayOfPriceDraft={setDayOfPriceDraft}
