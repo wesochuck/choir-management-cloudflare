@@ -361,25 +361,18 @@
   }
 
   .public-section--tickets > h1 {
+    margin-bottom: var(--spacing-md);
+  }
+
+  .public-tickets-lookup {
     margin-bottom: var(--spacing-xl);
-  }
-
-  .public-tickets-header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
+    display: grid;
+    justify-items: start;
     gap: var(--spacing-md);
-    margin-bottom: var(--spacing-lg);
-  }
-
-  .public-tickets-header h1 {
-    margin: 0;
-    font-size: var(--font-size-section);
   }
 
   .ticket-lookup-panel {
-    margin-bottom: var(--spacing-xl);
+    width: 100%;
     padding: var(--spacing-lg);
     display: grid;
     gap: var(--spacing-md);

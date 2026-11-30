@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TicketLookupHeader } from "./TicketLookupPanel";
+import { TicketLookupSection } from "./TicketLookupPanel";
 
-describe("TicketLookupHeader", () => {
+describe("TicketLookupSection", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -21,7 +21,7 @@ describe("TicketLookupHeader", () => {
       ),
     );
 
-    render(<TicketLookupHeader heading="Tickets" />);
+    render(<TicketLookupSection />);
     expect(screen.queryByLabelText("Email address")).not.toBeInTheDocument();
 
     fireEvent.click(
@@ -56,7 +56,7 @@ describe("TicketLookupHeader", () => {
       ),
     );
 
-    render(<TicketLookupHeader heading="Tickets" />);
+    render(<TicketLookupSection />);
     fireEvent.click(
       screen.getByRole("button", { name: "Already bought tickets? Find my tickets" }),
     );

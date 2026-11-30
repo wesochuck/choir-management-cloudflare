@@ -2,7 +2,7 @@ import { useState, type SyntheticEvent } from "react";
 import { AuthApiError } from "../../api";
 import { requestPublicTicketLookup } from "../../api/ticketing";
 
-export function TicketLookupHeader({ heading }: { readonly heading: string }) {
+export function TicketLookupSection() {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -34,22 +34,19 @@ export function TicketLookupHeader({ heading }: { readonly heading: string }) {
   }
 
   return (
-    <>
-      <div className="public-tickets-header">
-        <h1>{heading}</h1>
-        <button
-          aria-controls="public-ticket-lookup-panel"
-          aria-expanded={open}
-          className="button button--secondary ticket-lookup-toggle"
-          onClick={() => {
-            setOpen((current) => !current);
-            setError(null);
-          }}
-          type="button"
-        >
-          Already bought tickets? Find my tickets
-        </button>
-      </div>
+    <div className="public-tickets-lookup">
+      <button
+        aria-controls="public-ticket-lookup-panel"
+        aria-expanded={open}
+        className="button button--secondary ticket-lookup-toggle"
+        onClick={() => {
+          setOpen((current) => !current);
+          setError(null);
+        }}
+        type="button"
+      >
+        Already bought tickets? Find my tickets
+      </button>
 
       {open ? (
         <section
@@ -120,6 +117,6 @@ export function TicketLookupHeader({ heading }: { readonly heading: string }) {
           ) : null}
         </section>
       ) : null}
-    </>
+    </div>
   );
 }
