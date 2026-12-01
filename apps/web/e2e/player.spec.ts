@@ -765,7 +765,7 @@ test("mobile set list pins a part directly on one song and keeps file actions in
   await secondOptions.click();
   const downloadFile = sheet.getByRole("menuitem", { name: "Download file" });
   await expect(downloadFile).toHaveAttribute("href", /reindeer-t2/);
-  await expect(downloadFile).toHaveAttribute("download", "");
+  await expect(downloadFile).toHaveAttribute("download", "reindeer-on-the-roof-tenor-2.mp3");
   await page.keyboard.press("Escape");
   await expect(secondOptions).toBeFocused();
   await page.route("**/api/public/player/media/reindeer-t2?*", async (route) => {
