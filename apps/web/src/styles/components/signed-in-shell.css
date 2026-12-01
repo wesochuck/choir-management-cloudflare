@@ -69,6 +69,7 @@
 
   .signed-in-header__actions {
     justify-content: flex-end;
+    flex-wrap: wrap;
   }
 
   .workspace-switcher select {
@@ -399,6 +400,7 @@
 
     .signed-in-header__actions {
       justify-content: space-between;
+      flex-wrap: wrap;
     }
 
     .signed-in-header__actions > * {
