@@ -21,6 +21,7 @@ export const reservedPublicWebsiteSlugs: ReadonlySet<string> = new Set([
   "account",
   "admin",
   "platform",
+  "help",
   "setup",
   "login",
   "logout",
