@@ -1,5 +1,63 @@
-import type { CommandPaletteAction } from "./types";
+import type { CommandPaletteAction, CommandPaletteWorkspace } from "./types";
+import { helpArticleIndex } from "../../help/indexMeta";
 import { getOrganizationPaletteEntries } from "../../organizationFeatures/selectors";
+
+function workspacesForHelpAudiences(
+  audiences: readonly string[],
+): readonly CommandPaletteWorkspace[] {
+  const result = new Set<CommandPaletteWorkspace>();
+  if (audiences.includes("member")) result.add("member");
+  if (
+    audiences.includes("admin") ||
+    audiences.includes("owner") ||
+    audiences.includes("website-editor")
+  ) {
+    result.add("organization");
+  }
+  if (audiences.includes("platform")) result.add("platform");
+  if (audiences.includes("account")) result.add("account");
+  return [...result];
+}
+
+const helpPaletteItems: readonly CommandPaletteAction[] = [
+  {
+    actionId: "act-open-help",
+    badge: "Help",
+    category: "actions",
+    id: "act-open-help",
+    subtitle: "Open contextual help drawer for the current page (Shift+?)",
+    title: "Help for this page",
+    workspaces: ["member", "organization", "platform", "account"],
+  },
+  {
+    badge: "Help",
+    category: "navigation",
+    href: "/help",
+    id: "nav-help-center",
+    subtitle: "Browse interactive documentation, workflow guides, and shortcuts",
+    title: "Help Center",
+    workspaces: ["member", "organization", "platform", "account"],
+  },
+  {
+    badge: "Help",
+    category: "navigation",
+    href: "/help/glossary",
+    id: "nav-help-glossary",
+    subtitle: "Definitions of product terms and domain concepts",
+    title: "Interactive Glossary",
+    workspaces: ["member", "organization", "platform", "account"],
+  },
+  ...helpArticleIndex.map((article): CommandPaletteAction => ({
+    badge: "Help",
+    category: "navigation",
+    href: `/help/${encodeURIComponent(article.slug)}`,
+    id: `help-${article.slug}`,
+    requiredModule: article.requiredModule,
+    subtitle: article.summary,
+    title: `Help: ${article.title}`,
+    workspaces: workspacesForHelpAudiences(article.audiences),
+  })),
+];
 export const otherNavigationItems: readonly CommandPaletteAction[] = [
   {
     badge: "Action",
@@ -114,4 +172,5 @@ export const otherNavigationItems: readonly CommandPaletteAction[] = [
 export const staticNavigationItems: readonly CommandPaletteAction[] = [
   ...getOrganizationPaletteEntries({ modules: [], status: "ready", isOwner: true }),
   ...otherNavigationItems,
+  ...helpPaletteItems,
 ];

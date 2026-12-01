@@ -38,6 +38,7 @@ export interface CommandPaletteProps {
   readonly modules: readonly string[];
   readonly onClose: () => void;
   readonly onNavigate: (path: string) => void;
+  readonly onOpenHelp?: (() => void) | undefined;
   readonly onToggleTheme: () => void;
   readonly open: boolean;
   readonly selectedWorkspace?: CommandPaletteWorkspace | undefined;

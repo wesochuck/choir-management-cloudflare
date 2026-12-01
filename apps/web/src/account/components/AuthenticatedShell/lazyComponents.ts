@@ -48,6 +48,18 @@ export const EventsPage = lazy(() =>
   import("../EventsPage/page").then(({ EventsPage: component }) => ({ default: component })),
 );
 
+export const HelpCenterPage = lazy(() =>
+  import("../HelpCenter/HelpCenterPage").then(({ HelpCenterPage: component }) => ({
+    default: component,
+  })),
+);
+
+export const HelpDrawer = lazy(() =>
+  import("../HelpCenter/HelpDrawer").then(({ HelpDrawer: component }) => ({
+    default: component,
+  })),
+);
+
 export const MemberPollVoteView = lazy(() =>
   import("../../MemberPollVoteView").then(({ MemberPollVoteView: component }) => ({
     default: component,

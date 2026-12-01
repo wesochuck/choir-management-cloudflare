@@ -10,11 +10,14 @@ import { OrganizationMfaPrompt } from "../../OrganizationMfaPrompt";
 
 import { AppLink } from "./navigation";
 import {
+  HelpCenterPage,
   PlatformAccess,
   PlatformDesignSystem,
   PlatformSetupMonitor,
   PublicWebsiteManager,
 } from "./lazyComponents";
+import { deriveHelpAudiences } from "../../help/contextMatcher";
+import { useOrganizationTerminology } from "../../organizationTerminologyContext";
 
 import { safePlatformContinuation } from "../../../auth/postSignIn";
 import { routeHasModule, routeModule, workspaceLabel } from "./utils";
@@ -536,6 +539,25 @@ export function WorkspacePage({
   readonly route: RouteState;
   readonly workspace: Workspace;
 }) {
+  const terminology = useOrganizationTerminology();
+
+  if (route.pathname === "/help" || route.pathname.startsWith("/help/")) {
+    const modules =
+      access.status === "ready" || access.status === "platform-scoped" ? access.modules : [];
+    const viewer = {
+      audiences: deriveHelpAudiences(access, platformAvailable),
+      isPlatformReadOnly: access.status === "platform-scoped" && !access.platformContext.canEdit,
+      modules,
+      organizationName: terminology.organizationName ?? null,
+      performerLabel: terminology.performerLabel,
+      rosterStructure:
+        terminology.partLabel === "Section"
+          ? ("sections_only" as const)
+          : ("sections_with_parts" as const),
+    };
+    return <HelpCenterPage onNavigate={navigate} pathname={route.pathname} viewer={viewer} />;
+  }
+
   if (workspace === "account")
     return renderAccountPage(route.pathname, currentSession, onSignedOut, { access, navigate });
   if (workspace === "platform") {

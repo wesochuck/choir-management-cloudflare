@@ -40,6 +40,7 @@ export function CommandPaletteModal({
   modules,
   onClose,
   onNavigate,
+  onOpenHelp,
   onToggleTheme,
   open,
   selectedWorkspace = "organization",
@@ -125,6 +126,11 @@ export function CommandPaletteModal({
 
     if (item.actionId === "act-toggle-theme") {
       onToggleTheme();
+      return;
+    }
+
+    if (item.actionId === "act-open-help") {
+      onOpenHelp?.();
       return;
     }
 

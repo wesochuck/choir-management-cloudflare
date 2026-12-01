@@ -87,6 +87,7 @@
 
 /* Utilities & platform tooling */
 @import "./components/command-palette.css";
+@import "./components/help-center.css";
 @import "./components/platform-design-system.css";
 
 /* 5. Theme Palettes & Overrides */

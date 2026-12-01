@@ -6,14 +6,16 @@ import { organizationModuleContext } from "../../organizationFeatures/moduleStat
 import type { CurrentAuthSession, PlatformMfaStatusResponse } from "@choir/contracts";
 import { Sheet } from "@choir/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { Suspense, useCallback, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { signOut } from "../../../api";
 import type { PostSignInBootstrap } from "../../../auth/postSignIn";
 import { requestGlobalLeave, SaveBar, SaveCoordinatorProvider } from "../../../persistence";
+import { deriveHelpAudiences } from "../../help/contextMatcher";
 import { prefetchOrganizationRoute } from "../../hooks/prefetchOrganizationRoute";
 import { OrganizationTerminologyProvider } from "../../organizationTerminology";
 import { pageDescription, pageTitle, readRoute, workspaceForPath, workspaceLabel } from "./utils";
 import { useRoute } from "./hooks";
+import { HelpDrawer } from "./lazyComponents";
 import { AppLink, Navigation, SidebarWorkspaceHeading, ThemeIcon } from "./navigation";
 import type { Workspace } from "./types";
 import { WorkspacePageLoading, WorkspacePage } from "./workspaces";
@@ -56,6 +58,8 @@ function AuthenticatedOrganizationShell({
 }) {
   const queryClient = useQueryClient();
   const [route, navigate] = useRoute();
+  const [helpDrawerOpen, setHelpDrawerOpen] = useState(false);
+  const helpTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [selectedWorkspace, setSelectedWorkspace] = useState<Workspace>(() =>
     workspaceForPath(readRoute().pathname),
   );
@@ -154,6 +158,49 @@ function AuthenticatedOrganizationShell({
   });
 
   const workspace = workspaceForPath(route.pathname);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "?" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (commandPaletteOpen) return;
+      event.preventDefault();
+      setHelpDrawerOpen((current) => !current);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [commandPaletteOpen]);
+
+  const helpViewerContext = useMemo(
+    () => ({
+      audiences: deriveHelpAudiences(effectiveAccess, platformAvailable),
+      isPlatformReadOnly:
+        effectiveAccess.status === "platform-scoped" && !effectiveAccess.platformContext.canEdit,
+      modules,
+      organizationName,
+      performerLabel: organizationPerformerLabel,
+      rosterStructure,
+    }),
+    [
+      effectiveAccess,
+      modules,
+      organizationName,
+      organizationPerformerLabel,
+      platformAvailable,
+      rosterStructure,
+    ],
+  );
   const websiteEditorWorkspace =
     access.status === "ready" &&
     access.context.role === "member" &&
@@ -278,6 +325,24 @@ function AuthenticatedOrganizationShell({
                 websiteEditor={websiteEditorWorkspace}
               />
             ) : null}
+            <button
+              aria-expanded={helpDrawerOpen}
+              aria-label="Open help"
+              className="theme-switcher help-header-trigger"
+              ref={helpTriggerRef}
+              title="Help (Shift+?)"
+              type="button"
+              onClick={() => {
+                setHelpDrawerOpen((current) => !current);
+              }}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9.5" />
+                <path d="M9.5 9.25a2.6 2.6 0 0 1 5 .9c0 1.6-2.5 2.1-2.5 3.6" />
+                <circle cx="12" cy="17.2" r="0.8" fill="currentColor" stroke="none" />
+              </svg>
+              <span className="sr-only">Open help</span>
+            </button>
             <button
               aria-label={
                 themePreference === "dark" ? "Switch to light theme" : "Switch to dark theme"
@@ -578,6 +643,20 @@ function AuthenticatedOrganizationShell({
             )}
           </div>
         </Sheet>
+        {helpDrawerOpen ? (
+          <Suspense fallback={null}>
+            <HelpDrawer
+              onClose={() => {
+                setHelpDrawerOpen(false);
+              }}
+              onNavigate={navigate}
+              open={helpDrawerOpen}
+              restoreFocusRef={helpTriggerRef}
+              route={route}
+              viewer={helpViewerContext}
+            />
+          </Suspense>
+        ) : null}
         {canAccessPalette ? (
           <CommandPaletteModal
             isOwner={
@@ -588,23 +667,28 @@ function AuthenticatedOrganizationShell({
             onClose={closePalette}
             onNavigate={(path) => {
               closePalette();
-              const targetWorkspace = workspaceForPath(path);
-              if (
-                targetWorkspace !== selectedWorkspace &&
-                (targetWorkspace !== "organization" || canManage) &&
-                (targetWorkspace !== "platform" || platformAvailable)
-              ) {
-                setSelectedWorkspace(targetWorkspace);
-                try {
-                  window.localStorage.setItem(
-                    `choir-workspace:${window.location.hostname}`,
-                    targetWorkspace,
-                  );
-                } catch {
-                  // Restricted storage
+              if (!path.startsWith("/help")) {
+                const targetWorkspace = workspaceForPath(path);
+                if (
+                  targetWorkspace !== selectedWorkspace &&
+                  (targetWorkspace !== "organization" || canManage) &&
+                  (targetWorkspace !== "platform" || platformAvailable)
+                ) {
+                  setSelectedWorkspace(targetWorkspace);
+                  try {
+                    window.localStorage.setItem(
+                      `choir-workspace:${window.location.hostname}`,
+                      targetWorkspace,
+                    );
+                  } catch {
+                    // Restricted storage
+                  }
                 }
               }
               void navigate(path);
+            }}
+            onOpenHelp={() => {
+              setHelpDrawerOpen(true);
             }}
             onToggleTheme={() => {
               setThemePreference((current) => (current === "dark" ? "light" : "dark"));

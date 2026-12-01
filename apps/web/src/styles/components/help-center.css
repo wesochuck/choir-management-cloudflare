@@ -1,0 +1,322 @@
+/* === Help Center & Contextual Help Drawer === */
+
+.help-drawer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.help-drawer__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  padding-right: 2.5rem;
+}
+
+.help-drawer__header h2 {
+  margin: 0;
+  font-size: var(--font-size-lg);
+}
+
+.help-drawer__search {
+  padding: var(--spacing-sm) var(--spacing-md);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.help-drawer__search input {
+  width: 100%;
+  height: var(--control-height);
+  min-height: var(--control-height);
+}
+
+.help-drawer__body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: var(--spacing-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.help-drawer__tabs,
+.help-category-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+}
+
+.help-tab-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--radius-full, 999px);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.help-tab-pill--active {
+  background: var(--accent-soft, var(--surface-elevated));
+  border-color: var(--accent-primary);
+  color: var(--text-primary);
+}
+
+.help-result-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.help-result-button {
+  width: 100%;
+  text-align: left;
+  padding: var(--spacing-sm);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  cursor: pointer;
+}
+
+.help-result-button span {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+.help-center {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.help-center__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.help-center__search-input {
+  flex: 1 1 16rem;
+  height: var(--control-height);
+  min-height: var(--control-height);
+}
+
+.help-card-grid,
+.help-glossary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+  gap: var(--spacing-md);
+}
+
+.help-guide-card,
+.help-glossary-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.help-guide-card__title {
+  text-decoration: none;
+  color: var(--text-primary);
+}
+
+.help-guide-card__title h2,
+.help-glossary-card h2 {
+  margin: 0;
+  font-size: var(--font-size-md);
+}
+
+.help-guide-card__summary,
+.help-glossary-card p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-relaxed);
+}
+
+.help-glossary-card__guides {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: auto;
+}
+
+.help-article-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-lg);
+  align-items: start;
+}
+
+@media (min-width: 64rem) {
+  .help-article-layout {
+    grid-template-columns: minmax(0, 1fr) 15rem;
+  }
+}
+
+.help-article-layout__toc {
+  position: sticky;
+  top: var(--spacing-md);
+  padding: var(--spacing-md);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+}
+
+.help-article-layout__toc h3 {
+  margin: 0 0 var(--spacing-xs);
+  font-size: var(--font-size-sm);
+}
+
+.help-article-layout__toc ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: var(--font-size-sm);
+}
+
+.help-article {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg);
+}
+
+.help-article--compact {
+  gap: var(--spacing-md);
+}
+
+.help-article__header h2 {
+  margin: 0 0 var(--spacing-xs);
+}
+
+.help-article__summary {
+  margin: 0 0 var(--spacing-sm);
+  color: var(--text-secondary);
+}
+
+.help-article__sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg);
+}
+
+.help-section h3 {
+  margin: 0 0 var(--spacing-xs);
+  font-size: var(--font-size-md);
+}
+
+.help-section p {
+  margin: 0 0 var(--spacing-sm);
+  line-height: var(--line-height-relaxed);
+}
+
+.help-steps {
+  margin: 0 0 var(--spacing-sm);
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.help-steps__item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.help-steps__content p {
+  margin: 0.15rem 0 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.help-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+}
+
+.help-action-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
+}
+
+.help-action-chip--disabled,
+.help-action-chip--restricted {
+  opacity: 0.85;
+}
+
+.help-action-chip__arrow {
+  color: var(--accent-primary);
+}
+
+.help-status-pill {
+  padding: 0.1rem 0.45rem;
+  border-radius: var(--radius-full, 999px);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.help-inline-link,
+.help-glossary-ref {
+  color: var(--accent-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.help-glossary-ref {
+  text-decoration-style: dotted;
+}
+
+.help-footer-block {
+  padding-top: var(--spacing-md);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.help-footer-block h3 {
+  margin: 0 0 var(--spacing-xs);
+  font-size: var(--font-size-sm);
+}
+
+.help-mini-glossary {
+  margin: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.help-mini-glossary dt {
+  font-weight: var(--font-weight-semibold);
+}
+
+.help-mini-glossary dd {
+  margin: 0 0 var(--spacing-xs);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}

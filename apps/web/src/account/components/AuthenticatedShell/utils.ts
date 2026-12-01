@@ -166,6 +166,11 @@ const staticPageDescriptions: readonly [string, string][] = [
   ["/account/organizations", "Switch between your organizations or view invitations."],
   ["/account/security", "Manage your sign-in password, email address, and authentication methods."],
   ["/account/sessions", "Review and manage active sign-in sessions across your devices."],
+  [
+    "/help/glossary",
+    "Definitions of product terms used across your Organization, with links to the relevant pages.",
+  ],
+  ["/help", "Interactive guides, workflow walkthroughs, and shortcuts tailored to your role."],
 ];
 
 export function pageDescription(pathname: string, search = ""): string | null {
@@ -225,6 +230,8 @@ export function pageTitle(pathname: string): string {
     ["/account/organizations", "Organizations"],
     ["/account/sessions", "Active sessions"],
     ["/account", "Account overview"],
+    ["/help/glossary", "Glossary"],
+    ["/help", "Help Center"],
   ];
   return (
     titles.find(([prefix]) => pathname === prefix || pathname.startsWith(`${prefix}/`))?.[1] ??

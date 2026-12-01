@@ -18,6 +18,7 @@ export const authenticatedRoutePrefixes = [
   "/account/",
   "/admin/",
   "/platform/",
+  "/help/",
 ] as const;
 
 export const defaultAuthenticatedExactRoutes: ReadonlySet<string> = new Set([
@@ -33,6 +34,7 @@ export const defaultAuthenticatedExactRoutes: ReadonlySet<string> = new Set([
   "/account",
   "/admin",
   "/platform",
+  "/help",
   "/join-roster",
   "/accept-invitation",
 ]);

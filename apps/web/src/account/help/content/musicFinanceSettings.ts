@@ -1,0 +1,266 @@
+import { helpArticleIndex } from "../indexMeta";
+import type { HelpArticle, HelpArticleMeta } from "../types";
+
+function meta(slug: string): HelpArticleMeta {
+  const found = helpArticleIndex.find((entry) => entry.slug === slug);
+  if (!found) throw new Error(`Missing help article metadata for slug: ${slug}`);
+  return found;
+}
+
+export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
+  {
+    ...meta("music-library-setlists"),
+    relatedSlugs: ["member-practice-player", "events-rsvp-attendance"],
+    glossaryTermIds: [
+      "digital-score",
+      "event-score-bundle",
+      "practice-player-link",
+      "featured-number",
+    ],
+    sections: [
+      {
+        id: "catalog-and-scores",
+        heading: "Cataloging Works, Digital Scores & Recordings",
+        body: [
+          "Store owned works and Multi-Work Pieces in the Music Library. Each piece can have a Primary [[Digital Score]], optional {Part}-specific or edition Supplementary Scores, and practice Reference Recordings.",
+          "Configure publisher catalog lookup URLs and Practice Player Link expiry durations in Music Library Settings.",
+        ],
+        actionLinks: [
+          { label: "Open Music Library", target: { kind: "feature", featureId: "music-library" } },
+          {
+            label: "Music Library Settings",
+            target: {
+              kind: "route",
+              href: "/admin/library/settings",
+              requiredModule: "music_library",
+              audience: ["admin", "owner"],
+            },
+          },
+        ],
+      },
+      {
+        id: "setlists-and-folders",
+        heading: "Set Lists, Featured Numbers & Folder Reports",
+        body: [
+          "Build an event's Set List, credit soloists or small groups on a [[Featured Number]], and approve the list to publish it to attending {performers}. Share a [[Practice Player Link]] for passwordless audio access, and track physical music folders in the Music Folder Report.",
+        ],
+        actionLinks: [
+          { label: "Manage Set Lists", target: { kind: "feature", featureId: "setlists" } },
+          {
+            label: "Music Folder Report",
+            target: { kind: "feature", featureId: "reports", query: "tab=music-folders" },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    ...meta("communications-and-polls"),
+    relatedSlugs: ["invitations-contacts-auditions", "settings-audit-export"],
+    glossaryTermIds: ["organization-invitation"],
+    sections: [
+      {
+        id: "campaigns-and-magic-links",
+        heading: "Sending Campaigns & Personalized Magic Links",
+        body: [
+          "Compose Email and SMS announcements targeted to roster segments, event RSVPs, or Contact Lists. Embed Personalized Magic Links so {performers} can RSVP, vote in an Engagement Poll, or open practice tracks in one tap.",
+        ],
+        actionLinks: [
+          {
+            label: "Open Communications",
+            target: { kind: "feature", featureId: "communications" },
+          },
+          {
+            label: "Compose Communication",
+            target: { kind: "feature", featureId: "communications", query: "action=compose" },
+          },
+          { label: "Open Polls Dashboard", target: { kind: "feature", featureId: "polls" } },
+        ],
+      },
+      {
+        id: "email-domain-and-reply-to",
+        heading: "Custom Email Domain & Reply-To Address",
+        body: [
+          "Configure your Organization Reply-To Email and verify a dedicated custom sending subdomain (SPF, DKIM, DMARC) in Organization Settings so member replies reach your staff and deliverability stays high.",
+        ],
+        actionLinks: [
+          {
+            label: "Configure Email Settings",
+            target: {
+              kind: "feature",
+              featureId: "organization-settings",
+              hash: "email-settings-title",
+            },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    ...meta("ticketing-donations-dues"),
+    relatedSlugs: ["settings-audit-export", "member-dues"],
+    glossaryTermIds: [
+      "connected-payment-account",
+      "payment-activation",
+      "payment-lifecycle",
+      "donation-recognition-publication",
+    ],
+    sections: [
+      {
+        id: "connected-payments",
+        heading: "Connected Payment Account & Payment Activation",
+        body: [
+          "All ticket, donation, and dues revenue settles directly to your Organization's [[Connected Payment Account]]. Onboarding your account is separate from [[Payment Activation]]—explicitly activate live online payments per module once readiness checks pass.",
+        ],
+        actionLinks: [
+          {
+            label: "Open Payment Settings",
+            target: {
+              kind: "feature",
+              featureId: "organization-settings",
+              hash: "payments-settings",
+            },
+          },
+        ],
+      },
+      {
+        id: "tickets-donations-seasons",
+        heading: "Ticketing, Donations & Season Dues",
+        body: [
+          "Manage ticket tiers, discount codes, will-call lists, and door QR scanning in Ticketing. Record offline checks or cash as Manual Donations, track Thank-You Letter Status, and manage [[Donation Recognition Publication]] deadlines in Donations. Define your Active Season and dues obligations in Seasons & Dues.",
+        ],
+        actionLinks: [
+          { label: "Ticketing", target: { kind: "feature", featureId: "ticketing" } },
+          {
+            label: "Ticket Scanner",
+            target: {
+              kind: "route",
+              href: "/admin/tickets/scan",
+              requiredModule: "ticketing",
+              audience: ["admin", "owner"],
+            },
+          },
+          { label: "Donations", target: { kind: "feature", featureId: "donations" } },
+          { label: "Seasons & Dues", target: { kind: "feature", featureId: "seasons-dues" } },
+        ],
+      },
+    ],
+  },
+  {
+    ...meta("public-website-editor"),
+    relatedSlugs: ["settings-audit-export", "ticketing-donations-dues"],
+    glossaryTermIds: ["organization"],
+    sections: [
+      {
+        id: "editing-public-site",
+        heading: "Editing your Structured Public Website",
+        body: [
+          "Update hero imagery, About and History Markdown pages, public documents, and module-aware navigation for performances, tickets, donations, and auditions. Website Editors can publish public site updates without needing full Organization Administrator access.",
+        ],
+        actionLinks: [
+          {
+            label: "Open Public Website Editor",
+            target: { kind: "feature", featureId: "public-website" },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    ...meta("settings-audit-export"),
+    relatedSlugs: ["getting-started-admin", "ticketing-donations-dues"],
+    glossaryTermIds: ["organization", "module", "organization-audit-history"],
+    sections: [
+      {
+        id: "branding-compliance-security",
+        heading: "Branding, Nonprofit Compliance & Security",
+        body: [
+          "Maintain your Organization Logo, timezone, physical postal address, and nonprofit tax/acknowledgment details in Organization Settings. Enable optional Organization MFA requirements in Organization Security.",
+        ],
+        actionLinks: [
+          {
+            label: "Organization Settings",
+            target: { kind: "feature", featureId: "organization-settings" },
+          },
+          {
+            label: "Organization Security",
+            target: { kind: "feature", featureId: "organization-security" },
+          },
+          { label: "Modules", target: { kind: "feature", featureId: "modules" } },
+        ],
+      },
+      {
+        id: "audit-and-export",
+        heading: "Audit History & Portable Organization Export",
+        body: [
+          "Review administrative changes (including Delegated Administration) in [[Organization Audit History]]. Organization Owners can generate a portable ZIP archive of all Organization records, CSVs, and uploaded files at any time.",
+        ],
+        actionLinks: [
+          {
+            label: "View Audit History",
+            target: { kind: "feature", featureId: "organization-settings", hash: "audit" },
+          },
+          {
+            label: "Export Organization Archive",
+            target: { kind: "feature", featureId: "organization-settings", hash: "export" },
+          },
+          { label: "Open Reports", target: { kind: "feature", featureId: "reports" } },
+        ],
+      },
+    ],
+  },
+  {
+    ...meta("account-and-sign-in"),
+    relatedSlugs: ["member-portal-guide", "getting-started-admin"],
+    glossaryTermIds: ["organization"],
+    sections: [
+      {
+        id: "passkeys-and-sessions",
+        heading: "Passkeys, Sign-In Methods & Active Sessions",
+        body: [
+          "A passkey is the fastest, most secure way to sign in. One-time email codes are always available as a fallback, and you can optionally set a conventional password. Review and revoke signed-in browsers anytime under Active Sessions.",
+        ],
+        actionLinks: [
+          { label: "Sign-in & security", target: { kind: "route", href: "/account/security" } },
+          { label: "Active sessions", target: { kind: "route", href: "/account/sessions" } },
+          {
+            label: "Your Organizations",
+            target: { kind: "route", href: "/account/organizations" },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    ...meta("platform-administration"),
+    relatedSlugs: ["getting-started-admin", "settings-audit-export"],
+    glossaryTermIds: ["delegated-administration", "organization-audit-history"],
+    sections: [
+      {
+        id: "delegated-admin-and-ops",
+        heading: "Delegated Administration & Platform Operations",
+        body: [
+          "Platform Administrators require MFA and operate on one Organization Scope at a time. Enter an Organization Scope to inspect its overview read-only, or request timed [[Delegated Administration]] elevation when operational edits are needed—every change is recorded in the Organization's Audit History.",
+        ],
+        actionLinks: [
+          {
+            label: "Manage Organizations",
+            target: { kind: "route", href: "/platform/organizations", audience: ["platform"] },
+          },
+          {
+            label: "Platform Security & MFA",
+            target: { kind: "route", href: "/platform/security", audience: ["platform"] },
+          },
+          {
+            label: "Queue Dead Letters",
+            target: { kind: "route", href: "/platform/dead-letters", audience: ["platform"] },
+          },
+          {
+            label: "Email Suppressions",
+            target: { kind: "route", href: "/platform/email-suppressions", audience: ["platform"] },
+          },
+        ],
+      },
+    ],
+  },
+];
