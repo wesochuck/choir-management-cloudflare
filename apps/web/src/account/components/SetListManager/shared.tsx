@@ -11,7 +11,7 @@ import { getLastName } from "../../nameFormatting";
 import type { PerformerCredit, SetListItem } from "./types";
 import {
   setListTiming,
-  formatPerformerCredits,
+  formatPerformerCreditLine,
   groupSetListForPresentation,
   printDateOnly,
   printTimeOnly,
@@ -37,7 +37,7 @@ function renderIntermissionPreview(entry: PresentationIntermissionEntry, showNot
 }
 
 function renderStandalonePreview(entry: PresentationStandaloneEntry, showNotes: boolean) {
-  const performers = formatPerformerCredits(entry.item);
+  const performerLine = formatPerformerCreditLine(entry.item);
   return (
     <li className="set-list-preview__song" key={`song-${String(entry.flatIndex)}`}>
       <div className="set-list-preview__song-line">
@@ -49,7 +49,7 @@ function renderStandalonePreview(entry: PresentationStandaloneEntry, showNotes: 
       {entry.parentPiece ? (
         <div className="set-list-preview__from-parent">from {entry.parentPiece.title}</div>
       ) : null}
-      {performers ? <div className="set-list-preview__group">Group — {performers}</div> : null}
+      {performerLine ? <div className="set-list-preview__group">{performerLine}</div> : null}
       {showNotes && entry.notes ? (
         <div className="set-list-preview__note">{entry.notes}</div>
       ) : null}
@@ -59,7 +59,7 @@ function renderStandalonePreview(entry: PresentationStandaloneEntry, showNotes: 
 
 function renderGroupPreview(entry: PresentationGroupEntry, showNotes: boolean) {
   const parentTitle = entry.parentItem?.title ?? entry.parentPiece.title;
-  const parentPerformers = entry.parentItem ? formatPerformerCredits(entry.parentItem) : "";
+  const parentPerformerLine = entry.parentItem ? formatPerformerCreditLine(entry.parentItem) : "";
   const groupKey = `group-${entry.parentPiece.id}-${String(entry.parentFlatIndex ?? entry.movements[0]?.flatIndex)}`;
   return (
     <li className="set-list-preview__song set-list-preview__song--group" key={groupKey}>
@@ -69,15 +69,15 @@ function renderGroupPreview(entry: PresentationGroupEntry, showNotes: boolean) {
         </span>
         {entry.credit ? <span className="set-list-preview__composer">{entry.credit}</span> : null}
       </div>
-      {parentPerformers ? (
-        <div className="set-list-preview__group">Group — {parentPerformers}</div>
+      {parentPerformerLine ? (
+        <div className="set-list-preview__group">{parentPerformerLine}</div>
       ) : null}
       {showNotes && entry.notes ? (
         <div className="set-list-preview__note">{entry.notes}</div>
       ) : null}
       <ul aria-label={`Movements of ${parentTitle}`} className="set-list-preview__movements">
         {entry.movements.map((movement) => {
-          const mPerformers = formatPerformerCredits(movement.item);
+          const mPerformerLine = formatPerformerCreditLine(movement.item);
           return (
             <li
               className="set-list-preview__movement"
@@ -89,8 +89,8 @@ function renderGroupPreview(entry: PresentationGroupEntry, showNotes: boolean) {
                   <span className="set-list-preview__composer">{movement.credit}</span>
                 ) : null}
               </div>
-              {mPerformers ? (
-                <div className="set-list-preview__group">Group — {mPerformers}</div>
+              {mPerformerLine ? (
+                <div className="set-list-preview__group">{mPerformerLine}</div>
               ) : null}
               {showNotes && movement.notes ? (
                 <div className="set-list-preview__note">{movement.notes}</div>

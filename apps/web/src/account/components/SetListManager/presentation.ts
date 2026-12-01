@@ -147,6 +147,17 @@ export function formatPerformerCredits(item: SetListItem): string {
     : "";
 }
 
+export function formatPerformerCreditLine(item: SetListItem): string {
+  const isFeatured = item.isFeaturedNumber ?? item.soloSmallGroup ?? false;
+  if (!isFeatured) return "";
+  const names = (item.performerCredits ?? [])
+    .map(({ displayName }) => displayName.trim())
+    .filter(Boolean);
+  if (names.length === 0) return "";
+  const label = names.length === 1 ? "Soloist" : "Soloists";
+  return `${label} — ${names.join(", ")}`;
+}
+
 export function indentedNoteLines(notes: string, indent = "   "): string[] {
   const [firstLine, ...restLines] = notes.split("\n");
   return [`${indent}Notes: ${firstLine ?? ""}`, ...restLines.map((line) => `${indent}${line}`)];

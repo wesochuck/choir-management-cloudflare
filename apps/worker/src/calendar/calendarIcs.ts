@@ -92,7 +92,7 @@ function performerCredit(item: z.infer<typeof setListItemSchema>): string {
     .map((credit) => credit.displayName?.trim() ?? "")
     .filter(Boolean);
   if (names.length === 0) return "Featured Number — Performers TBA";
-  return `${names.length === 1 ? "Solo" : "Group"} — ${names.join(", ")}`;
+  return `${names.length === 1 ? "Soloist" : "Soloists"} — ${names.join(", ")}`;
 }
 
 function parseSetList(value: string): z.infer<typeof setListItemSchema>[] {

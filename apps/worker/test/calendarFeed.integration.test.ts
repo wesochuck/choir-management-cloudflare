@@ -205,7 +205,7 @@ describe("calendar feed credentials", () => {
          VALUES
           ('performance-main', 'Summer, Concert', 'Performance', ?, 150, ?, '', 'venue-main',
            NULL, 'Black folders',
-           '[{"title":"Finale","composer":"Composer","isFeaturedNumber":true,"performerCredits":[{"displayName":"Soloist"}]}]',
+           '[{"title":"Finale","composer":"Composer","isFeaturedNumber":true,"performerCredits":[{"displayName":"Alice"}]},{"title":"Duet","composer":"Composer","isFeaturedNumber":true,"performerCredits":[{"displayName":"Alice"},{"displayName":"Bob"}]}]',
            1, 0, ?, ?),
           ('rehearsal-child', 'Dress Rehearsal', 'Rehearsal', ?, NULL, '', 'Choir Room', NULL,
            'performance-main', '', '[]', 0, 0, ?, ?),
@@ -256,7 +256,9 @@ describe("calendar feed credentials", () => {
     expect(feed).toContain("LOCATION:Main Sanctuary\\, 123 Main St");
     expect(feed).toContain("SUMMARY:Dress Rehearsal");
     expect(feed).toContain("Your Status: Attending");
-    expect(feed).toContain("Set List:\\n1. Finale (Composer)\\n   Solo — Soloist");
+    expect(feed).toContain(
+      "Set List:\\n1. Finale (Composer)\\n   Soloist — Alice\\n2. Duet (Composer)\\n   Soloists — Alice\\, Bob",
+    );
     expect(feed).not.toContain("Declined Event");
     const localCallTime = new Intl.DateTimeFormat("en-US", {
       day: "2-digit",

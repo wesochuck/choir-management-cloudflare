@@ -2,6 +2,7 @@ import { organizationMusicPieceSchema, type OrganizationMusicPiece } from "@choi
 import { describe, expect, it } from "vitest";
 
 import {
+  formatPerformerCreditLine,
   formatPerformerCredits,
   groupSetListForPresentation,
   indentedNoteLines,
@@ -390,6 +391,56 @@ describe("presentation helpers", () => {
       type: "song",
     };
     expect(formatPerformerCredits(nonFeaturedItem)).toBe("");
+  });
+
+  it("formats performer credit lines with Soloist for one performer and Soloists for multiple", () => {
+    const singleFeatured: SetListItem = {
+      id: "1",
+      isFeaturedNumber: true,
+      performerCredits: [{ displayName: "Alice Smith", kind: "guest" }],
+      title: "Aria",
+      type: "song",
+    };
+    expect(formatPerformerCreditLine(singleFeatured)).toBe("Soloist — Alice Smith");
+
+    const multipleFeatured: SetListItem = {
+      id: "2",
+      isFeaturedNumber: true,
+      performerCredits: [
+        { displayName: "Alice Smith", kind: "guest" },
+        { displayName: "Bob Jones", kind: "guest" },
+      ],
+      title: "Duet",
+      type: "song",
+    };
+    expect(formatPerformerCreditLine(multipleFeatured)).toBe("Soloists — Alice Smith, Bob Jones");
+
+    const legacySingle: SetListItem = {
+      id: "3",
+      performerCredits: [{ displayName: "  Morgan Lee  ", kind: "guest" }],
+      soloSmallGroup: true,
+      title: "Legacy Solo",
+      type: "song",
+    };
+    expect(formatPerformerCreditLine(legacySingle)).toBe("Soloist — Morgan Lee");
+
+    const blankFeatured: SetListItem = {
+      id: "4",
+      isFeaturedNumber: true,
+      performerCredits: [{ displayName: "   ", kind: "guest" }],
+      title: "TBA",
+      type: "song",
+    };
+    expect(formatPerformerCreditLine(blankFeatured)).toBe("");
+
+    const nonFeatured: SetListItem = {
+      id: "5",
+      isFeaturedNumber: false,
+      performerCredits: [{ displayName: "Alice Smith", kind: "guest" }],
+      title: "Chorus",
+      type: "song",
+    };
+    expect(formatPerformerCreditLine(nonFeatured)).toBe("");
   });
 
   it("indents note lines properly", () => {

@@ -1,3 +1,4 @@
+import { learningTrackFileName } from "@choir/domain";
 import { DropdownMenu } from "@choir/ui";
 import { useEffect, useRef } from "react";
 
@@ -17,6 +18,7 @@ function PlayerSetListActions({
   pendingOfflineIds,
   source,
   track,
+  trackLabels,
 }: {
   readonly item: PlayerPlaylistItem;
   readonly mobilePicker: boolean;
@@ -27,10 +29,12 @@ function PlayerSetListActions({
   readonly pendingOfflineIds: ReadonlySet<string>;
   readonly source: PracticeTrackSource;
   readonly track: ResolvedTrack;
+  readonly trackLabels?: Readonly<Record<string, string>> | undefined;
 }) {
   const savedOffline = offlineIds.has(track.fileId);
   const saving = pendingOfflineIds.has(track.fileId);
   const mediaUrl = source.mediaUrl(track.fileId);
+  const downloadFileName = learningTrackFileName(item.title, track.key, trackLabels);
   if (mobilePicker) {
     return (
       <DropdownMenu
@@ -38,7 +42,7 @@ function PlayerSetListActions({
         contentClassName="public-player__piece-track-picker-options"
         disablePortal
         items={[
-          { download: true, href: mediaUrl, label: "Download file" },
+          { download: downloadFileName, href: mediaUrl, label: "Download file" },
           ...(savedOffline
             ? [
                 {
@@ -77,7 +81,7 @@ function PlayerSetListActions({
       <a
         aria-label={`Download ${item.title}`}
         className="button button--secondary button--small public-player__download-btn"
-        download
+        download={downloadFileName}
         href={mediaUrl}
       >
         Download
@@ -365,6 +369,7 @@ function PlayerSetListRow({
           pendingOfflineIds={pendingOfflineIds}
           source={source}
           track={track}
+          trackLabels={trackLabels}
         />
       ) : null}
     </li>

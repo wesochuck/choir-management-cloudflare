@@ -19,15 +19,15 @@ const configuration = organizationRosterConfigurationRequestSchema.parse({
 });
 
 describe("learning track filenames", () => {
-  it("includes the piece and track labels while keeping upload names safe", () => {
+  it("includes the piece and track labels as a hyphenated mp3 filename", () => {
     expect(learningTrackFileName("Messiah / Part 1", "tutti", configuration)).toBe(
-      "Messiah - Part 1 - Full mix.mp3",
+      "messiah-part-1-full-mix.mp3",
     );
   });
 
   it("bounds long names to the private file filename limit", () => {
     const fileName = learningTrackFileName("x".repeat(500), "S1", configuration);
     expect(fileName).toHaveLength(255);
-    expect(fileName.endsWith(".mp3")).toBe(true);
+    expect(fileName.endsWith("-soprano-1.mp3")).toBe(true);
   });
 });

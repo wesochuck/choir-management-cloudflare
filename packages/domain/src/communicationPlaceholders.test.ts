@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   determineCommunicationPlaceholderContext,
   extractCommunicationPlaceholders,
+  getRsvpClosedCommunicationWarning,
   isPlaceholderCompatibleWithAudience,
   isPlaceholderCompatibleWithChannel,
   removeCommunicationPlaceholder,
@@ -528,6 +529,104 @@ describe("communicationPlaceholders domain logic", () => {
       expect(removeCommunicationPlaceholder(text, token ?? "")).toBe(
         "Hello\n\nThank you {buyerName}!",
       );
+    });
+  });
+
+  describe("getRsvpClosedCommunicationWarning", () => {
+    it("returns null when no event is selected, RSVP is open, or no RSVP placeholder is present", () => {
+      expect(
+        getRsvpClosedCommunicationWarning({
+          contentMarkdown: "Please RSVP: {{RSVP_LINKS}}",
+          selectedEvent: null,
+          subject: "Concert",
+        }),
+      ).toBeNull();
+
+      expect(
+        getRsvpClosedCommunicationWarning({
+          contentMarkdown: "Please RSVP: {{RSVP_LINKS}}",
+          selectedEvent: {
+            rsvpDeadlineDate: "2026-12-10",
+            rsvpDeadlinePassed: false,
+            rsvpSelfServiceOpen: true,
+            title: "Winter Concert",
+          },
+          subject: "Concert",
+        }),
+      ).toBeNull();
+
+      expect(
+        getRsvpClosedCommunicationWarning({
+          contentMarkdown: "Reminder for {eventTitle}",
+          selectedEvent: {
+            rsvpDeadlineDate: "2026-11-20",
+            rsvpDeadlinePassed: true,
+            rsvpSelfServiceOpen: false,
+            title: "Winter Concert",
+          },
+          subject: "Concert",
+        }),
+      ).toBeNull();
+    });
+
+    it("returns a warning with the deadline date when the RSVP deadline has passed", () => {
+      const warning = getRsvpClosedCommunicationWarning({
+        contentMarkdown: "Please respond: {{RSVP_LINKS}}",
+        selectedEvent: {
+          rsvpDeadlineDate: "2026-11-20",
+          rsvpDeadlinePassed: true,
+          rsvpSelfServiceOpen: false,
+          title: "Winter Concert",
+        },
+        subject: "Concert reminder",
+      });
+
+      expect(warning).toEqual({
+        message:
+          "Self-service RSVP is closed for Winter Concert (deadline was 2026-11-20). Recipients who open this link will see their recorded response and a closed-RSVP notice instead of the form.",
+        placeholders: ["{{RSVP_LINKS}}"],
+      });
+    });
+
+    it("returns a warning without a deadline date when self-service RSVP is closed without a deadline date", () => {
+      const warning = getRsvpClosedCommunicationWarning({
+        contentMarkdown: "Check your status: {rsvpLinks}",
+        selectedEvent: {
+          rsvpDeadlineDate: null,
+          rsvpDeadlinePassed: false,
+          rsvpSelfServiceOpen: false,
+          title: "Dress Rehearsal",
+        },
+        subject: "Rehearsal",
+      });
+
+      expect(warning).toEqual({
+        message:
+          "Self-service RSVP is closed for Dress Rehearsal. Recipients who open this link will see their recorded response and a closed-RSVP notice instead of the form.",
+        placeholders: ["{rsvpLinks}"],
+      });
+    });
+
+    it("suppresses the warning when a blocking context issue already covers the same RSVP placeholder", () => {
+      const warning = getRsvpClosedCommunicationWarning({
+        contentMarkdown: "Please respond: {{RSVP_LINKS}}",
+        contextIssues: [
+          {
+            code: "incompatible_channel",
+            message: "RSVP link (no login) is only available for Email delivery.",
+            placeholder: "{{RSVP_LINKS}}",
+          },
+        ],
+        selectedEvent: {
+          rsvpDeadlineDate: "2026-11-20",
+          rsvpDeadlinePassed: true,
+          rsvpSelfServiceOpen: false,
+          title: "Winter Concert",
+        },
+        subject: "Concert reminder",
+      });
+
+      expect(warning).toBeNull();
     });
   });
 });

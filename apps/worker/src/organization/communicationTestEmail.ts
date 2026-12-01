@@ -36,6 +36,7 @@ import { organizationStoreStub } from "./rpc/client";
 interface TestEmailTemplateOptions {
   readonly baseDomain: string;
   readonly branding: { readonly logoFileId: string | null; readonly organizationName: string };
+  readonly canonicalOrigin?: string | undefined;
   readonly contentMarkdown: string;
   readonly event: OrganizationEvent | null;
   readonly fromName: string | null;
@@ -84,6 +85,8 @@ function resolveTestEmailEventContext(
 
 export function renderTestEmailPayload(options: TestEmailTemplateOptions): {
   fromName: string | undefined;
+  organizationLogoUrl: string | null;
+  organizationName: string;
   templatedContent: string;
   templatedSubject: string;
 } {
@@ -93,9 +96,12 @@ export function renderTestEmailPayload(options: TestEmailTemplateOptions): {
   const trimmedOrgName = options.branding.organizationName.trim();
   const orgName =
     trimmedOrgName.length > 0 ? trimmedOrgName : (options.fromName ?? "Choir Management");
-  const logoUrl = options.branding.logoFileId
-    ? `https://${options.baseDomain || "localhost"}/api/public/logo`
-    : null;
+  const trimmedCanonicalOrigin = options.canonicalOrigin?.trim().replace(/\/+$/, "");
+  const logoOrigin =
+    trimmedCanonicalOrigin && trimmedCanonicalOrigin.length > 0
+      ? trimmedCanonicalOrigin
+      : `https://${options.baseDomain || "localhost"}`;
+  const logoUrl = options.branding.logoFileId ? `${logoOrigin}/api/public/logo` : null;
   const logoPlaceholder = renderOrganizationLogoPlaceholder({
     channel: "email",
     logoUrl,
@@ -136,6 +142,8 @@ export function renderTestEmailPayload(options: TestEmailTemplateOptions): {
 
   return {
     fromName: options.fromName ?? undefined,
+    organizationLogoUrl: logoUrl,
+    organizationName: orgName,
     templatedContent,
     templatedSubject,
   };
@@ -210,18 +218,20 @@ export async function handleTestEmailDelivery(
     ]);
 
   const { address: venueAddress, name: venueName } = resolveTestEmailVenue(selectedEvent, venues);
-  const { fromName, templatedContent, templatedSubject } = renderTestEmailPayload({
-    baseDomain: env.PRODUCT_BASE_DOMAIN || "localhost",
-    branding,
-    contentMarkdown: data.contentMarkdown,
-    event: selectedEvent,
-    fromName: senderConfig.fromName,
-    renderLimits,
-    subject: data.subject,
-    timezone,
-    venueAddress,
-    venueName,
-  });
+  const { fromName, organizationLogoUrl, organizationName, templatedContent, templatedSubject } =
+    renderTestEmailPayload({
+      baseDomain: env.PRODUCT_BASE_DOMAIN || "localhost",
+      branding,
+      canonicalOrigin,
+      contentMarkdown: data.contentMarkdown,
+      event: selectedEvent,
+      fromName: senderConfig.fromName,
+      renderLimits,
+      subject: data.subject,
+      timezone,
+      venueAddress,
+      venueName,
+    });
   const contentWithUpcomingPerformances = finalizeTestEmailContent({
     bodyLimit,
     canonicalOrigin,
@@ -240,13 +250,15 @@ export async function handleTestEmailDelivery(
     fromName,
     messageId: crypto.randomUUID(),
     organizationId,
+    organizationLogoUrl,
+    organizationName,
     physicalAddress: branding.physicalAddress,
     recipientName: "Test recipient",
     replyTo: senderConfig.replyTo ?? undefined,
     sendingDomain: senderConfig.sendingDomain ?? undefined,
     sourceId: idempotencyKey ?? crypto.randomUUID(),
     sourceKind: "test_email",
-    subject: "[Test] " + templatedSubject,
+    subject: `Test: ${templatedSubject}`,
     unsubscribeUrl: null,
   });
   if (delivery.status === "suppressed") {

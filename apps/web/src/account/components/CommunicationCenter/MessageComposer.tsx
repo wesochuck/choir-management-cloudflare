@@ -10,11 +10,13 @@ import type {
   OrganizationVenue,
 } from "@choir/contracts";
 import {
+  getRsvpClosedCommunicationWarning,
   hasEventDependentCommunicationPlaceholders,
   templateMatchesCommunicationContext,
   visibleCommunicationPlaceholders,
   type CommunicationContextIssue,
   type CommunicationPlaceholderDefinition,
+  type RsvpClosedCommunicationWarning,
 } from "@choir/domain";
 import { useConfirmation } from "@choir/ui";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
@@ -225,6 +227,45 @@ function ConflictBanner({
           </li>
         ))}
       </ul>
+    </aside>
+  );
+}
+
+function RsvpClosedWarningBanner({
+  onRemovePlaceholder,
+  warning,
+}: {
+  readonly onRemovePlaceholder: (tag: string) => void;
+  readonly warning: RsvpClosedCommunicationWarning | null;
+}) {
+  if (!warning) return null;
+
+  return (
+    <aside
+      aria-label="Closed RSVP link warning"
+      className="notice notice--warning communication-conflict-banner"
+      role="status"
+    >
+      <div className="communication-conflict-banner__header">
+        <strong>RSVP responses are closed</strong>
+      </div>
+      <div>
+        <span>{warning.message}</span>
+        <div className="conflict-actions">
+          {warning.placeholders.map((tag) => (
+            <button
+              className="button button--secondary button--sm"
+              key={tag}
+              onClick={() => {
+                onRemovePlaceholder(tag);
+              }}
+              type="button"
+            >
+              Remove {tag}
+            </button>
+          ))}
+        </div>
+      </div>
     </aside>
   );
 }
@@ -684,6 +725,13 @@ export function MessageComposer({
     onChannelChange(template.channel);
   }
 
+  const rsvpClosedWarning = getRsvpClosedCommunicationWarning({
+    contentMarkdown,
+    contextIssues,
+    selectedEvent,
+    subject,
+  });
+
   // Can the user send or open review?
   const isSendDisabled = communicationSendDisabled({
     busy,
@@ -720,6 +768,10 @@ export function MessageComposer({
         contextIssues={contextIssues}
         onRemoveConflictingPlaceholder={onRemoveConflictingPlaceholder}
         onToggleRecipientsExpanded={onToggleRecipientsExpanded}
+      />
+      <RsvpClosedWarningBanner
+        onRemovePlaceholder={onRemoveConflictingPlaceholder}
+        warning={rsvpClosedWarning}
       />
 
       <div className="communication-composer-two-column">

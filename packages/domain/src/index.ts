@@ -283,11 +283,13 @@ export {
   type ContactImportErrorRow,
 } from "./contactImport";
 export {
+  RSVP_LINKS_PLACEHOLDER,
   communicationRecipientNamePlaceholderKeys,
   communicationPlaceholderDefinitions,
   determineCommunicationPlaceholderContext,
   extractCommunicationPlaceholders,
   findCommunicationPlaceholderDefinition,
+  getRsvpClosedCommunicationWarning,
   hasEventDependentCommunicationPlaceholders,
   isPlaceholderCompatibleWithAudience,
   isPlaceholderCompatibleWithChannel,
@@ -304,6 +306,7 @@ export {
   type CommunicationPlaceholderDefinition,
   type CommunicationPlaceholderContext,
   type CommunicationTemplateLike,
+  type RsvpClosedCommunicationWarning,
 } from "./communicationPlaceholders";
 export {
   canTransitionTicketPurchase,
@@ -433,6 +436,11 @@ export {
   type ScoreAccessPiece,
   type ScoreAccessSetListItem,
 } from "./digitalScore";
+export {
+  learningTrackFileName,
+  type LearningTrackFileNameContext,
+  type LearningTrackFileNameRoster,
+} from "./learningTrackFilename";
 
 export * from "./practiceTrackMatching";
 export {

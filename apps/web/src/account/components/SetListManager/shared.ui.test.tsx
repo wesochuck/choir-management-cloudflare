@@ -493,4 +493,59 @@ describe("SetListPreview multi-movement works", () => {
     expect(secondSong?.textContent).toContain("2. The Seal Lullaby");
     expect(secondSong?.querySelector(".set-list-preview__from-parent")).toBeNull();
   });
+
+  it("renders Soloist for one featured performer and Soloists for multiple across standalone and grouped items", () => {
+    const items: SetListItem[] = [
+      {
+        id: "1",
+        isFeaturedNumber: true,
+        performerCredits: [{ displayName: "Alice Smith", kind: "guest" }],
+        pieceId: sunriseMass.id,
+        title: "Sunrise Mass",
+        type: "song",
+      },
+      {
+        id: "2",
+        isFeaturedNumber: true,
+        performerCredits: [
+          { displayName: "Alice Smith", kind: "guest" },
+          { displayName: "Bob Jones", kind: "guest" },
+        ],
+        pieceId: spheres.id,
+        title: "The Spheres",
+        type: "song",
+      },
+      {
+        id: "3",
+        isFeaturedNumber: true,
+        performerCredits: [{ displayName: "Morgan Lee", kind: "guest" }],
+        pieceId: sunrise.id,
+        title: "Sunrise",
+        type: "song",
+      },
+      {
+        id: "4",
+        isFeaturedNumber: true,
+        performerCredits: [
+          { displayName: "Taylor Kim", kind: "guest" },
+          { displayName: "Jordan Patel", kind: "guest" },
+        ],
+        pieceId: sealLullaby.id,
+        title: "The Seal Lullaby",
+        type: "song",
+      },
+    ];
+
+    const { container } = render(<SetListPreview event={event} items={items} music={catalog} />);
+    const labels = [...container.querySelectorAll(".set-list-preview__group")].map(
+      (element) => element.textContent,
+    );
+    expect(labels).toEqual([
+      "Soloist — Alice Smith",
+      "Soloists — Alice Smith, Bob Jones",
+      "Soloist — Morgan Lee",
+      "Soloists — Taylor Kim, Jordan Patel",
+    ]);
+    expect(container.textContent).not.toContain("Group —");
+  });
 });

@@ -1,3 +1,4 @@
+import { learningTrackFileName } from "@choir/domain";
 import { useMemo, useRef, useState } from "react";
 import { Sheet } from "@choir/ui";
 
@@ -215,6 +216,10 @@ export function PublicPracticePlayer({
     currentTrack,
     details.eventId,
   );
+  const currentTrackDownloadName =
+    currentItem && currentTrack
+      ? learningTrackFileName(currentItem.title, currentTrack.key, details.trackLabels)
+      : undefined;
 
   if (details.items.length === 0) {
     return (
@@ -355,6 +360,7 @@ export function PublicPracticePlayer({
         <div className="public-player__desktop-options">
           <PlayerRehearsalOptions
             countdown={countdown}
+            currentTrackDownloadName={currentTrackDownloadName}
             currentTrackFileId={currentTrackFileId}
             gapSeconds={gapSeconds}
             onChangeGapSeconds={setGapSeconds}
@@ -429,6 +435,7 @@ export function PublicPracticePlayer({
           </div>
           <PlayerRehearsalOptions
             countdown={countdown}
+            currentTrackDownloadName={currentTrackDownloadName}
             currentTrackFileId={currentTrackFileId}
             gapSeconds={gapSeconds}
             onChangeGapSeconds={setGapSeconds}

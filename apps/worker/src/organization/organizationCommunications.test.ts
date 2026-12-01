@@ -257,6 +257,10 @@ function createTestEmailDeliveryEnv(
     readonly name: string;
     readonly updatedAt: string;
   }[] = [],
+  brandingOverrides?: {
+    readonly logoFileId?: string | null;
+    readonly organizationName?: string;
+  },
 ): Env {
   const stub = {
     calendarRpc(call: { readonly path: string }) {
@@ -316,9 +320,9 @@ function createTestEmailDeliveryEnv(
           ok: true as const,
           status: 200,
           value: {
-            logoFileId: null,
+            logoFileId: brandingOverrides?.logoFileId ?? null,
             organizationId: "org-alpha",
-            organizationName: "Alpha Choir",
+            organizationName: brandingOverrides?.organizationName ?? "Alpha Choir",
             physicalAddress: "123 Choir Way, Seattle, WA 98101",
           },
         });
@@ -507,8 +511,16 @@ describe("handleTestEmailDelivery render budget enforcement (SEC-01)", () => {
     expect(sendEmailMock).toHaveBeenCalledTimes(1);
     expect(sendEmailMock).toHaveBeenCalledWith(
       expect.objectContaining({
+        headers: {
+          "X-Entity-Ref-ID": expect.any(String),
+        },
         html: expect.stringContaining(expectedEventDate),
-        subject: `[Test] Performance details for: ${event.title} (${expectedEventDate})`,
+        subject: `Test: Performance details for: ${event.title} (${expectedEventDate})`,
+      }),
+    );
+    expect(sendEmailMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        html: expect.stringContaining("Alpha Choir"),
       }),
     );
     expect(sendEmailMock).toHaveBeenCalledWith(
@@ -575,5 +587,64 @@ describe("handleTestEmailDelivery render budget enforcement (SEC-01)", () => {
     expect(sent?.text).toContain(
       "Open practice player: https://alpha.localhost/player?sample=1 (No login required.)",
     );
+  });
+
+  it("includes Organization branding and unique X-Entity-Ref-ID headers on test emails", async () => {
+    const sentPayloads: {
+      readonly headers?: Readonly<Record<string, string>>;
+      readonly html: string;
+      readonly subject: string;
+    }[] = [];
+    const sendEmailMock = vi.fn(
+      (payload: {
+        readonly headers?: Readonly<Record<string, string>>;
+        readonly html: string;
+        readonly subject: string;
+      }) => {
+        sentPayloads.push(payload);
+        return Promise.resolve({ messageId: `test-msg-${String(sentPayloads.length)}` });
+      },
+    );
+    const event = makeEvent();
+    const env = createTestEmailDeliveryEnv(event, sendEmailMock, [], {
+      logoFileId: "33333333-3333-4333-8333-333333333333",
+      organizationName: "Lancaster Men's Chorus",
+    });
+
+    await handleTestEmailDelivery(
+      env,
+      "org-alpha",
+      {
+        contentMarkdown: "Performance reminder.",
+        email: "director@example.test",
+        eventId: event.id,
+        subject: "Performance details for: {eventTitle}",
+      },
+      "https://lancaster.musicsite.org",
+    );
+    await handleTestEmailDelivery(
+      env,
+      "org-alpha",
+      {
+        contentMarkdown: "Performance reminder.",
+        email: "director@example.test",
+        eventId: event.id,
+        subject: "Performance details for: {eventTitle}",
+      },
+      "https://lancaster.musicsite.org",
+    );
+
+    expect(sentPayloads).toHaveLength(2);
+    const [first, second] = sentPayloads;
+    expect(first?.subject).toBe(`Test: Performance details for: ${event.title}`);
+    expect(first?.html).toContain("Lancaster Men&#39;s Chorus");
+    expect(first?.html).toContain('src="https://lancaster.musicsite.org/api/public/logo"');
+    expect(first?.headers?.["X-Entity-Ref-ID"]).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
+    expect(second?.headers?.["X-Entity-Ref-ID"]).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
+    expect(first?.headers?.["X-Entity-Ref-ID"]).not.toBe(second?.headers?.["X-Entity-Ref-ID"]);
   });
 });

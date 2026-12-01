@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 interface DropdownMenuItem {
   readonly current?: boolean;
   readonly disabled?: boolean;
-  readonly download?: boolean;
+  readonly download?: boolean | string;
   readonly href?: string;
   readonly id?: string;
   readonly label: string;

@@ -312,6 +312,8 @@ describe("PublicPlayerView Components", () => {
       expect(html).toContain("Jesu, Joy");
       expect(html).toContain("Tutti fallback");
       expect(html).toContain('href="/api/public/player/media/file-soprano?token=test-token"');
+      expect(html).toContain('download="alleluia-soprano.mp3"');
+      expect(html).toContain('download="jesu-joy-full-mix.mp3"');
     });
 
     it("renders dynamic fallback track label in set list item", () => {
@@ -429,6 +431,7 @@ describe("PublicPlayerView Components", () => {
       const html = renderToString(
         <PlayerRehearsalOptions
           countdown={null}
+          currentTrackDownloadName="alleluia-soprano.mp3"
           currentTrackFileId="file-soprano"
           gapSeconds={5}
           onChangeGapSeconds={vi.fn()}
@@ -445,6 +448,7 @@ describe("PublicPlayerView Components", () => {
       expect(html).toContain("85");
       expect(html).toContain("Gap between tracks");
       expect(html).toContain("Download Current Track");
+      expect(html).toContain('download="alleluia-soprano.mp3"');
       expect(html).toContain('href="/api/public/player/media/file-soprano?token=test-token"');
     });
 

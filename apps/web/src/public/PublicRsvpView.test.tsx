@@ -197,4 +197,23 @@ describe("RsvpEventBody", () => {
     expect(html).toContain("TBD");
     expect(html).not.toContain("google.com/maps");
   });
+
+  it("renders event internal notes with readable body size and high-contrast text", () => {
+    const html = renderToString(
+      <RsvpEventBody
+        details={{
+          ...mockRsvpPending,
+          event: {
+            ...mockEvent,
+            details: "Attire: Something festive-looking + Santa Hat",
+          },
+        }}
+      />,
+    );
+
+    expect(html).toContain("Attire: Something festive-looking + Santa Hat");
+    expect(html).toContain("text-body");
+    expect(html).toContain("text-text");
+    expect(html).not.toContain("text-sm leading-relaxed text-text-muted");
+  });
 });

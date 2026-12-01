@@ -476,6 +476,9 @@ async function deliverOrganizationEmail(
   try {
     result = await config.PLATFORM_EMAIL.send({
       from: { email: senderEmail, name: senderName },
+      headers: {
+        "X-Entity-Ref-ID": delivery.deliveryId,
+      },
       html: contents.htmlContent,
       ...(replyTo ? { replyTo } : {}),
       subject: delivery.subject,

@@ -72,6 +72,7 @@ export function HelpDrawer({
 
   return (
     <Sheet
+      className="sheet--help"
       onClose={() => {
         setSelectedSlug(null);
         setSearchQuery("");
@@ -82,14 +83,14 @@ export function HelpDrawer({
       title="Help and documentation"
     >
       <div className="help-drawer">
-        <div className="sheet__header help-drawer__header">
-          <h2>Help for this page</h2>
+        <div className="help-drawer__header">
+          <h2 className="help-drawer__title">Help for this page</h2>
           <AppLink
-            className="button button--secondary button--control-height"
+            className="button button--secondary button--small help-drawer__center-link"
             href={activeArticle ? `/help/${encodeURIComponent(activeArticle.slug)}` : "/help"}
             onNavigate={navigateAndClose}
           >
-            Open Help Center
+            Help Center
           </AppLink>
         </div>
 

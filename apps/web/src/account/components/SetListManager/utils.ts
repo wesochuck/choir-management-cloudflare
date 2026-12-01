@@ -19,6 +19,7 @@ import {
   effectiveSetListItemArranger,
   effectiveSetListItemComposer,
   effectiveSetListItemNotes,
+  formatPerformerCreditLine,
   formatPerformerCredits,
   groupSetListForPresentation,
   indentedNoteLines,
@@ -36,6 +37,7 @@ export {
   effectiveSetListItemArranger,
   effectiveSetListItemComposer,
   effectiveSetListItemNotes,
+  formatPerformerCreditLine,
   formatPerformerCredits,
   groupSetListForPresentation,
   indentedNoteLines,
@@ -554,15 +556,15 @@ function formatIntermissionLines(
 }
 
 function formatStandaloneLines(entry: PresentationStandaloneEntry, showNotes: boolean): string[] {
-  const performers = formatPerformerCredits(entry.item);
+  const performerLine = formatPerformerCreditLine(entry.item);
   const lines: string[] = [
     `${String(entry.programNumber)}. ${entry.item.title}${entry.credit ? ` ~ ${entry.credit}` : ""}`,
   ];
   if (entry.parentPiece) {
     lines.push(`   from ${entry.parentPiece.title}`);
   }
-  if (performers) {
-    lines.push(`   Group — ${performers}`);
+  if (performerLine) {
+    lines.push(`   ${performerLine}`);
   }
   if (showNotes && entry.notes) {
     lines.push(...indentedNoteLines(entry.notes));
@@ -572,22 +574,22 @@ function formatStandaloneLines(entry: PresentationStandaloneEntry, showNotes: bo
 
 function formatGroupLines(entry: PresentationGroupEntry, showNotes: boolean): string[] {
   const parentTitle = entry.parentItem?.title ?? entry.parentPiece.title;
-  const parentPerformers = entry.parentItem ? formatPerformerCredits(entry.parentItem) : "";
+  const parentPerformerLine = entry.parentItem ? formatPerformerCreditLine(entry.parentItem) : "";
   const lines: string[] = [
     `${String(entry.programNumber)}. ${parentTitle}${entry.credit ? ` ~ ${entry.credit}` : ""}`,
   ];
-  if (parentPerformers) {
-    lines.push(`   Group — ${parentPerformers}`);
+  if (parentPerformerLine) {
+    lines.push(`   ${parentPerformerLine}`);
   }
   if (showNotes && entry.notes) {
     lines.push(...indentedNoteLines(entry.notes));
   }
 
   for (const movement of entry.movements) {
-    const mPerformers = formatPerformerCredits(movement.item);
+    const mPerformerLine = formatPerformerCreditLine(movement.item);
     lines.push(`   ${movement.item.title}${movement.credit ? ` ~ ${movement.credit}` : ""}`);
-    if (mPerformers) {
-      lines.push(`      Group — ${mPerformers}`);
+    if (mPerformerLine) {
+      lines.push(`      ${mPerformerLine}`);
     }
     if (showNotes && movement.notes) {
       lines.push(...indentedNoteLines(movement.notes, "      "));

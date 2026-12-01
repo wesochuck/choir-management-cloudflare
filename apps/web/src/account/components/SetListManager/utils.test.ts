@@ -1150,4 +1150,72 @@ describe("Quick cues in setListDocumentText and print preview", () => {
     expect(rows[1]?.title).toBe("Second Song");
     expect(rows).toHaveLength(2);
   });
+
+  it("uses Soloist for one featured performer and Soloists for multiple in setListDocumentText", () => {
+    const parentPiece = organizationMusicPieceSchema.parse({
+      composer: "Ola Gjeilo",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      durationSeconds: 240,
+      id: "66666666-6666-4666-8666-666666666661",
+      notes: "",
+      title: "Sunrise Mass",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const movementPiece = organizationMusicPieceSchema.parse({
+      composer: "Ola Gjeilo",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      durationSeconds: 180,
+      id: "66666666-6666-4666-8666-666666666662",
+      notes: "",
+      parentId: parentPiece.id,
+      title: "The Spheres",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const items: SetListItem[] = [
+      {
+        id: "1",
+        isFeaturedNumber: true,
+        performerCredits: [{ displayName: "Alice Smith", kind: "guest" }],
+        title: "Solo Aria",
+        type: "song",
+      },
+      {
+        id: "2",
+        isFeaturedNumber: true,
+        performerCredits: [
+          { displayName: "Alice Smith", kind: "guest" },
+          { displayName: "Bob Jones", kind: "guest" },
+        ],
+        title: "Featured Duet",
+        type: "song",
+      },
+      {
+        id: "3",
+        isFeaturedNumber: true,
+        performerCredits: [{ displayName: "Morgan Lee", kind: "guest" }],
+        pieceId: parentPiece.id,
+        title: "Sunrise Mass",
+        type: "song",
+      },
+      {
+        id: "4",
+        isFeaturedNumber: true,
+        performerCredits: [
+          { displayName: "Taylor Kim", kind: "guest" },
+          { displayName: "Jordan Patel", kind: "guest" },
+        ],
+        pieceId: movementPiece.id,
+        title: "The Spheres",
+        type: "song",
+      },
+    ];
+
+    const text = setListDocumentText(event, items, [parentPiece, movementPiece]);
+    expect(text).toContain("1. Solo Aria\n   Soloist — Alice Smith");
+    expect(text).toContain("2. Featured Duet\n   Soloists — Alice Smith, Bob Jones");
+    expect(text).toContain(
+      "3. Sunrise Mass ~ Ola Gjeilo\n   Soloist — Morgan Lee\n   The Spheres\n      Soloists — Taylor Kim, Jordan Patel",
+    );
+    expect(text).not.toContain("Group —");
+  });
 });

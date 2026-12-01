@@ -202,7 +202,10 @@ export function MusicAudioTracks({
                     label={key === "tutti" ? "Tutti" : key}
                     src={`/api/organization/files/${fileId}`}
                   />
-                  <a download href={`/api/organization/files/${fileId}`}>
+                  <a
+                    download={learningTrackFileName(piece.title, key, configuration)}
+                    href={`/api/organization/files/${fileId}`}
+                  >
                     Download
                   </a>
                   {onlyFileId ? (

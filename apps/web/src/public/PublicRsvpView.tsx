@@ -421,9 +421,11 @@ export function RsvpEventBody({ details }: { readonly details: RsvpDetails }) {
       </dl>
 
       {details.event.details ? (
-        <p className="mt-4 mb-0 whitespace-pre-wrap text-sm leading-relaxed text-text-muted">
-          {details.event.details}
-        </p>
+        <div className="mt-4 rounded-control border border-border bg-surface px-4 py-3">
+          <p className="m-0 whitespace-pre-wrap text-body leading-relaxed text-text">
+            {details.event.details}
+          </p>
+        </div>
       ) : null}
 
       <hr className="my-6 border-0 border-t border-border" />

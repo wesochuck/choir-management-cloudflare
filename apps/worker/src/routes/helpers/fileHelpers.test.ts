@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   ALLOWED_ARTWORK_MIME_TYPES,
   ALLOWED_PUBLIC_LOGO_MIME_TYPES,
+  privateFileDownloadResponse,
   sniffArtworkMimeType,
   sniffPublicLogoMimeType,
 } from "./fileHelpers";
@@ -68,5 +69,26 @@ describe("fileHelpers artwork sniffing", () => {
       ),
     ).toBeNull();
     expect(sniffPublicLogoMimeType(new TextEncoder().encode("%PDF-1.4"))).toBeNull();
+  });
+});
+
+describe("privateFileDownloadResponse", () => {
+  it("sets both ASCII filename and RFC 5987 filename* on Content-Disposition", () => {
+    const response = privateFileDownloadResponse({
+      metadata: {
+        contentType: "audio/mpeg",
+        fileName: "amazing-grace-soprano-1.mp3",
+        sizeBytes: 5,
+      },
+      object: {
+        body: new ReadableStream<Uint8Array>(),
+        httpEtag: '"etag-1"',
+        version: "v1",
+      },
+      range: null,
+    });
+    expect(response.headers.get("content-disposition")).toBe(
+      `inline; filename="amazing-grace-soprano-1.mp3"; filename*=UTF-8''amazing-grace-soprano-1.mp3`,
+    );
   });
 });

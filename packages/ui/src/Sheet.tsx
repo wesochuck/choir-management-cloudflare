@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 interface SheetProps {
   readonly children: ReactNode;
+  readonly className?: string;
   readonly onClose: () => void;
   readonly open: boolean;
   readonly presentation?: "side" | "mobile-fullscreen" | "mobile-bottom";
@@ -12,18 +13,27 @@ interface SheetProps {
 
 export function Sheet({
   children,
+  className,
   onClose,
   open,
   presentation = "side",
   restoreFocusRef,
   title,
 }: SheetProps) {
+  const sheetClassName = [
+    "sheet",
+    presentation === "side" ? "" : `sheet--${presentation}`,
+    className ?? "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   const content = (
     <>
       <DialogPrimitive.Overlay className="dialog__overlay" />
       <DialogPrimitive.Content
         aria-modal="true"
-        className={`sheet${presentation === "side" ? "" : ` sheet--${presentation}`}`}
+        className={sheetClassName}
         onCloseAutoFocus={(event) => {
           if (!restoreFocusRef?.current) return;
           event.preventDefault();

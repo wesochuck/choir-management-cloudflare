@@ -59,6 +59,9 @@ describe("Organization communication provider", () => {
     const sent = email.send.mock.calls[0]?.[0];
     expect(sent).toMatchObject({
       from: { email: "communications@mail.staging.example.com", name: "Choir Management" },
+      headers: {
+        "X-Entity-Ref-ID": delivery.deliveryId,
+      },
       subject: "Rehearsal",
       text: expect.stringContaining(delivery.unsubscribeUrl),
       to: "singer@example.test",

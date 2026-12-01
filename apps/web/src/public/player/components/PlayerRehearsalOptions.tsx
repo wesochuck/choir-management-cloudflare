@@ -5,6 +5,7 @@ import type { PracticeTrackSource } from "../source";
 
 export function PlayerRehearsalOptions({
   countdown,
+  currentTrackDownloadName,
   currentTrackFileId,
   gapSeconds,
   onChangeGapSeconds,
@@ -18,6 +19,7 @@ export function PlayerRehearsalOptions({
   volume = 100,
 }: {
   readonly countdown: number | null;
+  readonly currentTrackDownloadName?: string | undefined;
   readonly currentTrackFileId?: string;
   readonly gapSeconds: number;
   readonly onChangeGapSeconds: (gap: number) => void;
@@ -95,7 +97,7 @@ export function PlayerRehearsalOptions({
           <div className="public-player__download-action">
             <a
               className="button button--secondary public-player__full-width-btn"
-              download
+              download={currentTrackDownloadName ?? true}
               href={source.mediaUrl(currentTrackFileId)}
             >
               Download Current Track

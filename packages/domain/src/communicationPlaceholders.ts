@@ -77,7 +77,10 @@ export interface CommunicationTemplateLike {
   readonly title: string;
 }
 
+export const RSVP_LINKS_PLACEHOLDER = "{{RSVP_LINKS}}";
+
 const pollPlaceholderPattern = /\{\{POLL_LINK:[0-9a-f-]{36}\}\}/i;
+const rsvpLinksPlaceholderPattern = /\{\{RSVP_LINKS\}\}|\{rsvpLinks\}/gi;
 
 export const communicationPlaceholderDefinitions: readonly CommunicationPlaceholderDefinition[] = [
   ...["checkoutSummary", "returnUrl", "donationAmount", "donationLevel"].map(
@@ -731,4 +734,48 @@ export function removeCommunicationPlaceholder(text: string, tag: string): strin
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+export interface RsvpClosedCommunicationWarning {
+  readonly message: string;
+  readonly placeholders: readonly string[];
+}
+
+export function getRsvpClosedCommunicationWarning(input: {
+  readonly contentMarkdown: string;
+  readonly contextIssues?: readonly CommunicationContextIssue[] | undefined;
+  readonly selectedEvent: {
+    readonly rsvpDeadlineDate?: string | null | undefined;
+    readonly rsvpDeadlinePassed?: boolean | undefined;
+    readonly rsvpSelfServiceOpen?: boolean | undefined;
+    readonly title: string;
+  } | null;
+  readonly subject: string;
+}): RsvpClosedCommunicationWarning | null {
+  const { contentMarkdown, contextIssues = [], selectedEvent, subject } = input;
+  if (!selectedEvent) return null;
+  const rsvpClosed =
+    selectedEvent.rsvpSelfServiceOpen === false || selectedEvent.rsvpDeadlinePassed === true;
+  if (!rsvpClosed) return null;
+
+  const fullText = `${subject}\n${contentMarkdown}`;
+  const blockedPlaceholders = new Set(
+    contextIssues
+      .map((issue) => issue.placeholder?.toLowerCase())
+      .filter((placeholder): placeholder is string => Boolean(placeholder)),
+  );
+  const placeholders = Array.from(
+    new Set(Array.from(fullText.matchAll(rsvpLinksPlaceholderPattern), (match) => match[0])),
+  ).filter((tag) => !blockedPlaceholders.has(tag.toLowerCase()));
+
+  if (placeholders.length === 0) return null;
+
+  const deadlineDetail =
+    selectedEvent.rsvpDeadlinePassed && selectedEvent.rsvpDeadlineDate
+      ? ` (deadline was ${selectedEvent.rsvpDeadlineDate})`
+      : "";
+  return {
+    message: `Self-service RSVP is closed for ${selectedEvent.title}${deadlineDetail}. Recipients who open this link will see their recorded response and a closed-RSVP notice instead of the form.`,
+    placeholders,
+  };
 }

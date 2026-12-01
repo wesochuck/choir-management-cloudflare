@@ -43,11 +43,22 @@ export type PrivateFileReadResult = NonNullable<
   Awaited<ReturnType<typeof readPrivateOrganizationFile>>
 >;
 
-export function privateFileDownloadResponse(file: PrivateFileReadResult): Response {
+export interface PrivateFileDownloadInput {
+  readonly metadata: Pick<
+    PrivateFileReadResult["metadata"],
+    "contentType" | "fileName" | "sizeBytes"
+  >;
+  readonly object: Pick<PrivateFileReadResult["object"], "body" | "httpEtag" | "version">;
+  readonly range: PrivateFileReadResult["range"];
+}
+
+export function privateFileDownloadResponse(file: PrivateFileDownloadInput): Response {
   const disposition = file.metadata.contentType.startsWith("audio/") ? "inline" : "attachment";
+  const safeAsciiName =
+    file.metadata.fileName.replace(/[^a-zA-Z0-9._ -]/g, "_").trim() || "download";
   const headers = new Headers({
     "accept-ranges": "bytes",
-    "content-disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(file.metadata.fileName)}`,
+    "content-disposition": `${disposition}; filename="${safeAsciiName}"; filename*=UTF-8''${encodeURIComponent(file.metadata.fileName)}`,
     "content-length": String(file.range?.length ?? file.metadata.sizeBytes),
     "content-type": file.metadata.contentType,
     etag: file.object.httpEtag,

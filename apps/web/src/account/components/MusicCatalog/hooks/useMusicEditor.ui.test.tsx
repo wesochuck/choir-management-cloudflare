@@ -259,4 +259,12 @@ describe("music editor track metadata detection", () => {
     expect(screen.getByTestId("details-dirty")).toHaveTextContent("true");
     expect(screen.getByTestId("editor-dirty")).toHaveTextContent("true");
   });
+
+  it("sets a hyphenated title-and-part download filename on learning track links", () => {
+    render(<MusicEditorHarness piece={musicPiece()} />);
+
+    const downloadLink = screen.getByRole("link", { name: "Download" });
+    expect(downloadLink).toHaveAttribute("href", `/api/organization/files/${TUTTI_FILE_ID}`);
+    expect(downloadLink).toHaveAttribute("download", "sunrise-mass-full-mix.mp3");
+  });
 });
