@@ -6,21 +6,35 @@ function deadlinePassed(date: string | null, timezone: string, now: number) {
   if (!date) return false;
   return now > Date.parse(rsvpDeadlineFromDate(date, timezone)?.deadlineAt ?? "");
 }
+function isPastRecognitionCutoff(
+  p: DonationPublication,
+  context: DonationPublicationContext | null | undefined,
+  now: number,
+): boolean {
+  if (p.closedAt) return true;
+  return context
+    ? context.recognitionStatus === "after_cutoff"
+    : deadlinePassed(p.recognitionDate, p.timezone, now);
+}
+
 function recognitionCopy(
   p: DonationPublication,
   context: DonationPublicationContext | null | undefined,
   anonymous: boolean,
+  recognitionOptIn: boolean | null | undefined,
   now: number,
 ) {
-  if (anonymous) return "Your name will remain private.";
+  if (anonymous || recognitionOptIn === false) return "Your name will remain private.";
+  if (recognitionOptIn === true) {
+    return isPastRecognitionCutoff(p, context, now)
+      ? "Your name will be held for the next available program."
+      : `Your name will be listed in ${p.name}.`;
+  }
   if (!p.recognitionDate) return null;
   if (context?.recognitionStatus === "on_time")
     return "Your gift met the name-recognition cutoff for this publication.";
   if (context?.recognitionStatus === "unconfigured") return null;
-  const late = context
-    ? context.recognitionStatus === "after_cutoff"
-    : deadlinePassed(p.recognitionDate, p.timezone, now);
-  if (late)
+  if (isPastRecognitionCutoff(p, context, now))
     return `The name-recognition cutoff has passed. Your donation is welcome, but inclusion of your name in ${p.name} is no longer guaranteed.`;
   const deadlineAt = rsvpDeadlineFromDate(p.recognitionDate, p.timezone)?.deadlineAt;
   const tzName = formatTimezoneName(p.timezone, deadlineAt ?? p.recognitionDate);
@@ -47,11 +61,13 @@ export function PublicationNotice({
   context,
   artwork = false,
   anonymous = false,
+  recognitionOptIn,
 }: {
   readonly publication?: DonationPublication | null | undefined;
   readonly context?: DonationPublicationContext | null | undefined;
   readonly artwork?: boolean;
   readonly anonymous?: boolean;
+  readonly recognitionOptIn?: boolean | null | undefined;
 }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -63,8 +79,18 @@ export function PublicationNotice({
     };
   }, []);
   const p = context?.publication ?? publication;
-  if (!p) return null;
-  const recognition = recognitionCopy(p, context, anonymous, now);
+  if (!p) {
+    if (recognitionOptIn === true && !anonymous) {
+      return (
+        <div className="notice notice--info" aria-live="polite">
+          <strong>Program recognition</strong>
+          <p>Your name will be held for the next available program.</p>
+        </div>
+      );
+    }
+    return null;
+  }
+  const recognition = recognitionCopy(p, context, anonymous, recognitionOptIn, now);
   const art = artwork ? artworkCopy(p, context, now) : null;
   if (!recognition && !art) return null;
   return (

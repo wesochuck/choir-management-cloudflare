@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { futureDateString } from "@choir/testkit";
 import type { DonationSettings, TransactionFeeSettings } from "@choir/contracts";
 import { PublicDonationView } from "./PublicDonationView";
 import * as api from "../api";
@@ -13,9 +14,20 @@ vi.mock("../api", () => ({
   uploadPublicSponsorArtwork: vi.fn(),
 }));
 
+const openPublication = {
+  id: "11111111-1111-4111-8111-111111111111",
+  name: "Spring Program",
+  recognitionDate: futureDateString({ days: 30 }),
+  artworkDate: futureDateString({ days: 20 }),
+  timezone: "America/New_York",
+  revision: 1,
+  closedAt: null,
+};
+
 const mockDonationSettings: DonationSettings = {
   buttonText: "Support our Choir",
   description: "Help us keep music alive in our community.",
+  publication: openPublication,
   levels: [
     {
       amountCents: 2500,
@@ -204,7 +216,7 @@ describe("PublicDonationView", () => {
     expect(screen.queryByLabelText("Person to memorialize")).not.toBeInTheDocument();
   });
 
-  it("handles donor anonymity and marketing checkboxes independently", async () => {
+  it("handles program recognition opt-in and marketing checkboxes independently", async () => {
     const user = userEvent.setup();
     render(<PublicDonationView />);
 
@@ -212,25 +224,44 @@ describe("PublicDonationView", () => {
       expect(screen.getByRole("heading", { name: "Support our Choir" })).toBeInTheDocument();
     });
 
-    const anonCheckbox = screen.getByLabelText("Hide my name from public donor recognition");
+    const recognitionCheckbox = screen.getByRole("checkbox", {
+      name: /List my name in the Spring Program/i,
+    });
     const marketingCheckbox = screen.getByLabelText(
       "I would like to receive updates about future events and programs",
     );
 
-    expect(anonCheckbox).not.toBeChecked();
+    expect(recognitionCheckbox).not.toBeChecked();
     expect(marketingCheckbox).not.toBeChecked();
 
-    await user.click(anonCheckbox);
-    expect(anonCheckbox).toBeChecked();
+    await user.click(recognitionCheckbox);
+    expect(recognitionCheckbox).toBeChecked();
     expect(marketingCheckbox).not.toBeChecked();
 
     await user.click(marketingCheckbox);
-    expect(anonCheckbox).toBeChecked();
+    expect(recognitionCheckbox).toBeChecked();
     expect(marketingCheckbox).toBeChecked();
 
-    await user.click(anonCheckbox);
-    expect(anonCheckbox).not.toBeChecked();
+    await user.click(recognitionCheckbox);
+    expect(recognitionCheckbox).not.toBeChecked();
     expect(marketingCheckbox).toBeChecked();
+  });
+
+  it("hides program-ad levels and offers next-available-program recognition when no program is open", async () => {
+    vi.mocked(api.getPublicDonationSettings).mockResolvedValue({
+      ...mockDonationSettings,
+      publication: null,
+    });
+    render(<PublicDonationView />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Support our Choir" })).toBeInTheDocument();
+    });
+
+    expect(screen.queryByRole("button", { name: /Patron Sponsor/ })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", { name: /List my name in the next available program/i }),
+    ).not.toBeChecked();
   });
 
   it("validates email mismatch and displays safe error", async () => {
@@ -279,7 +310,6 @@ describe("PublicDonationView", () => {
     await user.click(screen.getByLabelText("In honor of"));
     await user.type(screen.getByLabelText("Honoree name"), "Grandma Music");
     await user.type(screen.getByLabelText("Notification email (optional)"), "notify@example.test");
-    await user.click(screen.getByLabelText("Hide my name from public donor recognition"));
     await user.click(
       screen.getByLabelText("I would like to receive updates about future events and programs"),
     );
@@ -293,6 +323,7 @@ describe("PublicDonationView", () => {
         buyerEmail: "alex@example.test",
         buyerName: "Alex Donor",
         marketingConsent: true,
+        recognitionOptIn: false,
         tributeName: "Grandma Music",
         tributeNotifyEmail: "notify@example.test",
         tributeType: "honor",

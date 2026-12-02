@@ -22,7 +22,8 @@ export type DonationSettingsState =
   | { readonly status: "loading" }
   | { readonly settings: DonationSettings; readonly status: "ready" };
 
-export type DonationTab = "history" | "patrons" | "levels" | "portal" | "pageSettings";
+export type DonationTab =
+  "history" | "recognition" | "patrons" | "levels" | "portal" | "pageSettings";
 
 export const EMPTY_DONATIONS: readonly DonationRecord[] = [];
 

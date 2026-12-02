@@ -19,6 +19,7 @@ export const donationLevelSchema = z.object({
   amountCents: z.number().int().positive().max(10_000_000),
   artworkInstructions: z.string().trim().max(2_000).default(""),
   benefit: z.string().trim().max(1_000),
+  eligibleForProgramRecognition: z.boolean().default(true),
   id: z.string().trim().min(1).max(100),
   includesProgramAd: z.boolean().default(false),
   label: z.string().trim().min(1).max(120),
@@ -34,6 +35,12 @@ export const donationPublicationSchema = z.object({
   artworkDate: z.iso.date().nullable(),
   timezone: z.string().min(1).max(100),
   revision: z.number().int().positive(),
+  closedAt: z.iso.datetime().nullable().optional(),
+});
+export const donationPublicationCloseMutationSchema = z.object({
+  id: z.uuid(),
+  expectedRevision: z.number().int().positive(),
+  requestId: z.uuid(),
 });
 export const donationPublicationContextSchema = z.object({
   publication: donationPublicationSchema,
@@ -133,6 +140,8 @@ export const donationCheckoutRequestSchema = z.object({
   checkoutRequestId: z.uuid(),
   levelId: z.string().trim().min(1).max(100).nullable().optional(),
   marketingConsent: z.boolean().default(false),
+  recognitionDisplayName: z.string().trim().max(200).optional(),
+  recognitionOptIn: z.boolean().optional(),
   sponsorName: z.string().trim().max(200).optional(),
   tributeName: z.string().trim().max(500).default(""),
   tributeNotifyEmail: z.union([z.literal(""), z.email().max(320)]).default(""),
@@ -152,6 +161,8 @@ export const manualDonationCreateRequestSchema = z.object({
   paymentMethod: donationPaymentMethodSchema.exclude(["stripe"]).default("check"),
   paymentReference: z.string().trim().max(500).default(""),
   receivedAt: z.iso.datetime().optional(),
+  recognitionDisplayName: z.string().trim().max(200).optional(),
+  recognitionOptIn: z.boolean().optional(),
   sponsorName: z.string().trim().max(200).optional(),
   thankYouSent: z.boolean().default(false),
   tributeName: z.string().trim().max(500).default(""),
@@ -197,6 +208,8 @@ export const donationRecordSchema = z.object({
   processorFeeCents: z.number().int().nonnegative().nullable().default(null),
   processorFeeReconciledAt: z.iso.datetime().nullable().default(null),
   providerBalanceTransactionId: z.string().max(256).nullable().default(null),
+  recognitionDisplayName: z.string().nullable().optional(),
+  recognitionOptIn: z.boolean().nullable().optional(),
   refundRequested: z.boolean().default(false),
   selectedLevelId: z.string().nullable().default(null),
   selectedLevelName: z.string().nullable().default(null),
@@ -329,3 +342,77 @@ export const donationPublicationReviewResponseSchema = z.object({
   donations: z.array(donationRecordSchema).max(100),
   nextCursor: z.uuid().nullable(),
 });
+
+export const recognitionListingStatusSchema = z.enum([
+  "awaiting_next_program",
+  "in_review",
+  "included",
+]);
+
+export const recognitionListingGiftSchema = z.object({
+  amountCents: z.number().int().nonnegative(),
+  buyerEmail: z.string().max(320),
+  buyerName: z.string().min(1).max(200),
+  createdAt: z.iso.datetime(),
+  donationId: z.uuid(),
+  paymentMethod: donationPaymentMethodSchema,
+  selectedLevelName: z.string().nullable(),
+  tributeName: z.string().max(500),
+  tributeType: donationTributeTypeSchema,
+});
+
+export const recognitionListingSchema = z.object({
+  createdAt: z.iso.datetime(),
+  displayName: z.string().trim().min(1).max(200),
+  giftCount: z.number().int().positive(),
+  gifts: z.array(recognitionListingGiftSchema).max(200),
+  givingLevelName: z.string().nullable(),
+  id: z.uuid(),
+  includedAt: z.iso.datetime().nullable(),
+  publicationId: z.uuid().nullable(),
+  publicationName: z.string().nullable(),
+  revision: z.number().int().positive(),
+  status: recognitionListingStatusSchema,
+  totalAmountCents: z.number().int().nonnegative(),
+  updatedAt: z.iso.datetime(),
+});
+
+export const recognitionListingsResponseSchema = z.object({
+  awaitingCount: z.number().int().nonnegative(),
+  currentPublication: donationPublicationSchema.nullable(),
+  includedCount: z.number().int().nonnegative(),
+  inReviewCount: z.number().int().nonnegative(),
+  listings: z.array(recognitionListingSchema).max(500),
+  publications: z.array(donationPublicationSchema).max(100),
+});
+
+export const recognitionListingUpdateMutationSchema = z.object({
+  displayName: z.string().trim().min(1).max(200),
+  expectedRevision: z.number().int().positive(),
+  listingId: z.uuid(),
+  requestId: z.uuid(),
+});
+
+export const recognitionListingsCombineMutationSchema = z.object({
+  displayName: z.string().trim().min(1).max(200).optional(),
+  listingIds: z.array(z.uuid()).min(2).max(50),
+  requestId: z.uuid(),
+});
+
+export const recognitionListingSplitMutationSchema = z.object({
+  donationId: z.uuid(),
+  expectedRevision: z.number().int().positive(),
+  listingId: z.uuid(),
+  requestId: z.uuid(),
+});
+
+export const recognitionListingsIncludeMutationSchema = z.object({
+  listingIds: z.array(z.uuid()).min(1).max(200),
+  publicationId: z.uuid(),
+  requestId: z.uuid(),
+});
+
+export type RecognitionListingStatus = z.infer<typeof recognitionListingStatusSchema>;
+export type RecognitionListingGift = z.infer<typeof recognitionListingGiftSchema>;
+export type RecognitionListing = z.infer<typeof recognitionListingSchema>;
+export type RecognitionListingsResponse = z.infer<typeof recognitionListingsResponseSchema>;

@@ -64,22 +64,28 @@ for (const state of ["open", "artwork", "both", "unset"] as const) {
     await page.goto("/donate");
     await expect(page.getByRole("heading", { name: "Support our Music" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Complete donation" })).toBeEnabled();
-    await expect(page.locator('input[type="file"]')).toBeEnabled();
+    const adOpen = state === "open" || state === "unset";
+    if (adOpen) {
+      await expect(page.locator('input[type="file"]')).toBeEnabled();
+    } else {
+      await expect(page.getByRole("button", { name: /Program sponsor/ })).toHaveCount(0);
+    }
     const grid = page.locator(".donation-level-grid");
     await expect(grid).not.toContainText(/deadline|cutoff|November|December/);
-    if (state === "both")
+    if (state === "both") {
       await expect(
-        page.getByText(/inclusion of your name in Holiday program is no longer guaranteed/).first(),
+        page.getByRole("checkbox", { name: /List my name in the next available program/i }),
       ).toBeVisible();
-    if (state === "both" || state === "artwork")
+      await expect(page.getByText(/The Holiday program cutoff has passed/i).first()).toBeVisible();
+    }
+    if (state === "open" || state === "unset" || state === "artwork") {
       await expect(
-        page
-          .getByText(
-            /You can still submit artwork, but inclusion in Holiday program is no longer guaranteed/,
-          )
-          .first(),
+        page.getByRole("checkbox", { name: /List my name in the Holiday program/i }),
       ).toBeVisible();
-    if (state === "unset") await expect(page.getByText(/no longer guaranteed/)).toHaveCount(0);
+    }
+    if (!adOpen) {
+      await page.getByLabel("Custom amount").fill("25");
+    }
     await page.getByLabel("Name", { exact: true }).fill("Example Donor");
     await page.getByLabel("Email", { exact: true }).fill("donor@example.test");
     await page.getByLabel("Confirm email", { exact: true }).fill("donor@example.test");

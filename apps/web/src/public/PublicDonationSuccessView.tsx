@@ -456,6 +456,7 @@ export function PublicDonationSuccessView() {
         context={donation.publicationContext}
         artwork={donation.includesProgramAd}
         anonymous={donation.anonymous}
+        recognitionOptIn={donation.recognitionOptIn}
       />
       <div className="public-donation-receipt__details-grid">
         <DonationSummary donation={donation} />

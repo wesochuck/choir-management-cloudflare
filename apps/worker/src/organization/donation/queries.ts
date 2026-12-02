@@ -41,6 +41,11 @@ function resolveArtworkStatus(row: DonationRow): "not_applicable" | "not_receive
   return row.artworkFileId ? "received" : "not_received";
 }
 
+function resolveRecognitionOptIn(row: DonationRow): boolean | null {
+  if (row.recognitionOptIn === null || row.recognitionOptIn === undefined) return null;
+  return row.recognitionOptIn === 1;
+}
+
 export function donationResult(row: DonationRow, context = publicationContext(row)) {
   const tributeTypeParsed = donationTributeTypeSchema.safeParse(row.tributeType);
   const tributeType = tributeTypeParsed.success ? tributeTypeParsed.data : "none";
@@ -72,6 +77,8 @@ export function donationResult(row: DonationRow, context = publicationContext(ro
     providerBalanceTransactionId: row.providerBalanceTransactionId ?? null,
     providerPaymentId: row.providerPaymentId,
     providerSessionId: row.providerSessionId,
+    recognitionDisplayName: row.recognitionDisplayName ?? null,
+    recognitionOptIn: resolveRecognitionOptIn(row),
     refundRequested: row.refundRequested === 1,
     selectedLevelId: row.selectedLevelId ?? null,
     selectedLevelName: row.selectedLevelName ?? null,
@@ -127,6 +134,12 @@ export function sameCheckoutRequest(
     existing.buyerEmail === checkout.buyerEmail.toLowerCase() &&
     existing.amountCents === checkout.amountCents &&
     existing.anonymous === (checkout.anonymous ? 1 : 0) &&
+    (existing.recognitionOptIn ?? null) ===
+      (checkout.recognitionOptIn === undefined
+        ? null
+        : checkout.recognitionOptIn && !checkout.anonymous
+          ? 1
+          : 0) &&
     existing.marketingConsent === (checkout.marketingConsent ? 1 : 0) &&
     existing.tributeType === checkout.tributeType &&
     existing.tributeName === checkout.tributeName &&

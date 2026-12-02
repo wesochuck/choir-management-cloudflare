@@ -59,6 +59,24 @@ describe("Public donation sponsor artwork claim isolation and reclamation (SEC-0
     );
     expect(settingsRes.status).toBe(200);
 
+    // Open a named program accepting ads so ad-tier checkout is allowed.
+    const publicationId = "99999999-9999-4999-8999-999999999999";
+    const pubRes = await jsonWrite(
+      "alpha.localhost",
+      "/api/organization/donation-publications",
+      "PUT",
+      {
+        artworkDate: null,
+        expectedRevision: 0,
+        id: publicationId,
+        name: "Season Concert Program",
+        recognitionDate: null,
+        requestId: crypto.randomUUID(),
+      },
+      adminCookie,
+    );
+    expect(pubRes.status).toBe(200);
+
     // 1. Seed a private score in Organization Alpha (uploaded by admin) and a private file in Organization Bravo.
     const privateScoreFileId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
     const scoreBytes = new TextEncoder().encode("%PDF-1.4 confidential orchestral score");
@@ -157,6 +175,8 @@ describe("Public donation sponsor artwork claim isolation and reclamation (SEC-0
       checkoutRequestId: checkoutRequestIdA,
       levelId: "level-gold-ad",
       marketingConsent: false,
+      publicationId,
+      publicationRevision: 1,
       sponsorName: "Acme Music",
       tributeName: "",
       tributeNotifyEmail: "",

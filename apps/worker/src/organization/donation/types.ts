@@ -129,6 +129,8 @@ export interface DonationRow {
   readonly providerBalanceTransactionId?: string | null;
   readonly providerPaymentId: string;
   readonly providerSessionId: string;
+  readonly recognitionDisplayName?: string | null;
+  readonly recognitionOptIn?: number | null;
   readonly refundRequested: number;
   readonly selectedLevelId: string | null;
   readonly selectedLevelName: string | null;
@@ -153,7 +155,7 @@ export interface PatronRow {
 }
 
 export const donationSelect = `SELECT d.id,
-  (SELECT json_object('id',p.id,'name',p.name,'recognitionDate',p.recognition_date,'artworkDate',p.artwork_date,'timezone',p.timezone,'revision',p.revision) FROM donation_publication_facts f JOIN donation_publications p ON p.id=f.publication_id WHERE f.donation_id=d.id) AS publicationJson,
+  (SELECT json_object('id',p.id,'name',p.name,'recognitionDate',p.recognition_date,'artworkDate',p.artwork_date,'timezone',p.timezone,'revision',p.revision,'closedAt',p.closed_at) FROM donation_publication_facts f JOIN donation_publications p ON p.id=f.publication_id WHERE f.donation_id=d.id) AS publicationJson,
   (SELECT json_group_array(json_object('effectiveAt',r.effective_at,'recognitionDate',r.recognition_date,'artworkDate',r.artwork_date,'timezone',r.timezone)) FROM (SELECT r.* FROM donation_publication_revisions r WHERE r.publication_id=(SELECT f.publication_id FROM donation_publication_facts f WHERE f.donation_id=d.id) ORDER BY r.revision LIMIT 500) r) AS publicationRevisionsJson,
   (SELECT paid_at FROM donation_publication_facts WHERE donation_id=d.id) AS publicationPaidAt,
   (SELECT captured_revision FROM donation_publication_facts WHERE donation_id=d.id) AS publicationCapturedRevision,
@@ -169,6 +171,8 @@ export const donationSelect = `SELECT d.id,
   d.thank_you_sent_at AS thankYouSentAt,
   d.tribute_type AS tributeType, d.tribute_name AS tributeName,
   d.tribute_notify_email AS tributeNotifyEmail, d.anonymous,
+  d.recognition_opt_in AS recognitionOptIn,
+  d.recognition_display_name AS recognitionDisplayName,
   d.marketing_consent AS marketingConsent,
   d.buyer_name AS buyerName, d.buyer_email AS buyerEmail,
   d.patron_id AS patronId, d.provider_session_id AS providerSessionId,

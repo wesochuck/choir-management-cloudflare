@@ -2681,6 +2681,41 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
        WHERE status = 'paid' AND normalized_buyer_email IS NOT NULL`,
     ],
   },
+  {
+    version: 155,
+    statements: [
+      "ALTER TABLE donation_publications ADD COLUMN closed_at TEXT",
+      "ALTER TABLE donations ADD COLUMN recognition_opt_in INTEGER CHECK (recognition_opt_in IN (0, 1))",
+      "ALTER TABLE donations ADD COLUMN recognition_display_name TEXT",
+      `CREATE TABLE donation_recognition_listings (
+        id TEXT PRIMARY KEY,
+        donor_group_key TEXT NOT NULL,
+        display_name TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('awaiting_next_program', 'in_review', 'included')),
+        publication_id TEXT REFERENCES donation_publications(id),
+        revision INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        included_at TEXT,
+        included_by TEXT
+      ) STRICT`,
+      `CREATE TABLE donation_recognition_listing_gifts (
+        donation_id TEXT PRIMARY KEY REFERENCES donations(id) ON DELETE CASCADE,
+        listing_id TEXT NOT NULL REFERENCES donation_recognition_listings(id) ON DELETE CASCADE,
+        added_at TEXT NOT NULL
+      ) STRICT`,
+      // Powers the Awaiting next program / In review / Included admin views.
+      `CREATE INDEX idx_recognition_listings_status_pub
+       ON donation_recognition_listings(status, publication_id, display_name COLLATE NOCASE)`,
+      // Powers O(1) auto-grouping of repeat paid gifts for active (non-included) listings.
+      `CREATE INDEX idx_recognition_listings_active_group
+       ON donation_recognition_listings(donor_group_key, status, publication_id)
+       WHERE status != 'included'`,
+      // Powers listing gift hydration and split/combine operations.
+      `CREATE INDEX idx_recognition_listing_gifts_listing
+       ON donation_recognition_listing_gifts(listing_id)`,
+    ],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

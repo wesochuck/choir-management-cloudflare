@@ -781,6 +781,15 @@ test.describe("public donation checkout", () => {
         await route.fulfill({
           json: {
             ...publicDonationSettings,
+            publication: {
+              id: "11111111-1111-4111-8111-111111111111",
+              name: "Spring Program",
+              recognitionDate: null,
+              artworkDate: null,
+              timezone: "America/New_York",
+              revision: 1,
+              closedAt: null,
+            },
             levels: publicDonationSettings.levels.map((level) => ({
               ...level,
               includesProgramAd: level.id === "level-3",
@@ -950,8 +959,10 @@ test.describe("public donation checkout", () => {
     await page.getByLabel("Email", { exact: true }).fill("patron@example.test");
     await page.getByLabel("Confirm email").fill("patron@example.test");
 
-    // Select preferences
-    await page.getByLabel("Hide my name from public donor recognition").check();
+    // Leave program recognition unchecked (anonymous by default) and opt into marketing updates
+    await expect(
+      page.getByRole("checkbox", { name: /List my name in the next available program/i }),
+    ).not.toBeChecked();
     await page
       .getByLabel("I would like to receive updates about future events and programs")
       .check();

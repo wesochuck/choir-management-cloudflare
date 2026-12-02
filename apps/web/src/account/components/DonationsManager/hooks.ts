@@ -167,6 +167,7 @@ export function useDonationLevels({
   const [levelLabel, setLevelLabel] = useState("");
   const [levelAmount, setLevelAmount] = useState("");
   const [levelBenefit, setLevelBenefit] = useState("");
+  const [levelEligibleForRecognition, setLevelEligibleForRecognition] = useState(true);
   const [levelIncludesProgramAd, setLevelIncludesProgramAd] = useState(false);
   const [levelArtworkInstructions, setLevelArtworkInstructions] = useState("");
 
@@ -175,6 +176,7 @@ export function useDonationLevels({
     setLevelLabel("");
     setLevelAmount("");
     setLevelBenefit("");
+    setLevelEligibleForRecognition(true);
     setLevelIncludesProgramAd(false);
     setLevelArtworkInstructions("");
     setLevelError(null);
@@ -186,6 +188,7 @@ export function useDonationLevels({
     setLevelLabel(level.label);
     setLevelAmount((level.amountCents / 100).toFixed(2));
     setLevelBenefit(level.benefit);
+    setLevelEligibleForRecognition(level.eligibleForProgramRecognition !== false);
     setLevelIncludesProgramAd(Boolean(level.includesProgramAd));
     setLevelArtworkInstructions(level.artworkInstructions ?? "");
     setLevelError(null);
@@ -205,6 +208,7 @@ export function useDonationLevels({
       amountCents,
       artworkInstructions: levelIncludesProgramAd ? levelArtworkInstructions.trim() : "",
       benefit: levelBenefit.trim(),
+      eligibleForProgramRecognition: levelEligibleForRecognition,
       id: editingLevelId ?? `level-${crypto.randomUUID()}`,
       includesProgramAd: levelIncludesProgramAd,
       label: levelLabel.trim(),
@@ -250,6 +254,7 @@ export function useDonationLevels({
     levelAmount,
     levelArtworkInstructions,
     levelBenefit,
+    levelEligibleForRecognition,
     levelError,
     levelIncludesProgramAd,
     levelLabel,
@@ -259,6 +264,7 @@ export function useDonationLevels({
     setLevelAmount,
     setLevelArtworkInstructions,
     setLevelBenefit,
+    setLevelEligibleForRecognition,
     setLevelIncludesProgramAd,
     setLevelLabel,
     setSettingsDialogOpen,
