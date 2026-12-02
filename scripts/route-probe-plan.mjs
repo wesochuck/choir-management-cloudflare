@@ -86,7 +86,7 @@ export const probePlan = new Map([
   ["POST /api/public/rsvp-details", { expected: 400, kind: "validation" }],
   ["PUT /api/singer/events/:eventId/rsvp", { expected: 400, kind: "validation" }],
   ["POST /api/public/tickets/checkout", { expected: 400, kind: "validation" }],
-  ["POST /api/public/tickets/gift", { expected: 404, kind: "validation" }],
+  ["POST /api/public/tickets/gift", { expected: 404, kind: "fail-closed" }],
   ["POST /api/public/tickets/lookup", { expected: 400, kind: "validation" }],
   ["POST /api/public/tickets/quote", { expected: 400, kind: "validation" }],
   ["POST /api/organization/tickets/discount-codes", { expected: 400, kind: "validation" }],
