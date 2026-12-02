@@ -1145,7 +1145,7 @@
   .ticket-price-entry {
     display: flex;
     align-items: end;
-    gap: 1rem;
+    gap: var(--spacing-md);
   }
   .ticket-price-entry .field {
     width: 6.25rem;
@@ -1156,18 +1156,18 @@
   .ticket-price-summary {
     background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
     color: var(--color-text);
-    padding: 1rem;
+    padding: var(--spacing-md);
     border-radius: 0.75rem;
   }
   .ticket-price-summary p {
     display: flex;
     justify-content: space-between;
-    gap: 1rem;
-    margin: 0.45rem 0;
+    gap: var(--spacing-md);
+    margin: var(--spacing-xs) 0;
   }
   .ticket-price-total {
     border-top: 1px solid currentColor;
-    padding-top: 0.7rem;
+    padding-top: var(--spacing-sm);
     font-size: 1.35rem;
   }
   .ticket-price-total strong {
@@ -1180,7 +1180,7 @@
     .ticket-price-entry {
       flex-direction: column;
       align-items: start;
-      gap: 0.4rem;
+      gap: var(--spacing-2xs);
     }
   }
 }
