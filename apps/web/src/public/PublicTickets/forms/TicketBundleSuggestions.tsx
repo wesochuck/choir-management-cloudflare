@@ -23,7 +23,7 @@ export function TicketBundleSuggestions({
         <div className="ticket-bundle-suggestions__row" key={bundle.id}>
           <p>
             This concert is included in <strong>{bundle.title}</strong>.
-            <span className="ticket-bundle-suggestions__price">
+            <span className="ticket-bundle-suggestions__price block mt-2xs text-text-muted">
               {money(bundle.priceCents)} per pass · {bundle.eventIds.length}{" "}
               {bundle.eventIds.length === 1 ? "performance" : "performances"}
             </span>

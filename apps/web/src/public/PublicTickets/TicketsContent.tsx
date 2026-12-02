@@ -107,11 +107,11 @@ export function TicketsContent({
                 />
               ) : null}
               <div className="public-performance-card__body">
-                <div className="public-performance-card__content">
+                <div className="public-performance-card__content min-w-0">
                   <p>Multi-performance pass</p>
                   <h2>{bundle.title}</h2>
                 </div>
-                <div className="public-performance-card__purchase">
+                <div className="public-performance-card__purchase mt-auto pt-lg">
                   <p>{money(bundle.priceCents)} per pass</p>
                   <a
                     className="button button--primary ticket-card__link"
@@ -144,7 +144,7 @@ export function TicketsContent({
                   />
                 ) : null}
                 <div className="public-performance-card__body">
-                  <div className="public-performance-card__content">
+                  <div className="public-performance-card__content min-w-0">
                     <p>{publicDate(event.startsAt, projection.payload.timezone)}</p>
                     <h2>{event.title}</h2>
                     {event.doorsOpenTime ? (
@@ -173,7 +173,7 @@ export function TicketsContent({
                       </div>
                     ) : null}
                   </div>
-                  <div className="public-performance-card__purchase">
+                  <div className="public-performance-card__purchase mt-auto pt-lg">
                     <p>From {money(priceCents)}</p>
                     <a
                       className="button button--primary ticket-card__link"

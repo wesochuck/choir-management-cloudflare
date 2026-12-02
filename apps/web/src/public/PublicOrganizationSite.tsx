@@ -38,6 +38,7 @@ function publicSiteStyle(
 function displayDate(value: string, timezone: string): string {
   return new Intl.DateTimeFormat(undefined, {
     dateStyle: "long",
+    timeStyle: "short",
     timeZone: timezone,
   }).format(new Date(value));
 }

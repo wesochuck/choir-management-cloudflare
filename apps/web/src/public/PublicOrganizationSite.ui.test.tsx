@@ -445,6 +445,45 @@ describe.each(["/", "/performances"])("public performance venue links on %s", (p
       expect(within(card).queryByText("View tickets →")).not.toBeInTheDocument();
     },
   );
+
+  it("displays the performance date and start time in the organization timezone", async () => {
+    const startsAt = "2026-12-13T20:30:00.000Z";
+    const timezone = "America/New_York";
+    vi.mocked(authApi.getPublishedOrganizationProjection).mockResolvedValue(
+      createProjection({
+        timezone,
+        performances: [
+          {
+            id: "11111111-1111-4111-8111-111111111111",
+            title: "Christmas Concert",
+            startsAt,
+            location: "Fairfield Christian Church",
+            venueName: "Fairfield Christian Church",
+            venueAddress: "",
+            isTicketingEnabled: false,
+            advancePriceCents: 0,
+            dayOfPriceCents: 0,
+            doorsOpenTime: "",
+            graphicFileId: null,
+            publicDetails: "",
+            ticketCapacity: null,
+          },
+        ],
+      }),
+    );
+
+    render(<PublicOrganizationSite fallback={null} pathname={pathname} />);
+    const heading = await screen.findByRole("heading", { name: "Christmas Concert" });
+    const card = heading.closest("article");
+    if (!card) throw new Error("Expected performance card");
+    const expectedDateTime = new Intl.DateTimeFormat(undefined, {
+      dateStyle: "long",
+      timeStyle: "short",
+      timeZone: timezone,
+    }).format(new Date(startsAt));
+    expect(within(card).getByText(expectedDateTime)).toBeInTheDocument();
+    expect(card.textContent).toMatch(/3:30/);
+  });
 });
 
 describe("public upcoming and past performance sections", () => {

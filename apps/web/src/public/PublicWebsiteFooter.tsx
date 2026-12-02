@@ -18,7 +18,7 @@ export function PublicWebsiteFooter({
       <div className="public-site-footer__content">
         <PublicCopy text={settings.footerText} />
         {(settings.footerEmbeds?.length ?? 0) > 0 ? (
-          <div className="public-site-footer__embeds">
+          <div className="public-site-footer__embeds flex flex-wrap items-center gap-lg">
             {settings.footerEmbeds?.map((candidate, index) => {
               const parsed = publicWebsiteSettingsRequestSchema.safeParse({
                 footerEmbeds: [candidate],

@@ -1,3 +1,5 @@
+@reference "../../main.css";
+
 /* Module and public site stylesheet map.
  * - Signed-in Module Grid & Setup Checklist: .module-grid*, .setup-checklist*
  * - Public Organization Website: .public-site*, .public-hero*, .public-performance-card*
@@ -6,180 +8,127 @@
 @layer components {
   /* === Signed-In Module Grid & Setup Checklist === */
   .signed-in-main .module-settings-groups {
-    gap: var(--spacing-md);
-    margin-top: var(--spacing-md);
+    @apply gap-md mt-md;
   }
 
   .signed-in-main .panel.module-settings-group {
-    min-width: 0;
-    margin: 0;
-    padding: var(--spacing-sm) var(--spacing-md) var(--spacing-md);
+    @apply min-w-0 m-0 p-md pt-sm rounded-control;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-control);
     background: color-mix(in srgb, var(--color-surface-raised) 45%, transparent);
   }
 
   .signed-in-main .module-settings-group legend {
-    padding-inline: var(--spacing-2xs);
-    color: var(--color-text);
-    font-weight: var(--font-weight-semibold);
+    @apply px-2xs font-semibold text-text;
   }
 
   .signed-in-main .module-settings-group__modules {
-    gap: var(--spacing-sm);
-    margin-top: var(--spacing-xs);
+    @apply gap-sm mt-xs;
   }
 
   .setup-checklist__item {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--spacing-md);
-    min-width: 0;
-    margin: 0;
-    padding: var(--spacing-md);
+    @apply flex items-start justify-between gap-md min-w-0 m-0 p-md rounded-control;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-control);
     background: var(--color-surface-raised);
   }
 
   .setup-checklist__legend {
-    padding: 0 var(--spacing-xs);
-    font-size: var(--font-size-md);
-    font-weight: var(--font-weight-semibold);
-    color: var(--color-text);
+    @apply p-xs pt-0 pb-0 text-md font-semibold text-text;
   }
 
   .setup-checklist__details {
-    display: flex;
-    align-items: baseline;
-    gap: var(--spacing-xs);
-    min-width: 0;
-    flex: 1;
+    @apply flex flex-1 items-baseline gap-xs min-w-0;
   }
 
   .setup-checklist__marker {
-    flex: 0 0 auto;
-    font-weight: var(--font-weight-semibold);
+    @apply flex-none font-semibold;
   }
 
   .setup-checklist__details p {
-    max-width: 42rem;
-    color: var(--color-text-muted);
+    @apply max-w-168 text-text-muted;
     line-height: var(--line-height-normal);
   }
 
   .setup-checklist__item .button {
-    flex: 0 0 auto;
-    min-height: 2.5rem;
-    padding: var(--spacing-xs) var(--spacing-sm);
-    font-size: var(--font-size-md);
+    @apply flex-none min-h-10 p-sm pt-xs pb-xs text-md;
   }
 
   .setup-checklist__organization-payments {
-    margin-top: var(--spacing-md);
+    @apply mt-md;
   }
 
   .status-pill {
-    flex: 0 0 auto;
-    padding: var(--spacing-xs) var(--spacing-sm);
+    @apply flex-none p-sm pt-xs pb-xs text-(length:--font-size-sm) font-extrabold rounded-(--radius-full) text-text;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-full);
     background: color-mix(in srgb, var(--color-text-muted) 16%, var(--color-surface));
-    color: var(--color-text);
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-extrabold);
   }
 
   .empty-state {
-    margin-top: var(--spacing-xl);
-    padding: var(--spacing-lg);
+    @apply mt-xl p-lg rounded-control text-text-muted;
     border: 1px dashed var(--color-border);
-    border-radius: var(--radius-control);
-    color: var(--color-text-muted);
     line-height: var(--line-height-relaxed);
   }
 
   .empty-state .button-row {
-    margin-top: var(--spacing-md);
+    @apply mt-md;
   }
 
   .section-heading {
-    max-width: 48rem;
+    @apply max-w-3xl;
   }
 
   .module-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: var(--spacing-md);
-    margin-top: 3rem;
+    @apply grid grid-cols-[repeat(3,1fr)] gap-md mt-12;
   }
 
   .module-card {
-    min-height: 16rem;
-    padding: var(--spacing-xl);
+    @apply min-h-64 p-xl rounded-card;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
     background: var(--color-surface);
   }
 
   .module-card__index {
-    color: var(--color-accent);
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-black);
-    letter-spacing: 0.12em;
+    @apply text-(length:--font-size-sm) font-black tracking-[0.12em] text-accent;
   }
 
   .module-card h3 {
-    margin: 3rem 0 var(--spacing-xs);
+    @apply m-0 mt-12 mb-xs text-(length:--font-size-3xl);
     font-family: Georgia, "Times New Roman", serif;
-    font-size: var(--font-size-3xl);
   }
 
   .module-card p {
-    color: var(--color-text-muted);
+    @apply text-text-muted;
     line-height: var(--line-height-relaxed);
   }
 
   footer {
-    padding-block: var(--spacing-2xl);
+    @apply py-2xl text-md text-text-muted;
     border-top: 1px solid var(--color-border);
-    color: var(--color-text-muted);
-    font-size: var(--font-size-md);
   }
 
   /* === Public Organization Website: Header, Hero, Sections, Cards & Footer === */
 
   body:has(.public-site):not(:has(.signed-in-main)) {
-    min-width: 0;
+    @apply min-w-0;
   }
 
   .public-content-image {
-    margin: var(--spacing-lg) 0;
+    @apply m-0 mt-lg mb-lg;
   }
   .public-content-image img {
-    display: block;
-    width: 100%;
-    height: auto;
-    border-radius: var(--radius-control);
+    @apply block w-full h-auto rounded-control;
   }
   .public-content-image figcaption {
-    margin-top: var(--spacing-xs);
-    color: var(--color-text-muted);
-    font-size: var(--font-size-sm);
+    @apply mt-xs text-(length:--font-size-sm) text-text-muted;
   }
 
   .public-site {
-    min-height: 100vh;
+    @apply min-h-screen text-text;
     background: var(--color-background);
-    color: var(--color-text);
     font-family: var(--public-body-font, system-ui, sans-serif);
   }
 
   .public-site main {
-    width: 100%;
-    max-width: none;
-    margin-inline: 0;
+    @apply w-full max-w-none mx-0;
   }
 
   .public-site h1,
@@ -192,82 +141,59 @@
   .public-site-header,
   .public-site-footer,
   .public-section {
-    width: min(72rem, calc(100% - 2rem));
-    margin-inline: auto;
+    @apply w-[min(72rem,calc(100%_-_2rem))] mx-auto;
   }
 
   .public-hero > div {
-    width: min(72rem, calc(100% - 2rem));
-    margin-inline: auto;
-    max-width: 48rem;
-    padding: clamp(var(--spacing-md), 4vw, 3rem);
+    @apply w-[min(72rem,calc(100%_-_2rem))] max-w-3xl mx-auto p-[clamp(var(--spacing-md),4vw,3rem)];
   }
 
   .public-site-header,
   .public-site-footer,
   .public-site-brand,
   .public-site-header nav {
-    display: flex;
-    align-items: center;
+    @apply flex items-center;
   }
 
   .public-section-heading {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--spacing-md);
-    margin-bottom: var(--spacing-2xl);
+    @apply flex flex-wrap items-center justify-between gap-md mb-2xl;
   }
 
   .public-site-header {
-    min-height: 5rem;
-    justify-content: space-between;
-    gap: var(--spacing-xl);
+    @apply justify-between gap-xl min-h-20;
   }
 
   .public-site-header--brand-only,
   .public-site-header:not(:has(nav)) {
-    min-height: auto;
+    @apply min-h-auto;
   }
 
   .public-site-brand {
-    gap: var(--spacing-sm);
+    @apply gap-sm text-(length:--font-size-lg) font-black;
     font-family: var(--public-heading-font, system-ui, sans-serif);
-    font-size: var(--font-size-lg);
-    font-weight: var(--font-weight-black);
     text-decoration: none;
   }
 
   .public-site-brand img {
-    width: 2.5rem;
-    height: 2.5rem;
-    object-fit: contain;
+    @apply size-10 object-contain;
   }
 
   .public-site-header nav {
-    min-width: 0;
-    overflow-wrap: anywhere;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--spacing-md);
+    @apply flex-wrap justify-end gap-md min-w-0 wrap-anywhere;
   }
 
   .public-site-header > *,
   .public-site-header nav > * {
-    min-width: 0;
-    max-width: 100%;
-    overflow-wrap: anywhere;
+    @apply min-w-0 max-w-full wrap-anywhere;
   }
   .public-section {
-    overflow-wrap: anywhere;
+    @apply wrap-anywhere;
   }
 
   .public-site-header nav a,
   .public-section-heading a,
   .public-site-footer a {
-    color: var(--color-primary);
-    font-weight: var(--font-weight-bold);
+    @apply font-bold text-primary;
     text-decoration: none;
     transition:
       color 140ms ease,
@@ -278,29 +204,19 @@
   .public-site-header nav a:hover,
   .public-section-heading a:hover,
   .public-site-footer a:hover {
-    color: var(--color-primary-strong);
-    opacity: 0.9;
+    @apply text-primary-strong opacity-90;
   }
 
   .public-site-header nav a[aria-current="page"],
   .public-site-header nav a.is-active {
-    color: var(--color-primary-strong);
+    @apply pb-3xs text-primary-strong;
     border-bottom: 2px solid var(--color-accent);
-    padding-bottom: var(--spacing-3xs);
   }
 
   .public-site-header .public-site-account-link {
-    min-height: var(--control-height);
+    @apply inline-flex items-center gap-3xs min-h-(--control-height) p-sm pt-2xs pb-2xs text-(length:--font-size-sm) font-semibold rounded-control text-primary;
     border: 1px solid var(--color-border);
-    display: inline-flex;
-    align-items: center;
-    gap: var(--spacing-3xs);
-    padding: var(--spacing-2xs) var(--spacing-sm);
-    border-radius: var(--radius-control);
     background: color-mix(in srgb, var(--color-primary) 12%, transparent);
-    color: var(--color-primary);
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-semibold);
     text-decoration: none;
     transition:
       background 140ms ease,
@@ -308,111 +224,90 @@
   }
 
   .public-site-account-link svg {
-    flex-shrink: 0;
+    @apply shrink-0;
   }
 
   .public-site-header .public-site-account-link:hover {
+    @apply text-primary-strong;
     background: color-mix(in srgb, var(--color-primary) 22%, transparent);
-    color: var(--color-primary-strong);
   }
 
   .public-hero {
-    display: grid;
-    aspect-ratio: 1152 / 416;
-    min-height: 0;
-    place-items: center;
+    @apply grid aspect-[1152/416] place-items-center min-h-0 text-center;
     background: linear-gradient(135deg, var(--color-surface), var(--color-info-surface));
-    background-position: center;
-    background-size: cover;
-    text-align: center;
+    @apply bg-center bg-cover;
   }
 
   .public-hero--image > div {
-    border-radius: var(--radius-card);
+    @apply rounded-card text-white;
     background: rgb(0 0 0 / 58%);
-    color: white;
     box-shadow: var(--shadow-xl);
   }
 
   .public-site .public-hero h1 {
-    margin: var(--spacing-xs) 0 var(--spacing-md);
+    @apply m-0 mt-xs mb-md;
     font-size: var(--public-hero-title-size, clamp(1.75rem, 5vw, 6rem));
     line-height: var(--line-height-none);
   }
 
   .public-site .public-hero p:last-child {
-    margin: 0;
+    @apply m-0;
     font-size: var(--public-hero-subtitle-size, clamp(0.95rem, 2vw, 1.45rem));
   }
 
   .public-section {
-    padding-block: 4rem;
+    @apply py-16;
   }
 
   .public-section > h1,
   .public-section > h2 {
-    margin-bottom: var(--spacing-2xl);
+    @apply mb-2xl;
   }
 
   /* Tickets list view only: less air above the title than the default
      section padding, and a deliberate margin below it before the grid. */
   .public-section--tickets {
-    padding-block-start: var(--spacing-lg);
+    @apply pbs-lg;
   }
 
   .public-section--tickets > h1 {
-    margin-bottom: var(--spacing-md);
+    @apply mb-md;
   }
 
   .public-tickets-lookup {
-    margin-bottom: var(--spacing-xl);
-    display: grid;
-    justify-items: start;
-    gap: var(--spacing-md);
+    @apply grid justify-items-start gap-md mb-xl;
   }
 
   .ticket-lookup-panel {
-    width: 100%;
-    padding: var(--spacing-lg);
-    display: grid;
-    gap: var(--spacing-md);
+    @apply grid gap-md w-full p-lg;
   }
 
   .ticket-lookup-panel__header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--spacing-md);
+    @apply flex flex-wrap items-start justify-between gap-md;
   }
 
   .ticket-lookup-panel__header h2 {
-    margin: 0 0 var(--spacing-2xs);
-    font-size: var(--font-size-lg);
+    @apply m-0 mb-2xs text-(length:--font-size-lg);
   }
 
   .ticket-lookup-panel__header .field-help {
-    margin: 0;
+    @apply m-0;
   }
 
   .ticket-lookup-panel__form {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--spacing-sm);
+    @apply flex flex-wrap items-center gap-sm;
   }
 
   .ticket-lookup-panel__input {
-    flex: 1 1 16rem;
-    min-width: 0;
+    @apply flex-[1_1_16rem] min-w-0;
   }
 
   .ticket-lookup-panel__sent p {
-    margin: 0;
+    @apply m-0;
   }
 
   .ticket-lookup-panel__sent p + p {
-    margin-top: var(--spacing-2xs);
+    @apply mt-2xs;
   }
 
   /* Ticket and pass checkout pages, order confirmation receipts, and donation
@@ -425,94 +320,79 @@
   .public-donation-section,
   .public-donation-receipt,
   .public-sponsor-artwork-view {
-    padding-block-start: var(--spacing-lg);
+    @apply pbs-lg;
   }
 
   .public-section--narrow {
-    max-width: 48rem;
+    @apply max-w-3xl;
   }
 
   .public-section > h1,
   .public-section > h2 {
-    margin-top: 0;
-    font-size: var(--font-size-section);
+    @apply mt-0 text-section;
   }
 
   .public-section-heading h2 {
-    margin-top: 0;
-    font-size: var(--font-size-section);
-    margin-bottom: 0;
+    @apply mt-0 mb-0 text-section;
   }
 
   .public-bundle-event-list {
-    list-style-type: disc;
-    padding-left: var(--spacing-xl);
-    margin-block: var(--spacing-sm) var(--spacing-md);
+    @apply mbs-sm mbe-md pl-xl list-disc;
   }
 
   .public-bundle-event-list li {
-    margin-bottom: var(--spacing-2xs);
+    @apply mb-2xs;
   }
 
   .public-performances-intro {
-    margin-bottom: var(--spacing-2xl);
-    color: var(--color-text-muted);
+    @apply mb-2xl text-text-muted;
   }
 
   .public-performance-schedule > h2 {
-    margin: 0 0 var(--spacing-md);
+    @apply m-0 mb-md;
     font-size: min(var(--font-size-2xl), var(--font-size-section));
   }
 
   .public-past-performances {
-    margin-top: var(--spacing-2xl);
-    padding-top: var(--spacing-xl);
+    @apply mt-2xl pt-xl;
     border-top: 1px solid var(--color-border);
   }
 
   .public-past-performances > p {
-    margin-bottom: var(--spacing-xl);
-    color: var(--color-text-muted);
+    @apply mb-xl text-text-muted;
   }
 
   .public-performance-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--spacing-xl);
+    @apply grid grid-cols-3 gap-xl;
   }
 
   .public-performance-card {
-    overflow: hidden;
+    @apply overflow-hidden rounded-card;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
     background: var(--color-surface-raised);
     box-shadow: var(--shadow-xl);
   }
 
   .public-performance-card > img {
-    display: block;
-    width: 100%;
-    height: auto;
-    object-fit: contain;
+    @apply block w-full h-auto object-contain;
     background: var(--color-surface);
   }
 
   .public-performance-card > div {
-    padding: var(--spacing-xl);
+    @apply p-xl;
   }
 
   .public-performance-card--linked {
-    position: relative;
+    @apply relative;
   }
 
   .public-performance-card--linked:hover {
-    border-color: var(--color-primary);
+    @apply border-primary;
   }
 
   .performance-card__link::after {
+    @apply absolute inset-0;
     content: "";
-    position: absolute;
-    inset: 0;
   }
 
   .performance-card__link:focus-visible {
@@ -520,33 +400,25 @@
   }
 
   .public-performance-card--linked:has(.performance-card__link:focus-visible) {
+    @apply outline-offset-2;
     outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
   }
 
   .public-performance-card--linked .public-copy a,
   .public-performance-card--linked .public-performance-map-link {
-    position: relative;
-    z-index: 1;
+    @apply relative z-1;
   }
 
   .public-performance-card__destination {
-    margin-top: var(--spacing-lg);
-    color: var(--color-primary);
-    font-weight: var(--font-weight-semibold);
+    @apply mt-lg font-semibold text-primary;
   }
 
   .public-performance-card--ticket {
-    display: flex;
-    flex-direction: column;
-    position: relative;
+    @apply relative flex flex-col;
   }
 
   .public-performance-card--ticket h2 {
-    margin: var(--spacing-2xs) 0 var(--spacing-sm);
-    font-size: var(--font-size-2xl);
-    line-height: var(--line-height-tight);
-    overflow-wrap: anywhere;
+    @apply m-0 mt-2xs mb-sm text-2xl/tight wrap-anywhere;
   }
 
   /* Whole-card purchase navigation via a stretched native link: clicking the
@@ -554,14 +426,12 @@
      action with normal link behavior (keyboard, new tab, copy link). The
      overlay adds no layout, so card-height alignment is preserved. */
   .public-performance-card--ticket:hover {
-    border-color: var(--color-primary);
-    cursor: pointer;
+    @apply border-primary cursor-pointer;
   }
 
   .ticket-card__link::after {
+    @apply absolute inset-0;
     content: "";
-    position: absolute;
-    inset: 0;
   }
 
   .ticket-card__link:focus-visible {
@@ -569,194 +439,151 @@
   }
 
   .public-performance-card--ticket:has(.ticket-card__link:focus-visible) {
+    @apply outline-offset-2;
     outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
   }
 
   /* Independent embedded links stay above the stretched overlay and keep
      their own behavior and focus. */
   .public-performance-card--ticket .public-performance-map-link {
-    position: relative;
-    z-index: 1;
+    @apply relative z-1;
   }
 
   .public-performance-card--ticket > .public-performance-card__body {
-    display: flex;
-    flex: 1;
-    min-width: 0;
-    flex-direction: column;
-    padding: var(--spacing-xl);
-  }
-
-  .public-performance-card__content {
-    min-width: 0;
-  }
-
-  .public-performance-card__purchase {
-    margin-top: auto;
-    padding-top: var(--spacing-lg);
+    @apply flex flex-1 flex-col min-w-0 p-xl;
   }
 
   .public-performance-card h3 {
-    margin: var(--spacing-2xs) 0 var(--spacing-sm);
+    @apply m-0 mt-2xs mb-sm;
   }
 
   .public-performance-location {
-    color: var(--color-text-muted);
+    @apply m-0 mb-xs text-base/snug text-text-muted;
   }
 
   .public-performance-venue {
-    margin-block: var(--spacing-xs) var(--spacing-sm);
+    @apply grid gap-3xs mbs-xs mbe-sm;
+  }
+
+  .public-performance-venue .public-performance-location {
+    @apply mb-0;
   }
 
   .public-performance-venue__name {
-    font-weight: var(--font-weight-medium);
+    @apply font-medium;
   }
 
   .public-performance-venue__address,
   .public-performance-address {
-    color: var(--color-text-muted);
-    font-size: var(--font-size-sm);
+    @apply text-base/normal text-text-muted;
   }
 
   .public-performance-venue__map-link,
   .public-performance-map-link {
-    display: inline-block;
-    color: var(--color-primary);
-    font-size: var(--font-size-sm);
+    @apply inline-block text-base/snug font-medium underline-offset-[0.15em] text-primary-strong;
     text-decoration: underline;
   }
 
+  .public-performance-venue__map-link:hover,
+  .public-performance-map-link:hover {
+    @apply decoration-2;
+  }
+
+  .public-performance-venue__map-link:focus-visible,
+  .public-performance-map-link:focus-visible {
+    @apply rounded-sm outline-offset-2;
+    outline: 2px solid var(--color-primary);
+  }
+
   .public-bundle-event-venue {
-    color: var(--color-text-muted);
-    font-size: var(--font-size-sm);
-    margin-top: var(--spacing-3xs);
+    @apply mt-3xs text-base/normal text-text-muted;
   }
 
   .ticket-bundle-suggestions {
-    margin-block: var(--spacing-xl);
-    padding-block: var(--spacing-lg);
+    @apply my-xl py-lg;
     border-block: 1px solid var(--color-border);
   }
 
   .ticket-bundle-suggestions h2 {
-    margin: 0 0 var(--spacing-sm);
-    font-size: var(--font-size-md);
-    line-height: var(--line-height-snug);
+    @apply m-0 mb-sm text-md/snug;
   }
 
   .ticket-bundle-suggestions__row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-md);
+    @apply flex flex-wrap items-center justify-between gap-md;
   }
 
   .ticket-bundle-suggestions__row + .ticket-bundle-suggestions__row {
-    margin-top: var(--spacing-lg);
+    @apply mt-lg;
   }
 
   .ticket-bundle-suggestions__row p {
-    flex: 1 1 18rem;
-    min-width: 0;
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .ticket-bundle-suggestions__price {
-    display: block;
-    margin-top: var(--spacing-2xs);
-    color: var(--color-text-muted);
+    @apply flex-[1_1_18rem] min-w-0 m-0 wrap-anywhere;
   }
 
   .ticket-purchase-hero {
-    overflow: hidden;
-    margin-block: var(--spacing-sm) var(--spacing-lg);
+    @apply overflow-hidden mbs-sm mbe-lg rounded-card;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
     background: var(--color-surface);
     box-shadow: var(--shadow-md);
   }
 
   .ticket-purchase-hero.is-loading {
+    @apply m-0;
     border: none;
     box-shadow: none;
-    margin: 0;
   }
 
   .ticket-purchase-hero__image {
-    display: block;
-    width: 100%;
-    height: auto;
-    max-height: 28rem;
-    object-fit: contain;
+    @apply block w-full h-auto max-h-112 object-contain;
   }
 
   .ticket-checkout-footer {
-    display: grid;
-    gap: var(--spacing-md);
+    @apply grid gap-md;
   }
 
   .ticket-checkout-footer__note {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--spacing-sm);
-    margin: 0;
-    font-size: var(--font-size-sm);
-    line-height: var(--line-height-normal);
-    color: var(--color-text-muted);
+    @apply flex items-start gap-sm m-0 text-sm/normal text-text-muted;
   }
 
   .ticket-checkout-footer__note strong {
-    color: var(--color-text);
+    @apply text-text;
   }
 
   .ticket-checkout-footer__icon {
-    width: 1rem;
-    height: 1rem;
-    flex-shrink: 0;
-    margin-top: 2px;
-    color: var(--color-text-muted);
+    @apply shrink-0 size-4 mt-[2px] text-text-muted;
   }
 
   .public-copy {
-    display: grid;
-    gap: var(--spacing-md);
-    white-space: pre-wrap;
+    @apply grid gap-md whitespace-pre-wrap;
   }
 
   .public-copy > * {
-    margin: 0;
+    @apply m-0;
   }
 
   .public-copy a,
   .markdown-link-dialog a {
-    color: var(--color-primary-strong);
-    font-weight: var(--font-weight-bold);
+    @apply font-bold wrap-anywhere underline-offset-[0.15em] text-primary-strong;
     text-decoration: underline;
-    text-underline-offset: 0.15em;
-    overflow-wrap: anywhere;
   }
 
   .public-copy a:hover,
   .markdown-link-dialog a:hover {
-    text-decoration-thickness: 2px;
+    @apply decoration-2;
   }
 
   .public-copy a:focus-visible,
   .markdown-link-dialog a:focus-visible {
+    @apply rounded-sm outline-offset-2;
     outline: 2px solid var(--color-primary);
-    outline-offset: 2px;
-    border-radius: var(--radius-sm);
   }
 
   .markdown-link-dialog .notice--error {
-    color: var(--color-text);
+    @apply text-text;
   }
 
   .markdown-link-dialog {
-    max-width: 30rem;
+    @apply max-w-120;
   }
 
   .public-copy p {
@@ -764,88 +591,56 @@
   }
 
   .public-site-footer__content {
-    width: 100%;
-    display: grid;
-    gap: var(--spacing-md);
-    min-width: 0;
-    overflow-wrap: anywhere;
+    @apply grid gap-md w-full min-w-0 wrap-anywhere;
   }
 
   .public-site-footer__content:empty {
-    display: none;
+    @apply hidden;
   }
 
   .public-site-footer__meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-md);
-    width: 100%;
+    @apply flex flex-wrap items-center justify-between gap-md w-full;
   }
 
   .public-site-footer__links {
-    flex-wrap: wrap;
-  }
-
-  .public-site-footer__embeds {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--spacing-lg);
+    @apply flex-wrap;
   }
 
   .public-footer-embed {
-    min-width: 0;
-    max-width: 100%;
+    @apply min-w-0 max-w-full;
   }
   .public-footer-embed--iframe {
-    width: 100%;
+    @apply w-full;
   }
   .public-footer-embed iframe {
-    display: block;
-    width: 100%;
-    max-width: 100%;
+    @apply block w-full max-w-full;
     border: 0;
   }
   .public-footer-embed img {
-    display: block;
-    max-width: 100%;
-    width: auto;
-    max-height: 10rem;
-    object-fit: contain;
+    @apply block w-auto max-w-full max-h-40 object-contain;
   }
   .website-footer-embed-editor {
-    padding: var(--spacing-md);
+    @apply p-md rounded-control;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-control);
   }
 
   .public-site-footer {
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: space-between;
-    gap: var(--spacing-md);
-    padding-block: var(--spacing-2xl);
+    @apply flex-col items-stretch justify-between gap-md py-2xl text-text-muted;
     border-top: 1px solid var(--color-border);
-    color: var(--color-text-muted);
   }
 
   @media (max-width: 48rem) {
     .public-performance-grid {
-      grid-template-columns: 1fr;
+      @apply grid-cols-[1fr];
     }
 
     .public-site-header,
     .public-site-footer {
-      align-items: flex-start;
-      flex-direction: column;
-      padding-block: var(--spacing-md);
-      min-height: auto;
+      @apply flex-col items-start min-h-auto py-md;
     }
 
     .public-section {
-      padding-block: var(--spacing-xl);
+      @apply py-xl;
     }
 
     .public-section--tickets,
@@ -855,364 +650,315 @@
     .public-donation-section,
     .public-donation-receipt,
     .public-sponsor-artwork-view {
-      padding-block-start: var(--spacing-lg);
+      @apply pbs-lg;
     }
 
     .public-site-header nav {
-      justify-content: flex-start;
+      @apply justify-start;
     }
 
     .hero {
-      grid-template-columns: 1fr;
-      min-height: auto;
-      padding-block: var(--spacing-2xl);
+      @apply grid-cols-[1fr] min-h-auto py-2xl;
     }
 
     .hero__art {
-      min-height: 21rem;
+      @apply min-h-84;
     }
 
     .module-grid {
-      grid-template-columns: 1fr;
+      @apply grid-cols-[1fr];
     }
 
     .account-grid {
-      grid-template-columns: 1fr;
+      @apply grid-cols-[1fr];
     }
 
     .profile-performance-card {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      @apply grid-cols-2;
     }
 
     .profile-dues-row {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      @apply grid-cols-2;
     }
 
     .profile-folder-row {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      @apply grid-cols-2;
     }
 
     .music-piece-performance-actions {
-      grid-template-columns: 1fr;
+      @apply grid-cols-[1fr];
     }
 
     .csv-import-mapping {
-      grid-template-columns: 1fr;
+      @apply grid-cols-[1fr];
     }
 
     .roster-configuration-row {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      @apply grid-cols-2;
     }
 
     .directory-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      @apply grid-cols-2;
     }
 
     .set-list-toolbar,
     .set-list-credit-controls {
-      grid-template-columns: 1fr;
+      @apply grid-cols-[1fr];
     }
 
     .set-list-toolbar {
-      align-items: stretch;
+      @apply items-stretch;
     }
 
     .set-list-add-bar {
-      grid-template-columns: 1fr 1fr;
+      @apply grid-cols-[1fr_1fr];
     }
 
     .set-list-add-bar .set-list-music-search {
-      grid-column: 1 / -1;
-      grid-row: 1;
+      @apply col-span-full row-1;
     }
 
     .set-list-duration-input {
-      grid-column: 1;
-      grid-row: 2;
+      @apply col-1 row-2;
     }
 
     .set-list-add-actions {
-      grid-column: 2;
-      grid-row: 2;
+      @apply col-2 row-2;
       align-self: end;
     }
 
     .bulk-rehearsal-form__split {
-      grid-template-columns: 1fr;
+      @apply grid-cols-[1fr];
     }
 
     .practice-player__filters,
     .practice-player__options {
-      grid-template-columns: 1fr;
+      @apply grid-cols-[1fr];
     }
 
     .mfa-enrollment {
-      grid-template-columns: 1fr;
+      @apply grid-cols-[1fr];
     }
 
     .platform-provisioning-form {
-      grid-template-columns: 1fr;
-      align-items: stretch;
+      @apply grid-cols-[1fr] items-stretch;
     }
 
     .module-card {
-      min-height: auto;
+      @apply min-h-auto;
     }
   }
 
   @media (max-width: 40rem) {
     .music-audio-track {
-      grid-template-columns: 1fr;
+      @apply grid-cols-[1fr];
     }
 
     .music-audio-track__drop-hint {
-      grid-column: 1;
+      @apply col-1;
     }
 
     .music-audio-track__controls {
-      grid-template-columns: 1fr;
-      align-items: stretch;
+      @apply grid-cols-[1fr] items-stretch;
     }
 
     .music-audio-tracks--repair .music-audio-track__controls {
-      grid-template-columns: 1fr;
+      @apply grid-cols-[1fr];
     }
 
     .music-audio-track-add label {
-      grid-template-columns: 1fr;
+      @apply grid-cols-[1fr];
     }
 
     .music-audio-track__player {
-      grid-template-columns: auto auto minmax(0, 1fr) auto;
+      @apply grid-cols-[auto_auto_minmax(0,1fr)_auto];
     }
 
     .site-header {
-      align-items: flex-start;
-      flex-direction: column;
-      justify-content: center;
-      padding-block: var(--spacing-md);
+      @apply flex-col items-start justify-center py-md;
     }
 
     .header-actions {
-      width: 100%;
-      justify-content: space-between;
+      @apply justify-between w-full;
     }
 
     h1 {
-      font-size: clamp(2.25rem, 14vw, 4.6rem);
-      overflow-wrap: break-word;
+      @apply text-[clamp(2.25rem,14vw,4.6rem)] wrap-break-word;
     }
 
     .hero__actions,
     .button {
-      width: 100%;
+      @apply w-full;
     }
 
     .account-heading,
     .account-list li,
     .platform-action {
-      align-items: stretch;
-      flex-direction: column;
+      @apply flex-col items-stretch;
     }
 
     .form-actions {
-      align-items: flex-start;
-      flex-direction: column;
+      @apply flex-col items-start;
     }
 
     .set-list-copy-row,
     .set-list-save-row,
     .set-list-item-heading,
     .set-list-credit-list li {
-      display: flex;
-      align-items: stretch;
-      flex-direction: column;
+      @apply flex flex-col items-stretch;
     }
 
     .set-list-page-intro {
-      align-items: stretch;
+      @apply items-stretch;
     }
 
     .set-list-page-intro .button-row,
     .set-list-page-intro .button {
-      width: 100%;
+      @apply w-full;
     }
 
     .set-list-add-bar {
-      grid-template-columns: 1fr;
+      @apply grid-cols-[1fr];
     }
 
     .set-list-add-bar .set-list-music-search,
     .set-list-duration-input,
     .set-list-add-actions {
-      grid-column: auto;
-      grid-row: auto;
+      @apply col-auto row-auto;
     }
 
     .set-list-summary__total {
-      margin-left: 0;
+      @apply ml-0;
     }
 
     .practice-player__playlist li,
     .practice-player__track-heading {
-      align-items: stretch;
-      flex-direction: column;
+      @apply flex-col items-stretch;
     }
 
     .public-player__guide {
-      grid-template-columns: 1fr;
+      @apply grid-cols-[1fr];
     }
 
     .public-player__set-list li {
-      align-items: stretch;
-      flex-wrap: wrap;
+      @apply flex-wrap items-stretch;
     }
 
     .public-player__set-list li > .button {
-      flex: 1 1 auto;
+      @apply flex-auto;
     }
 
     .roster-configuration-row {
-      grid-template-columns: 1fr;
+      @apply grid-cols-[1fr];
     }
 
     .directory-filters,
     .directory-grid,
     .music-fields-grid,
     .profile-facts {
-      grid-template-columns: 1fr;
+      @apply grid-cols-[1fr];
     }
 
     .directory-grid li {
-      display: grid;
-      grid-template-columns: 4rem minmax(0, 1fr);
+      @apply grid grid-cols-[4rem_minmax(0,1fr)] gap-x-sm gap-y-3xs;
       align-content: start;
-      column-gap: var(--spacing-sm);
-      row-gap: var(--spacing-3xs);
     }
 
     .directory-grid .profile-photo--directory {
-      grid-column: 1;
-      grid-row: 1 / span 4;
+      @apply col-1 row-[1_/_span_4];
       align-self: start;
     }
 
     .directory-grid h3,
     .directory-grid p {
-      grid-column: 2;
-      min-width: 0;
-      margin: 0;
+      @apply col-2 min-w-0 m-0;
     }
 
     .profile-performance-card {
-      grid-template-columns: 1fr;
+      @apply grid-cols-[1fr];
     }
 
     .profile-dues-history__heading {
-      align-items: flex-start;
-      flex-direction: column;
+      @apply flex-col items-start;
     }
 
     .profile-dues-row {
-      grid-template-columns: 1fr;
+      @apply grid-cols-[1fr];
     }
 
     .profile-folder-numbers__heading {
-      align-items: flex-start;
-      flex-direction: column;
+      @apply flex-col items-start;
     }
 
     .profile-folder-row {
-      grid-template-columns: 1fr;
+      @apply grid-cols-[1fr];
     }
 
     .music-field--wide {
-      grid-column: auto;
+      @apply col-auto;
     }
   }
 }
 
 @layer components {
   .public-section--ticket-checkout > h1 {
-    margin: var(--spacing-xs) 0 var(--spacing-md);
+    @apply m-0 mt-xs mb-md;
   }
   .public-section--ticket-checkout > form.panel {
-    margin-top: var(--spacing-lg);
-    padding: var(--spacing-lg);
+    @apply mt-lg p-lg rounded-card;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
     background: var(--color-surface);
   }
   .public-section--ticket-checkout form h2 {
-    margin: var(--spacing-xs) 0 0;
-    font-size: var(--font-size-lg);
-    font-weight: var(--font-weight-bold);
-    line-height: var(--line-height-snug);
+    @apply m-0 mt-xs text-lg/snug font-bold;
     letter-spacing: normal;
   }
   .ticket-gift-fields {
+    @apply gap-xs m-0 p-0;
     border: 0;
-    margin: 0;
-    padding: 0;
-    gap: var(--spacing-xs);
   }
   .ticket-gift-fields legend {
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-semibold);
-    margin-bottom: var(--spacing-xs);
-    padding: 0;
+    @apply mb-xs p-0 text-(length:--font-size-sm) font-semibold;
   }
   .ticket-gift-details,
   .ticket-gift-fields label:has(input[type="radio"]:checked) {
     background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
   }
   .ticket-gift-fields label:has(input[type="radio"]) {
-    display: flex;
-    align-items: center;
-    gap: var(--spacing-xs);
+    @apply flex items-center gap-xs p-sm rounded-control;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-control);
-    padding: var(--spacing-sm);
   }
   .ticket-price-entry {
-    display: flex;
+    @apply flex gap-md;
     align-items: end;
-    gap: var(--spacing-md);
   }
   .ticket-price-entry .field {
-    width: 6.25rem;
+    @apply w-25;
   }
   .ticket-price-entry small {
-    display: block;
+    @apply block;
   }
   .ticket-price-summary {
+    @apply p-md rounded-lg text-text;
     background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
-    color: var(--color-text);
-    padding: var(--spacing-md);
-    border-radius: 0.75rem;
   }
   .ticket-price-summary p {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--spacing-md);
-    margin: var(--spacing-xs) 0;
+    @apply flex justify-between gap-md m-0 mt-xs mb-xs;
   }
   .ticket-price-total {
+    @apply pt-sm text-[1.35rem];
     border-top: 1px solid currentColor;
-    padding-top: var(--spacing-sm);
-    font-size: 1.35rem;
   }
   .ticket-price-total strong {
-    font-size: 1.6rem;
+    @apply text-[1.6rem];
   }
   .public-section--ticket-checkout .ticket-checkout-footer__note {
-    order: 1;
+    @apply order-1;
   }
   @media (max-width: 480px) {
     .ticket-price-entry {
-      flex-direction: column;
+      @apply flex-col gap-2xs;
       align-items: start;
-      gap: var(--spacing-2xs);
     }
   }
 }
