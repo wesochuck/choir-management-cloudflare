@@ -210,6 +210,9 @@ export function isExpectedAnonymousBoundary(row, result) {
   if (row.method === "POST" && route === "/api/public/tickets/wallet") {
     return result.status === 404 && result.code === "ticket_wallet_not_found";
   }
+  if (row.method === "POST" && route === "/api/public/tickets/gift") {
+    return result.status === 404 && result.code === "gift_unavailable";
+  }
   if (result.status === 200) return true;
   if (
     [400, 401, 403, 405, 409, 422, 429].includes(result.status) &&
