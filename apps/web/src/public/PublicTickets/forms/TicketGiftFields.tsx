@@ -13,7 +13,7 @@ export function TicketGiftFields({
   return (
     <fieldset className="form-stack ticket-gift-fields">
       <legend>Gift tickets</legend>
-      <label>
+      <label className="checkbox-row">
         <input
           type="checkbox"
           checked={Boolean(gift)}
@@ -24,8 +24,8 @@ export function TicketGiftFields({
                 : undefined,
             );
           }}
-        />{" "}
-        Give as a gift
+        />
+        <span>Give as a gift</span>
       </label>
       {gift && (
         <>

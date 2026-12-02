@@ -228,6 +228,18 @@ test("reviews concert gift pricing and opens a price-free gift after reload", as
   await page.goto(`/tickets/${eventId}`);
   await expect(page.getByText("$10.00 per ticket")).toBeVisible();
   await expect(page.locator(".ticket-price-total")).toHaveText("Total $10.66");
+  const headingSizes = await page.evaluate(() => {
+    const h1 = document.querySelector(".public-section--ticket-checkout > h1");
+    const h2 = document.querySelector(".public-section--ticket-checkout form h2");
+    if (!(h1 instanceof HTMLElement) || !(h2 instanceof HTMLElement)) {
+      throw new Error("Expected ticket checkout h1 and form h2");
+    }
+    return {
+      h1: Number.parseFloat(getComputedStyle(h1).fontSize),
+      h2: Number.parseFloat(getComputedStyle(h2).fontSize),
+    };
+  });
+  expect(headingSizes.h1).toBeGreaterThan(headingSizes.h2);
   await page.getByRole("checkbox", { name: "Give as a gift" }).check();
   await expect(page.getByLabel("Recipient email")).toBeVisible();
   await page.getByRole("radio", { name: /share it myself/ }).check();

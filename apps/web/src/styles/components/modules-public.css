@@ -1133,11 +1133,43 @@
 }
 
 @layer components {
+  .public-section--ticket-checkout > h1 {
+    margin: var(--spacing-xs) 0 var(--spacing-md);
+  }
+  .public-section--ticket-checkout > form.panel {
+    margin-top: var(--spacing-lg);
+    padding: var(--spacing-lg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+  .public-section--ticket-checkout form h2 {
+    margin: var(--spacing-xs) 0 0;
+    font-size: var(--font-size-lg);
+    font-weight: var(--font-weight-bold);
+    line-height: var(--line-height-snug);
+    letter-spacing: normal;
+  }
+  .ticket-gift-fields {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    gap: var(--spacing-xs);
+  }
+  .ticket-gift-fields legend {
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    margin-bottom: var(--spacing-xs);
+    padding: 0;
+  }
   .ticket-gift-details,
   .ticket-gift-fields label:has(input[type="radio"]:checked) {
     background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
   }
   .ticket-gift-fields label:has(input[type="radio"]) {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-control);
     padding: var(--spacing-sm);

@@ -204,15 +204,15 @@ export function TicketBundlePurchaseForm({
           />
         </label>
         <TicketDiscountControls state={discount} />
-        <label>
+        <label className="checkbox-row">
           <input
             checked={marketingOptIn}
             onChange={(event) => {
               setMarketingOptIn(event.target.checked);
             }}
             type="checkbox"
-          />{" "}
-          I would like to receive updates about future events and programs
+          />
+          <span>I would like to receive updates about future events and programs</span>
         </label>
         <div>
           <p>Original subtotal: {money(displayedQuote.originalSubtotalCents)}</p>

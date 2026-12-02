@@ -234,15 +234,15 @@ export function TicketPurchaseForm({
           </div>
         </div>
         <TicketDiscountControls state={discount} />
-        <label>
+        <label className="checkbox-row">
           <input
             checked={marketingOptIn}
             onChange={(e) => {
               setMarketingOptIn(e.target.checked);
             }}
             type="checkbox"
-          />{" "}
-          I would like to receive updates about future events and programs
+          />
+          <span>I would like to receive updates about future events and programs</span>
         </label>
         <TicketPriceSummary
           quote={displayedQuote}
