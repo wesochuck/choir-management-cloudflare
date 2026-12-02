@@ -115,6 +115,22 @@ for (const theme of ["light", "dark"] as const) {
     await page.route("**/api/public/tickets/discount-availability*", (route) =>
       route.fulfill({ json: { hasRedeemableCode: false } }),
     );
+    await page.route("**/api/public/tickets/quote", (route) =>
+      route.fulfill({
+        json: {
+          discountAmountCents: 0,
+          discountCode: null,
+          discountType: null,
+          discountValue: null,
+          discountedSubtotalCents: 2000,
+          feeCents: 0,
+          originalSubtotalCents: 2000,
+          originalUnitPriceCents: 2000,
+          quantity: 1,
+          totalCents: 2000,
+        },
+      }),
+    );
     await page.route("**/api/public/donation-settings", (route) =>
       route.fulfill({
         json: { buttonText: "Donate", description: "Support our music", levels: [], requestId },

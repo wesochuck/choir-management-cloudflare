@@ -186,9 +186,9 @@ test.describe("Year-round donor recognition", () => {
     await page.getByRole("tab", { name: "Program recognition" }).click();
     await page.getByRole("tab", { name: /In review \(1\)/ }).click();
 
-    await expect(page.getByText("Jamie Rivera").first()).toBeVisible();
-    await expect(page.getByText("Supporter").first()).toBeVisible();
-    await expect(page.getByText("2 paid gifts").first()).toBeVisible();
+    await expect(page.getByText("Jamie Rivera").filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Supporter").filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("2 paid gifts").filter({ visible: true }).first()).toBeVisible();
 
     // Export names does not mark anyone included.
     const [download] = await Promise.all([
