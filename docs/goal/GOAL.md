@@ -11,15 +11,19 @@ staging. Do not launch production without explicit authorization and an updated 
 
 ## Authorized Production Promotion
 
-On November 29, 2026, the user approved promoting the existing staging release
-`64aa51162426a4b1e2370fd5cf4161f1e40adbce` to the existing production environment. This records the
-current promotion target and is subject to the production runbook's qualification and preflight
-requirements. Use the retained staging artifact and lockfile, independently verify production
-resources and secrets, retain the prior Worker version for rollback, and verify production health,
-readiness, and the deployed build version. Permanent staging remains the default deployment target.
+On December 2, 2026, the user approved promoting staging release
+`1023e53261ea87a07d5bf8eaf561b764c4c83fae` to the existing production environment. The production
+runbook's qualification and preflight requirements apply to this promotion. Use the retained staging
+artifact and lockfile, independently verify production resources and secrets, retain the prior
+Worker version for rollback, and verify production health, readiness, and the deployed build
+version. Permanent staging remains the default deployment target.
 
-Production promotion of this release completed on November 29, 2026. Production health and readiness
-returned HTTP 200, and the health endpoint reported the exact approved build. See the
+The user approved using the existing production Stripe configuration for this release while the
+status of a separate live Stripe v2 Event Destination is unverified.
+
+The November 29, 2026, production promotion of `64aa51162426a4b1e2370fd5cf4161f1e40adbce` returned
+HTTP 200 for production health and readiness, and the health endpoint reported the exact approved
+build. See the
 [verified production promotion](../runbooks/production-deployment.md#verified-promotion-of-64aa511)
 for artifact provenance and the rollback Worker version.
 
