@@ -23,6 +23,8 @@ const signedLinkPurposeSchema = z.enum([
   "rsvp",
   "ticket_scan",
   "ticket_receipt",
+  "ticket_gift",
+  "ticket_gift_claim",
   "unsubscribe",
 ]);
 

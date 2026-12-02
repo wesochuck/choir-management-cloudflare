@@ -146,15 +146,46 @@ const ticketBuyerSchema = z.object({
   turnstileToken: z.string().optional(),
 });
 
+const giftFields = z.object({
+  recipientName: z.string().trim().min(1).max(200),
+  message: z.string().trim().max(500),
+});
+export const concertGiftSchema = z.discriminatedUnion("mode", [
+  giftFields.extend({ mode: z.literal("email"), recipientEmail: z.email().max(320).toLowerCase() }),
+  giftFields.extend({ mode: z.literal("share") }),
+]);
+export const recipientTicketSchema = z.object({
+  sender: z.string(),
+  message: z.string(),
+  title: z.string(),
+  startsAt: z.iso.datetime(),
+  timezone: z.string(),
+  venue: z.string(),
+  quantity: z.number().int().positive(),
+  scanToken: z.string().min(1).max(4096),
+  walletAvailable: z.boolean(),
+  canClaim: z.boolean(),
+});
+
 export const ticketCheckoutRequestSchema = z.union([
-  ticketBuyerSchema.extend({ bundleId: z.never().optional(), eventId: z.uuid() }),
-  ticketBuyerSchema.extend({ bundleId: z.uuid(), eventId: z.never().optional() }),
+  ticketBuyerSchema.extend({
+    gift: concertGiftSchema.optional(),
+    expectedTotalCents: z.number().int().nonnegative().optional(),
+    bundleId: z.never().optional(),
+    eventId: z.uuid(),
+  }),
+  ticketBuyerSchema.extend({
+    gift: z.never().optional(),
+    bundleId: z.uuid(),
+    eventId: z.never().optional(),
+  }),
 ]);
 
 export const ticketPurchaseStatusSchema = z.enum(["pending", "paid", "refunded", "expired"]);
 export const ticketCheckoutModeSchema = z.enum(["fake", "free", "stripe"]);
 
 export const publicTicketPurchaseSchema = z.object({
+  giftMode: z.enum(["email", "share"]).optional(),
   amountPaidCents: z.number().int().nonnegative(),
   bundleId: z.uuid().nullable().default(null),
   bundleTitle: z.string().max(500).default(""),
@@ -208,6 +239,7 @@ export const ticketCheckoutResponseSchema = z.object({
 export const publicTicketPurchaseResponseSchema = publicTicketPurchaseSchema
   .extend({
     requestId: requestIdSchema,
+    giftUrl: z.url().optional(),
     walletAvailable: z.boolean().optional(),
     scanToken: z.string().min(1).max(4096).nullable().default(null),
   })
@@ -254,6 +286,8 @@ export const ticketScanResponseSchema = ticketScanResultSchema.and(
 );
 
 export const organizationTicketOrderSchema = publicTicketPurchaseSchema.extend({
+  recipientName: z.string().optional(),
+  recipientEmail: z.string().optional(),
   buyerEmail: z.email().max(320),
   createdAt: z.iso.datetime(),
   marketingOptIn: z.boolean(),

@@ -1,3 +1,4 @@
+import { deliverTicketGift } from "./deliveries/ticketGift";
 import { deliverCheckoutReminder } from "./deliveries/checkoutReminders";
 import { deliveryJobSchema, type DeliveryJob } from "./contracts";
 import {
@@ -96,6 +97,7 @@ async function dispatchDeliveryJob(env: JobConsumerEnv, job: DeliveryJob): Promi
     await deliverComplianceReminderJob(env, job);
     return;
   }
+  if (job.kind === "ticket_gift") return deliverTicketGift(env, job);
   if (job.kind === "ticket_closeout") {
     if (
       !env.CONTROL_DB &&

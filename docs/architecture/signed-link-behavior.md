@@ -88,3 +88,14 @@ size limits through the existing verifier, return private projections with no-st
 preserve usable tokens across reload and mobile restoration. Private URLs never appear in staff
 history or generic previews. A forwarded recovery link can reveal its prefilled email; email prefill
 is not proof of identity. Existing provider safety suppressions remain authoritative.
+
+## Concert ticket gifts
+
+A paid single-concert order can grant admission through a separate `ticket_gift` link. The recipient
+can see the concert, gift message, quantity, and existing scan credential. The receipt and payment
+details stay with the buyer. Gift and Wallet reads recheck paid status on the hostname-resolved
+Organization. Gift links expire after the later of seven days from issue or one day after the
+concert. Email recovery issues the appropriate purpose for each paid order. Self-share gifts support
+one verified recovery address. A separate half-hour `ticket_gift_claim` link confirms the pending
+address by explicit POST against the stored nonce. Opening the email does not change the recovery
+address.

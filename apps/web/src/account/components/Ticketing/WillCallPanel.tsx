@@ -467,7 +467,11 @@ export function WillCallPanel({
               {refreshingOrders ? "Refreshing…" : "Refresh status"}
             </button>
             <span className="field-help" role="status">
-              {lastOrderRefreshAt ? "Updates automatically every 5 seconds." : "Loading updates…"}
+              {willCallSearch.trim()
+                ? "Automatic updates pause while searching."
+                : lastOrderRefreshAt
+                  ? "Updates automatically every 5 seconds."
+                  : "Loading updates…"}
             </span>
           </div>
         </div>
@@ -479,7 +483,7 @@ export function WillCallPanel({
               onChange={(event) => {
                 setWillCallSearch(event.target.value);
               }}
-              placeholder="Search buyer name or email…"
+              placeholder="Search buyer or gift recipient…"
               type="search"
               value={willCallSearch}
             />
@@ -566,7 +570,26 @@ export function WillCallPanel({
                   className: "ticket-sales-table__buyer",
                   header: "Buyer name",
                   id: "buyerName",
-                  render: (order) => <strong>{order.buyerName}</strong>,
+                  render: (order) => {
+                    const query = willCallSearch.trim().toLocaleLowerCase();
+                    const matches =
+                      query &&
+                      [order.recipientName, order.recipientEmail].some((value) =>
+                        value?.toLocaleLowerCase().includes(query),
+                      );
+                    return (
+                      <>
+                        <strong>{order.buyerName}</strong>
+                        {order.giftMode && (
+                          <>
+                            {" "}
+                            <span className="badge">Gift</span>
+                            {matches && <div>Gift for {order.recipientName}</div>}
+                          </>
+                        )}
+                      </>
+                    );
+                  },
                   sortValue: (order) => buyerLastName(order.buyerName),
                 },
                 {

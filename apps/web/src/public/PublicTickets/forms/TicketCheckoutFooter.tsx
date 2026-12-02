@@ -11,10 +11,12 @@ import type { JSX } from "react";
 export function TicketCheckoutFooter({
   busy,
   disabled,
+  paymentLabel = "Continue to secure payment",
   totalCents,
 }: {
   readonly busy: boolean;
   readonly disabled: boolean;
+  readonly paymentLabel?: string | undefined;
   readonly totalCents: number;
 }): JSX.Element {
   const isFree = totalCents === 0;
@@ -69,7 +71,7 @@ export function TicketCheckoutFooter({
             : "Continuing to payment…"
           : isFree
             ? "Confirm free order"
-            : "Continue to secure payment"}
+            : paymentLabel}
       </button>
     </div>
   );

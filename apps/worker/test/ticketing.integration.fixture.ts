@@ -65,7 +65,10 @@ export async function signIn(): Promise<string> {
   );
 }
 
-export async function deliverQueuedTicketNotification(organizationId: string): Promise<void> {
+export async function deliverQueuedTicketNotification(
+  organizationId: string,
+  kind: "ticket_notification" | "ticket_gift" = "ticket_notification",
+): Promise<void> {
   const stub = stores.get(stores.idFromName(organizationId));
   const job = await runInDurableObject<OrganizationStore, DeliveryJob>(stub, (_instance, state) => {
     const row = state.storage.sql
@@ -77,9 +80,10 @@ export async function deliverQueuedTicketNotification(organizationId: string): P
         }
       >(
         `SELECT job_id AS jobId, idempotency_key AS idempotencyKey, kind
-           FROM scheduled_job_outbox WHERE kind = 'ticket_notification' AND job_id NOT IN
+           FROM scheduled_job_outbox WHERE kind = ? AND job_id NOT IN
             (SELECT job_id FROM job_ledger WHERE status = 'completed')
            ORDER BY created_at, job_id LIMIT 1`,
+        kind,
       )
       .one();
     return {

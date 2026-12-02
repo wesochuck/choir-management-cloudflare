@@ -159,6 +159,8 @@ async function processEventRow(
   await recordGlobalSuppression(database, event);
   if (
     route.organizationId &&
+    // Gift deliveries use the job ledger rather than a ticket_notifications row.
+    !(route.sourceKind === "ticket_notification" && route.sourceId.startsWith("gift:")) &&
     organizationEmailProviderSourceKindSchema.safeParse(route.sourceKind).success
   ) {
     if (event.eventType === "rejected") {

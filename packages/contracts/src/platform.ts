@@ -104,6 +104,7 @@ export const platformJobDeadLetterSummarySchema = z.object({
       "ticket_closeout",
       "ticket_will_call",
       "donor_list_reminder",
+      "ticket_gift",
       "ticket_notification",
     ])
     .nullable(),

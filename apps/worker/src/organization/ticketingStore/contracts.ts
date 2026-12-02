@@ -167,6 +167,10 @@ export interface TicketEventRow {
 }
 
 export interface TicketPurchaseRow {
+  readonly giftMode: "email" | "share" | null;
+  readonly recipientName: string;
+  readonly recipientEmail: string;
+  readonly giftMessage: string;
   readonly [column: string]: SqlStorageValue;
   readonly amountPaidCents: number;
   readonly buyerEmail: string;
@@ -244,7 +248,7 @@ export interface DiscountCodeRow {
 }
 
 // Preserve the timezone captured at checkout, including UTC, after Organization settings change.
-export const purchaseSelect = `SELECT id, event_id AS eventId, event_title AS eventTitle,
+export const purchaseSelect = `SELECT gift_mode AS giftMode, recipient_name AS recipientName, recipient_email AS recipientEmail, gift_message AS giftMessage, id, event_id AS eventId, event_title AS eventTitle,
   event_starts_at AS eventStartsAt, event_timezone AS timezone,
   bundle_id AS bundleId, bundle_title AS bundleTitle,
   included_events_json AS includedEventsJson,

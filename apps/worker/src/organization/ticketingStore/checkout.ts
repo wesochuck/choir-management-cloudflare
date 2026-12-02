@@ -10,7 +10,7 @@ import {
 } from "@choir/domain";
 import type { z } from "zod";
 
-import { readTicketMessageTemplate } from "../ticketMessageTemplates";
+import { queueTicketConfirmation } from "./notifications";
 import type {
   createFakeCheckoutOperationSchema,
   createPendingCheckoutOperationSchema,
@@ -48,11 +48,29 @@ function purchaseByRequest(
     .at(0);
 }
 
+type Checkout = z.infer<typeof createFakeCheckoutOperationSchema>["checkout"];
+function sameGift(existing: TicketPurchaseRow, gift: Checkout["gift"]) {
+  return (
+    existing.giftMode === (gift?.mode ?? null) &&
+    existing.recipientName === (gift?.recipientName ?? "") &&
+    existing.giftMessage === (gift?.message ?? "") &&
+    (gift?.mode !== "email" || existing.recipientEmail === gift.recipientEmail)
+  );
+}
+function matchesReviewedTotal(existing: TicketPurchaseRow, checkout: Checkout) {
+  return (
+    !("expectedTotalCents" in checkout) ||
+    checkout.expectedTotalCents === undefined ||
+    existing.amountPaidCents === checkout.expectedTotalCents
+  );
+}
 function sameCheckoutRequest(
   existing: TicketPurchaseRow,
   checkout: z.infer<typeof createFakeCheckoutOperationSchema>["checkout"],
 ): boolean {
   return (
+    sameGift(existing, checkout.gift) &&
+    matchesReviewedTotal(existing, checkout) &&
     existing.eventId === ("eventId" in checkout ? checkout.eventId : existing.eventId) &&
     existing.bundleId === ("bundleId" in checkout ? checkout.bundleId : null) &&
     existing.buyerName === checkout.buyerName &&
@@ -357,6 +375,13 @@ export function createFakeCheckout(
   // The final quote includes discounts and any configured processing fee. Reject
   // unsupported paid totals before capacity, redemption, purchase, payment, or
   // notification state can be reserved.
+  if (
+    "expectedTotalCents" in operation.checkout &&
+    operation.checkout.expectedTotalCents !== undefined &&
+    operation.checkout.expectedTotalCents !== quote.totalCents
+  ) {
+    return Response.json({ code: "ticket_price_changed" }, { status: 409 });
+  }
   if (!isSupportedPaidCheckoutAmount(quote.totalCents)) {
     return Response.json({ code: "ticket_checkout_amount_too_small" }, { status: 422 });
   }
@@ -392,12 +417,6 @@ export function createFakeCheckout(
         occurredAt,
         source: "ticket_purchase",
       });
-  const confirmationId = crypto.randomUUID();
-  const confirmationJobId = crypto.randomUUID();
-  const notificationTemplate = readTicketMessageTemplate(
-    storage,
-    resolution.bundleId ? "bundle_confirmation" : "confirmation",
-  );
   let reservedCode: DiscountCodeDefinition | undefined;
   try {
     // eslint-disable-next-line complexity -- atomically reserves capacity, redemption, payment, and audit rows.
@@ -482,6 +501,17 @@ export function createFakeCheckout(
         purchaseContactId,
         expiresAt,
       );
+      const gift = operation.checkout.gift;
+      if (gift) {
+        storage.sql.exec(
+          "UPDATE ticket_purchases SET gift_mode=?, recipient_name=?, recipient_email=?, gift_message=? WHERE id=?",
+          gift.mode,
+          gift.recipientName,
+          gift.mode === "email" ? gift.recipientEmail : "",
+          gift.message,
+          operation.purchaseId,
+        );
+      }
       storage.sql.exec(
         `INSERT INTO payment_attempts
         (id, payment_type, resource_id, checkout_request_id, provider_session_id,
@@ -510,30 +540,9 @@ export function createFakeCheckout(
         }
       }
       if (!pending) {
-        storage.sql.exec(
-          `INSERT INTO ticket_notifications
-          (id, purchase_id, event_id, dedupe_key, kind, destination, subject,
-           content_markdown, status, scheduled_for, created_at, updated_at)
-         VALUES (?, ?, ?, ?, 'confirmation', ?, ?, ?, 'queued', ?, ?, ?)`,
-          confirmationId,
-          operation.purchaseId,
-          resolution.bundleId ? null : primaryEvent.id,
-          `ticket-confirmation:${operation.purchaseId}`,
-          operation.checkout.buyerEmail.toLowerCase(),
-          notificationTemplate.subject,
-          notificationTemplate.contentMarkdown,
-          occurredAt,
-          occurredAt,
-          occurredAt,
-        );
-        storage.sql.exec(
-          `INSERT INTO scheduled_job_outbox (job_id, kind, idempotency_key, due_at, created_at)
-         VALUES (?, 'ticket_notification', ?, ?, ?)`,
-          confirmationJobId,
-          `ticket-notification:${confirmationId}`,
-          occurredAt,
-          occurredAt,
-        );
+        const purchase = purchaseByRequest(storage, operation.checkout.checkoutRequestId);
+        if (!purchase) throw new Error("Ticket purchase missing after insert");
+        queueTicketConfirmation(storage, purchase, occurredAt);
       }
       storage.sql.exec(
         `INSERT INTO audit_events

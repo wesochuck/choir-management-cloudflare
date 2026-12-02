@@ -53,6 +53,15 @@ export function queueTicketConfirmation(
     occurredAt,
     occurredAt,
   );
+  if (purchase.giftMode === "email") {
+    storage.sql.exec(
+      "INSERT INTO scheduled_job_outbox(job_id,kind,idempotency_key,due_at,created_at) VALUES (?,'ticket_gift',?,?,?)",
+      crypto.randomUUID(),
+      `ticket-gift:${purchase.id}`,
+      occurredAt,
+      occurredAt,
+    );
+  }
   return true;
 }
 

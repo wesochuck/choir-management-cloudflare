@@ -71,6 +71,13 @@ export function purchaseResult(row: TicketPurchaseRow) {
       ? row.discountedSubtotalCents || Math.max(0, row.amountPaidCents - row.feeCents)
       : Math.max(0, row.amountPaidCents - row.feeCents);
   return {
+    ...(row.giftMode
+      ? {
+          giftMode: row.giftMode,
+          recipientEmail: row.recipientEmail,
+          recipientName: row.recipientName,
+        }
+      : {}),
     amountPaidCents: row.amountPaidCents,
     buyerEmail: row.buyerEmail,
     buyerName: row.buyerName,

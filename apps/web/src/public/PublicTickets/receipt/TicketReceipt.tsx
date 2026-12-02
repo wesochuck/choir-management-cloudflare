@@ -1,3 +1,4 @@
+import { GiftShareLink } from "./TicketGift";
 import { TicketWalletButton } from "./TicketWalletButton";
 import { GoogleAdsTag } from "../../GoogleAdsTag";
 import { useEffect, useState } from "react";
@@ -225,6 +226,7 @@ function TicketReceiptContent({
 
   return (
     <section className="public-section ticket-confirmation-section">
+      {purchase.giftUrl && <GiftShareLink url={purchase.giftUrl} />}
       <TicketAdsConversion purchase={purchase} projection={projection} />
       <div className="ticket-confirmation-layout">
         {/* Left Column (Desktop) / Header & Secondary Details (Mobile) */}

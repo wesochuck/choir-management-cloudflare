@@ -46,11 +46,13 @@ async function buildLookupEmailMarkdown(params: {
         issuedAt,
         nonce: crypto.randomUUID(),
         organizationId,
-        purpose: "ticket_receipt",
+        purpose: order.recipientMatch ? "ticket_gift" : "ticket_receipt",
         resourceId: order.id,
         version: 1,
       });
-      const link = `${origin}/tickets/order/success?token=${encodeURIComponent(token)}`;
+      const link = order.recipientMatch
+        ? `${origin}/tickets/order/success#gift=${encodeURIComponent(token)}`
+        : `${origin}/tickets/order/success?token=${encodeURIComponent(token)}`;
       const nextDate = formatCommunicationEventDate(order.nextStartsAt, order.timezone);
       const admitsLabel = `Admits ${String(order.quantity)}`;
       if (order.bundleTitle) {

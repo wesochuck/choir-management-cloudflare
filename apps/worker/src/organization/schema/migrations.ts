@@ -2681,6 +2681,20 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
        WHERE status = 'paid' AND normalized_buyer_email IS NOT NULL`,
     ],
   },
+  {
+    version: 155,
+    statements: [
+      "ALTER TABLE ticket_purchases ADD COLUMN gift_mode TEXT CHECK (gift_mode IN ('share','email'))",
+      "ALTER TABLE ticket_purchases ADD COLUMN recipient_name TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE ticket_purchases ADD COLUMN recipient_email TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE ticket_purchases ADD COLUMN gift_message TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE ticket_purchases ADD COLUMN claim_email TEXT",
+      "ALTER TABLE ticket_purchases ADD COLUMN claim_nonce TEXT",
+      "ALTER TABLE ticket_purchases ADD COLUMN claim_requested_at INTEGER",
+      // Recipient recovery selects paid orders for one normalized address.
+      "CREATE INDEX idx_ticket_gift_email ON ticket_purchases(recipient_email, created_at DESC) WHERE status='paid' AND gift_mode IS NOT NULL",
+    ],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

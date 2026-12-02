@@ -1131,3 +1131,56 @@
     }
   }
 }
+
+@layer components {
+  .ticket-gift-details,
+  .ticket-gift-fields label:has(input[type="radio"]:checked) {
+    background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
+  }
+  .ticket-gift-fields label:has(input[type="radio"]) {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    padding: var(--spacing-sm);
+  }
+  .ticket-price-entry {
+    display: flex;
+    align-items: end;
+    gap: 1rem;
+  }
+  .ticket-price-entry .field {
+    width: 6.25rem;
+  }
+  .ticket-price-entry small {
+    display: block;
+  }
+  .ticket-price-summary {
+    background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
+    color: var(--color-text);
+    padding: 1rem;
+    border-radius: 0.75rem;
+  }
+  .ticket-price-summary p {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    margin: 0.45rem 0;
+  }
+  .ticket-price-total {
+    border-top: 1px solid currentColor;
+    padding-top: 0.7rem;
+    font-size: 1.35rem;
+  }
+  .ticket-price-total strong {
+    font-size: 1.6rem;
+  }
+  .public-section--ticket-checkout .ticket-checkout-footer__note {
+    order: 1;
+  }
+  @media (max-width: 480px) {
+    .ticket-price-entry {
+      flex-direction: column;
+      align-items: start;
+      gap: 0.4rem;
+    }
+  }
+}

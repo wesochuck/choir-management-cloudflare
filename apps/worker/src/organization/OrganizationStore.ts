@@ -1,3 +1,4 @@
+import { readTicketGift, requestGiftClaim, confirmGiftClaim } from "./ticketGiftStore";
 import { lookupUpcomingTicketsByEmail } from "./ticketLookupStore";
 import { claimTicketWalletPass, finishTicketWalletPass } from "./ticketWalletStore";
 import {
@@ -317,6 +318,20 @@ export class OrganizationStore extends DurableObject {
 
   finishTicketWalletPass(input: Parameters<typeof finishTicketWalletPass>[1]): boolean {
     return this.ctx.storage.transactionSync(() => finishTicketWalletPass(this.ctx.storage, input));
+  }
+
+  readTicketGift(input: Parameters<typeof readTicketGift>[1]) {
+    return readTicketGift(this.ctx.storage, input);
+  }
+  async requestGiftClaim(input: Parameters<typeof requestGiftClaim>[1]) {
+    const queued = this.ctx.storage.transactionSync(() =>
+      requestGiftClaim(this.ctx.storage, input),
+    );
+    if (queued) await wakeOrganizationAlarm(this.ctx.storage);
+    return queued;
+  }
+  confirmGiftClaim(input: Parameters<typeof confirmGiftClaim>[1]) {
+    return confirmGiftClaim(this.ctx.storage, input);
   }
 
   lookupUpcomingTicketsByEmail(input: Parameters<typeof lookupUpcomingTicketsByEmail>[1]) {

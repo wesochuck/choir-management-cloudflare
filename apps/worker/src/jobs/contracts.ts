@@ -18,6 +18,7 @@ const jobKindSchema = z.enum([
   "stale_checkout_cleanup",
   "ticket_closeout",
   "ticket_will_call",
+  "ticket_gift",
   "ticket_notification",
 ]);
 

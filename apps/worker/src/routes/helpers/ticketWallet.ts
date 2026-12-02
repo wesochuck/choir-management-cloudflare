@@ -131,11 +131,24 @@ export async function ticketWallet(context: Context<WorkerHonoEnvironment>) {
   const input = walletRequest.safeParse(await context.req.json<unknown>().catch(() => null));
   if (!resolved.ok || !input.success) return missing();
   const organizationId = resolved.value.organizationId;
-  const envelope = await verifySignedLinkScope(context.env.SIGNED_LINK_SECRET, input.data.token, {
-    expectedOrganizationId: organizationId,
-    expectedPurpose: "ticket_receipt",
-  });
+  const envelope =
+    (await verifySignedLinkScope(context.env.SIGNED_LINK_SECRET, input.data.token, {
+      expectedOrganizationId: organizationId,
+      expectedPurpose: "ticket_receipt",
+    })) ??
+    (await verifySignedLinkScope(context.env.SIGNED_LINK_SECRET, input.data.token, {
+      expectedOrganizationId: organizationId,
+      expectedPurpose: "ticket_gift",
+    }));
   if (!envelope?.resourceId) return missing();
+  if (
+    envelope.purpose === "ticket_gift" &&
+    !(await organizationStoreStub(context.env, organizationId).readTicketGift({
+      organizationId,
+      purchaseId: envelope.resourceId,
+    }))
+  )
+    return missing();
   const key = walletApiKey(context.env);
   if (!key) {
     logWalletUnavailable({ organizationId, reason: "missing_api_key" });

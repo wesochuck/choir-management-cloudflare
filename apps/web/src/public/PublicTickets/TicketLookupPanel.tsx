@@ -3,7 +3,7 @@ import { AuthApiError } from "../../api";
 import { requestPublicTicketLookup } from "../../api/ticketing";
 
 export function TicketLookupSection() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(window.location.hash === "#find-tickets");
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [sentEmail, setSentEmail] = useState<string | null>(null);
@@ -58,8 +58,8 @@ export function TicketLookupSection() {
             <div>
               <h2>Email me my tickets</h2>
               <p className="field-help">
-                Enter the email address you used at checkout and we&apos;ll send links to your
-                upcoming tickets.
+                Enter the email address used for your purchase or gift. We’ll email private links to
+                your upcoming tickets.
               </p>
             </div>
             <button

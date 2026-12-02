@@ -100,6 +100,7 @@ export async function issueOrganizationTicketScanCredential(
 
 function ticketCheckoutFailureMessage(code: string, fallback: string): string {
   const messages: Readonly<Record<string, string>> = {
+    ticket_price_changed: "The ticket price changed. Review the updated total before continuing.",
     checkout_request_conflict:
       "This checkout attempt no longer matches the current order. Please try again.",
     discount_code_invalid: "This code is not valid for this purchase.",

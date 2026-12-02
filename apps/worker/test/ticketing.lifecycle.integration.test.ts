@@ -116,11 +116,27 @@ describe("Organization ticketing lifecycle", () => {
     const checkoutBody = {
       buyerEmail: "buyer@example.test",
       buyerName: "Ticket Buyer",
+      gift: { mode: "share", recipientName: "Concert Guest", message: "Enjoy the show!" },
       checkoutRequestId,
       eventId: event.id,
       marketingOptIn: true,
       quantity: 2,
     };
+    const priceMismatch = await stores
+      .get(stores.idFromName("organization-alpha"))
+      .fetch("https://organization.internal/internal/ticketing/manage", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          action: "create_fake_checkout",
+          organizationId: "organization-alpha",
+          purchaseId: crypto.randomUUID(),
+          providerSessionId: "fake_price_review",
+          checkout: { ...checkoutBody, expectedTotalCents: 1 },
+        }),
+      });
+    expect(priceMismatch.status).toBe(409);
+    expect(await priceMismatch.json()).toMatchObject({ code: "ticket_price_changed" });
     const firstResponse = await jsonWrite(
       "tickets.example.test",
       "/api/public/tickets/checkout",
@@ -255,6 +271,68 @@ describe("Organization ticketing lifecycle", () => {
     expect(receipt.id).toBe(first.purchase.id);
     expect(receipt.scanToken).toBeTruthy();
     expect(receipt.walletAvailable).toBe(false);
+    const giftToken = new URLSearchParams(new URL(receipt.giftUrl ?? "").hash.slice(1)).get("gift");
+    if (!giftToken) throw new Error("Missing gift link");
+    const giftStore = stores.get(stores.idFromName("organization-alpha"));
+    const claimKey = { organizationId: "organization-alpha", purchaseId: receipt.id };
+    const postGift = (body: Record<string, unknown>) =>
+      jsonWrite("tickets.example.test", "/api/public/tickets/gift", "POST", body);
+    const giftRead = { action: "read", token: giftToken };
+    const giftResponse = await jsonWrite(
+      "tickets.example.test",
+      "/api/public/tickets/gift",
+      "POST",
+      giftRead,
+    );
+    expect(giftResponse.status).toBe(200);
+    const recipient = await giftResponse.json();
+    expect(recipient).toMatchObject({
+      message: "Enjoy the show!",
+      scanToken: receipt.scanToken,
+      canClaim: true,
+    });
+    expect(recipient).not.toHaveProperty("amountPaidCents");
+    expect(
+      (await postGift({ action: "claim", token: giftToken, email: "gift@example.test" })).status,
+    ).toBe(200);
+    const pending = await giftStore.readTicketGift(claimKey);
+    if (!pending?.nonce) throw new Error("Missing pending verification");
+    expect(pending.email).toBe("");
+    const now = Math.floor(Date.now() / 1000);
+    const verifyToken = await issueSignedLink(env.SIGNED_LINK_SECRET, {
+      version: 1,
+      algorithm: "HS256",
+      purpose: "ticket_gift_claim",
+      issuedAt: now,
+      expiresAt: now + 1800,
+      nonce: pending.nonce,
+      resourceId: receipt.id,
+      organizationId: claimKey.organizationId,
+    });
+    expect((await postGift({ action: "verify", token: verifyToken })).status).toBe(200);
+    expect((await postGift({ action: "verify", token: verifyToken })).status).toBe(404);
+    const found = await giftStore.lookupUpcomingTicketsByEmail({
+      clientKey: "gift",
+      emailKey: "gift",
+      organizationId: claimKey.organizationId,
+      normalizedEmail: "gift@example.test",
+      nowMs: Date.now(),
+    });
+    expect(found).toMatchObject({
+      state: "ok",
+      buyerEmail: "gift@example.test",
+      orders: [{ id: receipt.id, recipientMatch: true }],
+    });
+    expect(
+      (await jsonWrite("bravo.localhost", "/api/public/tickets/gift", "POST", giftRead)).status,
+    ).toBe(404);
+    expect(
+      (
+        await exports.default.fetch(
+          api("tickets.example.test", `/api/public/tickets/order?token=${giftToken}`),
+        )
+      ).status,
+    ).toBe(404);
     const walletRoute = "/api/public/tickets/wallet";
     expect(
       (await jsonWrite("bravo.localhost", walletRoute, "POST", { token: first.successToken }))
@@ -556,6 +634,7 @@ describe("Organization ticketing lifecycle", () => {
       }),
     );
     expect(refundResponse.status).toBe(200);
+    expect((await postGift(giftRead)).status).toBe(404);
     expect((await walletStore.claimTicketWalletPass(claim)).state).toBe("unavailable");
     expect(organizationTicketOrderSchema.parse(await refundResponse.json()).status).toBe(
       "refunded",
@@ -701,6 +780,12 @@ describe("Organization ticketing lifecycle", () => {
           checkout: {
             buyerEmail: "pending.buyer@example.test",
             buyerName: "Pending Buyer",
+            gift: {
+              mode: "email",
+              recipientName: "Concert Guest",
+              recipientEmail: "concert@example.test",
+              message: "Enjoy!",
+            },
             checkoutRequestId,
             eventId: event.id,
             marketingOptIn: false,
@@ -715,6 +800,18 @@ describe("Organization ticketing lifecycle", () => {
       },
     );
     expect(pendingResponse.status).toBe(201);
+    const giftJobs = () =>
+      runInDurableObject<OrganizationStore, number>(
+        stub,
+        (_instance, state) =>
+          state.storage.sql
+            .exec<{ n: number }>(
+              "SELECT count(*) AS n FROM scheduled_job_outbox WHERE idempotency_key=?",
+              `ticket-gift:${pendingPurchaseId}`,
+            )
+            .one().n,
+      );
+    expect(await giftJobs()).toBe(0);
 
     const issuedAt = Math.floor(Date.now() / 1000);
     const receiptToken = await issueSignedLink(env.SIGNED_LINK_SECRET, {
@@ -772,6 +869,8 @@ describe("Organization ticketing lifecycle", () => {
       },
     );
     expect(completeResponse.status).toBe(200);
+    expect(await giftJobs()).toBe(1);
+    await deliverQueuedTicketNotification("organization-alpha", "ticket_gift");
 
     const paidReceiptRes = await exports.default.fetch(
       api(

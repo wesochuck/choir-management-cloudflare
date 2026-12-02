@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { publicTicketPurchaseResponseSchema, ticketBundleSchema } from "./index";
+import {
+  publicTicketPurchaseResponseSchema,
+  ticketCheckoutRequestSchema,
+  ticketBundleSchema,
+} from "./index";
 
 it("accepts current and older ticket bundle responses and validates the effective sale end", () => {
   const bundle = {
@@ -158,4 +162,35 @@ describe("publicTicketPurchaseResponseSchema", () => {
       }),
     ).toThrow(/Unpaid or cancelled ticket order must not have a scan token/);
   });
+});
+
+it("limits gifts to single concerts and requires an address only for email delivery", () => {
+  const checkout = {
+    eventId: crypto.randomUUID(),
+    buyerEmail: "buyer@example.test",
+    buyerName: "Buyer",
+    checkoutRequestId: crypto.randomUUID(),
+    quantity: 2,
+  };
+  const gift = { mode: "share", recipientName: "Jamie", message: "Enjoy the show!" };
+  expect(ticketCheckoutRequestSchema.safeParse(checkout).success).toBe(true);
+  expect(ticketCheckoutRequestSchema.safeParse({ ...checkout, gift }).success).toBe(true);
+  expect(
+    ticketCheckoutRequestSchema.safeParse({ ...checkout, gift: { ...gift, mode: "email" } })
+      .success,
+  ).toBe(false);
+  expect(
+    ticketCheckoutRequestSchema.parse({
+      ...checkout,
+      gift: { ...gift, mode: "email", recipientEmail: "JAMIE@example.test" },
+    }).gift,
+  ).toMatchObject({ recipientEmail: "jamie@example.test" });
+  expect(
+    ticketCheckoutRequestSchema.safeParse({
+      ...checkout,
+      eventId: undefined,
+      bundleId: crypto.randomUUID(),
+      gift,
+    }).success,
+  ).toBe(false);
 });

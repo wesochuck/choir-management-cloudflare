@@ -5,6 +5,8 @@ import {
   ticketConfirmationSettingsSchema,
   type ProblemDetails,
 } from "@choir/contracts";
+import { ticketGift } from "./helpers/ticketGift";
+import { ticketGiftLink } from "../security/ticketGiftLinks";
 import { walletApiKey } from "../payments/ticketWallet";
 import { ticketLookup } from "./helpers/ticketLookup";
 import { ticketWallet } from "./helpers/ticketWallet";
@@ -239,6 +241,8 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     }
   });
 
+  router.post("/api/public/tickets/gift", ticketGift);
+
   router.post("/api/public/tickets/lookup", ticketLookup);
 
   router.post("/api/public/tickets/wallet", ticketWallet);
@@ -279,6 +283,17 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       );
       return context.json({
         ...purchase,
+        ...(purchase.giftMode === "share" && purchase.status === "paid"
+          ? {
+              giftUrl: await ticketGiftLink(
+                context.env.SIGNED_LINK_SECRET,
+                new URL(context.req.url).origin,
+                resolved.value.organizationId,
+                purchase.id,
+                purchase.eventStartsAt,
+              ),
+            }
+          : {}),
         walletAvailable: Boolean(walletApiKey(context.env)),
         requestId: context.get("requestId"),
       });

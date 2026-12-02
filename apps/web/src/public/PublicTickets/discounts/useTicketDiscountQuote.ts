@@ -36,7 +36,7 @@ export function useTicketDiscountQuote({
   readonly quantity: number;
   readonly target: TicketDiscountTarget;
   readonly unitPriceCents: number;
-}): TicketDiscountState {
+}): TicketDiscountState & { updateQuote: (quote: TicketCheckoutQuote) => void } {
   const [hasRedeemableCode, setHasRedeemableCode] = useState(false);
   const [codeInput, setCodeInput] = useState(initialCode);
   const [appliedCode, setAppliedCode] = useState<string | null>(null);
@@ -66,17 +66,20 @@ export function useTicketDiscountQuote({
   }, [bundleId, eventId]);
 
   useEffect(() => {
-    if (!appliedCode) return;
+    if (!appliedCode && !eventId) return;
     const controller = new AbortController();
-    void quotePublicTicketCheckout(
-      {
-        bundleId: bundleId ?? null,
-        discountCode: appliedCode,
-        eventId: eventId ?? null,
-        quantity,
-      } satisfies TicketCheckoutQuoteRequest,
-      controller.signal,
-    )
+    void Promise.resolve()
+      .then(() =>
+        quotePublicTicketCheckout(
+          {
+            bundleId: bundleId ?? null,
+            ...(appliedCode ? { discountCode: appliedCode } : {}),
+            eventId: eventId ?? null,
+            quantity,
+          } satisfies TicketCheckoutQuoteRequest,
+          controller.signal,
+        ),
+      )
       .then((nextQuote) => {
         if (controller.signal.aborted) return;
         setQuote(nextQuote);
@@ -86,6 +89,7 @@ export function useTicketDiscountQuote({
         if (controller.signal.aborted) return;
         setQuote(null);
         setAppliedCode(null);
+        if (!appliedCode) return;
         setQuoteError(
           failure instanceof Error ? failure.message : "This code is not valid for this purchase.",
         );
@@ -109,6 +113,11 @@ export function useTicketDiscountQuote({
       unitPriceCents * quantity + ticketProcessingFeeCents(unitPriceCents, quantity, feeSettings),
   };
 
+  const matchingQuote =
+    quote?.quantity === quantity &&
+    (quote.discountCode ?? "").toUpperCase() === (appliedCode ?? "").toUpperCase()
+      ? quote
+      : null;
   return {
     appliedCode,
     applyCode: () => {
@@ -128,9 +137,10 @@ export function useTicketDiscountQuote({
       setQuoteError(null);
     },
     codeInput,
-    displayQuote: quote ?? localQuote,
+    updateQuote: setQuote,
+    displayQuote: matchingQuote ?? localQuote,
     hasRedeemableCode: hasRedeemableCode || Boolean(initialCode),
-    quoteBusy: Boolean(appliedCode && quote?.quantity !== quantity),
+    quoteBusy: Boolean(appliedCode && !matchingQuote),
     quoteError,
     setCodeInput,
   };

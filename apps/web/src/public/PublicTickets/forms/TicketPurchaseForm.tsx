@@ -6,7 +6,10 @@ import type { PublishedOrganizationProjection, TransactionFeeSettings } from "@c
 import { isSupportedPaidCheckoutAmount, ticketUnitPriceCents } from "@choir/domain";
 import { useState, type SyntheticEvent } from "react";
 
-import { createPublicTicketCheckout } from "../../../api";
+import { TicketPriceSummary } from "./TicketPriceSummary";
+import { TicketGiftFields } from "./TicketGiftFields";
+import type { TicketCheckoutRequest } from "@choir/contracts";
+import { AuthApiError, quotePublicTicketCheckout, createPublicTicketCheckout } from "../../../api";
 import { shouldStartNewTicketCheckoutAttempt } from "../../checkoutAttempt";
 import { PublicGraphicImage } from "../../PublicGraphicImage";
 import { mediaUrl } from "../../publicMedia";
@@ -30,6 +33,7 @@ export function TicketPurchaseForm({
   readonly nowMs: number;
   readonly projection: PublishedOrganizationProjection;
 }) {
+  const [gift, setGift] = useState<TicketCheckoutRequest["gift"]>();
   const restored = checkoutRecoveryFormDefaults(recovery);
   const [buyerName, setBuyerName] = useState("");
   const [buyerEmail, setBuyerEmail] = useState(restored.email);
@@ -72,6 +76,8 @@ export function TicketPurchaseForm({
     setError(null);
     try {
       const result = await createPublicTicketCheckout({
+        ...(gift ? { gift } : {}),
+        expectedTotalCents: displayedQuote.totalCents,
         buyerEmail: buyerEmail.trim(),
         buyerName: buyerName.trim(),
         checkoutRequestId,
@@ -82,6 +88,22 @@ export function TicketPurchaseForm({
       });
       window.location.assign(result.url);
     } catch (failure: unknown) {
+      if (failure instanceof AuthApiError && failure.code === "ticket_price_changed") {
+        try {
+          discount.updateQuote(
+            await quotePublicTicketCheckout({
+              eventId: event.id,
+              bundleId: null,
+              quantity,
+              ...(discount.appliedCode ? { discountCode: discount.appliedCode } : {}),
+            }),
+          );
+        } catch {
+          setError("Current prices could not be loaded. Refresh to try again.");
+          setBusy(false);
+          return;
+        }
+      }
       if (shouldStartNewTicketCheckoutAttempt(failure)) {
         setCheckoutRequestId(crypto.randomUUID());
       }
@@ -187,20 +209,30 @@ export function TicketPurchaseForm({
             value={confirmEmail}
           />
         </label>
-        <label className="field">
-          Quantity
-          <NumberInput
-            max="10"
-            min="1"
-            onChange={(e) => {
-              const raw = Number(e.target.value);
-              const clamped = Number.isFinite(raw) ? Math.min(Math.max(1, Math.trunc(raw)), 10) : 1;
-              setQuantity(clamped);
-            }}
-            step="1"
-            value={quantity}
-          />
-        </label>
+        <TicketGiftFields gift={gift} onChange={setGift} />
+        <h2>Tickets</h2>
+        <div className="ticket-price-entry">
+          <label className="field">
+            Quantity
+            <NumberInput
+              max="10"
+              min="1"
+              onChange={(e) => {
+                const raw = Number(e.target.value);
+                const clamped = Number.isFinite(raw)
+                  ? Math.min(Math.max(1, Math.trunc(raw)), 10)
+                  : 1;
+                setQuantity(clamped);
+              }}
+              step="1"
+              value={quantity}
+            />
+          </label>
+          <div>
+            <strong>{money(displayedQuote.originalUnitPriceCents)} per ticket</strong>
+            {displayedQuote.feeCents > 0 && <small>Plus a processing fee</small>}
+          </div>
+        </div>
         <TicketDiscountControls state={discount} />
         <label>
           <input
@@ -212,27 +244,14 @@ export function TicketPurchaseForm({
           />{" "}
           I would like to receive updates about future events and programs
         </label>
-        <div>
-          <p>Original subtotal: {money(displayedQuote.originalSubtotalCents)}</p>
-          {displayedQuote.discountCode ? (
-            <p>
-              Discount ({displayedQuote.discountCode}): -{money(displayedQuote.discountAmountCents)}
-            </p>
-          ) : null}
-          <p>Processing fee: {money(displayedQuote.feeCents)}</p>
-          <p>
-            <strong>Total: {money(displayedQuote.totalCents)}</strong>
-          </p>
-          {!checkoutAmountSupported ? (
-            <p className="notice notice--error" id="single-ticket-minimum-payment" role="alert">
-              Card payments must total at least $0.50. Increase the quantity or remove the discount
-              code.
-            </p>
-          ) : null}
-        </div>
+        <TicketPriceSummary
+          quote={displayedQuote}
+          checkoutAmountSupported={checkoutAmountSupported}
+        />
         <TicketCheckoutFooter
+          paymentLabel={gift?.mode === "email" ? "Pay & email gift" : undefined}
           busy={busy}
-          disabled={busy || !checkoutAmountSupported}
+          disabled={busy || discount.quoteBusy || !checkoutAmountSupported}
           totalCents={displayedQuote.totalCents}
         />
       </form>

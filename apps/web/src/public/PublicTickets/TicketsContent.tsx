@@ -7,9 +7,23 @@ import { mediaUrl } from "../publicMedia";
 import { getEventVenueDetails } from "../venueDetails";
 import { TicketBundlePurchaseForm } from "./forms/TicketBundlePurchaseForm";
 import { TicketPurchaseForm } from "./forms/TicketPurchaseForm";
+import { TicketGift } from "./receipt/TicketGift";
 import { TicketReceipt } from "./receipt/TicketReceipt";
 import { money, publicDate, publicTime } from "./shared";
 import { TicketLookupSection } from "./TicketLookupPanel";
+
+function TicketOrderPage({ projection }: { projection: PublishedOrganizationProjection }) {
+  const search = new URLSearchParams(window.location.search);
+  const fragment = new URLSearchParams(window.location.hash.slice(1));
+  if (fragment.has("gift") || fragment.has("claim"))
+    return (
+      <TicketGift
+        verify={fragment.has("claim")}
+        token={fragment.get("claim") ?? fragment.get("gift") ?? ""}
+      />
+    );
+  return <TicketReceipt projection={projection} token={search.get("token") ?? ""} />;
+}
 
 export function TicketsContent({
   recovery,
@@ -24,9 +38,7 @@ export function TicketsContent({
   readonly projection: PublishedOrganizationProjection;
   readonly nowMs: number;
 }) {
-  const search = new URLSearchParams(window.location.search);
-  if (pathname === "/tickets/order/success")
-    return <TicketReceipt projection={projection} token={search.get("token") ?? ""} />;
+  if (pathname === "/tickets/order/success") return <TicketOrderPage projection={projection} />;
   const bundleId = /^\/tickets\/bundles\/([a-z0-9-]+)$/i.exec(pathname)?.[1];
   if (bundleId) {
     const bundle = projection.payload.ticketBundles.find(

@@ -101,7 +101,7 @@ function resolveInitialPerformanceSelection(
   return { missingRequested: false, selectedId: closestTicketedEvent?.id ?? "all" };
 }
 
-function useTicketingResourceQueries(enabled: boolean, scanOnly: boolean) {
+function useTicketingResourceQueries(enabled: boolean, scanOnly: boolean, searching: boolean) {
   const queryClient = useQueryClient();
   const timezoneQuery = useOrganizationTimezone(enabled);
   const eventsQuery = useQuery({ ...organizationEventsQueryOptions(), enabled });
@@ -109,7 +109,8 @@ function useTicketingResourceQueries(enabled: boolean, scanOnly: boolean) {
     enabled: enabled && !scanOnly,
     queryFn: ({ signal }) => listOrganizationTicketOrders(signal),
     queryKey: queryKeys.organization.ticketOrders,
-    refetchInterval: WILL_CALL_REFRESH_INTERVAL_MS,
+    refetchInterval: searching ? false : WILL_CALL_REFRESH_INTERVAL_MS,
+    refetchOnWindowFocus: !searching,
     refetchIntervalInBackground: false,
   });
   const bundlesQuery = useQuery({
@@ -321,7 +322,7 @@ export function TicketingManager({
     ticketEvents,
     timezone,
     timezoneQuery,
-  } = useTicketingResourceQueries(enabled, scanOnly);
+  } = useTicketingResourceQueries(enabled, scanOnly, Boolean(willCallSearch.trim()));
 
   const { selectedPerformanceId, setSelectedPerformanceId, setUserSelectedPerformance } =
     useTicketingPerformanceSelection({
@@ -689,8 +690,9 @@ export function TicketingManager({
       normalizedDiscountFilter === null || order.status === "paid" || order.status === "refunded";
     const matchesSearch =
       !normalizedSearch ||
-      order.buyerName.toLocaleLowerCase().includes(normalizedSearch) ||
-      order.buyerEmail.toLocaleLowerCase().includes(normalizedSearch);
+      [order.buyerName, order.buyerEmail, order.recipientName, order.recipientEmail].some((value) =>
+        value?.toLocaleLowerCase().includes(normalizedSearch),
+      );
     return matchesDiscount && matchesConfirmedRedemption && matchesSearch;
   });
   const paidOrders = sourceFilteredOrders.filter((order) => order.status === "paid");

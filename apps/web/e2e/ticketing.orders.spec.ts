@@ -33,7 +33,12 @@ test.describe("admin ticket management", () => {
       await route.fulfill({
         body: JSON.stringify({
           orders: [
-            adminOrder,
+            {
+              ...adminOrder,
+              giftMode: "email",
+              recipientName: "Jamie Rivera",
+              recipientEmail: "jamie@example.test",
+            },
             sortableAdminOrder,
             bundleAdminOrder,
             {
@@ -90,6 +95,12 @@ test.describe("admin ticket management", () => {
     await heading.screenshot({ path: testInfo.outputPath("ticketing-heading.png") });
 
     await expect(page.getByRole("heading", { name: "Ticketing" })).toBeVisible();
+    const search = page.getByRole("searchbox", { name: "Search", exact: true });
+    await search.fill("jamie@example.test");
+    await expect(page.getByText("Gift for Jamie Rivera").filter({ visible: true })).toBeVisible();
+    await expect(page.getByText("jamie@example.test", { exact: true })).toHaveCount(0);
+    await search.fill("");
+    await expect(page.getByText("Gift for Jamie Rivera")).toHaveCount(0);
     const performanceSummary = page.getByRole("group", { name: "Performance summary" });
     await expect(performanceSummary).toBeVisible();
     await expect(performanceSummary.locator("legend")).toHaveText("Performance summary");

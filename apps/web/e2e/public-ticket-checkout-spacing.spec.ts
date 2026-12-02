@@ -209,3 +209,127 @@ test.describe("public ticket checkout top spacing", () => {
     expect(summaryY).toBeLessThan(returnY);
   });
 });
+
+test("reviews concert gift pricing and opens a price-free gift after reload", async ({ page }) => {
+  await mockSpacingPage(page);
+  const quote = {
+    discountAmountCents: 0,
+    discountCode: null,
+    discountType: null,
+    discountValue: null,
+    discountedSubtotalCents: 1000,
+    feeCents: 66,
+    originalSubtotalCents: 1000,
+    originalUnitPriceCents: 1000,
+    quantity: 1,
+    totalCents: 1066,
+  };
+  await page.route("**/api/public/tickets/quote", (route) => route.fulfill({ json: quote }));
+  await page.goto(`/tickets/${eventId}`);
+  await expect(page.getByText("$10.00 per ticket")).toBeVisible();
+  await expect(page.locator(".ticket-price-total")).toHaveText("Total $10.66");
+  await page.getByRole("checkbox", { name: "Give as a gift" }).check();
+  await expect(page.getByLabel("Recipient email")).toBeVisible();
+  await page.getByRole("radio", { name: /share it myself/ }).check();
+  await expect(page.getByLabel("Recipient email")).toHaveCount(0);
+  await page.route("**/api/public/tickets/gift", (route) =>
+    route.fulfill({
+      json: {
+        sender: "Wes",
+        message: "Enjoy the concert!",
+        title: "Winter Concert",
+        startsAt: futureIsoDate({ days: 20 }),
+        timezone: "America/New_York",
+        venue: "Concert Hall",
+        quantity: 2,
+        scanToken: "test-gift-admission",
+        walletAvailable: true,
+        canClaim: true,
+      },
+    }),
+  );
+  await page.goto("/tickets/order/success#gift=test-gift");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Your gift tickets" })).toBeVisible();
+  await page.getByText("View tickets", { exact: true }).click();
+  await expect(page.getByRole("img", { name: "Concert admission QR code" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add to Wallet" })).toBeVisible();
+  await expect(page.getByText(/\$\d/)).toHaveCount(0);
+});
+
+test("asks the buyer to review a new total before submitting an emailed gift", async ({ page }) => {
+  await mockSpacingPage(page);
+  let unit = 1000;
+  const totals: number[] = [];
+  await page.route("**/api/public/tickets/quote", (route) =>
+    route.fulfill({
+      json: {
+        discountAmountCents: 0,
+        discountCode: null,
+        discountType: null,
+        discountValue: null,
+        discountedSubtotalCents: unit,
+        feeCents: 50,
+        originalSubtotalCents: unit,
+        originalUnitPriceCents: unit,
+        quantity: 1,
+        totalCents: unit + 50,
+      },
+    }),
+  );
+  await page.route("**/api/public/tickets/checkout", async (route) => {
+    const body: unknown = route.request().postDataJSON();
+    if (
+      typeof body !== "object" ||
+      body === null ||
+      !("expectedTotalCents" in body) ||
+      typeof body.expectedTotalCents !== "number"
+    )
+      throw new Error("Missing reviewed total");
+    expect(body).toMatchObject({
+      gift: {
+        mode: "email",
+        recipientName: "Jamie",
+        recipientEmail: "jamie@example.test",
+        message: "Enjoy the concert!",
+      },
+    });
+    totals.push(body.expectedTotalCents);
+    if (totals.length === 1) {
+      unit = 1200;
+      await route.fulfill({
+        status: 409,
+        json: {
+          code: "ticket_price_changed",
+          message: "Review the updated total.",
+          requestId: crypto.randomUUID(),
+        },
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 409,
+      json: {
+        code: "ticket_sales_closed",
+        message: "Sales closed.",
+        requestId: crypto.randomUUID(),
+      },
+    });
+  });
+  await page.goto(`/tickets/${eventId}`);
+  await expect(page.locator(".ticket-price-total")).toContainText("$10.50");
+  await page.getByLabel("Name on order").fill("Buyer");
+  await page.getByLabel("Email", { exact: true }).fill("buyer@example.test");
+  await page.getByLabel("Confirm email").fill("buyer@example.test");
+  await page.getByLabel("Give as a gift").check();
+  await page.getByLabel("Recipient name").fill("Jamie");
+  await page.getByLabel("Recipient email").fill("jamie@example.test");
+  await page.getByLabel("Gift message").fill("Enjoy the concert!");
+  const submit = page.getByRole("button", { name: "Pay & email gift" });
+  await submit.click();
+  await expect(page.locator(".ticket-price-total")).toContainText("$12.50");
+  expect(totals).toEqual([1050]);
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText("Sales closed.");
+  expect(totals).toEqual([1050, 1250]);
+});
