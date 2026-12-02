@@ -6,7 +6,13 @@ import type {
   DonationTributeInput,
   TransactionFeeSettings,
 } from "@choir/contracts";
-import { transactionProcessingFeeCents } from "@choir/domain";
+import {
+  formatTimezoneName,
+  isProgramAcceptingAds,
+  resolveProgramRecognitionWindow,
+  rsvpDeadlineFromDate,
+  transactionProcessingFeeCents,
+} from "@choir/domain";
 import { useEffect, useState, type SyntheticEvent } from "react";
 
 import {
@@ -84,12 +90,22 @@ export function PublicDonationView({
   const [tributeType, setTributeType] = useState<DonationTributeInput>("none");
   const [tributeName, setTributeName] = useState("");
   const [tributeNotifyEmail, setTributeNotifyEmail] = useState("");
-  const [anonymous, setAnonymous] = useState(false);
+  const [recognitionOptIn, setRecognitionOptIn] = useState(false);
   const [marketingConsent, setMarketingConsent] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [checkoutRequestId, setCheckoutRequestId] = useState(() => crypto.randomUUID());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow(Date.now());
+    }, 30_000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -99,10 +115,12 @@ export function PublicDonationView({
     ])
       .then(([loaded, feeSettings]) => {
         const levels = [...loaded.levels].sort((a, b) => a.amountCents - b.amountCents);
+        const adsOpen = isProgramAcceptingAds(loaded.publication, Date.now());
+        const visible = levels.filter((level) => !level.includesProgramAd || adsOpen);
         setSettings({ ...loaded, levels });
         setTransactionFeeSettings(feeSettings);
         const restoredLevel = recovery?.levelId
-          ? levels.find((level) => level.id === recovery.levelId)
+          ? visible.find((level) => level.id === recovery.levelId)
           : null;
         if (recovery) {
           if (restoredLevel) {
@@ -116,7 +134,7 @@ export function PublicDonationView({
           }
           return;
         }
-        const first = levels[0];
+        const first = visible[0];
         if (first) {
           setSelectedLevelId(first.id);
           setAmountCents(first.amountCents);
@@ -138,15 +156,20 @@ export function PublicDonationView({
     };
   }, [recovery]);
 
+  const acceptsAds = isProgramAcceptingAds(settings.publication, now);
+  const visibleLevels = settings.levels.filter((level) => !level.includesProgramAd || acceptsAds);
   const selectedLevel = !useCustom
-    ? settings.levels.find((level) => level.id === selectedLevelId)
+    ? visibleLevels.find((level) => level.id === selectedLevelId)
     : undefined;
-  const isAdLevel = Boolean(selectedLevel?.includesProgramAd);
+  const isAdLevel = Boolean(selectedLevel?.includesProgramAd && acceptsAds);
+  const isRecognitionEligible = useCustom || selectedLevel?.eligibleForProgramRecognition !== false;
+  const recognitionWindow = resolveProgramRecognitionWindow(settings.publication, now);
+  const anonymous = !(isRecognitionEligible && recognitionOptIn);
   const recoveryChanged =
     recovery &&
     !settingsLoading &&
     (recovery.levelId
-      ? !settings.levels.some(
+      ? !visibleLevels.some(
           (level) => level.id === recovery.levelId && level.amountCents === recovery.amountCents,
         )
       : false);
@@ -237,6 +260,7 @@ export function PublicDonationView({
         checkoutRequestId,
         levelId: !useCustom ? selectedLevelId : null,
         marketingConsent,
+        recognitionOptIn: isRecognitionEligible ? recognitionOptIn : false,
         sponsorName: isAdLevel ? sponsorName.trim() || buyerName.trim() : undefined,
         tributeName,
         tributeNotifyEmail,
@@ -262,6 +286,7 @@ export function PublicDonationView({
         publication={settings.publication}
         artwork={isAdLevel}
         anonymous={anonymous}
+        recognitionOptIn={isRecognitionEligible ? recognitionOptIn : false}
       />
       {settingsLoading ? <p className="notice notice--info">Loading donation options…</p> : null}
       {loadError ? (
@@ -284,7 +309,7 @@ export function PublicDonationView({
         <fieldset className="field public-donation-level-fieldset">
           <legend>Select a donation level</legend>
           <div className="donation-level-grid">
-            {settings.levels.map((level) => (
+            {visibleLevels.map((level) => (
               <button
                 className={`donation-level-option ${!useCustom && selectedLevelId === level.id ? "is-selected" : ""}`}
                 disabled={busy}
@@ -534,21 +559,43 @@ export function PublicDonationView({
               </div>
             </fieldset>
 
+            {isRecognitionEligible ? (
+              <fieldset className="field public-donation-recognition-fieldset">
+                <legend>Program recognition</legend>
+                <div className="public-donation-preferences choice-group">
+                  <label className="choice-field choice-field--large public-donation-checkbox-label">
+                    <input
+                      checked={recognitionOptIn}
+                      onChange={(e) => {
+                        setRecognitionOptIn(e.target.checked);
+                      }}
+                      type="checkbox"
+                    />
+                    <span className="choice-field__content">
+                      <strong>
+                        {recognitionWindow.status === "open_before_cutoff" &&
+                        recognitionWindow.publication
+                          ? `List my name in the ${recognitionWindow.publication.name}`
+                          : "List my name in the next available program"}
+                      </strong>
+                      {recognitionHelperCopy(recognitionWindow) ? (
+                        <small>{recognitionHelperCopy(recognitionWindow)}</small>
+                      ) : null}
+                      {recognitionOptIn ? (
+                        <small>Listed as: {buyerName.trim() || "Your name"}</small>
+                      ) : null}
+                    </span>
+                  </label>
+                </div>
+                <p className="field-help">
+                  Leave this unchecked if you don’t want your name listed.
+                </p>
+              </fieldset>
+            ) : null}
+
             <fieldset className="field public-donation-preferences-fieldset">
               <legend>Preferences</legend>
               <div className="public-donation-preferences choice-group">
-                <label className="choice-field choice-field--large public-donation-checkbox-label">
-                  <input
-                    checked={anonymous}
-                    onChange={(e) => {
-                      setAnonymous(e.target.checked);
-                    }}
-                    type="checkbox"
-                  />
-                  <span className="choice-field__content">
-                    Hide my name from public donor recognition
-                  </span>
-                </label>
                 <label className="choice-field choice-field--large public-donation-checkbox-label">
                   <input
                     checked={marketingConsent}
@@ -617,14 +664,45 @@ async function refreshPublicationAfterError(
   failure: unknown,
   update: (settings: DonationSettings) => void,
 ) {
-  if (!(failure instanceof AuthApiError) || failure.code !== "publication_changed") return;
+  if (
+    !(failure instanceof AuthApiError) ||
+    (failure.code !== "publication_changed" && failure.code !== "program_ads_closed")
+  )
+    return;
   const updated = await getPublicDonationSettings().catch(() => null);
   if (updated) update(updated);
 }
 function donationFailureMessage(failure: unknown) {
   if (failure instanceof AuthApiError && failure.code === "publication_changed")
     return "Publication details changed. Review the updated deadlines and complete your donation again.";
+  if (failure instanceof AuthApiError && failure.code === "program_ads_closed")
+    return "Program advertisements are no longer open for this program. Choose another giving level to continue.";
   return failure instanceof Error ? failure.message : "The donation could not be completed.";
+}
+
+function recognitionHelperCopy(
+  window: ReturnType<typeof resolveProgramRecognitionWindow>,
+): string | null {
+  if (window.status === "after_cutoff" || window.status === "closed") {
+    return window.publication
+      ? `The ${window.publication.name} cutoff has passed. We’ll hold your name for the next program.`
+      : "We’ll hold your name for the next available program.";
+  }
+  if (window.status === "no_program") {
+    return "We’ll hold your name for the next available program.";
+  }
+  if (window.publication?.recognitionDate) {
+    const deadlineAt = rsvpDeadlineFromDate(
+      window.publication.recognitionDate,
+      window.publication.timezone,
+    )?.deadlineAt;
+    const tzName = formatTimezoneName(
+      window.publication.timezone,
+      deadlineAt ?? window.publication.recognitionDate,
+    );
+    return `Complete your donation by ${window.publication.recognitionDate} at 11:59 p.m. (${tzName}).`;
+  }
+  return null;
 }
 
 function checkoutPublication(settings: DonationSettings) {

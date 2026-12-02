@@ -1,6 +1,7 @@
 import { listDonationPublications } from "../api/donations";
 import { PublicationSettings } from "./components/DonationsManager/PublicationSettings";
 import { PublicationReview } from "./components/DonationsManager/PublicationReview";
+import { ProgramRecognitionPanel } from "./components/DonationsManager/ProgramRecognitionPanel";
 import type {
   DonationRecord,
   DonationSettings,
@@ -67,6 +68,7 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
     levelAmount,
     levelArtworkInstructions,
     levelBenefit,
+    levelEligibleForRecognition,
     levelError,
     levelIncludesProgramAd,
     levelLabel,
@@ -76,6 +78,7 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
     setLevelAmount,
     setLevelArtworkInstructions,
     setLevelBenefit,
+    setLevelEligibleForRecognition,
     setLevelIncludesProgramAd,
     setLevelLabel,
     setSettingsDialogOpen,
@@ -158,6 +161,9 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
         (current: readonly DonationRecord[] | undefined) => [created, ...(current ?? [])],
       );
       await queryClient.invalidateQueries({ queryKey: queryKeys.organization.patrons });
+      await queryClient.invalidateQueries({
+        queryKey: ["organization", "donations", "recognition"],
+      });
       setMessage("Manual donation recorded.");
     } finally {
       setBusy(false);
@@ -205,6 +211,13 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
             value="history"
           >
             Donation History
+          </TabsTrigger>
+          <TabsTrigger
+            aria-controls="donation-recognition-panel"
+            id="donation-recognition-tab"
+            value="recognition"
+          >
+            Program recognition
           </TabsTrigger>
           <TabsTrigger
             aria-controls="donation-patrons-panel"
@@ -256,6 +269,13 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
             timezone={timezone}
             updateThankYou={handleUpdateThankYou}
           />
+        </TabsContent>
+        <TabsContent
+          aria-labelledby="donation-recognition-tab"
+          id="donation-recognition-panel"
+          value="recognition"
+        >
+          <ProgramRecognitionPanel />
         </TabsContent>
         <TabsContent
           aria-labelledby="donation-patrons-tab"
@@ -311,6 +331,7 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
         levelAmount={levelAmount}
         levelArtworkInstructions={levelArtworkInstructions}
         levelBenefit={levelBenefit}
+        levelEligibleForRecognition={levelEligibleForRecognition}
         levelIncludesProgramAd={levelIncludesProgramAd}
         levelLabel={levelLabel}
         onClose={() => {
@@ -321,6 +342,7 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
         setLevelAmount={setLevelAmount}
         setLevelArtworkInstructions={setLevelArtworkInstructions}
         setLevelBenefit={setLevelBenefit}
+        setLevelEligibleForRecognition={setLevelEligibleForRecognition}
         setLevelIncludesProgramAd={setLevelIncludesProgramAd}
         setLevelLabel={setLevelLabel}
       />

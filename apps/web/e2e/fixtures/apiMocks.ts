@@ -614,6 +614,20 @@ export async function installOrganizationApi(
     }
     await fulfillJson(route, { donations: [], nextCursor: null });
   });
+  await page.route("**/api/organization/donation-recognition**", async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.fallback();
+      return;
+    }
+    await fulfillJson(route, {
+      awaitingCount: 0,
+      currentPublication: null,
+      includedCount: 0,
+      inReviewCount: 0,
+      listings: [],
+      publications: [],
+    });
+  });
   await page.route("**/api/organization/checkout-reminder-settings", async (route) => {
     if (route.request().method() !== "GET") {
       await route.fallback();

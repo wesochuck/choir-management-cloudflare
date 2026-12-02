@@ -4,7 +4,8 @@ import {
   captureDonationPublication,
   recordPublicationArtwork,
 } from "../donationPublicationStore";
-import { transactionProcessingFeeCents } from "@choir/domain";
+import { enqueuePaidGiftForRecognition } from "../donationRecognitionStore";
+import { isProgramAcceptingAds, transactionProcessingFeeCents } from "@choir/domain";
 import type { z } from "zod";
 
 import { storedDonationSettings } from "../donationSettingsStore";
@@ -142,6 +143,24 @@ export function createDonationCheckout(
     return Response.json({ code: "invalid_donation_level_amount" }, { status: 400 });
   }
   const includesProgramAd = Boolean(selectedLevel?.includesProgramAd);
+  if (includesProgramAd && !isProgramAcceptingAds(publication, Date.parse(now))) {
+    return Response.json(
+      {
+        code: "program_ads_closed",
+        message: "Program advertisements are only available while a program is accepting ads.",
+      },
+      { status: 409 },
+    );
+  }
+  const recognitionOptIn =
+    operation.checkout.recognitionOptIn === undefined
+      ? null
+      : operation.checkout.recognitionOptIn && !operation.checkout.anonymous
+        ? 1
+        : 0;
+  const trimmedDisplayName = operation.checkout.recognitionDisplayName?.trim();
+  const recognitionDisplayName =
+    trimmedDisplayName && trimmedDisplayName.length > 0 ? trimmedDisplayName : null;
   const selectedLevelId = selectedLevel?.id ?? null;
   const selectedLevelName = selectedLevel?.label ?? null;
   const artworkInstructions = selectedLevel?.artworkInstructions ?? "";
@@ -188,6 +207,12 @@ export function createDonationCheckout(
     : null;
   const capturedPublicationId = publication?.id ?? null;
   const submittedArtworkAt = artworkUploadedAt ?? now;
+  const status = pending ? "pending" : "paid";
+  const providerPaymentId = pending ? "" : `fake_payment_${operation.donationId}`;
+  const anonymousFlag = operation.checkout.anonymous ? 1 : 0;
+  const marketingFlag = operation.checkout.marketingConsent ? 1 : 0;
+  const programAdFlag = includesProgramAd ? 1 : 0;
+  const normalizedBuyerEmail = operation.checkout.buyerEmail.toLowerCase();
   try {
     storage.transactionSync(() => {
       storage.sql.exec(
@@ -195,36 +220,38 @@ export function createDonationCheckout(
         (id, checkout_request_id, status, amount_cents,
          fee_cents,
          tribute_type, tribute_name, tribute_notify_email,
-         anonymous, marketing_consent,
+         anonymous, recognition_opt_in, recognition_display_name, marketing_consent,
          buyer_name, buyer_email, patron_id,
          provider_session_id, provider_payment_id,
          created_at, updated_at, contact_id, expires_at,
          selected_level_id, selected_level_name, includes_program_ad,
          sponsor_name, artwork_file_id, artwork_status,
          artwork_instructions, artwork_uploaded_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         operation.donationId,
         operation.checkout.checkoutRequestId,
-        pending ? "pending" : "paid",
+        status,
         operation.checkout.amountCents,
         feeCents,
         operation.checkout.tributeType,
         operation.checkout.tributeName,
         operation.checkout.tributeNotifyEmail,
-        operation.checkout.anonymous ? 1 : 0,
-        operation.checkout.marketingConsent ? 1 : 0,
+        anonymousFlag,
+        recognitionOptIn,
+        recognitionDisplayName,
+        marketingFlag,
         operation.checkout.buyerName,
-        operation.checkout.buyerEmail.toLowerCase(),
+        normalizedBuyerEmail,
         patronId,
         operation.providerSessionId,
-        pending ? "" : `fake_payment_${operation.donationId}`,
+        providerPaymentId,
         now,
         now,
         donationContactId,
         expiresAt,
         selectedLevelId,
         selectedLevelName,
-        includesProgramAd ? 1 : 0,
+        programAdFlag,
         sponsorName,
         artworkFileId,
         artworkStatus,
@@ -249,6 +276,9 @@ export function createDonationCheckout(
         publicationPaidAt,
       );
       recordPublicationArtwork(storage, operation.donationId, artworkFileId, submittedArtworkAt);
+      if (!pending) {
+        enqueuePaidGiftForRecognition(storage, operation.donationId, now);
+      }
       storage.sql.exec(
         `INSERT INTO payment_attempts
         (id, payment_type, resource_id, checkout_request_id, provider_session_id,

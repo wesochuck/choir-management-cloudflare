@@ -15,6 +15,7 @@ import {
   captureDonationPublication,
   recordPublicationArtwork,
 } from "../donationPublicationStore";
+import { enqueuePaidGiftForRecognition } from "../donationRecognitionStore";
 import type { z } from "zod";
 
 import { resolveOrCreateContactForCommerce } from "../commerceContacts";
@@ -118,18 +119,27 @@ export function createManualDonation(
     }
     const checkoutRequestId = crypto.randomUUID();
     const providerSessionId = `manual_${operation.donationId}`;
+    const recognitionOptIn =
+      donation.recognitionOptIn === undefined
+        ? null
+        : donation.recognitionOptIn && !donation.anonymous
+          ? 1
+          : 0;
+    const trimmedDisplayName = donation.recognitionDisplayName?.trim();
+    const recognitionDisplayName =
+      trimmedDisplayName && trimmedDisplayName.length > 0 ? trimmedDisplayName : null;
     storage.sql.exec(
       `INSERT INTO donations (
         id, checkout_request_id, status, amount_cents, fee_cents,
         payment_method, payment_reference, thank_you_sent_at,
         tribute_type, tribute_name, tribute_notify_email,
-        anonymous, marketing_consent, buyer_name, buyer_email,
+        anonymous, recognition_opt_in, recognition_display_name, marketing_consent, buyer_name, buyer_email,
         patron_id, provider_session_id, provider_payment_id,
         created_at, updated_at, contact_id,
         selected_level_id, selected_level_name, includes_program_ad,
         sponsor_name, artwork_file_id, artwork_status,
         artwork_instructions, artwork_uploaded_at
-      ) VALUES (?, ?, 'paid', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, 'paid', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       operation.donationId,
       checkoutRequestId,
       donation.amountCents,
@@ -140,6 +150,8 @@ export function createManualDonation(
       donation.tributeName,
       donation.tributeNotifyEmail,
       donation.anonymous ? 1 : 0,
+      recognitionOptIn,
+      recognitionDisplayName,
       donation.marketingConsent ? 1 : 0,
       donation.buyerName,
       buyerEmail,
@@ -164,6 +176,7 @@ export function createManualDonation(
       artworkFileId,
       artworkUploadedAt ?? now,
     );
+    enqueuePaidGiftForRecognition(storage, operation.donationId, occurredAt);
     storage.sql.exec(
       `INSERT INTO audit_events
         (id, actor_type, actor_id, action, target_type, target_id, request_id, change_summary, occurred_at)

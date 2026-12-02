@@ -489,5 +489,6 @@ export {
   type UpcomingPerformanceListItem,
 } from "./upcomingPerformances";
 export * from "./donationPublications";
+export * from "./donationRecognition";
 export * from "./checkoutReminders";
 export * from "./checkoutReminderTemplates";

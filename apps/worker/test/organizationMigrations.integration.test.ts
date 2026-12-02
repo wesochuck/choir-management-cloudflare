@@ -244,6 +244,47 @@ const populatedUpgrades = [
       ).toBe("Pat@Example.test");
     },
   },
+  {
+    version: 156,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      sql.exec(
+        `INSERT INTO donation_publications (id, name, current, timezone, revision, recognition_date, artwork_date)
+         VALUES ('pub-winter', 'Winter Program', 1, 'America/New_York', 1, '2026-12-01', NULL)`,
+      );
+      sql.exec(
+        `INSERT INTO donations
+          (id, checkout_request_id, status, amount_cents, fee_cents, tribute_type, tribute_name,
+           tribute_notify_email, anonymous, marketing_consent, buyer_name, buyer_email,
+           provider_session_id, provider_payment_id, created_at, updated_at)
+         VALUES
+          ('legacy-gift', 'req-legacy', 'paid', 2500, 0, 'none', '', '', 0, 0,
+           'Legacy Donor', 'legacy@example.test', 'sess-legacy', 'pay-legacy',
+           '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
+      );
+      upgrade();
+      // Historical gifts have NULL recognition_opt_in so they are never auto-queued.
+      expect(
+        sql
+          .exec(
+            "SELECT recognition_opt_in, recognition_display_name FROM donations WHERE id = 'legacy-gift'",
+          )
+          .one(),
+      ).toEqual({ recognition_opt_in: null, recognition_display_name: null });
+      expect(
+        sql.exec("SELECT closed_at FROM donation_publications WHERE id = 'pub-winter'").one(),
+      ).toEqual({ closed_at: null });
+      // New recognition tables and indexes work as expected.
+      const plan = sql
+        .exec<{ readonly detail: string }>(
+          `EXPLAIN QUERY PLAN
+           SELECT id FROM donation_recognition_listings
+           WHERE status = 'awaiting_next_program' AND publication_id IS NULL
+           ORDER BY display_name COLLATE NOCASE`,
+        )
+        .one();
+      expect(plan.detail).toContain("idx_recognition_listings_status_pub");
+    },
+  },
 ];
 
 afterEach(async () => {

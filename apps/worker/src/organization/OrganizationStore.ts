@@ -52,6 +52,14 @@ import {
   reviewDonationPublications,
 } from "./donationPublicationStore";
 import {
+  closeDonationPublication,
+  combineRecognitionListings,
+  listRecognitionListings,
+  markRecognitionListingsIncluded,
+  splitRecognitionListing,
+  updateRecognitionListing,
+} from "./donationRecognitionStore";
+import {
   managePublicWebsiteOperationInStore,
   readPublicWebsiteSettingsFromStore,
   type publicWebsiteOperationSchema,
@@ -436,6 +444,24 @@ export class OrganizationStore extends DurableObject {
   }
   reviewDonationPublications(input: Parameters<typeof reviewDonationPublications>[1]) {
     return reviewDonationPublications(this.ctx.storage, input);
+  }
+  closeDonationPublication(input: Parameters<typeof closeDonationPublication>[1]) {
+    return closeDonationPublication(this.ctx.storage, input);
+  }
+  listRecognitionListings(input: Parameters<typeof listRecognitionListings>[1]) {
+    return listRecognitionListings(this.ctx.storage, input);
+  }
+  updateRecognitionListing(input: Parameters<typeof updateRecognitionListing>[1]) {
+    return updateRecognitionListing(this.ctx.storage, input);
+  }
+  combineRecognitionListings(input: Parameters<typeof combineRecognitionListings>[1]) {
+    return combineRecognitionListings(this.ctx.storage, input);
+  }
+  splitRecognitionListing(input: Parameters<typeof splitRecognitionListing>[1]) {
+    return splitRecognitionListing(this.ctx.storage, input);
+  }
+  markRecognitionListingsIncluded(input: Parameters<typeof markRecognitionListingsIncluded>[1]) {
+    return markRecognitionListingsIncluded(this.ctx.storage, input);
   }
 
   // Phase 2 marketing contacts: strongly typed Durable Object RPC methods.

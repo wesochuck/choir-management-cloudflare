@@ -7,6 +7,7 @@ import {
 import { compilePublicationDeadline } from "@choir/domain";
 import { donationSelect, type DonationRow } from "./donation/types";
 import { donationResults } from "./donation/queries";
+import { pullAwaitingListingsIntoPublication } from "./donationRecognitionStore";
 
 const revisionSchema = z
   .array(
@@ -77,7 +78,7 @@ export function publicationContext(row: DonationRow) {
 export function currentDonationPublication(storage: DurableObjectStorage) {
   const row = storage.sql
     .exec<{ json: string }>(
-      `SELECT json_object('id',id,'name',name,'recognitionDate',recognition_date,'artworkDate',artwork_date,'timezone',timezone,'revision',revision) AS json FROM donation_publications WHERE current = 1 LIMIT 1`,
+      `SELECT json_object('id',id,'name',name,'recognitionDate',recognition_date,'artworkDate',artwork_date,'timezone',timezone,'revision',revision,'closedAt',closed_at) AS json FROM donation_publications WHERE current = 1 LIMIT 1`,
     )
     .toArray()[0];
   return row ? donationPublicationSchema.parse(JSON.parse(row.json)) : null;
@@ -117,7 +118,7 @@ export function listDonationPublications(
     return Response.json({ code: "organization_not_found" }, { status: 404 });
   const rows = storage.sql
     .exec<{ json: string; id: string }>(
-      `SELECT id,json_object('id',id,'name',name,'recognitionDate',recognition_date,'artworkDate',artwork_date,'timezone',timezone,'revision',revision) AS json FROM donation_publications WHERE id > ? ORDER BY id LIMIT 101`,
+      `SELECT id,json_object('id',id,'name',name,'recognitionDate',recognition_date,'artworkDate',artwork_date,'timezone',timezone,'revision',revision,'closedAt',closed_at) AS json FROM donation_publications WHERE id > ? ORDER BY id LIMIT 101`,
       input.before ?? "",
     )
     .toArray();
@@ -179,6 +180,9 @@ export function saveDonationPublication(
       m.artworkDate,
       timezone,
     );
+    if (!existing) {
+      pullAwaitingListingsIntoPublication(storage, m.id, now);
+    }
     audit(storage, { ...input, requestId: m.requestId }, "donation.publication_saved", m.id, {
       revision: m.expectedRevision + 1,
     });

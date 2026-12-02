@@ -1,6 +1,12 @@
 import {
+  donationPublicationCloseMutationSchema,
   donationPublicationMutationSchema,
   donationInclusionMutationSchema,
+  recognitionListingsCombineMutationSchema,
+  recognitionListingsIncludeMutationSchema,
+  recognitionListingSplitMutationSchema,
+  recognitionListingStatusSchema,
+  recognitionListingUpdateMutationSchema,
 } from "@choir/contracts";
 import { organizationStoreStub } from "../organization/rpc/client";
 import {
@@ -122,6 +128,158 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       );
     return publicationResponse(
       organizationStoreStub(context.env, auth.organizationId).setDonationInclusion({
+        organizationId: auth.organizationId,
+        actorUserId: auth.userId,
+        mutation: parsed.data,
+      }),
+      context.get("requestId"),
+    );
+  });
+  router.post("/api/organization/donation-publications/close", async (context) => {
+    const auth = await authorizeCalendarRoute(context, true);
+    if (!auth.ok)
+      return context.json({ ...auth, requestId: context.get("requestId") }, auth.status);
+    const parsed = donationPublicationCloseMutationSchema.safeParse(
+      await context.req.json().catch(() => null),
+    );
+    if (!parsed.success)
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "Invalid publication close request.",
+          requestId: context.get("requestId"),
+        },
+        400,
+      );
+    return publicationResponse(
+      organizationStoreStub(context.env, auth.organizationId).closeDonationPublication({
+        organizationId: auth.organizationId,
+        actorUserId: auth.userId,
+        mutation: parsed.data,
+      }),
+      context.get("requestId"),
+    );
+  });
+  router.get("/api/organization/donation-recognition", async (context) => {
+    const auth = await authorizeCalendarRoute(context, true);
+    if (!auth.ok)
+      return context.json({ ...auth, requestId: context.get("requestId") }, auth.status);
+    const parsed = z
+      .object({
+        status: recognitionListingStatusSchema.optional(),
+        publicationId: z.uuid().optional(),
+      })
+      .safeParse(context.req.query());
+    if (!parsed.success)
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "Invalid recognition filter.",
+          requestId: context.get("requestId"),
+        },
+        400,
+      );
+    return publicationResponse(
+      organizationStoreStub(context.env, auth.organizationId).listRecognitionListings({
+        organizationId: auth.organizationId,
+        ...parsed.data,
+      }),
+      context.get("requestId"),
+    );
+  });
+  router.post("/api/organization/donation-recognition/update", async (context) => {
+    const auth = await authorizeCalendarRoute(context, true);
+    if (!auth.ok)
+      return context.json({ ...auth, requestId: context.get("requestId") }, auth.status);
+    const parsed = recognitionListingUpdateMutationSchema.safeParse(
+      await context.req.json().catch(() => null),
+    );
+    if (!parsed.success)
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "Invalid recognition update request.",
+          requestId: context.get("requestId"),
+        },
+        400,
+      );
+    return publicationResponse(
+      organizationStoreStub(context.env, auth.organizationId).updateRecognitionListing({
+        organizationId: auth.organizationId,
+        actorUserId: auth.userId,
+        mutation: parsed.data,
+      }),
+      context.get("requestId"),
+    );
+  });
+  router.post("/api/organization/donation-recognition/combine", async (context) => {
+    const auth = await authorizeCalendarRoute(context, true);
+    if (!auth.ok)
+      return context.json({ ...auth, requestId: context.get("requestId") }, auth.status);
+    const parsed = recognitionListingsCombineMutationSchema.safeParse(
+      await context.req.json().catch(() => null),
+    );
+    if (!parsed.success)
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "Invalid recognition combine request.",
+          requestId: context.get("requestId"),
+        },
+        400,
+      );
+    return publicationResponse(
+      organizationStoreStub(context.env, auth.organizationId).combineRecognitionListings({
+        organizationId: auth.organizationId,
+        actorUserId: auth.userId,
+        mutation: parsed.data,
+      }),
+      context.get("requestId"),
+    );
+  });
+  router.post("/api/organization/donation-recognition/split", async (context) => {
+    const auth = await authorizeCalendarRoute(context, true);
+    if (!auth.ok)
+      return context.json({ ...auth, requestId: context.get("requestId") }, auth.status);
+    const parsed = recognitionListingSplitMutationSchema.safeParse(
+      await context.req.json().catch(() => null),
+    );
+    if (!parsed.success)
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "Invalid recognition split request.",
+          requestId: context.get("requestId"),
+        },
+        400,
+      );
+    return publicationResponse(
+      organizationStoreStub(context.env, auth.organizationId).splitRecognitionListing({
+        organizationId: auth.organizationId,
+        actorUserId: auth.userId,
+        mutation: parsed.data,
+      }),
+      context.get("requestId"),
+    );
+  });
+  router.post("/api/organization/donation-recognition/include", async (context) => {
+    const auth = await authorizeCalendarRoute(context, true);
+    if (!auth.ok)
+      return context.json({ ...auth, requestId: context.get("requestId") }, auth.status);
+    const parsed = recognitionListingsIncludeMutationSchema.safeParse(
+      await context.req.json().catch(() => null),
+    );
+    if (!parsed.success)
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "Invalid recognition inclusion request.",
+          requestId: context.get("requestId"),
+        },
+        400,
+      );
+    return publicationResponse(
+      organizationStoreStub(context.env, auth.organizationId).markRecognitionListingsIncluded({
         organizationId: auth.organizationId,
         actorUserId: auth.userId,
         mutation: parsed.data,

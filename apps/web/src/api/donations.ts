@@ -1,11 +1,18 @@
 import { z } from "zod";
 import type {
+  donationPublicationCloseMutationSchema,
   donationPublicationMutationSchema,
   donationInclusionMutationSchema,
+  recognitionListingsCombineMutationSchema,
+  recognitionListingsIncludeMutationSchema,
+  recognitionListingSplitMutationSchema,
+  recognitionListingUpdateMutationSchema,
+  RecognitionListingStatus,
 } from "@choir/contracts";
 import {
   donationPublicationsResponseSchema,
   donationPublicationReviewResponseSchema,
+  recognitionListingsResponseSchema,
 } from "@choir/contracts";
 import {
   donationRecordSchema,
@@ -148,6 +155,70 @@ export async function setDonationInclusion(
   return requestJson(
     "/api/organization/donation-publication-inclusion",
     z.object({ success: z.boolean() }),
+    { method: "POST", body: JSON.stringify(mutation) },
+  );
+}
+
+export async function closeDonationPublication(
+  mutation: z.infer<typeof donationPublicationCloseMutationSchema>,
+) {
+  return requestJson(
+    "/api/organization/donation-publications/close",
+    z.object({ success: z.boolean() }),
+    { method: "POST", body: JSON.stringify(mutation) },
+  );
+}
+
+export async function listRecognitionListings(parameters: {
+  status?: RecognitionListingStatus;
+  publicationId?: string;
+}) {
+  const query = new URLSearchParams();
+  if (parameters.status) query.set("status", parameters.status);
+  if (parameters.publicationId) query.set("publicationId", parameters.publicationId);
+  const qs = query.toString();
+  return requestJson(
+    `/api/organization/donation-recognition${qs ? `?${qs}` : ""}`,
+    recognitionListingsResponseSchema,
+  );
+}
+
+export async function updateRecognitionListing(
+  mutation: z.infer<typeof recognitionListingUpdateMutationSchema>,
+) {
+  return requestJson(
+    "/api/organization/donation-recognition/update",
+    z.object({ success: z.boolean() }),
+    { method: "POST", body: JSON.stringify(mutation) },
+  );
+}
+
+export async function combineRecognitionListings(
+  mutation: z.infer<typeof recognitionListingsCombineMutationSchema>,
+) {
+  return requestJson(
+    "/api/organization/donation-recognition/combine",
+    z.object({ success: z.boolean(), listingId: z.uuid().optional() }),
+    { method: "POST", body: JSON.stringify(mutation) },
+  );
+}
+
+export async function splitRecognitionListing(
+  mutation: z.infer<typeof recognitionListingSplitMutationSchema>,
+) {
+  return requestJson(
+    "/api/organization/donation-recognition/split",
+    z.object({ success: z.boolean(), newListingId: z.uuid().optional() }),
+    { method: "POST", body: JSON.stringify(mutation) },
+  );
+}
+
+export async function markRecognitionListingsIncluded(
+  mutation: z.infer<typeof recognitionListingsIncludeMutationSchema>,
+) {
+  return requestJson(
+    "/api/organization/donation-recognition/include",
+    z.object({ success: z.boolean(), includedCount: z.number().int().nonnegative().optional() }),
     { method: "POST", body: JSON.stringify(mutation) },
   );
 }

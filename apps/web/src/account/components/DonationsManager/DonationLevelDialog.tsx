@@ -8,6 +8,7 @@ export function DonationLevelDialog({
   levelAmount,
   levelArtworkInstructions,
   levelBenefit,
+  levelEligibleForRecognition = true,
   levelIncludesProgramAd,
   levelLabel,
   onClose,
@@ -16,6 +17,7 @@ export function DonationLevelDialog({
   setLevelAmount,
   setLevelArtworkInstructions,
   setLevelBenefit,
+  setLevelEligibleForRecognition,
   setLevelIncludesProgramAd,
   setLevelLabel,
 }: {
@@ -25,6 +27,7 @@ export function DonationLevelDialog({
   readonly levelAmount: string;
   readonly levelArtworkInstructions: string;
   readonly levelBenefit: string;
+  readonly levelEligibleForRecognition?: boolean;
   readonly levelIncludesProgramAd: boolean;
   readonly levelLabel: string;
   readonly onClose: () => void;
@@ -33,6 +36,7 @@ export function DonationLevelDialog({
   readonly setLevelAmount: (value: string) => void;
   readonly setLevelArtworkInstructions: (value: string) => void;
   readonly setLevelBenefit: (value: string) => void;
+  readonly setLevelEligibleForRecognition?: (value: boolean) => void;
   readonly setLevelIncludesProgramAd: (value: boolean) => void;
   readonly setLevelLabel: (value: string) => void;
 }) {
@@ -84,6 +88,18 @@ export function DonationLevelDialog({
             }}
           />
         </label>
+        {setLevelEligibleForRecognition ? (
+          <label className="choice-field">
+            <input
+              checked={levelEligibleForRecognition}
+              onChange={(event) => {
+                setLevelEligibleForRecognition(event.target.checked);
+              }}
+              type="checkbox"
+            />
+            <span className="choice-field__content">Eligible for program name recognition</span>
+          </label>
+        ) : null}
         <label className="choice-field">
           <input
             checked={levelIncludesProgramAd}

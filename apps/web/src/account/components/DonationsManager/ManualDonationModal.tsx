@@ -44,6 +44,7 @@ export function ManualDonationModal({
   const [tributeName, setTributeName] = useState("");
   const [tributeNotifyEmail, setTributeNotifyEmail] = useState("");
   const [anonymous, setAnonymous] = useState(false);
+  const [recognitionOptIn, setRecognitionOptIn] = useState(false);
   const [thankYouSent, setThankYouSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -71,6 +72,7 @@ export function ManualDonationModal({
     setTributeName("");
     setTributeNotifyEmail("");
     setAnonymous(false);
+    setRecognitionOptIn(false);
     setThankYouSent(false);
     setError(null);
   }
@@ -100,6 +102,7 @@ export function ManualDonationModal({
       receivedAt: receivedDate
         ? (zonedLocalDateTimeToUtc(`${receivedDate}T12:00`, timezone) ?? undefined)
         : undefined,
+      recognitionOptIn: !anonymous && recognitionOptIn,
       thankYouSent,
       tributeName: tributeType !== "none" ? tributeName.trim() : "",
       tributeNotifyEmail: tributeType !== "none" ? tributeNotifyEmail.trim() : "",
@@ -348,10 +351,26 @@ export function ManualDonationModal({
 
         <label className="choice-field">
           <input
+            checked={recognitionOptIn}
+            disabled={busy || anonymous}
+            onChange={(event) => {
+              setRecognitionOptIn(event.target.checked);
+            }}
+            type="checkbox"
+          />
+          <span className="choice-field__content">
+            List donor name in program recognition (uses date received for program timing)
+          </span>
+        </label>
+
+        <label className="choice-field">
+          <input
             checked={anonymous}
             disabled={busy}
             onChange={(event) => {
-              setAnonymous(event.target.checked);
+              const checked = event.target.checked;
+              setAnonymous(checked);
+              if (checked) setRecognitionOptIn(false);
             }}
             type="checkbox"
           />

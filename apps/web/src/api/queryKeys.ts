@@ -67,6 +67,8 @@ export const queryKeys = {
       ["organization", "donations", "publication-review", publicationId, filter, cursor] as const,
     donationPublications: (cursor?: string) =>
       ["organization", "donation-settings", "publications", cursor] as const,
+    donationRecognition: (status?: string, publicationId?: string) =>
+      ["organization", "donations", "recognition", status, publicationId] as const,
     donationSettings: ["organization", "donation-settings"] as const,
     donations: ["organization", "donations"] as const,
     dues: ["organization", "dues"] as const,

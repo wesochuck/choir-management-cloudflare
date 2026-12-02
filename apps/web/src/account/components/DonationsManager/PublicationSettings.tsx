@@ -3,7 +3,11 @@ import { formatTimezoneName } from "@choir/domain";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useConfirmation } from "@choir/ui";
-import { listDonationPublications, saveDonationPublication } from "../../../api/donations";
+import {
+  closeDonationPublication,
+  listDonationPublications,
+  saveDonationPublication,
+} from "../../../api/donations";
 import { queryKeys } from "../../../api";
 import { usePersistedDraft } from "../../../persistence";
 
@@ -36,15 +40,58 @@ export function PublicationSettings() {
         requestId: crypto.randomUUID(),
       });
       await client.invalidateQueries({ queryKey: queryKeys.organization.donationSettings });
+      await client.invalidateQueries({
+        queryKey: ["organization", "donations", "recognition"],
+      });
+      await client.invalidateQueries({
+        queryKey: ["organization", "donation-settings", "publications"],
+      });
       setStarting(false);
       return { ...value, revision: value.revision + 1 };
     },
   });
+  const [closing, setClosing] = useState(false);
+  const [closeError, setCloseError] = useState<string | null>(null);
+
+  async function handleCloseCurrentWindow(): Promise<void> {
+    const current = query.data?.current;
+    if (!current || current.closedAt) return;
+    const ok = await confirm({
+      title: `Close ${current.name} recognition window?`,
+      description:
+        "New opted-in gifts will wait in Awaiting next program until you open the next program. Program ad levels will be hidden on the Donate page.",
+      confirmLabel: "Close recognition window",
+    });
+    if (!ok) return;
+    setClosing(true);
+    setCloseError(null);
+    try {
+      await closeDonationPublication({
+        id: current.id,
+        expectedRevision: current.revision,
+        requestId: crypto.randomUUID(),
+      });
+      await client.invalidateQueries({ queryKey: queryKeys.organization.donationSettings });
+      await client.invalidateQueries({
+        queryKey: ["organization", "donation-settings", "publications"],
+      });
+      await client.invalidateQueries({
+        queryKey: ["organization", "donations", "recognition"],
+      });
+    } catch (err: unknown) {
+      setCloseError(
+        err instanceof Error ? err.message : "The recognition window could not be closed.",
+      );
+    } finally {
+      setClosing(false);
+    }
+  }
   if (query.isPending) return <p>Loading publication settings…</p>;
   if (query.isError)
     return <p className="notice notice--error">Publication settings could not be loaded.</p>;
   if (!draft) return null;
   const cannotSwitch = dirty || saving || starting;
+  const actionsDisabled = saving || closing || dirty;
   return (
     <section className="surface-card form-stack" aria-label="Publication recognition settings">
       <h3>Publication recognition</h3>
@@ -82,15 +129,16 @@ export function PublicationSettings() {
         </button>
       ) : null}
       {query.data.current && !starting ? (
-        <button
-          className="button button--secondary"
-          type="button"
-          disabled={saving || dirty}
-          onClick={() =>
+        <CurrentPublicationActions
+          closed={Boolean(query.data.current.closedAt)}
+          closing={closing}
+          disabled={actionsDisabled}
+          onCloseWindow={() => void handleCloseCurrentWindow()}
+          onStartNext={() =>
             void confirm({
               title: "Start next publication?",
               description:
-                "Existing donations and artwork links keep their original publication. Save the new publication to activate it.",
+                "Existing donations and artwork links keep their original publication. Waiting opted-in donors will move into the new program's review list once saved.",
               confirmLabel: "Start next publication",
             }).then((ok) => {
               if (ok) {
@@ -100,9 +148,12 @@ export function PublicationSettings() {
               }
             })
           }
-        >
-          Start next publication
-        </button>
+        />
+      ) : null}
+      {closeError ? (
+        <p role="alert" className="notice notice--error">
+          {closeError}
+        </p>
       ) : null}
       <form
         className="form-stack"
@@ -144,12 +195,11 @@ export function PublicationSettings() {
         </label>
         <p className="field-help">
           Dates remain open through 11:59 p.m. in{" "}
-          {query.data.current?.timezone
-            ? formatTimezoneName(
-                query.data.current.timezone,
-                draft.recognitionDate || draft.artworkDate,
-              )
-            : "the Organization timezone"}
+          {publicationTimezoneLabel(
+            query.data.current?.timezone,
+            draft.recognitionDate,
+            draft.artworkDate,
+          )}
           . Extending a date reevaluates late flags. Moving it earlier preserves submissions that
           were already on time.
         </p>
@@ -169,6 +219,55 @@ export function PublicationSettings() {
       {confirmationDialog}
     </section>
   );
+}
+
+function CurrentPublicationActions({
+  closed,
+  closing,
+  disabled,
+  onCloseWindow,
+  onStartNext,
+}: {
+  readonly closed: boolean;
+  readonly closing: boolean;
+  readonly disabled: boolean;
+  readonly onCloseWindow: () => void;
+  readonly onStartNext: () => void;
+}) {
+  return (
+    <div className="table-actions">
+      <button
+        className="button button--secondary"
+        disabled={disabled}
+        onClick={onStartNext}
+        type="button"
+      >
+        Start next publication
+      </button>
+      {closed ? (
+        <span className="status-pill status-pill--neutral">Recognition window closed</span>
+      ) : (
+        <button
+          className="button button--subtle"
+          disabled={disabled}
+          onClick={onCloseWindow}
+          type="button"
+        >
+          {closing ? "Closing…" : "Close recognition window"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function publicationTimezoneLabel(
+  timezone: string | undefined,
+  recognitionDate: string,
+  artworkDate: string,
+): string {
+  return timezone
+    ? formatTimezoneName(timezone, recognitionDate || artworkDate)
+    : "the Organization timezone";
 }
 
 function publicationDraft(

@@ -1,5 +1,9 @@
 import { cancelCheckoutReminderAfterPayment } from "../checkoutReminderStore";
 import { publicationContext } from "../donationPublicationStore";
+import {
+  enqueuePaidGiftForRecognition,
+  unlinkRefundedGiftFromRecognition,
+} from "../donationRecognitionStore";
 import type { z } from "zod";
 
 import { insertPaymentNotificationRecord } from "../paymentNotificationStore";
@@ -242,6 +246,7 @@ export function completeStripeDonation(
       if (row.patronId) {
         upsertPatronAfterDonation(storage, row.patronId, row.amountCents, occurredAt);
       }
+      enqueuePaidGiftForRecognition(storage, row.id, operation.paidAt ?? occurredAt);
       insertDonationConfirmation(
         storage,
         { ...row, contactId: donationContactId, status: "paid" },
@@ -371,6 +376,7 @@ export function refundStripeDonation(
         occurredAt,
         row.id,
       );
+      unlinkRefundedGiftFromRecognition(storage, row.id);
       if (row.patronId)
         storage.sql.exec(
           `UPDATE patrons SET total_donated_cents = MAX(0, total_donated_cents - ?), donation_count = MAX(0, donation_count - 1), updated_at = ? WHERE id = ?`,
@@ -402,50 +408,81 @@ export function refundStripeDonation(
   return Response.json({ refunded });
 }
 
+function resolveListedAsName(
+  publicationRow: DonationRow | undefined,
+  donation: DonationRow,
+): string {
+  const fromRow = publicationRow?.recognitionDisplayName?.trim();
+  if (fromRow) return fromRow;
+  const fromDonation = donation.recognitionDisplayName?.trim();
+  if (fromDonation) return fromDonation;
+  return donation.buyerName;
+}
+
+function legacyContextLines(
+  context: NonNullable<ReturnType<typeof publicationContext>>,
+  donation: DonationRow,
+  includeRecognition: boolean,
+): string[] {
+  const lines: string[] = [];
+  if (includeRecognition) {
+    lines.push(context.publication.name);
+    if (context.publication.recognitionDate) {
+      lines.push(
+        `Name-recognition cutoff: ${context.publication.recognitionDate} (${context.publication.timezone}).`,
+      );
+    }
+    if (context.recognitionStatus === "after_cutoff") {
+      lines.push(
+        `The name-recognition cutoff has passed. Inclusion in ${context.publication.name} is no longer guaranteed.`,
+      );
+    }
+  }
+  if (donation.includesProgramAd === 1 && context.publication.artworkDate) {
+    lines.push(
+      `Artwork deadline: ${context.publication.artworkDate} (${context.publication.timezone}).`,
+    );
+    lines.push(
+      `You can still submit artwork. Inclusion in ${context.publication.name} is no longer guaranteed after this deadline.`,
+    );
+  }
+  return lines;
+}
+
+function optInRecognitionLine(
+  publicationRow: DonationRow | undefined,
+  donation: DonationRow,
+  context: ReturnType<typeof publicationContext>,
+): string {
+  const listedAs = resolveListedAsName(publicationRow, donation);
+  const immediate =
+    context !== null &&
+    !context.publication.closedAt &&
+    context.recognitionStatus !== "after_cutoff";
+  return immediate
+    ? `Program recognition: Listed as ${listedAs} in ${context.publication.name}.`
+    : `Program recognition: Listed as ${listedAs} in the next available program.`;
+}
+
 function donationPublicationSummary(storage: DurableObjectStorage, donation: DonationRow) {
   const publicationRow = donationById(storage, donation.id);
   const context = publicationRow ? publicationContext(publicationRow) : null;
-  const publicationSummary = context
-    ? [
-        "",
-        "",
-        "**Publication recognition**",
-        "",
-        context.publication.name,
-        ...(context.publication.recognitionDate
-          ? [
-              "Name-recognition cutoff: " +
-                context.publication.recognitionDate +
-                " (" +
-                context.publication.timezone +
-                ").",
-            ]
-          : []),
-        ...(donation.anonymous === 1
-          ? ["Your name will remain private."]
-          : context.recognitionStatus === "after_cutoff"
-            ? [
-                "The name-recognition cutoff has passed. Inclusion in " +
-                  context.publication.name +
-                  " is no longer guaranteed.",
-              ]
-            : []),
-        ...(donation.includesProgramAd === 1 && context.publication.artworkDate
-          ? [
-              "Artwork deadline: " +
-                context.publication.artworkDate +
-                " (" +
-                context.publication.timezone +
-                ").",
-              "You can still submit artwork. Inclusion in " +
-                context.publication.name +
-                " is no longer guaranteed after this deadline.",
-            ]
-          : []),
-      ].join("\n")
-    : "";
+  const optIn = publicationRow?.recognitionOptIn ?? donation.recognitionOptIn ?? null;
+  const isPrivate = donation.anonymous === 1 || optIn === 0;
+  const lines: string[] = [];
 
-  return publicationSummary;
+  if (optIn === 1 && !isPrivate) {
+    lines.push(optInRecognitionLine(publicationRow, donation, context));
+  } else if (isPrivate) {
+    lines.push("Program recognition: Your name will remain private.");
+  }
+
+  if (context) {
+    lines.push(...legacyContextLines(context, donation, optIn === null && !isPrivate));
+  }
+
+  const heading = optIn === null ? "**Publication recognition**" : "**Program recognition**";
+  return lines.length > 0 ? ["", "", heading, "", ...lines].join("\n") : "";
 }
 
 function cancelDonationReminder(
