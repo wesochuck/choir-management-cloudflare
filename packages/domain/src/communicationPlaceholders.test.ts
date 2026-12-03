@@ -58,6 +58,29 @@ describe("communicationPlaceholders domain logic", () => {
       );
     });
 
+    it("restricts internal event details to Members only and rejects Contacts, Ticket Buyers, Donors, and mixed audiences", () => {
+      const detailsDef = getDef("{eventInternalDetails}");
+      expect(detailsDef.label).toBe("Internal details");
+      expect(findCommunicationPlaceholderDefinition("{eventDetails}")?.tag).toBe(
+        "{eventInternalDetails}",
+      );
+      expect(findCommunicationPlaceholderDefinition("{{eventDetails}}")?.tag).toBe(
+        "{eventInternalDetails}",
+      );
+      expect(findCommunicationPlaceholderDefinition("{{eventInternalDetails}}")?.tag).toBe(
+        "{eventInternalDetails}",
+      );
+
+      expect(isPlaceholderCompatibleWithAudience(detailsDef, ["Members"])).toBe(true);
+      expect(isPlaceholderCompatibleWithAudience(detailsDef, ["Contacts"])).toBe(false);
+      expect(isPlaceholderCompatibleWithAudience(detailsDef, ["Ticket Buyers"])).toBe(false);
+      expect(isPlaceholderCompatibleWithAudience(detailsDef, ["Donors"])).toBe(false);
+      expect(isPlaceholderCompatibleWithAudience(detailsDef, ["Members", "Contacts"])).toBe(false);
+      expect(isPlaceholderCompatibleWithAudience(detailsDef, ["Members", "Ticket Buyers"])).toBe(
+        false,
+      );
+    });
+
     it("allows shared event fields for Members, Ticket Buyers, Contacts, and mixed audiences", () => {
       const eventTitleDef = getDef("{eventTitle}");
       const eventDateDef = getDef("{eventDate}");

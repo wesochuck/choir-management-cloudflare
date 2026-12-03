@@ -41,6 +41,11 @@ export const communicationRecipientNamePlaceholderKeys = [
   ...legacyRecipientNameAliases,
 ] as const;
 
+export const communicationEventInternalDetailsPlaceholderKeys = [
+  "eventInternalDetails",
+  "eventDetails",
+] as const;
+
 export interface CommunicationAudienceLike {
   readonly eventId?: string | null;
   readonly targetAudiences: readonly string[];
@@ -175,13 +180,14 @@ export const communicationPlaceholderDefinitions: readonly CommunicationPlacehol
     tag: "{eventCallTime}",
   },
   {
-    audience: ["Members", "Contacts"],
+    audience: ["Members"],
     category: "Event",
     contexts: ["standard", "attendance"],
-    description: "The event's administrative details.",
-    label: "Event details",
+    description: "The event's internal details.",
+    label: "Internal details",
     requiresEvent: true,
-    tag: "{eventDetails}",
+    tag: "{eventInternalDetails}",
+    aliases: ["{{eventInternalDetails}}", "{eventDetails}", "{{eventDetails}}"],
   },
   {
     audience: ["Members"],

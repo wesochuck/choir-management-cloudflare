@@ -75,6 +75,57 @@ describe("Organization communications", () => {
     ).toBe("Hi Jane Buyer, Jane Buyer; thank you Jane Buyer, Jane Buyer.");
   });
 
+  it("renders eventInternalDetails and legacy eventDetails when populated and omits an empty Event details section", () => {
+    const canonicalTemplate =
+      "Hi {recipientName},\n\n{{RSVP_LINKS}}\n\n### Event details\n\n{eventInternalDetails}\n\nThank you,\nChoir Management";
+    const legacyTemplate =
+      "Hi {recipientName},\n\n{{RSVP_LINKS}}\n\n### Event details\n\n{eventDetails}\n\nThank you,\nChoir Management";
+
+    expect(
+      renderCommunicationTemplate(canonicalTemplate, "Ada Alto", {
+        eventInternalDetails: "Bring black folders and enter through the side door.",
+      }),
+    ).toBe(
+      "Hi Ada Alto,\n\n{{RSVP_LINKS}}\n\n### Event details\n\nBring black folders and enter through the side door.\n\nThank you,\nChoir Management",
+    );
+
+    // Works when callers pass the legacy eventDetails key into a canonical template and vice versa.
+    expect(
+      renderCommunicationTemplate(canonicalTemplate, "Ada Alto", {
+        eventDetails: "Bring black folders and enter through the side door.",
+      }),
+    ).toBe(
+      "Hi Ada Alto,\n\n{{RSVP_LINKS}}\n\n### Event details\n\nBring black folders and enter through the side door.\n\nThank you,\nChoir Management",
+    );
+    expect(
+      renderCommunicationTemplate(legacyTemplate, "Ada Alto", {
+        eventInternalDetails: "Bring black folders and enter through the side door.",
+      }),
+    ).toBe(
+      "Hi Ada Alto,\n\n{{RSVP_LINKS}}\n\n### Event details\n\nBring black folders and enter through the side door.\n\nThank you,\nChoir Management",
+    );
+
+    expect(
+      renderCommunicationTemplate(canonicalTemplate, "Ada Alto", { eventInternalDetails: "" }),
+    ).toBe("Hi Ada Alto,\n\n{{RSVP_LINKS}}\n\nThank you,\nChoir Management");
+
+    expect(
+      renderCommunicationTemplate(legacyTemplate, "Ada Alto", { eventDetails: "   \n  " }),
+    ).toBe("Hi Ada Alto,\n\n{{RSVP_LINKS}}\n\nThank you,\nChoir Management");
+
+    // Leaves the section intact when neither key is supplied in this render pass.
+    expect(renderCommunicationTemplate(canonicalTemplate, "Ada Alto", {})).toBe(
+      "Hi Ada Alto,\n\n{{RSVP_LINKS}}\n\n### Event details\n\n{eventInternalDetails}\n\nThank you,\nChoir Management",
+    );
+
+    // Inline placeholder without a heading still substitutes normally.
+    expect(
+      renderCommunicationTemplate("Notes: {eventInternalDetails}", "Ada Alto", {
+        eventDetails: "",
+      }),
+    ).toBe("Notes: ");
+  });
+
   it("renders organization logo placeholder with image, fallback text, or plain text for SMS", () => {
     expect(
       renderOrganizationLogoPlaceholder({

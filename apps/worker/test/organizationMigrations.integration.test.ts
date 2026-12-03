@@ -285,6 +285,66 @@ const populatedUpgrades = [
       expect(plan.detail).toContain("idx_recognition_listings_status_pub");
     },
   },
+  {
+    version: 157,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      // Seed rows matching the pre-v157 built-in templates (including updated_at != created_at from v70).
+      sql.exec(
+        `UPDATE communication_templates
+         SET title = 'Rehearsal Reminder',
+             subject = 'Rehearsal reminder: {eventTitle}',
+             content_markdown = ?,
+             updated_at = '2099-01-01T00:00:00.000Z'
+         WHERE id = '5f0ca4a5-7e4c-4e1a-9a1c-000000000005'`,
+        "Hi {recipientName},\n\n## Rehearsal reminder\n\n- **Rehearsal:** {eventTitle}\n- **Date and time:** {eventDate}\n- **Location:** {eventLocation}\n\nPlease confirm whether you can attend.\n\n{{RSVP_LINKS}}\n\nThank you,\nChoir Management",
+      );
+      sql.exec(
+        `UPDATE communication_templates
+         SET title = 'Event RSVP Follow-up',
+             subject = 'RSVP needed: {eventTitle}',
+             content_markdown = ?,
+             updated_at = '2099-01-01T00:00:00.000Z'
+         WHERE id = '5f0ca4a5-7e4c-4e1a-9a1c-000000000015'`,
+        "Hi {recipientName},\n\n## Your RSVP is still needed\n\n- **Event:** {eventTitle}\n- **Date and time:** {eventDate}\n- **Location:** {eventLocation}\n\nPlease let us know whether you can attend.\n\n{{RSVP_LINKS}}\n\nThank you,\nChoir Management",
+      );
+      sql.exec(
+        `UPDATE communication_templates
+         SET title = 'Performance Reminder',
+             subject = 'Custom performance reminder',
+             content_markdown = 'Custom org performance copy',
+             updated_at = '2099-01-01T00:00:00.000Z'
+         WHERE id = '5f0ca4a5-7e4c-4e1a-9a1c-000000000006'`,
+      );
+
+      upgrade();
+
+      const readTemplate = (id: string) =>
+        sql
+          .exec<{ readonly contentMarkdown: string; readonly subject: string }>(
+            `SELECT content_markdown AS contentMarkdown, subject
+             FROM communication_templates WHERE id = ?`,
+            id,
+          )
+          .one();
+
+      expect(readTemplate("5f0ca4a5-7e4c-4e1a-9a1c-000000000005").contentMarkdown).toContain(
+        "### Event details\n\n{eventInternalDetails}",
+      );
+      expect(readTemplate("5f0ca4a5-7e4c-4e1a-9a1c-000000000015").contentMarkdown).toContain(
+        "### Event details\n\n{eventInternalDetails}",
+      );
+      expect(readTemplate("5f0ca4a5-7e4c-4e1a-9a1c-000000000004").contentMarkdown).toContain(
+        "### Event details\n\n{eventInternalDetails}",
+      );
+      expect(readTemplate("5f0ca4a5-7e4c-4e1a-9a1c-000000000019").contentMarkdown).toContain(
+        "### Event details\n\n{eventInternalDetails}",
+      );
+      expect(readTemplate("5f0ca4a5-7e4c-4e1a-9a1c-000000000006")).toEqual({
+        contentMarkdown: "Custom org performance copy",
+        subject: "Custom performance reminder",
+      });
+    },
+  },
 ];
 
 afterEach(async () => {

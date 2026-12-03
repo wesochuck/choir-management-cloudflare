@@ -142,7 +142,7 @@ export function useCommunicationComposer({
   const [channel, setChannel] = useState<CommunicationChannel>("Email");
   const [contentMarkdown, setContentMarkdown] = useState(
     initialNav.rsvpRequest
-      ? "Hello {recipientName},\n\nPlease let us know whether you can attend {eventTitle}.\n\n{{RSVP_LINKS}}\n\nThank you!"
+      ? "Hello {recipientName},\n\nPlease let us know whether you can attend {eventTitle}.\n\n{{RSVP_LINKS}}\n\n### Event details\n\n{eventInternalDetails}\n\nThank you!"
       : "",
   );
   const [subject, setSubject] = useState(initialNav.rsvpRequest ? "Please RSVP: {eventTitle}" : "");

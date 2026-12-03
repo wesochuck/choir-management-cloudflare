@@ -113,6 +113,7 @@ export async function deliverScheduledEventCommunication(
     eventCallTime: formatClockTime12Hour(scheduled.event.callTime),
     eventDate: eventDateFormatted,
     eventDetails: scheduled.event.details,
+    eventInternalDetails: scheduled.event.details,
     eventLocation: formatCommunicationEventLocation(locationInput),
     eventTitle: scheduled.event.title,
     eventType: scheduled.event.type,

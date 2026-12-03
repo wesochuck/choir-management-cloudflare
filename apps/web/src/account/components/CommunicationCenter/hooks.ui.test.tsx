@@ -179,6 +179,7 @@ describe("useCommunicationCenterController filters", () => {
       expect(result.current.channel).toBe("Email");
       expect(result.current.subject).toBe("Please RSVP: {eventTitle}");
       expect(result.current.contentMarkdown).toContain("{{RSVP_LINKS}}");
+      expect(result.current.contentMarkdown).toContain("{eventInternalDetails}");
       act(() => {
         result.current.openNewMessage();
       });

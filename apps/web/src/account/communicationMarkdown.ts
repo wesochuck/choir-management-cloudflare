@@ -220,7 +220,7 @@ export function communicationPreviewValues(
       : "Loading Organization timezone…"
     : SAMPLE_COMMUNICATION_EVENT_DATE;
   const eventLocation = resolvePreviewEventLocation(event, options?.venues);
-  const eventDetails = previewText(event?.details, "Event details will appear here.");
+  const eventInternalDetails = previewText(event?.details, "Internal details will appear here.");
   const setlist = formatCommunicationSetList(event?.setList);
 
   const recipientNameValues = communicationRecipientNamePlaceholderKeys.reduce<
@@ -243,7 +243,8 @@ export function communicationPreviewValues(
     "{eventDate}": eventDate,
     "{eventLocation}": eventLocation,
     "{eventCallTime}": formatPreviewTime(event?.callTime ?? ""),
-    "{eventDetails}": eventDetails,
+    "{eventInternalDetails}": eventInternalDetails,
+    "{eventDetails}": eventInternalDetails,
     "{setlist}": setlist,
     "{ticketQuantity}": "2",
     "{ticketAmount}": "$25.00",

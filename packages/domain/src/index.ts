@@ -285,6 +285,7 @@ export {
 } from "./contactImport";
 export {
   RSVP_LINKS_PLACEHOLDER,
+  communicationEventInternalDetailsPlaceholderKeys,
   communicationRecipientNamePlaceholderKeys,
   communicationPlaceholderDefinitions,
   determineCommunicationPlaceholderContext,

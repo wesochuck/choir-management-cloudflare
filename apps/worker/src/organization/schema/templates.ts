@@ -53,7 +53,7 @@ const rsvpSystemCommunicationTemplates = [
   {
     channel: "Email",
     contentMarkdown:
-      "Hi {recipientName},\n\n## Please RSVP for {eventTitle}\n\n- **Date and time:** {eventDate}\n- **Location:** {eventLocation}\n- **Event type:** {eventType}\n\n{{RSVP_LINKS}}\n\n### Event details\n\n{eventDetails}",
+      "Hi {recipientName},\n\n## Please RSVP for {eventTitle}\n\n- **Date and time:** {eventDate}\n- **Location:** {eventLocation}\n- **Event type:** {eventType}\n\n{{RSVP_LINKS}}\n\n### Event details\n\n{eventInternalDetails}",
     id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000004",
     subject: "Please RSVP: {eventTitle}",
     title: "Event RSVP Invitation",
@@ -61,7 +61,7 @@ const rsvpSystemCommunicationTemplates = [
   {
     channel: "Email",
     contentMarkdown:
-      "Hi {recipientName},\n\n## Rehearsal reminder\n\n- **Rehearsal:** {eventTitle}\n- **Date and time:** {eventDate}\n- **Location:** {eventLocation}\n\nPlease confirm whether you can attend.\n\n{{RSVP_LINKS}}\n\nThank you,\nChoir Management",
+      "Hi {recipientName},\n\n## Rehearsal reminder\n\n- **Rehearsal:** {eventTitle}\n- **Date and time:** {eventDate}\n- **Location:** {eventLocation}\n\nPlease confirm whether you can attend.\n\n{{RSVP_LINKS}}\n\n### Event details\n\n{eventInternalDetails}\n\nThank you,\nChoir Management",
     id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000005",
     subject: "Rehearsal reminder: {eventTitle}",
     title: "Rehearsal Reminder",
@@ -72,7 +72,7 @@ const scheduledEventSystemCommunicationTemplates = [
   {
     channel: "Email",
     contentMarkdown:
-      "Hi {recipientName},\n\n## Your RSVP is still needed\n\n- **Event:** {eventTitle}\n- **Date and time:** {eventDate}\n- **Location:** {eventLocation}\n\nPlease let us know whether you can attend.\n\n{{RSVP_LINKS}}\n\nThank you,\nChoir Management",
+      "Hi {recipientName},\n\n## Your RSVP is still needed\n\n- **Event:** {eventTitle}\n- **Date and time:** {eventDate}\n- **Location:** {eventLocation}\n\nPlease let us know whether you can attend.\n\n{{RSVP_LINKS}}\n\n### Event details\n\n{eventInternalDetails}\n\nThank you,\nChoir Management",
     id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000015",
     subject: "RSVP needed: {eventTitle}",
     title: "Event RSVP Follow-up",
@@ -88,7 +88,7 @@ const scheduledEventSystemCommunicationTemplates = [
   {
     channel: "Email",
     contentMarkdown:
-      "Hi {recipientName},\n\n## Event reminder: {eventTitle}\n\n- **Date and time:** {eventDate}\n- **Location:** {eventLocation}\n\n### Event details\n\n{eventDetails}\n\nThank you,\nChoir Management",
+      "Hi {recipientName},\n\n## Event reminder: {eventTitle}\n\n- **Date and time:** {eventDate}\n- **Location:** {eventLocation}\n\n### Event details\n\n{eventInternalDetails}\n\nThank you,\nChoir Management",
     id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000019",
     subject: "Event reminder: {eventTitle}",
     title: "Other Event Reminder",
@@ -147,7 +147,7 @@ const playerSystemCommunicationTemplates = [
   {
     channel: "Email",
     contentMarkdown:
-      "Hi {recipientName},\n\n## Performance reminder: {eventTitle}\n\n- **Call time:** {eventCallTime}\n- **Performance:** {eventDate}\n- **Location:** {eventLocation}\n\n{{RSVP_LINKS}}\n\n### Set list\n\n{setlist}\n\n### Practice materials\n\n{{PLAYER_LINK}}\n\nThank you,\nChoir Management",
+      "Hi {recipientName},\n\n## Performance reminder: {eventTitle}\n\n- **Call time:** {eventCallTime}\n- **Performance:** {eventDate}\n- **Location:** {eventLocation}\n\n{{RSVP_LINKS}}\n\n### Event details\n\n{eventInternalDetails}\n\n### Set list\n\n{setlist}\n\n### Practice materials\n\n{{PLAYER_LINK}}\n\nThank you,\nChoir Management",
     id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000006",
     subject: "Performance reminder: {eventTitle}",
     title: "Performance Reminder",
@@ -324,6 +324,68 @@ export function refreshUnmodifiedBundleTicketCommunicationTemplates(sql: SqlStor
     previousBundleTicketConfirmationTemplate.subject,
     previousBundleTicketConfirmationTemplate.contentMarkdown,
   );
+}
+
+const previousEventReminderTemplates = [
+  {
+    contentMarkdown:
+      "Hi {recipientName},\n\n## Please RSVP for {eventTitle}\n\n- **Date and time:** {eventDate}\n- **Location:** {eventLocation}\n- **Event type:** {eventType}\n\n{{RSVP_LINKS}}\n\n### Event details\n\n{eventDetails}",
+    id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000004",
+    subject: "Please RSVP: {eventTitle}",
+    title: "Event RSVP Invitation",
+  },
+  {
+    contentMarkdown:
+      "Hi {recipientName},\n\n## Rehearsal reminder\n\n- **Rehearsal:** {eventTitle}\n- **Date and time:** {eventDate}\n- **Location:** {eventLocation}\n\nPlease confirm whether you can attend.\n\n{{RSVP_LINKS}}\n\nThank you,\nChoir Management",
+    id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000005",
+    subject: "Rehearsal reminder: {eventTitle}",
+    title: "Rehearsal Reminder",
+  },
+  {
+    contentMarkdown:
+      "Hi {recipientName},\n\n## Your RSVP is still needed\n\n- **Event:** {eventTitle}\n- **Date and time:** {eventDate}\n- **Location:** {eventLocation}\n\nPlease let us know whether you can attend.\n\n{{RSVP_LINKS}}\n\nThank you,\nChoir Management",
+    id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000015",
+    subject: "RSVP needed: {eventTitle}",
+    title: "Event RSVP Follow-up",
+  },
+  {
+    contentMarkdown:
+      "Hi {recipientName},\n\n## Event reminder: {eventTitle}\n\n- **Date and time:** {eventDate}\n- **Location:** {eventLocation}\n\n### Event details\n\n{eventDetails}\n\nThank you,\nChoir Management",
+    id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000019",
+    subject: "Event reminder: {eventTitle}",
+    title: "Other Event Reminder",
+  },
+  {
+    contentMarkdown:
+      "Hi {recipientName},\n\n## Performance reminder: {eventTitle}\n\n- **Call time:** {eventCallTime}\n- **Performance:** {eventDate}\n- **Location:** {eventLocation}\n\n{{RSVP_LINKS}}\n\n### Set list\n\n{setlist}\n\n### Practice materials\n\n{{PLAYER_LINK}}\n\nThank you,\nChoir Management",
+    id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000006",
+    subject: "Performance reminder: {eventTitle}",
+    title: "Performance Reminder",
+  },
+] as const;
+
+export function refreshUnmodifiedEventReminderCommunicationTemplates(sql: SqlStorage): void {
+  const now = new Date().toISOString();
+  for (const previous of previousEventReminderTemplates) {
+    const template = getSystemCommunicationTemplateDefault(previous.id);
+    if (!template) continue;
+    sql.exec(
+      `UPDATE communication_templates
+       SET title = ?, channel = ?, subject = ?, content_markdown = ?, updated_at = ?
+       WHERE id = ? AND is_system = 1 AND channel = 'Email'
+         AND (updated_at = created_at OR
+           (title = ? AND subject = ? AND content_markdown = ?))`,
+      template.title,
+      template.channel,
+      template.subject,
+      template.contentMarkdown,
+      now,
+      template.id,
+      previous.title,
+      previous.subject,
+      previous.contentMarkdown,
+    );
+  }
 }
 
 export function seedCheckoutReminderTemplates(sql: SqlStorage): void {

@@ -19,6 +19,7 @@ import {
 import { refreshUnmodifiedTicketRefundTemplates } from "../ticketMessageTemplates";
 import {
   refreshUnmodifiedBundleTicketCommunicationTemplates,
+  refreshUnmodifiedEventReminderCommunicationTemplates,
   refreshUnmodifiedSystemCommunicationTemplates,
   seedAuditionSystemCommunicationTemplates,
   seedPlayerSystemCommunicationTemplates,
@@ -2729,6 +2730,12 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
       `CREATE INDEX idx_recognition_listing_gifts_listing
        ON donation_recognition_listing_gifts(listing_id)`,
     ],
+  },
+  {
+    version: 157,
+    apply: refreshUnmodifiedEventReminderCommunicationTemplates,
+    // Updates built-in member event/RSVP reminder templates to include {eventInternalDetails} while preserving customized templates.
+    statements: [],
   },
 ] as const;
 

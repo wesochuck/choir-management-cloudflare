@@ -5,7 +5,7 @@ current Communication Center stores templates per Organization and renders these
 when a message is delivered:
 
 `{recipientName}`, `{eventTitle}`, `{eventType}`, `{eventDate}`, `{eventLocation}`,
-`{eventCallTime}`, `{eventDetails}`, `{setlist}`, `{ticketQuantity}`, `{ticketAmount}`,
+`{eventCallTime}`, `{eventInternalDetails}`, `{setlist}`, `{ticketQuantity}`, `{ticketAmount}`,
 `{ticketBundleName}`, `{{RSVP_LINKS}}`, `{{PLAYER_LINK}}`, and `{{TICKET_LINK}}`.
 
 Attendance reports additionally support `{attendanceRate}`, `{presentCount}`, `{totalCount}`,
@@ -13,7 +13,8 @@ Attendance reports additionally support `{attendanceRate}`, `{presentCount}`, `{
 
 Existing saved content may use `{singerName}` or `{buyerName}` (with either single or double
 braces); both remain supported recipient-name aliases. New and reset system templates use
-`{recipientName}`.
+`{recipientName}`. Existing saved content using `{eventDetails}` remains supported as an alias for
+`{eventInternalDetails}`.
 
 Audition system templates additionally support `{auditionDate}`, `{auditionTime}`,
 `{auditionDateTime}`, and `{auditionLocation}`.

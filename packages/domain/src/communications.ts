@@ -1,4 +1,7 @@
-import { communicationRecipientNamePlaceholderKeys } from "./communicationPlaceholders";
+import {
+  communicationEventInternalDetailsPlaceholderKeys,
+  communicationRecipientNamePlaceholderKeys,
+} from "./communicationPlaceholders";
 
 export type CommunicationChannel = "Both" | "Email" | "SMS";
 export type DeliveryChannel = "email" | "sms";
@@ -275,6 +278,15 @@ export function formatCommunicationCalendarDate(value: string): string {
   }).format(date);
 }
 
+function stripEmptyEventDetailsSection(template: string): string {
+  const replaced = template.replace(
+    /(?:^|\n)#{1,6}[ \t]+(?:Event|Internal) details[ \t]*\n+[ \t]*\{\{?(?:eventInternalDetails|eventDetails)\}?\}[ \t]*(?=\n|$)/gi,
+    "\n",
+  );
+  if (replaced === template) return template;
+  return replaced.replace(/\n{3,}/g, "\n\n").trim();
+}
+
 export function renderCommunicationTemplate(
   template: string,
   recipientName: string,
@@ -291,8 +303,22 @@ export function renderCommunicationTemplate(
   for (const key of communicationRecipientNamePlaceholderKeys) {
     replacements[key] = recipientName;
   }
+  const hasEventInternalDetails = communicationEventInternalDetailsPlaceholderKeys.some((key) =>
+    Object.prototype.hasOwnProperty.call(values, key),
+  );
+  let eventInternalDetailsValue = "";
+  if (hasEventInternalDetails) {
+    eventInternalDetailsValue = values.eventInternalDetails ?? values.eventDetails ?? "";
+    for (const key of communicationEventInternalDetailsPlaceholderKeys) {
+      replacements[key] = eventInternalDetailsValue;
+    }
+  }
+  const sourceTemplate =
+    hasEventInternalDetails && eventInternalDetailsValue.trim() === ""
+      ? stripEmptyEventDetailsSection(template)
+      : template;
   return replaceBoundedPattern(
-    template,
+    sourceTemplate,
     /\{\{([^{}]+)\}\}|\{([^{}]+)\}/g,
     (match) => {
       const name = match[1] ?? match[2];

@@ -540,4 +540,147 @@ describe("Event reminder rendered Communications history (#172)", () => {
     expect(sentEmails[0]?.text).toContain("- Adeste Fideles\n- God Rest You Merry, Gentlemen");
     expect(sentEmails[0]?.text).not.toContain("{setlist}");
   });
+
+  it("includes internal event details in automated roster reminders and omits the heading when blank", async () => {
+    const alphaStub = stores.get(stores.idFromName("organization-alpha"));
+    const now = new Date().toISOString();
+    const memberProfileId = crypto.randomUUID();
+    const memberUserId = crypto.randomUUID();
+    const nowMs = Date.now();
+    const rehearsalWithDetailsId = crypto.randomUUID();
+    const rehearsalWithDetailsJobId = crypto.randomUUID();
+    const rehearsalWithoutDetailsId = crypto.randomUUID();
+    const rehearsalWithoutDetailsJobId = crypto.randomUUID();
+
+    await database.batch([
+      database
+        .prepare(
+          `INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt, twoFactorEnabled)
+           VALUES (?, 'Taylor Tenor', 'taylor@example.test', 1, ?, ?, 0)`,
+        )
+        .bind(memberUserId, nowMs, nowMs),
+      database
+        .prepare(
+          `INSERT INTO member (id, organizationId, userId, role, profileId, createdAt)
+           VALUES (?, 'organization-alpha', ?, 'member', ?, ?)`,
+        )
+        .bind(crypto.randomUUID(), memberUserId, memberProfileId, nowMs),
+    ]);
+
+    await runInDurableObject<OrganizationStore, null>(alphaStub, (_instance, state) => {
+      state.storage.sql.exec(
+        `INSERT INTO profiles (id, display_name, phone, voice_part, global_status,
+           show_in_directory, receive_rehearsal_reminders, created_at, updated_at)
+         VALUES (?, 'Taylor Tenor', '+15550000001', 'T1', 'Active', 1, 1, ?, ?)`,
+        memberProfileId,
+        now,
+        now,
+      );
+      for (const [id, title, details, jobId] of [
+        [
+          rehearsalWithDetailsId,
+          "Dress Rehearsal",
+          "Enter via north stage door. Bring black folders.",
+          rehearsalWithDetailsJobId,
+        ],
+        [rehearsalWithoutDetailsId, "Sectional Rehearsal", "", rehearsalWithoutDetailsJobId],
+      ] as const) {
+        state.storage.sql.exec(
+          `INSERT INTO events (id, title, type, starts_at, details, created_at, updated_at)
+           VALUES (?, ?, 'Rehearsal', ?, ?, ?, ?)`,
+          id,
+          title,
+          futureIsoDate({ days: 2 }),
+          details,
+          now,
+          now,
+        );
+        state.storage.sql.exec(
+          `INSERT INTO event_rosters (event_id, profile_id, rsvp, attendance, created_at, updated_at)
+           VALUES (?, ?, 'Yes', 'Pending', ?, ?)`,
+          id,
+          memberProfileId,
+          now,
+          now,
+        );
+        state.storage.sql.exec(
+          `INSERT INTO scheduled_job_outbox (job_id, kind, idempotency_key, due_at, created_at)
+           VALUES (?, 'event_reminder', ?, ?, ?)`,
+          jobId,
+          `event-reminder:organization-alpha:${id}`,
+          now,
+          now,
+        );
+      }
+      return null;
+    });
+
+    const batch = createMessageBatch("choir-management-jobs-local", [
+      {
+        attempts: 1,
+        body: {
+          attempt: 1,
+          idempotencyKey: `event-reminder:organization-alpha:${rehearsalWithDetailsId}`,
+          jobId: rehearsalWithDetailsJobId,
+          kind: "event_reminder",
+          organizationId: "organization-alpha",
+          version: 1,
+        } satisfies DeliveryJob,
+        id: `reminder-${rehearsalWithDetailsJobId}`,
+        timestamp: new Date(),
+      },
+      {
+        attempts: 1,
+        body: {
+          attempt: 1,
+          idempotencyKey: `event-reminder:organization-alpha:${rehearsalWithoutDetailsId}`,
+          jobId: rehearsalWithoutDetailsJobId,
+          kind: "event_reminder",
+          organizationId: "organization-alpha",
+          version: 1,
+        } satisfies DeliveryJob,
+        id: `reminder-${rehearsalWithoutDetailsJobId}`,
+        timestamp: new Date(),
+      },
+    ]);
+    await processDeliveryBatch(batch, {
+      CONTROL_DB: database,
+      EXTERNAL_EFFECTS_MODE: "fake",
+      ORGANIZATION_FILES: organizationFiles,
+      ORGANIZATION_STORE: stores,
+      PRODUCT_BASE_DOMAIN: env.PRODUCT_BASE_DOMAIN,
+      SIGNED_LINK_SECRET: env.SIGNED_LINK_SECRET,
+    });
+    expect(await getQueueResult(batch, createExecutionContext())).toMatchObject({
+      explicitAcks: [
+        `reminder-${rehearsalWithDetailsJobId}`,
+        `reminder-${rehearsalWithoutDetailsJobId}`,
+      ],
+    });
+
+    const messages = await runInDurableObject<
+      OrganizationStore,
+      readonly { readonly contentMarkdown: string; readonly subject: string }[]
+    >(alphaStub, (_instance, state) =>
+      state.storage.sql
+        .exec<{ readonly contentMarkdown: string; readonly subject: string }>(
+          `SELECT subject, content_markdown AS contentMarkdown
+           FROM communication_messages
+           WHERE automation_json IS NOT NULL
+           ORDER BY subject ASC`,
+        )
+        .toArray(),
+    );
+
+    const withDetails = messages.find((m) => m.subject.includes("Dress Rehearsal"));
+    const withoutDetails = messages.find((m) => m.subject.includes("Sectional Rehearsal"));
+    expect(withDetails?.contentMarkdown).toContain(
+      "### Event details\n\nEnter via north stage door. Bring black folders.",
+    );
+    expect(withDetails?.contentMarkdown).not.toContain("{eventInternalDetails}");
+    expect(withDetails?.contentMarkdown).not.toContain("{eventDetails}");
+    expect(withoutDetails?.contentMarkdown).not.toContain("### Event details");
+    expect(withoutDetails?.contentMarkdown).not.toContain("{eventInternalDetails}");
+    expect(withoutDetails?.contentMarkdown).not.toContain("{eventDetails}");
+  });
 });
