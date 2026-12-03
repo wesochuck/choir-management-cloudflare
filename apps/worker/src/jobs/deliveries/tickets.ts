@@ -1,5 +1,7 @@
+import type { z } from "zod";
 import { walletApiKey } from "../../payments/ticketWallet";
 import { withDefaultTicketDoorsOpenTime } from "../../organization/ticketMessageTemplates";
+import { escapeMarkdown } from "../../organization/ticketSaleAlerts";
 import { formatCommunicationEventDate, renderCommunicationTemplate } from "@choir/domain";
 import { deliverOrganizationCommunication } from "../../communications/provider";
 import { invokeOrganizationRpc, organizationStoreStub } from "../../organization/rpc/client";
@@ -21,6 +23,141 @@ function money(cents: number, currency: string): string {
     currency: currency.toUpperCase(),
     style: "currency",
   }).format(cents / 100);
+}
+
+function formatDoorsOpenTime(doorsOpenTime: string): string {
+  const trimmed = doorsOpenTime.trim();
+  if (!trimmed) return "";
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(trimmed);
+  if (!match) return trimmed;
+  const hour = Number(match[1]);
+  const minutes = match[2] ?? "00";
+  return `${String(hour % 12 || 12)}:${minutes} ${hour >= 12 ? "PM" : "AM"}`;
+}
+
+export function buildGiftBuyerConfirmationEmail(notification: {
+  readonly amountPaidCents: number;
+  readonly buyerName: string;
+  readonly currency: string;
+  readonly doorsOpenTime: string;
+  readonly eventLocation: string;
+  readonly eventStartsAt: string;
+  readonly eventTitle: string;
+  readonly giftMessage: string;
+  readonly giftMode: "email" | "share";
+  readonly quantity: number;
+  readonly recipientEmail: string;
+  readonly recipientName: string;
+  readonly timezone: string;
+  readonly venueAddress: string;
+  readonly venueName: string;
+}): {
+  readonly contentMarkdown: string;
+  readonly orderLinkLabel: string;
+  readonly subject: string;
+} {
+  const recipientDisplay = notification.recipientName.trim() || "your recipient";
+  const deliverySummary =
+    notification.giftMode === "email"
+      ? notification.recipientEmail.trim()
+        ? `Emailed to ${escapeMarkdown(notification.recipientEmail.trim())}`
+        : "Emailed to recipient"
+      : "Shareable gift link (ready to copy on your order page)";
+  const venue = notification.venueName.trim() || notification.eventLocation.trim();
+  const detailLines = [
+    `- **Gift for:** ${escapeMarkdown(recipientDisplay)}`,
+    `- **Delivery:** ${deliverySummary}`,
+    `- **Event:** ${escapeMarkdown(notification.eventTitle)}`,
+    `- **Date:** ${formatCommunicationEventDate(notification.eventStartsAt, notification.timezone)}`,
+    ...(notification.doorsOpenTime
+      ? [`- **Doors open:** ${escapeMarkdown(formatDoorsOpenTime(notification.doorsOpenTime))}`]
+      : []),
+    ...(venue ? [`- **Venue:** ${escapeMarkdown(venue)}`] : []),
+    ...(notification.venueAddress.trim()
+      ? [`- **Address:** ${escapeMarkdown(notification.venueAddress.trim())}`]
+      : []),
+    `- **Tickets:** ${String(notification.quantity)}`,
+    `- **Total paid:** ${money(notification.amountPaidCents, notification.currency)}`,
+  ];
+  const messageSection = notification.giftMessage.trim()
+    ? `**Your gift message:** ${escapeMarkdown(notification.giftMessage.trim())}`
+    : null;
+  const deliveryNote =
+    notification.giftMode === "share"
+      ? `Open your gift order page to copy and share the private gift link with ${escapeMarkdown(recipientDisplay)}. They won't see the price.`
+      : `We've emailed ${escapeMarkdown(recipientDisplay)} their gift tickets separately without showing the price.`;
+  const orderLinkLabel =
+    notification.giftMode === "share" ? "View gift order & share link" : "View gift order receipt";
+  const sections = [
+    `Hi ${escapeMarkdown(notification.buyerName)},`,
+    "## Your gift ticket order is confirmed",
+    detailLines.join("\n"),
+    ...(messageSection ? [messageSection] : []),
+    deliveryNote,
+    "{{TICKET_ORDER_LINK}}",
+    "Keep this receipt for your records.",
+  ];
+  return {
+    contentMarkdown: sections.join("\n\n"),
+    orderLinkLabel,
+    subject: `Gift ticket receipt: ${notification.eventTitle.replace(/[\r\n]/g, " ")}`,
+  };
+}
+
+function resolveTicketNotificationContent(
+  notification: z.infer<typeof ticketNotificationJobSchema>,
+  templateValues: Readonly<Record<string, string>>,
+  walletEnabled: boolean,
+): {
+  readonly orderLinkLabel: string | undefined;
+  readonly subject: string;
+  readonly templatedContent: string;
+} {
+  if (notification.kind === "confirmation" && notification.giftMode !== null) {
+    const giftEmail = buildGiftBuyerConfirmationEmail({
+      amountPaidCents: notification.amountPaidCents,
+      buyerName: notification.buyerName,
+      currency: notification.currency,
+      doorsOpenTime: notification.doorsOpenTime,
+      eventLocation: notification.eventLocation,
+      eventStartsAt: notification.eventStartsAt,
+      eventTitle: notification.eventTitle,
+      giftMessage: notification.giftMessage,
+      giftMode: notification.giftMode,
+      quantity: notification.quantity,
+      recipientEmail: notification.recipientEmail,
+      recipientName: notification.recipientName,
+      timezone: notification.timezone,
+      venueAddress: notification.venueAddress,
+      venueName: notification.venueName,
+    });
+    return {
+      orderLinkLabel: giftEmail.orderLinkLabel,
+      subject: giftEmail.subject,
+      templatedContent: giftEmail.contentMarkdown,
+    };
+  }
+  const renderedContent = renderCommunicationTemplate(
+    withDefaultTicketDoorsOpenTime(
+      notification.contentMarkdown,
+      notification.kind,
+      notification.doorsOpenTime,
+    ),
+    notification.buyerName,
+    templateValues,
+  );
+  return {
+    orderLinkLabel: undefined,
+    subject: renderCommunicationTemplate(
+      notification.subject,
+      notification.buyerName,
+      templateValues,
+    ),
+    templatedContent: addTicketWalletHint(
+      renderedContent,
+      notification.kind === "confirmation" && walletEnabled,
+    ),
+  };
 }
 
 export async function deliverTicketNotificationJob(
@@ -76,18 +213,14 @@ export async function deliverTicketNotificationJob(
     venueAddress: notification.data.venueAddress,
     venueName: notification.data.venueName,
   };
-  const renderedContent = renderCommunicationTemplate(
-    withDefaultTicketDoorsOpenTime(
-      notification.data.contentMarkdown,
-      notification.data.kind,
-      notification.data.doorsOpenTime,
-    ),
-    notification.data.buyerName,
+  const {
+    orderLinkLabel,
+    subject: renderedSubject,
+    templatedContent,
+  } = resolveTicketNotificationContent(
+    notification.data,
     templateValues,
-  );
-  const templatedContent = addTicketWalletHint(
-    renderedContent,
-    notification.data.kind === "confirmation" && Boolean(walletApiKey(env)),
+    Boolean(walletApiKey(env)),
   );
   const contentWithTicketLink = await renderTicketLinks(
     env,
@@ -96,6 +229,9 @@ export async function deliverTicketNotificationJob(
     notification.data.purchaseId,
     notification.data.eventStartsAt,
     notification.data.kind === "refund",
+    undefined,
+    undefined,
+    orderLinkLabel,
   );
   const discountSummary = notification.data.discountCode
     ? [
@@ -120,14 +256,12 @@ export async function deliverTicketNotificationJob(
   ]);
   const origin = await deliveryOrigin(env, job.organizationId, { unsubscribeUrl: null });
   const logoUrl = branding.logoFileId ? `${origin}/api/public/logo` : null;
-  const renderedSubject = renderCommunicationTemplate(
-    notification.data.subject,
-    notification.data.buyerName,
-    templateValues,
-  );
   const safeBody =
-    renderSafeTicketSnapshotContent(templatedContent, notification.data.kind === "refund") +
-    discountSummary;
+    renderSafeTicketSnapshotContent(
+      templatedContent,
+      notification.data.kind === "refund",
+      orderLinkLabel,
+    ) + discountSummary;
   const result = await deliverOrganizationCommunication(env, {
     channel: "email",
     contentMarkdown: contentWithTicketLink + discountSummary,

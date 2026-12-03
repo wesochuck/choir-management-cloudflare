@@ -252,10 +252,14 @@ export function readTicketNotificationJobFromStore(
       readonly eventStartsAt: string;
       readonly eventTitle: string;
       readonly feeCents: number;
+      readonly giftMessage: string;
+      readonly giftMode: "email" | "share" | null;
       readonly id: string;
       readonly kind: "confirmation" | "reminder" | "refund";
       readonly purchaseId: string;
       readonly quantity: number;
+      readonly recipientEmail: string;
+      readonly recipientName: string;
       readonly originalSubtotalCents: number;
       readonly refundDate: string | null;
       readonly purchaseStatus: string;
@@ -287,6 +291,10 @@ export function readTicketNotificationJobFromStore(
         p.discount_amount_cents AS discountAmountCents,
         p.discounted_subtotal_cents AS discountedSubtotalCents,
         p.fee_cents AS feeCents,
+        p.gift_mode AS giftMode,
+        p.recipient_name AS recipientName,
+        p.recipient_email AS recipientEmail,
+        p.gift_message AS giftMessage,
         p.currency, p.bundle_title AS bundleTitle, p.event_timezone AS timezone,
         COALESCE(e.starts_at,
           (SELECT MAX(bundle_event.starts_at)

@@ -169,14 +169,12 @@
 
   .ticket-receipt-graphic {
     overflow: hidden;
-    margin: calc(var(--spacing-lg) * -1) calc(var(--spacing-lg) * -1) var(--spacing-md);
-    border-radius: var(--radius-card) var(--radius-card) 0 0;
-    border-bottom: 1px solid var(--color-border);
+    margin: 0;
+    border-radius: var(--radius-md);
     background: var(--color-surface);
   }
 
   .ticket-receipt-graphic.is-loading {
-    border-bottom: none;
     margin: 0;
   }
 
@@ -185,7 +183,7 @@
     width: 100%;
     height: auto;
     max-height: 22rem;
-    object-fit: contain;
+    object-fit: cover;
   }
 
   .ticket-receipt-actions {

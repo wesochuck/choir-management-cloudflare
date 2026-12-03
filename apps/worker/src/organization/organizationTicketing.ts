@@ -45,6 +45,16 @@ interface ActorContext {
   readonly requestId: string;
 }
 
+function parsePublicTicketPurchase(raw: unknown) {
+  const parsed = publicTicketPurchaseSchema.parse(raw);
+  if (parsed.giftMode !== "email" && parsed.recipientEmail !== undefined) {
+    const sanitized = { ...parsed };
+    delete sanitized.recipientEmail;
+    return sanitized;
+  }
+  return parsed;
+}
+
 function purchaseEndsAt(purchase: {
   readonly eventStartsAt: string;
   readonly includedEvents: readonly { readonly startsAt: string }[];
@@ -239,7 +249,7 @@ export async function createPublicTicketCheckout(
       }
       return {
         checkoutMode: pendingPurchase.checkoutMode === "free" ? ("free" as const) : checkoutMode,
-        purchase: publicTicketPurchaseSchema.parse(pendingPurchase),
+        purchase: parsePublicTicketPurchase(pendingPurchase),
         successToken,
         url: successUrl.href,
       };
@@ -325,7 +335,7 @@ export async function createPublicTicketCheckout(
         });
         return {
           checkoutMode,
-          purchase: publicTicketPurchaseSchema.parse(pendingPurchase),
+          purchase: parsePublicTicketPurchase(pendingPurchase),
           successToken,
           url: existingSession.url,
         };
@@ -411,7 +421,7 @@ export async function createPublicTicketCheckout(
     const purchase = organizationTicketOrderSchema.parse(await attachedResponse.json());
     return {
       checkoutMode,
-      purchase: publicTicketPurchaseSchema.parse(purchase),
+      purchase: parsePublicTicketPurchase(purchase),
       successToken,
       url: stripeSession.url,
     };
@@ -485,7 +495,7 @@ export async function createPublicTicketCheckout(
   url.searchParams.set("token", successToken);
   return {
     checkoutMode: purchase.checkoutMode,
-    purchase: publicTicketPurchaseSchema.parse(purchase),
+    purchase: parsePublicTicketPurchase(purchase),
     successToken,
     url: url.href,
   };
@@ -510,7 +520,7 @@ export async function readPublicTicketPurchase(
     const code = await storeErrorCode(response, "ticket_order_unavailable");
     throw new TicketingError(code, response.status, "The ticket order could not be loaded.");
   }
-  const purchase = publicTicketPurchaseSchema.parse(await response.json());
+  const purchase = parsePublicTicketPurchase(await response.json());
   if (purchase.status !== "paid") {
     return { ...purchase, scanToken: null };
   }

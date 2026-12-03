@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   publicTicketPurchaseResponseSchema,
+  recipientTicketSchema,
   ticketCheckoutRequestSchema,
   ticketBundleSchema,
 } from "./index";
@@ -193,4 +194,90 @@ it("limits gifts to single concerts and requires an address only for email deliv
       gift,
     }).success,
   ).toBe(false);
+});
+
+describe("gift receipt and recipient ticket contracts", () => {
+  it("parses current and legacy recipientTicketSchema payloads without price fields", () => {
+    const legacyPayload = {
+      sender: "Wes Buyer",
+      message: "Happy holidays!",
+      title: "2026 Christmas Concert",
+      startsAt: "2026-12-13T20:00:00Z",
+      timezone: "America/New_York",
+      venue: "Fairfield Christian Church",
+      quantity: 2,
+      scanToken: "signed.scan.token",
+      walletAvailable: true,
+      canClaim: true,
+    };
+    const legacy = recipientTicketSchema.parse(legacyPayload);
+    expect(legacy.purchaseId).toBeUndefined();
+    expect(legacy.eventId).toBeUndefined();
+    expect(legacy.recipientName).toBeUndefined();
+    expect(legacy.doorsOpenTime).toBe("");
+    expect(legacy.venueName).toBe("");
+    expect(legacy.venueAddress).toBe("");
+    expect(legacy.location).toBe("");
+
+    const full = recipientTicketSchema.parse({
+      ...legacyPayload,
+      purchaseId: "11111111-1111-4111-8111-111111111111",
+      eventId: "22222222-2222-4222-8222-222222222222",
+      recipientName: "Alex Recipient",
+      doorsOpenTime: "14:30",
+      venueName: "Fairfield Christian Church",
+      venueAddress: "1965 N Columbus St, Lancaster, OH 43130",
+      location: "Main Sanctuary",
+    });
+    expect(full.purchaseId).toBe("11111111-1111-4111-8111-111111111111");
+    expect(full.eventId).toBe("22222222-2222-4222-8222-222222222222");
+    expect(full.recipientName).toBe("Alex Recipient");
+    expect(full.doorsOpenTime).toBe("14:30");
+    expect(full.venueAddress).toBe("1965 N Columbus St, Lancaster, OH 43130");
+
+    expect(
+      recipientTicketSchema.safeParse({ ...legacyPayload, purchaseId: "not-a-uuid" }).success,
+    ).toBe(false);
+    expect(
+      recipientTicketSchema.safeParse({ ...legacyPayload, doorsOpenTime: "14:30:00" }).success,
+    ).toBe(false);
+  });
+
+  it("parses optional gift details on publicTicketPurchaseResponseSchema", () => {
+    const base = {
+      amountPaidCents: 2000,
+      buyerName: "Wes Buyer",
+      checkoutMode: "stripe" as const,
+      currency: "usd" as const,
+      eventId: "11111111-1111-4111-8111-111111111111",
+      eventStartsAt: "2026-12-13T20:00:00Z",
+      eventTitle: "2026 Christmas Concert",
+      feeCents: 100,
+      id: "22222222-2222-4222-8222-222222222222",
+      quantity: 1,
+      requestId: "33333333-3333-4333-8333-333333333333",
+      scanToken: "signed.scan.token",
+      status: "paid" as const,
+      timezone: "America/New_York",
+      unitPriceCents: 1900,
+    };
+
+    const parsed = publicTicketPurchaseResponseSchema.parse({
+      ...base,
+      giftMode: "email",
+      recipientName: "Alex Recipient",
+      recipientEmail: "alex@example.test",
+      giftMessage: "Enjoy the concert!",
+    });
+    expect(parsed.giftMode).toBe("email");
+    expect(parsed.recipientName).toBe("Alex Recipient");
+    expect(parsed.recipientEmail).toBe("alex@example.test");
+    expect(parsed.giftMessage).toBe("Enjoy the concert!");
+
+    const omitted = publicTicketPurchaseResponseSchema.parse(base);
+    expect(omitted.giftMode).toBeUndefined();
+    expect(omitted.recipientName).toBeUndefined();
+    expect(omitted.recipientEmail).toBeUndefined();
+    expect(omitted.giftMessage).toBeUndefined();
+  });
 });

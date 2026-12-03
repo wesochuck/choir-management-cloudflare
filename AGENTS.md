@@ -51,6 +51,19 @@ documentation before changing hosted resources.
 - Preserve quality, size, security, isolation, accessibility, and migration gates. Follow the web
   design system and keep eyebrow kickers out (`npm run check:no-eyebrows`).
 
+## Help for major projects
+
+When planning a major feature or a substantial change to a user workflow, identify who will use it,
+where they will look for help, and which in-app guides need to be added or revised. Include those
+guides in the project's acceptance criteria and deliver them with the feature. This also applies to
+backend changes that alter what users do or see. For a public workflow, put any instructions a
+signed-out user needs on the public screen itself.
+
+Before marking the project complete, verify that each affected audience can find the guidance from
+the relevant screen and follow it through the current UI. Report which guides changed and how they
+were checked. Follow the
+[web Help Center authoring instructions](apps/web/AGENTS.md#help-center-authoring).
+
 ## Git and verification
 
 Check Git status before editing. Preserve unrelated changes and untracked files. Use destructive Git

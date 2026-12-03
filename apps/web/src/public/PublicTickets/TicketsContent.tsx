@@ -18,6 +18,7 @@ function TicketOrderPage({ projection }: { projection: PublishedOrganizationProj
   if (fragment.has("gift") || fragment.has("claim"))
     return (
       <TicketGift
+        projection={projection}
         verify={fragment.has("claim")}
         token={fragment.get("claim") ?? fragment.get("gift") ?? ""}
       />

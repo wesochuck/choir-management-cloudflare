@@ -67,13 +67,20 @@ async function readRecipientTicket(
     return context.json({ code: "gift_unavailable", message: "This gift is unavailable." }, 404);
   return context.json(
     recipientTicketSchema.parse({
+      purchaseId: order.id,
+      eventId: order.eventId,
       sender: gift.sender,
+      recipientName: gift.recipientName,
       title: order.eventTitle,
       startsAt: order.eventStartsAt,
+      doorsOpenTime: order.doorsOpenTime,
       timezone: order.timezone,
       quantity: order.quantity,
       message: gift.message,
       venue: order.venueName || order.location,
+      venueName: order.venueName,
+      venueAddress: order.venueAddress,
+      location: order.location,
       scanToken: order.scanToken,
       walletAvailable: Boolean(walletApiKey(context.env)),
       canClaim: gift.mode === "share" && !gift.email,

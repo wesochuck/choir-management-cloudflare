@@ -118,6 +118,38 @@ These instructions inherit the repository root `AGENTS.md` and apply under `apps
 - Use the exact product language in `CONTEXT.md`: Organization, Organization Profile, Organization
   Membership, Platform Administrator, and On Break in the UI; use `Idle` in storage, API, and CSV.
 
+## Help Center authoring
+
+1. Start in the affected workspace and walk through the task as its intended user. Extend an
+   existing guide when the task belongs there. Add a guide when the workflow needs its own entry
+   point. Write the prerequisites, visible control labels, steps, expected result, and recovery from
+   common problems. Distinguish what members, administrators, and other affected roles can do.
+2. Update [the help index](src/account/help/indexMeta.ts) with the guide's stable slug, audience,
+   category, applicable module, and words users will search for. Map the actual screen in
+   `routePatterns`, including the query key and value when a tab has its own workflow. Search uses
+   the title, summary, and keywords. Include important terms from the steps in that metadata.
+3. Write the sections in the matching [content file](src/account/help/content/) using the existing
+   `HelpArticle` structure. If you add a content file, include its articles in
+   [the content registry](src/account/help/content/index.ts). Use registered feature IDs for
+   Organization actions and declare the audience and module on direct route links when applicable.
+   Add related guides the reader can use and define new product terms in
+   [the glossary](src/account/help/content/glossary.ts). Use [project terminology](../../CONTEXT.md)
+   and the existing `{performer}` and `{part}` placeholders for Organization-specific labels.
+4. Use **Open help** on the feature screen, search for the task in the Help Center, and follow its
+   action links through to the expected screen or tab. Check the affected roles and disabled-module
+   behavior. Add a focused route-match, search, or UI assertion when the change introduces a new
+   entry point or visibility rule.
+
+Run the content and component checks from the repository root.
+
+```sh
+npm run test:unit -- apps/web/src/account/help/integrity.test.ts
+npm run test:ui -- apps/web/src/account/components/HelpCenter/HelpCenter.ui.test.tsx
+```
+
+For changes to help navigation or presentation, also run `npm run test:e2e -- help-center.spec.ts`
+and check keyboard interaction and a narrow viewport.
+
 ## Styling
 
 - Tailwind CSS v4 is imported from `apps/web/src/main.css` and coexists with layered BEM component

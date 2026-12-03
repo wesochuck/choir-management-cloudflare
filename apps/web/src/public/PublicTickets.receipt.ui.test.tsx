@@ -6,6 +6,7 @@ import type * as AuthApiModule from "../api";
 import { AuthApiError, getPublicTicketConfirmationSettings, getPublicTicketPurchase } from "../api";
 import { checkoutProjection } from "./PublicTickets.ui.fixture";
 import { TicketReceipt } from "./PublicTickets";
+import { TicketGift } from "./PublicTickets/receipt/TicketGift";
 
 vi.mock("../api", async (importOriginal) => {
   const actual = await importOriginal<typeof AuthApiModule>();
@@ -1133,5 +1134,180 @@ describe("TicketReceipt", () => {
     expect(
       within(passCard).queryByText("9f8e7d6c-5b4a-3210-fedc-ba9876543210"),
     ).not.toBeInTheDocument();
+  });
+
+  it("renders a gift buyer confirmation view for emailed gifts without attendee QR, print, or wallet actions", async () => {
+    vi.mocked(getPublicTicketPurchase).mockResolvedValueOnce({
+      ...baseSampleReceipt,
+      doorsOpenTime: "14:30",
+      giftMessage: "Happy holidays!",
+      giftMode: "email",
+      id: "2dbbce42-49ca-4246-9eb5-fd2b9f350061",
+      recipientEmail: "alex@example.test",
+      recipientName: "Alex Recipient",
+      scanToken: "gift-scan-token",
+      status: "paid",
+      walletAvailable: true,
+    });
+
+    render(<TicketReceipt token="gift-buyer-token" projection={checkoutProjection(2000, 3000)} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+
+    expect(screen.getByText("Gift sent")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Your gift is on its way." })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: /Your tickets are ready/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("article", { name: "Ticket admission credential" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Print \/ Save as PDF/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add to Wallet" })).not.toBeInTheDocument();
+
+    const giftCard = screen.getByRole("article", { name: "Gift order details" });
+    expect(within(giftCard).getByText("Alex Recipient")).toBeInTheDocument();
+    expect(within(giftCard).getByText("Emailed to alex@example.test")).toBeInTheDocument();
+    expect(within(giftCard).getByText("Happy holidays!")).toBeInTheDocument();
+    expect(within(giftCard).getByText("fd2b9f350061")).toBeInTheDocument();
+    expect(
+      within(giftCard).getByText(/Admission requires the recipient's gift ticket/),
+    ).toBeInTheDocument();
+  });
+
+  it("renders share link copy and open-gift-ticket actions for self-shared gift buyers", async () => {
+    const giftUrl = "https://lmc.musicsite.org/tickets/order/success#gift=private-gift-token";
+    vi.mocked(getPublicTicketPurchase).mockResolvedValueOnce({
+      ...baseSampleReceipt,
+      giftMessage: "See you there!",
+      giftMode: "share",
+      giftUrl,
+      recipientName: "Jamie Guest",
+      scanToken: "gift-scan-token",
+      status: "paid",
+      walletAvailable: true,
+    });
+
+    render(<TicketReceipt token="share-buyer-token" projection={checkoutProjection(2000, 3000)} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+
+    expect(screen.getByText("Gift ready to share")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Your gift is ready to share." }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add to Wallet" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Print \/ Save as PDF/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Private gift link")).toHaveValue(giftUrl);
+    expect(screen.getByRole("button", { name: "Copy gift link" })).toBeInTheDocument();
+    const openLink = screen.getByRole("link", { name: "Open gift ticket" });
+    expect(openLink).toHaveAttribute("href", giftUrl);
+    expect(openLink).toHaveAttribute("target", "_blank");
+  });
+});
+
+describe("TicketGift", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-01T12:00:00Z"));
+    vi.mocked(getPublicTicketConfirmationSettings).mockResolvedValue({
+      admissionInstructions: "Present this ticket at the venue entrance.",
+      pendingMessage: "Processing.",
+      qrCodeInstructions: "Show this QR code.",
+      successMessage: "Enjoy the concert.",
+      willCallInstructions: "Bring photo ID for Will Call.",
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("renders the gift recipient page using the full admission ticket layout without prices", async () => {
+    const projection = checkoutProjection(2000, 3000);
+    const eventId =
+      projection.payload.performances[0]?.id ?? "11111111-1111-4111-8111-111111111111";
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          purchaseId: "2dbbce42-49ca-4246-9eb5-fd2b9f350061",
+          eventId,
+          sender: "Wes Buyer",
+          recipientName: "Alex Recipient",
+          message: "Enjoy the holiday concert!",
+          title: "2026 Christmas Concert",
+          startsAt: "2026-12-13T20:00:00Z",
+          doorsOpenTime: "14:30",
+          timezone: "America/New_York",
+          venue: "Fairfield Christian Church",
+          venueName: "Fairfield Christian Church",
+          venueAddress: "1965 N Columbus St, Lancaster, OH 43130",
+          location: "",
+          quantity: 2,
+          scanToken: "recipient-scan-token",
+          walletAvailable: true,
+          canClaim: true,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+    const printSpy = vi.spyOn(window, "print").mockImplementation(() => undefined);
+
+    try {
+      render(<TicketGift projection={projection} token="gift-recipient-token" verify={false} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/public/tickets/gift",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ action: "read", token: "gift-recipient-token" }),
+        }),
+      );
+      expect(screen.getByText("Gift ticket")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: "Your gift tickets are ready." }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("View tickets")).not.toBeInTheDocument();
+      expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
+
+      const ticketCard = screen.getByRole("article", { name: "Gift ticket admission credential" });
+      expect(within(ticketCard).getByText("Gift admission ticket")).toBeInTheDocument();
+      expect(within(ticketCard).getByText("2026 Christmas Concert")).toBeInTheDocument();
+      expect(within(ticketCard).getByText("Admits 2")).toBeInTheDocument();
+      expect(within(ticketCard).getByText("2:30 PM")).toBeInTheDocument();
+      expect(within(ticketCard).getByText("3:00 PM")).toBeInTheDocument();
+      expect(within(ticketCard).getByText("Fairfield Christian Church")).toBeInTheDocument();
+      expect(
+        within(ticketCard).getByText("1965 N Columbus St, Lancaster, OH 43130"),
+      ).toBeInTheDocument();
+      expect(within(ticketCard).getByText("fd2b9f350061")).toBeInTheDocument();
+      expect(within(ticketCard).getByText(/Gift from Wes Buyer/)).toBeInTheDocument();
+      expect(within(ticketCard).getByText("Alex Recipient")).toBeInTheDocument();
+      expect(
+        within(ticketCard).getByText("Present this ticket at the venue entrance."),
+      ).toBeInTheDocument();
+
+      expect(screen.getByText("Enjoy the holiday concert!")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Add to Wallet" })).toBeInTheDocument();
+      expect(screen.getByLabelText("Email for ticket recovery")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Find my tickets" })).toHaveAttribute(
+        "href",
+        "/tickets#find-tickets",
+      );
+
+      const printButtons = screen.getAllByRole("button", { name: /Print \/ Save as PDF/ });
+      expect(printButtons.length).toBeGreaterThanOrEqual(1);
+      printButtons[0]?.click();
+      expect(printSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      printSpy.mockRestore();
+      fetchMock.mockRestore();
+    }
   });
 });

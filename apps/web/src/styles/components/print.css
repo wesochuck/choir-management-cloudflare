@@ -354,8 +354,9 @@
 
     /* 7. Ticket Passes, Receipts & Orders (Consolidated from ticket-credentials.css)
      * When printing ticket credentials, only the admission card should print.
-     * The order status and purchase summary hero are hidden. */
-    .ticket-confirmation-hero {
+     * The order status and purchase summary hero are hidden except on gift buyer receipts. */
+    .ticket-confirmation-section:not(.ticket-confirmation-section--gift-buyer)
+      .ticket-confirmation-hero {
       display: none !important;
     }
 

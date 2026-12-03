@@ -73,6 +73,7 @@ export function purchaseResult(row: TicketPurchaseRow) {
   return {
     ...(row.giftMode
       ? {
+          giftMessage: row.giftMessage,
           giftMode: row.giftMode,
           recipientEmail: row.recipientEmail,
           recipientName: row.recipientName,

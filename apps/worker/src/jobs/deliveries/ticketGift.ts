@@ -44,7 +44,7 @@ export async function deliverTicketGift(env: JobConsumerEnv, job: DeliveryJob) {
   const contentMarkdown = verifying
     ? `Confirm this address for future ticket recovery.\n\n[Verify email](${url})`
     : [
-        `You have ${String(gift.quantity)} concert tickets from ${escapeMarkdown(gift.sender)}.`,
+        `You have ${String(gift.quantity)} concert ${gift.quantity === 1 ? "ticket" : "tickets"} from ${escapeMarkdown(gift.sender)}.`,
         escapeMarkdown(gift.title),
         formatCommunicationEventDate(gift.startsAt, gift.timezone),
         escapeMarkdown(gift.venue),

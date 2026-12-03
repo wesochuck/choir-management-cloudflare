@@ -85,3 +85,51 @@ for (const theme of ["light", "dark"] as const) {
     expect(accessibilityResults.violations).toEqual([]);
   });
 }
+
+test("member help omits unavailable related guides and offers the center on unmatched pages", async ({
+  page,
+}) => {
+  await installOrganizationApi(page, {
+    role: "member",
+    modules: ["roster", "events", "practice_player", "music_library"],
+  });
+  await page.goto("/practice");
+  await page.getByRole("button", { name: "Open help" }).click();
+  const drawer = page.locator(".sheet--help");
+  await expect(
+    drawer.getByRole("heading", { name: "Practice Player, Digital Scores & Offline Copies" }),
+  ).toBeVisible();
+  await expect(
+    drawer.getByRole("link", { name: "Music Library, Digital Scores & Set Lists" }),
+  ).toHaveCount(0);
+  await page.goto("/help");
+  await page.getByRole("button", { name: "Open help" }).click();
+  await expect(drawer.getByText("Browse all available guides", { exact: false })).toBeVisible();
+  await expect(
+    drawer.getByRole("heading", { name: /Getting started for Organization Administrators/ }),
+  ).toHaveCount(0);
+});
+
+test("searches for the Help Center and gift workflow in the command palette", async ({ page }) => {
+  await installOrganizationApi(page, { role: "administrator", strict: false });
+  await page.route("**/api/organization/search?**", (route) =>
+    fulfillJson(route, { results: [], requestId: "11111111-1111-4111-8111-111111111111" }),
+  );
+  await page.goto("/admin/seating");
+  await expect(page.getByRole("button", { name: "Open help" })).toBeVisible();
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Command Palette" });
+  const search = palette.getByRole("combobox");
+  await search.fill("Help Center");
+  await expect(palette.getByText("Help Center", { exact: true })).toBeVisible();
+  await search.fill("ticket gifting");
+  await palette
+    .getByText("Help: Payments, Ticketing, Donations & Season Dues", { exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Help a buyer give tickets and a recipient claim them" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Review donor names for a program" }),
+  ).toBeVisible();
+});

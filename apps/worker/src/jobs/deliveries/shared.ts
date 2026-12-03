@@ -72,6 +72,15 @@ export const ticketNotificationJobSchema = z.object({
   eventStartsAt: z.iso.datetime(),
   eventTitle: z.string().min(1).max(500),
   feeCents: z.number().int().nonnegative().default(0),
+  giftMessage: z
+    .string()
+    .max(500)
+    .nullish()
+    .transform((value) => value ?? ""),
+  giftMode: z
+    .enum(["email", "share"])
+    .nullish()
+    .transform((value) => value ?? null),
   id: z.uuid(),
   amountPaidCents: z.number().int().nonnegative(),
   bundleEvents: z
@@ -92,6 +101,16 @@ export const ticketNotificationJobSchema = z.object({
   kind: z.enum(["confirmation", "reminder", "refund"]),
   purchaseId: z.uuid(),
   quantity: z.number().int().positive(),
+  recipientEmail: z
+    .string()
+    .max(320)
+    .nullish()
+    .transform((value) => value ?? ""),
+  recipientName: z
+    .string()
+    .max(200)
+    .nullish()
+    .transform((value) => value ?? ""),
   originalSubtotalCents: z.number().int().nonnegative().default(0),
   refundDate: z.iso.datetime().nullable(),
   status: z.enum(["queued", "processing", "suppressed"]),
@@ -537,6 +556,7 @@ export async function renderTicketLinks(
   isRefund = false,
   canonicalOrigin?: string | null,
   maxLength = DEFAULT_COMMUNICATION_RENDER_BODY_LIMIT,
+  orderLinkLabel?: string,
 ): Promise<string> {
   if (
     !ticketLinkPlaceholderPattern.test(content) &&
@@ -565,7 +585,7 @@ export async function renderTicketLinks(
     ticketLinksPlaceholderReplacementPattern,
     (match) =>
       isRefund || /order/i.test(match[0])
-        ? `[View order details](${link})`
+        ? `[${orderLinkLabel ?? "View order details"}](${link})`
         : `[View ticket / QR code](${link})`,
     { field: "body", limit: maxLength },
   );
@@ -600,10 +620,14 @@ export function renderEventTicketLink(
   );
 }
 
-export function renderSafeTicketSnapshotContent(content: string, isRefund = false): string {
+export function renderSafeTicketSnapshotContent(
+  content: string,
+  isRefund = false,
+  orderLinkLabel?: string,
+): string {
   return content.replace(ticketLinksPlaceholderReplacementPattern, (placeholder) =>
     isRefund || /order/i.test(placeholder)
-      ? "[View order details](#)"
+      ? `[${orderLinkLabel ?? "View order details"}](#)`
       : "[View ticket / QR code](#)",
   );
 }

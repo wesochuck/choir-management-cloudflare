@@ -1,30 +1,61 @@
 import type { PublicTicketReceipt, TicketConfirmationSettings } from "@choir/contracts";
 import { DEFAULT_TICKET_CONFIRMATION_SETTINGS, getRefundedAmountCents, money } from "../shared";
 
-function getReceiptHeading(status: PublicTicketReceipt["status"]): string {
-  switch (status) {
+function getReceiptBadgeLabel(purchase: PublicTicketReceipt): string {
+  if (purchase.status === "paid") {
+    if (purchase.giftMode === "email") return "Gift sent";
+    if (purchase.giftMode === "share") return "Gift ready to share";
+    return "Purchase complete";
+  }
+  return purchase.status === "pending" ? "Processing" : "Expired";
+}
+
+function getReceiptHeading(purchase: PublicTicketReceipt): string {
+  switch (purchase.status) {
     case "pending":
-      return "Ticket order processing";
+      return purchase.giftMode ? "Gift order processing" : "Ticket order processing";
     case "paid":
+      if (purchase.giftMode === "email") return "Your gift is on its way.";
+      if (purchase.giftMode === "share") return "Your gift is ready to share.";
       return "You're all set. Your tickets are ready.";
     case "refunded":
       return "Refund complete";
     case "expired":
-      return "Ticket order expired";
+      return purchase.giftMode ? "Gift order expired" : "Ticket order expired";
   }
 }
 
+function getPaidGiftReceiptMessage(purchase: PublicTicketReceipt): string {
+  const recipient = purchase.recipientName?.trim() ?? "";
+  if (purchase.giftMode === "email") {
+    const email = purchase.recipientEmail?.trim() ?? "";
+    if (recipient && email) {
+      return `We've emailed ${recipient}'s tickets to ${email} without showing the price. Your purchase receipt is on its way to your inbox.`;
+    }
+    if (recipient) {
+      return `We've emailed ${recipient}'s tickets separately without showing the price. Your purchase receipt is on its way to your inbox.`;
+    }
+    return "We've emailed the gift tickets separately without showing the price. Your purchase receipt is on its way to your inbox.";
+  }
+  const recipientLabel = recipient.length > 0 ? recipient : "your recipient";
+  return `Share the private gift link with ${recipientLabel} whenever you're ready. They won't see the price. Your purchase receipt is on its way to your inbox.`;
+}
+
 function getReceiptMessage(
-  status: PublicTicketReceipt["status"],
+  purchase: PublicTicketReceipt,
   settings: TicketConfirmationSettings,
 ): string {
-  switch (status) {
+  switch (purchase.status) {
     case "pending":
       return settings.pendingMessage;
     case "paid":
-      return "Keep this page or save a PDF. Your confirmation email includes a link back to your ticket.";
+      return purchase.giftMode
+        ? getPaidGiftReceiptMessage(purchase)
+        : "Keep this page or save a PDF. Your confirmation email includes a link back to your ticket.";
     case "refunded":
-      return "Your ticket order has been refunded.";
+      return purchase.giftMode
+        ? "Your gift ticket order has been refunded."
+        : "Your ticket order has been refunded.";
     case "expired":
       return "This ticket order has expired because payment was not completed.";
   }
@@ -84,6 +115,7 @@ export function TicketReceiptStatus({
     const isPaid = purchase.status === "paid";
     const customSuccessMessage =
       isPaid &&
+      !purchase.giftMode &&
       settings.successMessage &&
       settings.successMessage !== DEFAULT_TICKET_CONFIRMATION_SETTINGS.successMessage
         ? settings.successMessage
@@ -116,11 +148,11 @@ export function TicketReceiptStatus({
               <path d="m9 12 2 2 4-4" />
             </svg>
           ) : null}
-          {isPaid ? "Purchase complete" : purchase.status === "pending" ? "Processing" : "Expired"}
+          {getReceiptBadgeLabel(purchase)}
         </div>
-        <h1 className="ticket-confirmation-hero__title">{getReceiptHeading(purchase.status)}</h1>
+        <h1 className="ticket-confirmation-hero__title">{getReceiptHeading(purchase)}</h1>
         <p className="ticket-confirmation-hero__description">
-          {getReceiptMessage(purchase.status, settings)}
+          {getReceiptMessage(purchase, settings)}
         </p>
         {customSuccessMessage ? (
           <p className="ticket-confirmation-hero__custom-message">{customSuccessMessage}</p>
@@ -135,8 +167,8 @@ export function TicketReceiptStatus({
         <RefundedTicketGraphic />
       </div>
       <div className="ticket-refund-status__content">
-        <h1 id="ticket-refund-status-heading">{getReceiptHeading(purchase.status)}</h1>
-        <p>{getReceiptMessage(purchase.status, settings)}</p>
+        <h1 id="ticket-refund-status-heading">{getReceiptHeading(purchase)}</h1>
+        <p>{getReceiptMessage(purchase, settings)}</p>
         <p className="ticket-refund-status__amount">
           <span>Refunded amount</span>
           <strong>{money(getRefundedAmountCents(purchase))}</strong>

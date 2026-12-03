@@ -271,6 +271,10 @@ describe("Organization ticketing lifecycle", () => {
     expect(receipt.id).toBe(first.purchase.id);
     expect(receipt.scanToken).toBeTruthy();
     expect(receipt.walletAvailable).toBe(false);
+    expect(receipt.giftMode).toBe("share");
+    expect(receipt.recipientName).toBe("Concert Guest");
+    expect(receipt.giftMessage).toBe("Enjoy the show!");
+    expect(receipt.recipientEmail).toBeUndefined();
     const giftToken = new URLSearchParams(new URL(receipt.giftUrl ?? "").hash.slice(1)).get("gift");
     if (!giftToken) throw new Error("Missing gift link");
     const giftStore = stores.get(stores.idFromName("organization-alpha"));
@@ -287,6 +291,9 @@ describe("Organization ticketing lifecycle", () => {
     expect(giftResponse.status).toBe(200);
     const recipient = await giftResponse.json();
     expect(recipient).toMatchObject({
+      purchaseId: receipt.id,
+      eventId: receipt.eventId,
+      recipientName: "Concert Guest",
       message: "Enjoy the show!",
       scanToken: receipt.scanToken,
       canClaim: true,
@@ -311,6 +318,17 @@ describe("Organization ticketing lifecycle", () => {
     });
     expect((await postGift({ action: "verify", token: verifyToken })).status).toBe(200);
     expect((await postGift({ action: "verify", token: verifyToken })).status).toBe(404);
+    const receiptAfterClaim = publicTicketPurchaseResponseSchema.parse(
+      await (
+        await exports.default.fetch(
+          api(
+            "tickets.example.test",
+            `/api/public/tickets/order?token=${encodeURIComponent(first.successToken)}`,
+          ),
+        )
+      ).json(),
+    );
+    expect(receiptAfterClaim.recipientEmail).toBeUndefined();
     const found = await giftStore.lookupUpcomingTicketsByEmail({
       clientKey: "gift",
       emailKey: "gift",
@@ -871,6 +889,25 @@ describe("Organization ticketing lifecycle", () => {
     expect(completeResponse.status).toBe(200);
     expect(await giftJobs()).toBe(1);
     await deliverQueuedTicketNotification("organization-alpha", "ticket_gift");
+    await deliverQueuedTicketNotification("organization-alpha", "ticket_notification");
+    const buyerGiftNotification = await runInDurableObject(stub, (_instance, state) =>
+      state.storage.sql
+        .exec<{ renderedSubject: string | null; renderedContentMarkdown: string | null }>(
+          `SELECT rendered_subject AS renderedSubject, rendered_content_markdown AS renderedContentMarkdown
+           FROM ticket_notifications
+           WHERE purchase_id = ? AND kind = 'confirmation'
+           LIMIT 1`,
+          pendingPurchaseId,
+        )
+        .toArray()
+        .at(0),
+    );
+    expect(buyerGiftNotification?.renderedSubject).toContain("Gift ticket receipt:");
+    expect(buyerGiftNotification?.renderedContentMarkdown).toContain(
+      "[View gift order receipt](#)",
+    );
+    expect(buyerGiftNotification?.renderedContentMarkdown).not.toContain("View ticket / QR code");
+    expect(buyerGiftNotification?.renderedContentMarkdown).not.toContain("WalletWallet");
 
     const paidReceiptRes = await exports.default.fetch(
       api(
@@ -881,6 +918,10 @@ describe("Organization ticketing lifecycle", () => {
     expect(paidReceiptRes.status).toBe(200);
     const paidReceipt = publicTicketPurchaseResponseSchema.parse(await paidReceiptRes.json());
     expect(paidReceipt.status).toBe("paid");
+    expect(paidReceipt.giftMode).toBe("email");
+    expect(paidReceipt.recipientName).toBe("Concert Guest");
+    expect(paidReceipt.recipientEmail).toBe("concert@example.test");
+    expect(paidReceipt.giftMessage).toBe("Enjoy!");
     expect(typeof paidReceipt.scanToken === "string" && paidReceipt.scanToken.length > 0).toBe(
       true,
     );

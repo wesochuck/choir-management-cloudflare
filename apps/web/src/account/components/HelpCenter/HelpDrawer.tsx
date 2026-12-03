@@ -1,7 +1,11 @@
 import { Sheet } from "@choir/ui";
 import { useMemo, useState } from "react";
-import { allHelpArticles, helpArticleBySlug } from "../../help/content";
-import { matchContextualHelpArticles, searchHelpArticles } from "../../help/contextMatcher";
+import { helpArticleBySlug } from "../../help/content";
+import {
+  isArticleVisibleToViewer,
+  matchContextualHelpArticles,
+  searchHelpArticles,
+} from "../../help/contextMatcher";
 import { helpArticleIndex } from "../../help/indexMeta";
 import { interpolateHelpText } from "../../help/terminology";
 import type { HelpViewerContext } from "../../help/types";
@@ -39,12 +43,14 @@ export function HelpDrawer({
     [searchQuery, viewer],
   );
 
-  const activeSlug =
-    selectedSlug && helpArticleBySlug.has(selectedSlug)
-      ? selectedSlug
-      : (contextualMatches[0]?.slug ?? allHelpArticles[0]?.slug ?? null);
-
-  const activeArticle = activeSlug ? (helpArticleBySlug.get(activeSlug) ?? null) : null;
+  const selectedArticle = selectedSlug ? helpArticleBySlug.get(selectedSlug) : undefined;
+  const contextualSlug = contextualMatches[0]?.slug;
+  const activeArticle =
+    selectedArticle && isArticleVisibleToViewer(selectedArticle, viewer)
+      ? selectedArticle
+      : contextualSlug
+        ? helpArticleBySlug.get(contextualSlug)
+        : undefined;
 
   const navigateAndClose = (href: string) => {
     void onNavigate(href).then((allowed) => {
@@ -60,7 +66,8 @@ export function HelpDrawer({
 
     if (href.startsWith("/help/")) {
       const slug = decodeURIComponent(href.slice("/help/".length).split("#")[0] ?? "");
-      if (helpArticleBySlug.has(slug)) {
+      const article = helpArticleBySlug.get(slug);
+      if (article && isArticleVisibleToViewer(article, viewer)) {
         setSelectedSlug(slug);
         setSearchQuery("");
         return;

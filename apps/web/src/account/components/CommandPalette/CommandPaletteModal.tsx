@@ -35,6 +35,7 @@ const SEARCH_TIPS: readonly { readonly label: string; readonly prefix: string }[
 ];
 
 export function CommandPaletteModal({
+  helpViewer,
   isOwner,
   organizationContext,
   modules,
@@ -64,6 +65,7 @@ export function CommandPaletteModal({
     setQuery,
   } = useAdminSearch({
     hostname,
+    helpViewer,
     open,
     organizationContext,
     isOwner,

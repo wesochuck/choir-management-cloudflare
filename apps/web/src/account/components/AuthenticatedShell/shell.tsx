@@ -659,6 +659,7 @@ function AuthenticatedOrganizationShell({
         ) : null}
         {canAccessPalette ? (
           <CommandPaletteModal
+            helpViewer={helpViewerContext}
             isOwner={
               access.status === "ready" && (access.context.role === "owner" || platformAvailable)
             }

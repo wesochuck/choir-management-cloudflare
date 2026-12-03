@@ -1,4 +1,4 @@
-import { GiftShareLink } from "./TicketGift";
+import { GiftOrderSummaryCard } from "./TicketGift";
 import { TicketWalletButton } from "./TicketWalletButton";
 import { GoogleAdsTag } from "../../GoogleAdsTag";
 import { useEffect, useState } from "react";
@@ -15,35 +15,17 @@ import {
   getPublishedOrganizationProjection,
 } from "../../../api";
 import { mediaUrl } from "../../publicMedia";
-import { BundlePassCredentialCard, SingleTicketCredentialCard } from "./TicketCredentialCard";
+import {
+  BundlePassCredentialCard,
+  PrinterIcon,
+  SingleTicketCredentialCard,
+} from "./TicketCredentialCard";
 import { BundlePurchaseSummary, SingleTicketOrderSummary } from "./TicketOrderSummary";
 import { TicketReceiptStatus, TicketReceiptStatusNotice } from "./TicketReceiptStatus";
 import { TicketRefundOrderDetails, TicketRefundSummary } from "./TicketRefundDetails";
 
 const POLL_INTERVAL_MS = 2000;
 const POLL_TIMEOUT_MS = 45000;
-
-function PrinterIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      className="ticket-print-button__icon"
-      fill="none"
-      focusable="false"
-      height="18"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="2"
-      viewBox="0 0 24 24"
-      width="18"
-    >
-      <path d="M6 9V2h12v7" />
-      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
-      <path d="M6 14h12v8H6z" />
-    </svg>
-  );
-}
 
 function resolveWalletToken(purchase: PublicTicketReceipt, token: string): string | null {
   return purchase.walletAvailable && purchase.status === "paid" && purchase.scanToken
@@ -91,6 +73,70 @@ function TicketAdsConversion({
           : undefined
       }
     />
+  );
+}
+
+function TicketPrintActions({ variant }: { readonly variant: "desktop" | "mobile" }) {
+  return (
+    <div className={`ticket-confirmation-actions ticket-confirmation-actions--${variant} no-print`}>
+      <button
+        className="button button--primary ticket-print-button"
+        onClick={() => {
+          window.print();
+        }}
+        type="button"
+      >
+        <PrinterIcon />
+        Print / Save as PDF
+      </button>
+      <p className="ticket-print-helper">
+        Prints a one-page admission ticket, not the whole webpage.
+      </p>
+    </div>
+  );
+}
+
+function TicketReceiptCredentialColumn({
+  doorsOpenTime,
+  isGiftOrder,
+  nowMs,
+  purchase,
+  settings,
+  walletToken,
+}: {
+  readonly doorsOpenTime: string;
+  readonly isGiftOrder: boolean;
+  readonly nowMs: number;
+  readonly purchase: PublicTicketReceipt;
+  readonly settings: TicketConfirmationSettings;
+  readonly walletToken: string | null;
+}) {
+  if (isGiftOrder) {
+    return <GiftOrderSummaryCard doorsOpenTime={doorsOpenTime} purchase={purchase} />;
+  }
+  if (purchase.bundleId) {
+    return (
+      <BundlePassCredentialCard
+        nowMs={nowMs}
+        purchase={purchase}
+        settings={settings}
+        walletToken={walletToken}
+      />
+    );
+  }
+  return (
+    <>
+      <SingleTicketCredentialCard
+        doorsOpenTime={doorsOpenTime}
+        purchase={purchase}
+        settings={settings}
+      />
+      {walletToken && !isTicketEventPast(purchase.eventStartsAt, nowMs) ? (
+        <div className="ticket-confirmation-wallet no-print">
+          <TicketWalletButton eventId={purchase.eventId} token={walletToken} />
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -222,11 +268,17 @@ function TicketReceiptContent({
     purchase.doorsOpenTime.trim().length > 0
       ? purchase.doorsOpenTime
       : (matchedPerformance?.doorsOpenTime ?? "");
-  const walletToken = resolveWalletToken(purchase, token);
+  const isGiftOrder = Boolean(purchase.giftMode);
+  const walletToken = isGiftOrder ? null : resolveWalletToken(purchase, token);
 
   return (
-    <section className="public-section ticket-confirmation-section">
-      {purchase.giftUrl && <GiftShareLink url={purchase.giftUrl} />}
+    <section
+      className={
+        isGiftOrder
+          ? "public-section ticket-confirmation-section ticket-confirmation-section--gift-buyer"
+          : "public-section ticket-confirmation-section"
+      }
+    >
       <TicketAdsConversion purchase={purchase} projection={projection} />
       <div className="ticket-confirmation-layout">
         {/* Left Column (Desktop) / Header & Secondary Details (Mobile) */}
@@ -240,21 +292,7 @@ function TicketReceiptContent({
             />
           </div>
 
-          <div className="ticket-confirmation-actions ticket-confirmation-actions--desktop no-print">
-            <button
-              className="button button--primary ticket-print-button"
-              onClick={() => {
-                window.print();
-              }}
-              type="button"
-            >
-              <PrinterIcon />
-              Print / Save as PDF
-            </button>
-            <p className="ticket-print-helper">
-              Prints a one-page admission ticket, not the whole webpage.
-            </p>
-          </div>
+          {!isGiftOrder ? <TicketPrintActions variant="desktop" /> : null}
 
           {purchase.bundleId ? (
             <BundlePurchaseSummary
@@ -277,44 +315,17 @@ function TicketReceiptContent({
           </div>
         </div>
 
-        {/* Right Column (Desktop) / Primary Admission Focus (Mobile) / Dedicated Print Target */}
+        {/* Right Column (Desktop) / Primary Focus (Mobile) / Dedicated Print Target */}
         <div className="ticket-confirmation-ticket">
-          {purchase.bundleId ? (
-            <BundlePassCredentialCard
-              nowMs={nowMs}
-              purchase={purchase}
-              settings={settings}
-              walletToken={walletToken}
-            />
-          ) : (
-            <>
-              <SingleTicketCredentialCard
-                doorsOpenTime={doorsOpenTime}
-                purchase={purchase}
-                settings={settings}
-              />
-              {walletToken && !isTicketEventPast(purchase.eventStartsAt, nowMs) ? (
-                <TicketWalletButton eventId={purchase.eventId} token={walletToken} />
-              ) : null}
-            </>
-          )}
-
-          {/* Dedicated mobile print action immediately below the ticket card */}
-          <div className="ticket-confirmation-actions ticket-confirmation-actions--mobile no-print">
-            <button
-              className="button button--primary ticket-print-button"
-              onClick={() => {
-                window.print();
-              }}
-              type="button"
-            >
-              <PrinterIcon />
-              Print / Save as PDF
-            </button>
-            <p className="ticket-print-helper">
-              Prints a one-page admission ticket, not the whole webpage.
-            </p>
-          </div>
+          <TicketReceiptCredentialColumn
+            doorsOpenTime={doorsOpenTime}
+            isGiftOrder={isGiftOrder}
+            nowMs={nowMs}
+            purchase={purchase}
+            settings={settings}
+            walletToken={walletToken}
+          />
+          {!isGiftOrder ? <TicketPrintActions variant="mobile" /> : null}
         </div>
       </div>
     </section>

@@ -155,12 +155,19 @@ export const concertGiftSchema = z.discriminatedUnion("mode", [
   giftFields.extend({ mode: z.literal("share") }),
 ]);
 export const recipientTicketSchema = z.object({
+  purchaseId: z.uuid().optional(),
+  eventId: z.uuid().optional(),
   sender: z.string(),
+  recipientName: z.string().max(200).optional(),
   message: z.string(),
   title: z.string(),
   startsAt: z.iso.datetime(),
+  doorsOpenTime: z.string().max(5).default(""),
   timezone: z.string(),
   venue: z.string(),
+  venueName: z.string().default(""),
+  venueAddress: z.string().default(""),
+  location: z.string().default(""),
   quantity: z.number().int().positive(),
   scanToken: z.string().min(1).max(4096),
   walletAvailable: z.boolean(),
@@ -185,7 +192,10 @@ export const ticketPurchaseStatusSchema = z.enum(["pending", "paid", "refunded",
 export const ticketCheckoutModeSchema = z.enum(["fake", "free", "stripe"]);
 
 export const publicTicketPurchaseSchema = z.object({
+  giftMessage: z.string().max(500).optional(),
   giftMode: z.enum(["email", "share"]).optional(),
+  recipientEmail: z.string().max(320).optional(),
+  recipientName: z.string().max(200).optional(),
   amountPaidCents: z.number().int().nonnegative(),
   bundleId: z.uuid().nullable().default(null),
   bundleTitle: z.string().max(500).default(""),

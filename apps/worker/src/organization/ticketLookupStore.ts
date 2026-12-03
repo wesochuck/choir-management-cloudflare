@@ -11,7 +11,9 @@ const MAX_EMAIL_ORDERS = 20;
 interface PurchaseLookupRow extends Record<string, SqlStorageValue> {
   readonly bundleId: string | null;
   readonly bundleTitle: string;
+  readonly giftMode: "email" | "share" | null;
   readonly recipientMatch: number;
+  readonly recipientName: string;
   readonly buyerEmail: string;
   readonly buyerName: string;
   readonly eventId: string;
@@ -32,7 +34,9 @@ interface IncludedEventSummary {
 }
 
 export interface LookupTicketOrder {
+  readonly giftMode?: "email" | "share" | null;
   readonly recipientMatch?: boolean;
+  readonly recipientName?: string;
   readonly bundleTitle: string;
   readonly buyerName: string;
   readonly concertCount: number;
@@ -147,7 +151,9 @@ function buildLookupOrder(
   return {
     bundleTitle: row.bundleId ? row.bundleTitle.trim() : "",
     buyerName: row.buyerName,
+    giftMode: row.giftMode,
     recipientMatch: Boolean(row.recipientMatch),
+    recipientName: row.recipientName,
     concertCount: validEvents.length,
     eventTitle: row.eventTitle,
     id: row.id,
@@ -207,7 +213,9 @@ export function lookupUpcomingTicketsByEmail(
       `SELECT id, event_id AS eventId, event_title AS eventTitle, event_starts_at AS eventStartsAt,
               event_timezone AS timezone, bundle_id AS bundleId, bundle_title AS bundleTitle,
               included_events_json AS includedEventsJson, buyer_name AS buyerName,
-              buyer_email AS buyerEmail, quantity, normalized_buyer_email IS NOT ? AS recipientMatch
+              buyer_email AS buyerEmail, quantity,
+              gift_mode AS giftMode, recipient_name AS recipientName,
+              normalized_buyer_email IS NOT ? AS recipientMatch
        FROM ticket_purchases
        WHERE (status = 'paid' AND normalized_buyer_email = ?) OR (status='paid' AND gift_mode IS NOT NULL AND recipient_email=?)
        ORDER BY created_at DESC

@@ -120,6 +120,11 @@ export function SingleTicketOrderSummary({
       <p>
         Name on order: <strong>{purchase.buyerName}</strong>
       </p>
+      {purchase.giftMode && purchase.recipientName?.trim() ? (
+        <p>
+          Gift for: <strong>{purchase.recipientName}</strong>
+        </p>
+      ) : null}
       <p>
         Quantity: <strong>{purchase.quantity}</strong>
       </p>
@@ -152,6 +157,11 @@ export function BundlePurchaseSummary({
       <p>
         Name on order: <strong>{purchase.buyerName}</strong>
       </p>
+      {purchase.giftMode && purchase.recipientName?.trim() ? (
+        <p>
+          Gift for: <strong>{purchase.recipientName}</strong>
+        </p>
+      ) : null}
       <p>
         Quantity: <strong>{purchase.quantity}</strong>
       </p>

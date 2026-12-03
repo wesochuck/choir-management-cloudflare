@@ -4,6 +4,7 @@ import {
   ticketMessageTemplates,
   withDefaultTicketDoorsOpenTime,
 } from "../../organization/ticketMessageTemplates";
+import { buildGiftBuyerConfirmationEmail } from "./tickets";
 import {
   addTicketWalletHint,
   renderSafeTicketSnapshotContent,
@@ -102,5 +103,91 @@ describe("optional ticket doors-open details", () => {
         ],
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("gift buyer confirmation email", () => {
+  const baseGiftNotification = {
+    amountPaidCents: 2000,
+    buyerName: "Wes Buyer",
+    currency: "usd",
+    doorsOpenTime: "14:30",
+    eventLocation: "",
+    eventStartsAt: "2026-12-13T20:00:00Z",
+    eventTitle: "2026 Christmas Concert",
+    giftMessage: "Enjoy the show!",
+    quantity: 2,
+    recipientEmail: "alex@example.test",
+    recipientName: "Alex Recipient",
+    timezone: "America/New_York",
+    venueAddress: "1965 N Columbus St, Lancaster, OH 43130",
+    venueName: "Fairfield Christian Church",
+  };
+
+  it("formats emailed gift buyer receipts without attendee QR or wallet instructions", () => {
+    const email = buildGiftBuyerConfirmationEmail({
+      ...baseGiftNotification,
+      giftMode: "email",
+    });
+    expect(email.subject).toBe("Gift ticket receipt: 2026 Christmas Concert");
+    expect(email.orderLinkLabel).toBe("View gift order receipt");
+    expect(email.contentMarkdown).toContain("Hi Wes Buyer,");
+    expect(email.contentMarkdown).toContain("## Your gift ticket order is confirmed");
+    expect(email.contentMarkdown).toContain("- **Gift for:** Alex Recipient");
+    expect(email.contentMarkdown).toContain("- **Delivery:** Emailed to alex@example.test");
+    expect(email.contentMarkdown).toContain("- **Doors open:** 2:30 PM");
+    expect(email.contentMarkdown).toContain("**Your gift message:** Enjoy the show!");
+    expect(email.contentMarkdown).toContain("without showing the price");
+    expect(email.contentMarkdown).not.toContain("View ticket / QR code");
+    expect(email.contentMarkdown).not.toContain("We look forward to seeing you");
+
+    const snapshot = renderSafeTicketSnapshotContent(
+      addTicketWalletHint(email.contentMarkdown, false),
+      false,
+      email.orderLinkLabel,
+    );
+    expect(snapshot).toContain("[View gift order receipt](#)");
+    expect(snapshot).not.toContain("WalletWallet");
+  });
+
+  it("formats self-shared gift buyer receipts to point back to the order page without leaking recipient email", () => {
+    const email = buildGiftBuyerConfirmationEmail({
+      ...baseGiftNotification,
+      giftMode: "share",
+      recipientEmail: "private-claimed@example.test",
+    });
+    expect(email.subject).toBe("Gift ticket receipt: 2026 Christmas Concert");
+    expect(email.orderLinkLabel).toBe("View gift order & share link");
+    expect(email.contentMarkdown).toContain(
+      "- **Delivery:** Shareable gift link (ready to copy on your order page)",
+    );
+    expect(email.contentMarkdown).not.toContain("private-claimed@example.test");
+
+    const snapshot = renderSafeTicketSnapshotContent(
+      email.contentMarkdown,
+      false,
+      email.orderLinkLabel,
+    );
+    expect(snapshot).toContain("[View gift order & share link](#)");
+  });
+
+  it("defaults omitted gift fields in ticketNotificationJobSchema for older payloads", () => {
+    const legacy = ticketNotificationJobSchema.parse(notification);
+    expect(legacy.giftMode).toBeNull();
+    expect(legacy.recipientName).toBe("");
+    expect(legacy.recipientEmail).toBe("");
+    expect(legacy.giftMessage).toBe("");
+
+    const withGift = ticketNotificationJobSchema.parse({
+      ...notification,
+      giftMode: "email",
+      recipientName: "Alex Recipient",
+      recipientEmail: "alex@example.test",
+      giftMessage: "Happy holidays!",
+    });
+    expect(withGift.giftMode).toBe("email");
+    expect(withGift.recipientName).toBe("Alex Recipient");
+    expect(withGift.recipientEmail).toBe("alex@example.test");
+    expect(withGift.giftMessage).toBe("Happy holidays!");
   });
 });

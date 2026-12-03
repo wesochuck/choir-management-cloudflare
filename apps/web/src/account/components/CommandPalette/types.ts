@@ -1,9 +1,12 @@
+import type { HelpArticleMeta, HelpViewerContext } from "../../help/types";
 import type { OrganizationFeatureContext } from "../../organizationFeatures/types";
 import type { SearchCategory } from "@choir/contracts";
 
 export type CommandPaletteWorkspace = "account" | "member" | "organization" | "platform";
 
 export interface CommandPaletteAction {
+  readonly helpArticle?: HelpArticleMeta;
+  readonly keywords?: readonly string[];
   readonly actionId?: string | undefined;
   readonly badge?: string | undefined;
   readonly category: SearchCategory;
@@ -33,6 +36,7 @@ export type PrefixKeyword =
   "action" | "actions" | "event" | "events" | "music" | "poll" | "polls" | "roster" | "settings";
 
 export interface CommandPaletteProps {
+  readonly helpViewer?: HelpViewerContext | undefined;
   readonly organizationContext?: OrganizationFeatureContext | undefined;
   readonly isOwner: boolean;
   readonly modules: readonly string[];

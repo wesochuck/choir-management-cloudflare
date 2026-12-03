@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import type { HelpViewerContext } from "../../help/types";
+import { paletteEligibility } from "./eligibility";
 import { parseQuery } from "./useAdminSearch";
 
 describe("parseQuery", () => {
@@ -84,5 +86,30 @@ describe("staticNavigationItems workspace scoping", () => {
     const ticketInOrg = orgItems.filter((item) => item.id === "nav-ticketing");
     expect(ticketInOrg).toHaveLength(1);
     expect(ticketInOrg[0]?.href).toBe("/admin/tickets");
+  });
+});
+
+describe("help search eligibility", () => {
+  it("drops unavailable guides from search and saved recent results when a module is disabled", () => {
+    const viewer: HelpViewerContext = {
+      audiences: new Set(["account", "member"]),
+      isPlatformReadOnly: false,
+      modules: [{ id: "practice_player", label: "Practice", enabled: false }],
+      performerLabel: "Singer",
+    };
+    const recent = {
+      id: "help-member-practice-player",
+      category: "navigation",
+      title: "Practice",
+      timestamp: 1,
+    } as const;
+    const member = paletteEligibility("member", [], false, undefined, viewer);
+    expect(member.entries.some((item) => item.id === recent.id)).toBe(false);
+    expect(member.allowed(recent)).toBe(false);
+    const admin = paletteEligibility("member", [], false, undefined, {
+      ...viewer,
+      audiences: new Set(["account", "member", "admin"]),
+    });
+    expect(admin.allowed(recent)).toBe(true);
   });
 });

@@ -1,3 +1,4 @@
+import type { HelpViewerContext } from "../../help/types";
 import type { SearchCategory, SearchResultItem } from "@choir/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -202,6 +203,7 @@ function useDebouncedServerSearch({
 }
 
 export function useAdminSearch({
+  helpViewer,
   hostname,
   open = true,
   organizationContext,
@@ -209,6 +211,7 @@ export function useAdminSearch({
   modules,
   workspace = "organization",
 }: {
+  readonly helpViewer?: HelpViewerContext | undefined;
   readonly hostname: string;
   readonly open?: boolean;
   readonly organizationContext?: OrganizationFeatureContext | undefined;
@@ -229,8 +232,8 @@ export function useAdminSearch({
   );
 
   const eligibility = useMemo(
-    () => paletteEligibility(workspace, modules, isOwner, organizationContext),
-    [workspace, modules, isOwner, organizationContext],
+    () => paletteEligibility(workspace, modules, isOwner, organizationContext, helpViewer),
+    [workspace, modules, isOwner, organizationContext, helpViewer],
   );
   const visibleRecents = useMemo(
     () => recents.filter(eligibility.allowed).map(eligibility.resolveRecent),
@@ -266,7 +269,8 @@ export function useAdminSearch({
         if (parsed.scopedCategory && item.category !== parsed.scopedCategory) return false;
         if (searchTerms.length === 0) return true;
 
-        const targetText = `${item.title} ${item.subtitle ?? ""} ${item.category}`.toLowerCase();
+        const targetText =
+          `${item.title} ${item.subtitle ?? ""} ${item.category} ${item.keywords?.join(" ") ?? ""}`.toLowerCase();
         return searchTerms.every((term) => targetText.includes(term));
       })
       .map((item): SearchResultItem => ({

@@ -1,6 +1,7 @@
 import { Tooltip } from "@choir/ui";
 import { Fragment, type ReactNode } from "react";
 import { glossaryTermById, glossaryTermByName, helpArticleBySlug } from "../../help/content";
+import { isArticleVisibleToViewer } from "../../help/contextMatcher";
 import { interpolateHelpText } from "../../help/terminology";
 import type { HelpArticle, HelpViewerContext } from "../../help/types";
 import { AppLink } from "../AuthenticatedShell/navigation";
@@ -70,7 +71,10 @@ export function HelpArticleRenderer({
 }: HelpArticleRendererProps) {
   const relatedArticles = (article.relatedSlugs ?? [])
     .map((slug) => helpArticleBySlug.get(slug))
-    .filter((entry): entry is HelpArticle => entry !== undefined);
+    .filter(
+      (entry): entry is HelpArticle =>
+        entry !== undefined && isArticleVisibleToViewer(entry, viewer),
+    );
 
   const glossaryEntries = (article.glossaryTermIds ?? [])
     .map((id) => glossaryTermById.get(id))

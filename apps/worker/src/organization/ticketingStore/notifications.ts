@@ -24,10 +24,17 @@ export function queueTicketConfirmation(
     .at(0);
   if (existing) return false;
 
-  const notificationTemplate = readTicketMessageTemplate(
-    storage,
-    purchase.bundleId ? "bundle_confirmation" : "confirmation",
-  );
+  const isGift = purchase.giftMode !== null;
+  const notificationTemplate = isGift
+    ? {
+        contentMarkdown:
+          "Hi {recipientName},\n\n## Your gift ticket order is confirmed\n\n- **Event:** {eventTitle}\n- **Date:** {eventDate}\n- **Tickets:** {ticketQuantity}\n- **Total paid:** {ticketAmount}\n\n{{TICKET_ORDER_LINK}}\n\nKeep this receipt for your records.",
+        subject: "Gift ticket receipt: {eventTitle}",
+      }
+    : readTicketMessageTemplate(
+        storage,
+        purchase.bundleId ? "bundle_confirmation" : "confirmation",
+      );
   const notificationId = crypto.randomUUID();
   storage.sql.exec(
     `INSERT INTO ticket_notifications
@@ -227,10 +234,14 @@ export function resendTicketConfirmation(
   const notificationId = crypto.randomUUID();
   const jobId = crypto.randomUUID();
   const now = new Date().toISOString();
-  const notificationTemplate = readTicketMessageTemplate(
-    storage,
-    row.bundleId ? "bundle_confirmation" : "confirmation",
-  );
+  const isGift = row.giftMode !== null;
+  const notificationTemplate = isGift
+    ? {
+        contentMarkdown:
+          "Hi {recipientName},\n\n## Your gift ticket order is confirmed\n\n- **Event:** {eventTitle}\n- **Date:** {eventDate}\n- **Tickets:** {ticketQuantity}\n- **Total paid:** {ticketAmount}\n\n{{TICKET_ORDER_LINK}}\n\nKeep this receipt for your records.",
+        subject: "Gift ticket receipt: {eventTitle}",
+      }
+    : readTicketMessageTemplate(storage, row.bundleId ? "bundle_confirmation" : "confirmation");
   const recipientEmail = operation.recipientEmail ?? row.buyerEmail;
   if (!recipientEmail) {
     return Response.json({ code: "ticket_recipient_missing" }, { status: 400 });

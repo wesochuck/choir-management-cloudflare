@@ -8,10 +8,10 @@ export function TicketWalletButton({
   eventTitle,
   token,
 }: {
-  readonly className?: string;
-  readonly compact?: boolean;
-  readonly eventId?: string;
-  readonly eventTitle?: string;
+  readonly className?: string | undefined;
+  readonly compact?: boolean | undefined;
+  readonly eventId?: string | undefined;
+  readonly eventTitle?: string | undefined;
   readonly token: string;
 }) {
   const [busy, setBusy] = useState(false);

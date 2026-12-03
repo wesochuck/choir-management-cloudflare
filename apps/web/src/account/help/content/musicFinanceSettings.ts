@@ -124,6 +124,26 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
         ],
       },
       {
+        id: "program-recognition",
+        heading: "Review donor names for a program",
+        body: [
+          "In Donations, open **Program recognition**. Paid or received gifts from eligible donors who opted in can appear under **Awaiting next program**. Opening a new publication moves waiting listings into **In review**.",
+          "In **In review**, choose the program and check the display names. Use **Combine selected** when multiple listings should print as one credit. Use **Export names** to prepare the program. Exporting leaves the listings in review.",
+          "Once the program is final, select the printed listings and choose **Mark as included**. With no selection this acts on every listing in the current review list. Check the program name and count before confirming. Check **Included** for the record. Those names will not roll into the next program.",
+        ],
+        actionLinks: [
+          { label: "Open Donations", target: { kind: "feature", featureId: "donations" } },
+        ],
+      },
+      {
+        id: "ticket-gifts",
+        heading: "Help a buyer give tickets and a recipient claim them",
+        body: [
+          "At public ticket checkout, select **Give as a gift**, enter the recipient’s name, and optionally add a message. Choose **Email it now** and enter the recipient’s email for delivery after payment clears. With **I’ll share it myself**, use **Copy gift link** after purchase to send the private link, or select **Open gift ticket** to preview or print a one-page admission ticket to hand over in person. The buyer receives a gift purchase receipt and the recipient sees their tickets without the price.",
+          "The recipient opens the gift link to view their admission ticket with QR code, print or save a PDF (**Print / Save as PDF**), or add it to Apple Wallet or Google Wallet when enabled. If the shared gift offers **Email for ticket recovery**, enter an email address, choose **Send verification email**, then open that email and choose **Confirm email**. The recipient can then use **Find my tickets** to receive a fresh private link.",
+        ],
+      },
+      {
         id: "tickets-donations-seasons",
         heading: "Ticketing, Donations & Season Dues",
         body: [

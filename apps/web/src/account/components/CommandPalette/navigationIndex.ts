@@ -19,7 +19,7 @@ function workspacesForHelpAudiences(
   return [...result];
 }
 
-const helpPaletteItems: readonly CommandPaletteAction[] = [
+export const helpPaletteItems: readonly CommandPaletteAction[] = [
   {
     actionId: "act-open-help",
     badge: "Help",
@@ -52,6 +52,8 @@ const helpPaletteItems: readonly CommandPaletteAction[] = [
     category: "navigation",
     href: `/help/${encodeURIComponent(article.slug)}`,
     id: `help-${article.slug}`,
+    helpArticle: article,
+    keywords: article.keywords,
     requiredModule: article.requiredModule,
     subtitle: article.summary,
     title: `Help: ${article.title}`,

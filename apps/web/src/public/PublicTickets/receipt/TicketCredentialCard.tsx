@@ -44,7 +44,29 @@ function InstructionsTextWithPrintAction({
   );
 }
 
-function TicketTimesBox({
+export function PrinterIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="ticket-print-button__icon"
+      fill="none"
+      focusable="false"
+      height="18"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="2"
+      viewBox="0 0 24 24"
+      width="18"
+    >
+      <path d="M6 9V2h12v7" />
+      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+      <path d="M6 14h12v8H6z" />
+    </svg>
+  );
+}
+
+export function TicketTimesBox({
   doorsOpenFormatted,
   startTimeFormatted,
 }: {
@@ -73,7 +95,11 @@ function TicketTimesBox({
   );
 }
 
-function TicketVenueRow({ venue }: { readonly venue: ReturnType<typeof getEventVenueDetails> }) {
+export function TicketVenueRow({
+  venue,
+}: {
+  readonly venue: ReturnType<typeof getEventVenueDetails>;
+}) {
   return (
     <div className="admission-ticket__venue">
       <span aria-hidden="true" className="admission-ticket__venue-dot">
@@ -103,18 +129,75 @@ function TicketVenueRow({ venue }: { readonly venue: ReturnType<typeof getEventV
   );
 }
 
+export interface SingleTicketCredentialData {
+  readonly buyerName: string;
+  readonly doorsOpenTime: string;
+  readonly eventStartsAt: string;
+  readonly eventTitle: string;
+  readonly id?: string | undefined;
+  readonly location: string;
+  readonly quantity: number;
+  readonly scanToken: string | null;
+  readonly status: PublicTicketReceipt["status"];
+  readonly timezone: string;
+  readonly venueAddress: string;
+  readonly venueName: string;
+}
+
+function TicketAttribution({
+  buyerName,
+  gift,
+}: {
+  readonly buyerName: string;
+  readonly gift?:
+    | {
+        readonly recipientName?: string | undefined;
+        readonly sender: string;
+      }
+    | undefined;
+}) {
+  if (!gift) {
+    return (
+      <p className="admission-ticket__purchaser">
+        Purchased by <strong>{buyerName}</strong>
+      </p>
+    );
+  }
+  const recipientName = gift.recipientName?.trim() ?? "";
+  return (
+    <p className="admission-ticket__purchaser">
+      {recipientName ? (
+        <>
+          For <strong>{recipientName}</strong> · Gift from {gift.sender}
+        </>
+      ) : (
+        <>
+          Gift from <strong>{gift.sender}</strong>
+        </>
+      )}
+    </p>
+  );
+}
+
 export function SingleTicketCredentialCard({
   doorsOpenTime,
+  gift,
   purchase,
   settings,
 }: {
   readonly doorsOpenTime?: string | null | undefined;
-  readonly purchase: PublicTicketReceipt;
+  readonly gift?:
+    | {
+        readonly recipientName?: string | undefined;
+        readonly sender: string;
+      }
+    | undefined;
+  readonly purchase: SingleTicketCredentialData;
   readonly settings: TicketConfirmationSettings;
 }) {
   const [qrFailedToken, setQrFailedToken] = useState<string | null>(null);
-  const qrFailedForCurrentToken =
-    purchase.scanToken !== null && qrFailedToken === purchase.scanToken;
+  const scanToken = purchase.status === "paid" ? purchase.scanToken : null;
+  const qrFailedForCurrentToken = scanToken !== null && qrFailedToken === scanToken;
   const venue = getEventVenueDetails({
     location: purchase.location,
     venueAddress: purchase.venueAddress,
@@ -125,7 +208,6 @@ export function SingleTicketCredentialCard({
     doorsOpenTime && doorsOpenTime.trim().length > 0 ? doorsOpenTime : purchase.doorsOpenTime;
   const doorsOpenFormatted = rawDoorsOpen ? publicTime(rawDoorsOpen) : null;
   const startTimeFormatted = publicTimeFromIso(purchase.eventStartsAt, purchase.timezone);
-  const hasScanCredential = purchase.status === "paid" && purchase.scanToken !== null;
 
   const venueInstructions =
     settings.admissionInstructions &&
@@ -135,13 +217,16 @@ export function SingleTicketCredentialCard({
 
   return (
     <article
-      aria-label="Ticket admission credential"
+      aria-label={gift ? "Gift ticket admission credential" : "Ticket admission credential"}
       className="admission-ticket panel ticket-credential-card"
     >
       <div className="admission-ticket__header">
         <div className="admission-ticket__badge-row">
-          <h3 aria-label="Your ticket" className="admission-ticket__type">
-            Admission ticket
+          <h3
+            aria-label={gift ? "Your gift ticket" : "Your ticket"}
+            className="admission-ticket__type"
+          >
+            {gift ? "Gift admission ticket" : "Admission ticket"}
           </h3>
           <span className="admission-ticket__badge">Admits {purchase.quantity}</span>
         </div>
@@ -162,13 +247,15 @@ export function SingleTicketCredentialCard({
 
       <div className="admission-ticket__id-row">
         <div className="admission-ticket__id-block">
-          <span className="admission-ticket__label">Ticket number</span>
-          <span className="admission-ticket__id-value">
-            {formatTicketDisplayNumber(purchase.id)}
-          </span>
-          <p className="admission-ticket__purchaser">
-            Purchased by <strong>{purchase.buyerName}</strong>
-          </p>
+          {purchase.id ? (
+            <>
+              <span className="admission-ticket__label">Ticket number</span>
+              <span className="admission-ticket__id-value">
+                {formatTicketDisplayNumber(purchase.id)}
+              </span>
+            </>
+          ) : null}
+          <TicketAttribution buyerName={purchase.buyerName} gift={gift} />
         </div>
         <div className="admission-ticket__total-block">
           <span className="admission-ticket__label">Total admission</span>
@@ -182,7 +269,7 @@ export function SingleTicketCredentialCard({
       <hr className="admission-ticket__divider admission-ticket__divider--dotted" />
 
       <div className="admission-ticket__entry-row">
-        {hasScanCredential ? (
+        {scanToken ? (
           <div className="admission-ticket__qr-box">
             <QRCodeImage
               alt={`Admission QR code for ${purchase.eventTitle}`}
@@ -191,9 +278,9 @@ export function SingleTicketCredentialCard({
               fallbackMessage="The QR code could not be displayed. Use the ticket link or show this page to event staff."
               margin={2}
               onError={() => {
-                setQrFailedToken(purchase.scanToken);
+                setQrFailedToken(scanToken);
               }}
-              payload={purchase.scanToken ?? ""}
+              payload={scanToken}
               width={130}
             />
           </div>

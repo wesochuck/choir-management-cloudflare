@@ -61,6 +61,15 @@ async function buildLookupEmailMarkdown(params: {
         return `- **${sanitizeMarkdownText(order.bundleTitle)}** (${admitsLabel}) — ${concertLabel} · Next: ${nextDate} — [View tickets](${link})`;
       }
       const venueSuffix = order.venueName ? ` · ${sanitizeMarkdownText(order.venueName)}` : "";
+      if (order.recipientMatch) {
+        return `- **${sanitizeMarkdownText(order.eventTitle)}** (${admitsLabel}, Gift) — ${nextDate}${venueSuffix} — [View gift ticket / QR code](${link})`;
+      }
+      if (order.giftMode) {
+        const giftLabel = order.recipientName?.trim()
+          ? `Gift for ${sanitizeMarkdownText(order.recipientName)}`
+          : "Gift";
+        return `- **${sanitizeMarkdownText(order.eventTitle)}** (${admitsLabel}, ${giftLabel}) — ${nextDate}${venueSuffix} — [View gift order](${link})`;
+      }
       return `- **${sanitizeMarkdownText(order.eventTitle)}** (${admitsLabel}) — ${nextDate}${venueSuffix} — [View ticket / QR code](${link})`;
     }),
   );
