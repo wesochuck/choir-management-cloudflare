@@ -54,7 +54,11 @@ export async function setMyEventRsvp(
   emergencyCancel = false,
 ): Promise<OrganizationRsvp> {
   const response = await request(`/api/singer/events/${encodeURIComponent(eventId)}/rsvp`, {
-    body: JSON.stringify({ emergencyCancel, rsvp, rsvpNote }),
+    body: JSON.stringify({
+      rsvp,
+      rsvpNote,
+      ...(emergencyCancel ? { emergencyCancel: true } : {}),
+    }),
     method: "PUT",
   });
   return organizationRsvpSchema.parse(await response.json());

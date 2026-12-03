@@ -321,7 +321,12 @@ export async function submitPublicQuickRsvp(
   emergencyCancel = false,
 ): Promise<void> {
   await request("/api/public/quick-rsvp", {
-    body: JSON.stringify({ emergencyCancel, rsvp, rsvpNote, token }),
+    body: JSON.stringify({
+      rsvp,
+      rsvpNote,
+      token,
+      ...(emergencyCancel ? { emergencyCancel: true } : {}),
+    }),
     method: "POST",
   });
 }
