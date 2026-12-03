@@ -571,22 +571,24 @@ export function WillCallPanel({
                   header: "Buyer name",
                   id: "buyerName",
                   render: (order) => {
-                    const query = willCallSearch.trim().toLocaleLowerCase();
-                    const matches =
-                      query &&
-                      [order.recipientName, order.recipientEmail].some((value) =>
-                        value?.toLocaleLowerCase().includes(query),
-                      );
+                    const recipientName = order.recipientName?.trim() ?? "";
                     return (
                       <>
                         <strong>{order.buyerName}</strong>
-                        {order.giftMode && (
+                        {order.giftMode ? (
                           <>
                             {" "}
                             <span className="badge">Gift</span>
-                            {matches && <div>Gift for {order.recipientName}</div>}
+                            {recipientName ? (
+                              <div
+                                className="ticket-sales-table__gift-recipient"
+                                title={`Gift for ${recipientName}`}
+                              >
+                                Gift for {recipientName}
+                              </div>
+                            ) : null}
                           </>
-                        )}
+                        ) : null}
                       </>
                     );
                   },

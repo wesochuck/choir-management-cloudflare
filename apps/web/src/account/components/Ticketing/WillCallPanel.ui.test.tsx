@@ -730,3 +730,33 @@ describe("WillCallPanel refund confirmation dialog", () => {
     expect(screen.queryByRole("link", { name: "Download will-call CSV" })).not.toBeInTheDocument();
   });
 });
+
+describe("WillCallPanel gift recipients", () => {
+  it("shows the gift recipient name in the collapsed list without searching", () => {
+    const giftOrder = ticketOrder({
+      buyerName: "Wes Buyer2",
+      giftMode: "email",
+      id: "55555555-6666-4777-8888-999999999999",
+      recipientEmail: "recipient@example.test",
+      recipientName: "Wes Gift2",
+    });
+    const namelessGiftOrder = ticketOrder({
+      buyerName: "Share Buyer",
+      giftMode: "share",
+      id: "66666666-7777-4888-8999-aaaaaaaaaaaa",
+      recipientName: "   ",
+    });
+
+    renderWillCallPanel([giftOrder, namelessGiftOrder, paidOrder]);
+
+    const table = getWillCallTable();
+    expect(within(table).getByText("Gift for Wes Gift2")).toBeInTheDocument();
+    expect(within(table).getByText("Gift for Wes Gift2")).toHaveAttribute(
+      "title",
+      "Gift for Wes Gift2",
+    );
+    expect(within(table).queryByText("recipient@example.test")).not.toBeInTheDocument();
+    expect(within(table).getAllByText(/^Gift for\b/)).toHaveLength(1);
+    expect(within(table).getAllByText("Gift")).toHaveLength(2);
+  });
+});

@@ -93,6 +93,16 @@
     white-space: nowrap;
   }
 
+  .ticket-sales-table__gift-recipient {
+    display: block;
+    margin-top: 0.125rem;
+    overflow: hidden;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .ticketing-sales-table .ticket-sales-table__email {
     width: 18%;
   }
