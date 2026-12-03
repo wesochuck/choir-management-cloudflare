@@ -95,7 +95,7 @@
 
   .ticket-sales-table__gift-recipient {
     display: block;
-    margin-top: 0.125rem;
+    margin-top: var(--spacing-3xs);
     overflow: hidden;
     color: var(--color-text-muted);
     font-size: var(--font-size-xs);
