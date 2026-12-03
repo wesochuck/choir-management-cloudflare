@@ -262,9 +262,10 @@ test("reviews concert gift pricing and opens a price-free gift after reload", as
   );
   await page.goto("/tickets/order/success#gift=test-gift");
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Your gift tickets" })).toBeVisible();
-  await page.getByText("View tickets", { exact: true }).click();
-  await expect(page.getByRole("img", { name: "Concert admission QR code" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your gift tickets are ready." })).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "Admission QR code for Winter Concert" }),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "Add to Wallet" })).toBeVisible();
   await expect(page.getByText(/\$\d/)).toHaveCount(0);
 });
