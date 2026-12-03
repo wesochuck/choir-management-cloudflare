@@ -16,6 +16,7 @@ const sampleConfiguration: OrganizationRosterConfiguration = {
   onBreakTimeoutEnabled: true,
   performerLabel: "Performer",
   rehearsalAttendanceReportsEnabled: true,
+  rsvpEmergencyCancelEnabled: true,
   rsvpExpiryEnabled: true,
   rsvpFollowUpEnabled: true,
   rsvpFollowUpLeadHours: 48,
@@ -124,6 +125,7 @@ describe("RsvpAutomationSettings UI", () => {
 
     expect(mockSetDraft).toHaveBeenCalledWith({
       ...sampleConfiguration,
+      rsvpEmergencyCancelEnabled: true,
       rsvpExpiryEnabled: false,
     });
   });
@@ -143,6 +145,25 @@ describe("RsvpAutomationSettings UI", () => {
     expect(mockSetDraft).toHaveBeenCalledWith({
       ...sampleConfiguration,
       rsvpFollowUpEnabled: false,
+    });
+  });
+
+  it("allows toggling emergency cancellations", async () => {
+    const user = userEvent.setup();
+    const mockSetDraft = vi.fn();
+    const draftReturn = createMockDraftReturn({ setDraft: mockSetDraft });
+
+    renderComponent({ draftReturn });
+
+    const checkbox = screen.getByRole("checkbox", {
+      name: /Allow performers who RSVP'd Yes to submit an emergency cancellation/,
+    });
+    expect(checkbox).toBeChecked();
+    await user.click(checkbox);
+
+    expect(mockSetDraft).toHaveBeenCalledWith({
+      ...sampleConfiguration,
+      rsvpEmergencyCancelEnabled: false,
     });
   });
 

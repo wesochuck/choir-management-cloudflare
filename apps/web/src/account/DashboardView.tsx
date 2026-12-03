@@ -110,12 +110,17 @@ export function DashboardView({
     event: DashboardEvent,
     rsvp: "No" | "Yes",
     rsvpNote = "",
+    emergencyCancel = false,
   ): Promise<boolean> {
     setBusyEventId(event.id);
     setActionError(null);
     setActionMessage(null);
     try {
-      await setMyEventRsvp(event.id, rsvp, rsvpNote);
+      if (emergencyCancel) {
+        await setMyEventRsvp(event.id, rsvp, rsvpNote, true);
+      } else {
+        await setMyEventRsvp(event.id, rsvp, rsvpNote);
+      }
       await loadDashboard();
       setActionMessage("Your RSVP was updated.");
       return true;
@@ -273,11 +278,16 @@ export function DashboardView({
         }}
         onDecline={() => {
           if (!declineEvent) return;
-          void updateRsvp(declineEvent, "No", declineNote.trim()).then((succeeded) => {
-            if (!succeeded) return;
-            setDeclineEvent(null);
-            setDeclineNote("");
-          });
+          const emergencyCancel = Boolean(
+            !declineEvent.rsvpSelfServiceOpen && declineEvent.rsvpEmergencyCancelOpen,
+          );
+          void updateRsvp(declineEvent, "No", declineNote.trim(), emergencyCancel).then(
+            (succeeded) => {
+              if (!succeeded) return;
+              setDeclineEvent(null);
+              setDeclineNote("");
+            },
+          );
         }}
         selectedBulletin={selectedBulletin}
       />

@@ -12,6 +12,26 @@ function bulletinDialogTitle(
   return bulletin.subject;
 }
 
+function declineDialogCopy(isEmergencyCancel: boolean, busy: boolean) {
+  if (isEmergencyCancel) {
+    return {
+      description:
+        "This will change your RSVP to Not attending and immediately notify Organization managers. Once canceled, only a manager can re-add you.",
+      helpPrefix: "Required for emergency cancellations.",
+      label: "Reason for emergency cancellation",
+      submitLabel: busy ? "Saving…" : "Confirm emergency cancellation",
+      title: "Emergency cancellation",
+    };
+  }
+  return {
+    description: "Please add a note so the Organization knows why you cannot attend.",
+    helpPrefix: "Required for rehearsals.",
+    label: "Note",
+    submitLabel: busy ? "Saving…" : "Decline rehearsal",
+    title: "Decline rehearsal",
+  };
+}
+
 export function DashboardDialogs({
   actionError,
   busyEventId,
@@ -33,13 +53,18 @@ export function DashboardDialogs({
   readonly onDecline: () => void;
   readonly selectedBulletin: MemberDashboardResponse["bulletins"][number] | null;
 }) {
+  const isEmergencyCancel = Boolean(
+    declineEvent && !declineEvent.rsvpSelfServiceOpen && declineEvent.rsvpEmergencyCancelOpen,
+  );
+  const busy = busyEventId === declineEvent?.id;
+  const copy = declineDialogCopy(isEmergencyCancel, busy);
   return (
     <>
       <Dialog
-        description="Please add a note so the Organization knows why you cannot attend."
+        description={copy.description}
         onClose={onCloseDecline}
         open={declineEvent !== null}
-        title="Decline rehearsal"
+        title={copy.title}
       >
         <form
           className="form-stack"
@@ -53,13 +78,13 @@ export function DashboardDialogs({
               {actionError}
             </p>
           ) : null}
-          {busyEventId === declineEvent?.id ? (
+          {busy ? (
             <p className="notice notice--info" role="status">
               Saving your RSVP…
             </p>
           ) : null}
           <div className="field">
-            <label htmlFor="decline-rehearsal-note">Note</label>
+            <label htmlFor="decline-rehearsal-note">{copy.label}</label>
             <textarea
               aria-describedby="decline-rehearsal-note-help"
               aria-required="true"
@@ -72,25 +97,21 @@ export function DashboardDialogs({
               value={declineNote}
             />
             <small className="field-help" id="decline-rehearsal-note-help">
-              Required for rehearsals. {String(declineNote.length)} of 2,000 characters.
+              {copy.helpPrefix} {String(declineNote.length)} of 2,000 characters.
             </small>
           </div>
           <div className="dialog__actions">
             <DialogClose asChild>
-              <button
-                className="button button--secondary"
-                disabled={busyEventId === declineEvent?.id}
-                type="button"
-              >
+              <button className="button button--secondary" disabled={busy} type="button">
                 Cancel
               </button>
             </DialogClose>
             <button
               className="button button--danger"
-              disabled={!declineNote.trim() || busyEventId === declineEvent?.id}
+              disabled={!declineNote.trim() || busy}
               type="submit"
             >
-              {busyEventId === declineEvent?.id ? "Saving…" : "Decline rehearsal"}
+              {copy.submitLabel}
             </button>
           </div>
         </form>

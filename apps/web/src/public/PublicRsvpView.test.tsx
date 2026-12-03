@@ -216,4 +216,36 @@ describe("RsvpEventBody", () => {
     expect(html).toContain("text-text");
     expect(html).not.toContain("text-sm leading-relaxed text-text-muted");
   });
+
+  it("shows the emergency cancellation trigger only when closed and canEmergencyCancel is true", () => {
+    const closedWithEmergency = renderToString(
+      <RsvpForm
+        busy={false}
+        details={{
+          ...mockRsvpPending,
+          canEmergencyCancel: true,
+          canSubmit: false,
+          rsvp: "Yes",
+        }}
+        onSubmit={() => undefined}
+      />,
+    );
+    expect(closedWithEmergency).toContain("RSVP responses are closed for this event.");
+    expect(closedWithEmergency).toContain("Have an emergency and can no longer attend?");
+
+    const closedWithoutEmergency = renderToString(
+      <RsvpForm
+        busy={false}
+        details={{
+          ...mockRsvpPending,
+          canEmergencyCancel: false,
+          canSubmit: false,
+          rsvp: "Yes",
+        }}
+        onSubmit={() => undefined}
+      />,
+    );
+    expect(closedWithoutEmergency).toContain("RSVP responses are closed for this event.");
+    expect(closedWithoutEmergency).not.toContain("Have an emergency and can no longer attend?");
+  });
 });

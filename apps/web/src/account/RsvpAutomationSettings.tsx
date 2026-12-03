@@ -98,6 +98,30 @@ function RsvpAutomationSettingsContent() {
               />
             </label>
           </fieldset>
+
+          <fieldset className="roster-automation__card">
+            <legend className="roster-automation__legend">Emergency cancellations</legend>
+            <label className="choice-field">
+              <input
+                checked={configuration.rsvpEmergencyCancelEnabled}
+                onChange={(event) => {
+                  setConfiguration({
+                    ...configuration,
+                    rsvpEmergencyCancelEnabled: event.target.checked,
+                  });
+                }}
+                type="checkbox"
+              />
+              <span className="choice-field__content">
+                Allow performers who RSVP&apos;d Yes to submit an emergency cancellation after the
+                RSVP deadline
+                <small className="field-help">
+                  Available until the end of the performance day. Requires a reason and immediately
+                  alerts Organization managers.
+                </small>
+              </span>
+            </label>
+          </fieldset>
         </div>
       ) : null}
     </section>

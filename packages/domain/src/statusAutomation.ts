@@ -116,6 +116,38 @@ export function isRsvpDeadlinePassed(deadline: RsvpDeadline | null, now: Date): 
   return deadline !== null && now.getTime() > new Date(deadline.deadlineAt).getTime();
 }
 
+export function isEmergencyRsvpCancelOpen(input: {
+  readonly attendance: AttendanceStatus;
+  readonly currentRsvp: RsvpStatus;
+  readonly eventType: "Performance" | "Rehearsal" | "Other";
+  readonly isCanceled: boolean;
+  readonly now: Date;
+  readonly rsvpDeadlinePassed: boolean;
+  readonly rsvpEmergencyCancelEnabled: boolean;
+  readonly rsvpSelfServiceOpen: boolean;
+  readonly startsAt: string;
+  readonly timezone: string;
+}): boolean {
+  if (
+    !input.rsvpEmergencyCancelEnabled ||
+    input.isCanceled ||
+    input.rsvpSelfServiceOpen ||
+    !input.rsvpDeadlinePassed ||
+    input.eventType !== "Performance" ||
+    input.currentRsvp !== "Yes" ||
+    input.attendance === "Present"
+  ) {
+    return false;
+  }
+  const startsAt = new Date(input.startsAt);
+  if (!Number.isFinite(startsAt.getTime())) return false;
+  const eventEndOfDay = endOfLocalDate(
+    datePartInTimeZone(startsAt, input.timezone),
+    input.timezone,
+  );
+  return eventEndOfDay !== null && input.now.getTime() <= eventEndOfDay.getTime();
+}
+
 export function rsvpDeadlineFromDate(deadlineDate: string, timezone: string): RsvpDeadline | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(deadlineDate)) return null;
   const deadlineAt = endOfLocalDate(deadlineDate, timezone);

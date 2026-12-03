@@ -21,6 +21,7 @@ const sampleConfiguration: OrganizationRosterConfiguration = {
   performerLabel: "Performer",
   rehearsalAttendanceReportsEnabled: true,
   rosterStructure: "sections_with_parts",
+  rsvpEmergencyCancelEnabled: true,
   rsvpExpiryEnabled: true,
   rsvpFollowUpEnabled: true,
   rsvpFollowUpLeadHours: 48,

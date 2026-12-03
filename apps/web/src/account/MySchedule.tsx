@@ -150,6 +150,18 @@ function ScheduleStandardRsvpButtons({
       >
         {busy && pendingStatus === "No" ? "Saving…" : "No"}
       </button>
+      {!event.rsvpSelfServiceOpen && event.rsvpEmergencyCancelOpen === true ? (
+        <button
+          className="button button--secondary"
+          disabled={busy}
+          onClick={() => {
+            onDeclineRehearsal(event);
+          }}
+          type="button"
+        >
+          Emergency cancellation
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -473,12 +485,19 @@ function DeclineRehearsalDialog({
   readonly onClose: () => void;
   readonly onDecline: () => void;
 }) {
+  const isEmergencyCancel = Boolean(
+    declineEvent && !declineEvent.rsvpSelfServiceOpen && declineEvent.rsvpEmergencyCancelOpen,
+  );
   return (
     <Dialog
-      description="Please add a note so the Organization knows why you cannot attend."
+      description={
+        isEmergencyCancel
+          ? "This will change your RSVP to Not attending and immediately notify Organization managers. Once canceled, only a manager can re-add you."
+          : "Please add a note so the Organization knows why you cannot attend."
+      }
       onClose={onClose}
       open={declineEvent !== null}
-      title="Decline rehearsal"
+      title={isEmergencyCancel ? "Emergency cancellation" : "Decline rehearsal"}
     >
       <form
         className="form-stack"
@@ -498,7 +517,9 @@ function DeclineRehearsalDialog({
           </p>
         ) : null}
         <div className="field">
-          <label htmlFor="decline-rehearsal-note">Note</label>
+          <label htmlFor="decline-rehearsal-note">
+            {isEmergencyCancel ? "Reason for emergency cancellation" : "Note"}
+          </label>
           <textarea
             aria-describedby="decline-rehearsal-note-help"
             aria-required="true"
@@ -511,7 +532,10 @@ function DeclineRehearsalDialog({
             value={declineNote}
           />
           <small className="field-help" id="decline-rehearsal-note-help">
-            Required for rehearsals. {String(declineNote.length)} of 2,000 characters.
+            {isEmergencyCancel
+              ? "Required for emergency cancellations."
+              : "Required for rehearsals."}{" "}
+            {String(declineNote.length)} of 2,000 characters.
           </small>
         </div>
         <div className="dialog__actions">
@@ -525,7 +549,11 @@ function DeclineRehearsalDialog({
             disabled={!declineNote.trim() || busy}
             type="submit"
           >
-            {busy ? "Saving…" : "Decline rehearsal"}
+            {busy
+              ? "Saving…"
+              : isEmergencyCancel
+                ? "Confirm emergency cancellation"
+                : "Decline rehearsal"}
           </button>
         </div>
       </form>
@@ -671,15 +699,21 @@ export function MySchedule({
 
   const rsvpMutation = useMutation({
     mutationFn: async ({
+      emergencyCancel = false,
       eventId,
       rsvp,
       rsvpNote,
     }: {
+      readonly emergencyCancel?: boolean;
       readonly eventId: string;
       readonly rsvp: "No" | "Pending" | "Yes";
       readonly rsvpNote: string;
     }) => {
-      await setMyEventRsvp(eventId, rsvp, rsvpNote);
+      if (emergencyCancel) {
+        await setMyEventRsvp(eventId, rsvp, rsvpNote, true);
+      } else {
+        await setMyEventRsvp(eventId, rsvp, rsvpNote);
+      }
       await loadSchedule(showPastEvents);
     },
     onError: (error: unknown) => {
@@ -708,9 +742,10 @@ export function MySchedule({
     eventId: string,
     rsvp: "No" | "Pending" | "Yes",
     rsvpNote: string,
+    emergencyCancel = false,
   ): Promise<boolean> {
     try {
-      await rsvpMutation.mutateAsync({ eventId, rsvp, rsvpNote });
+      await rsvpMutation.mutateAsync({ emergencyCancel, eventId, rsvp, rsvpNote });
       return true;
     } catch {
       return false;
@@ -720,7 +755,10 @@ export function MySchedule({
   async function handleDeclineRehearsal(): Promise<void> {
     if (!declineEvent || !declineNote.trim()) return;
     setActionError(null);
-    const success = await changeRsvp(declineEvent.id, "No", declineNote);
+    const emergencyCancel = Boolean(
+      !declineEvent.rsvpSelfServiceOpen && declineEvent.rsvpEmergencyCancelOpen,
+    );
+    const success = await changeRsvp(declineEvent.id, "No", declineNote, emergencyCancel);
     if (success) {
       setDeclineEvent(null);
       setDeclineNote("");

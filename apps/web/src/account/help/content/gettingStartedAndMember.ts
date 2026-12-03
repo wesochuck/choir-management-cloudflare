@@ -123,7 +123,8 @@ export const gettingStartedAndMemberArticles: readonly HelpArticle[] = [
         id: "performance-rsvps",
         heading: "Responding to Performances & RSVP Deadlines",
         body: [
-          "Each Performance has an explicit [[RSVP Deadline]]. Responses stay open through 11:59 p.m. on that date in your Organization's timezone. After the deadline passes, self-service closes and an Organization Administrator must record any changes.",
+          "Each Performance has an explicit [[RSVP Deadline]]. Responses stay open through 11:59 p.m. on that date in your Organization's timezone. After the deadline passes, normal self-service closes and an Organization Administrator must record additions or changes.",
+          "If your Organization allows emergency cancellations and your recorded response is **Yes**, you can still submit a one-way **Emergency cancellation** through the end of the performance day from your email RSVP link, My Schedule, or the Member Dashboard. A brief reason is required, and Organization managers are alerted right away. Once canceled, only an Organization Administrator can re-add you.",
           "If your Organization enables [[RSVP Expiry]], unanswered Pending responses automatically convert to No after the deadline.",
         ],
         actionLinks: [

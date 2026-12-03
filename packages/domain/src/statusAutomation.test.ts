@@ -4,6 +4,7 @@ import {
   calculateOnBreakInactiveAt,
   calculateRsvpDeadline,
   evaluateProfileStatus,
+  isEmergencyRsvpCancelOpen,
   isMissedPerformance,
   performanceHasEnded,
 } from "./statusAutomation";
@@ -362,5 +363,41 @@ describe("status automation guard rails", () => {
     expect(calculateOnBreakInactiveAt({ ...base, status: "Inactive" })).toBeNull();
     expect(calculateOnBreakInactiveAt({ ...base, timeoutDays: 0 })).toBeNull();
     expect(calculateOnBreakInactiveAt({ ...base, statusChangedAt: "not-a-date" })).toBeNull();
+  });
+
+  it("allows emergency cancellation for Yes Performance RSVPs after deadline through end of event day", () => {
+    const base = {
+      attendance: "Pending" as const,
+      currentRsvp: "Yes" as const,
+      eventType: "Performance" as const,
+      isCanceled: false,
+      now: new Date("2026-04-08T18:00:00.000Z"), // 2:00 PM EDT on concert day
+      rsvpDeadlinePassed: true,
+      rsvpEmergencyCancelEnabled: true,
+      rsvpSelfServiceOpen: false,
+      startsAt: "2026-04-08T19:00:00.000Z", // 3:00 PM EDT
+      timezone: "America/New_York",
+    };
+
+    expect(isEmergencyRsvpCancelOpen(base)).toBe(true);
+    // Still open after concert starts, up through 11:59:59.999 PM local time on concert day
+    expect(isEmergencyRsvpCancelOpen({ ...base, now: new Date("2026-04-09T03:59:59.999Z") })).toBe(
+      true,
+    );
+    // Closed at midnight local time the next day
+    expect(isEmergencyRsvpCancelOpen({ ...base, now: new Date("2026-04-09T04:00:00.000Z") })).toBe(
+      false,
+    );
+    // Blocked when org toggle is off, attendance is Present, RSVP is not Yes, canceled, open, or non-Performance
+    expect(isEmergencyRsvpCancelOpen({ ...base, rsvpEmergencyCancelEnabled: false })).toBe(false);
+    expect(isEmergencyRsvpCancelOpen({ ...base, attendance: "Present" })).toBe(false);
+    expect(isEmergencyRsvpCancelOpen({ ...base, attendance: "Absent" })).toBe(true);
+    expect(isEmergencyRsvpCancelOpen({ ...base, currentRsvp: "No" })).toBe(false);
+    expect(isEmergencyRsvpCancelOpen({ ...base, currentRsvp: "Pending" })).toBe(false);
+    expect(isEmergencyRsvpCancelOpen({ ...base, isCanceled: true })).toBe(false);
+    expect(isEmergencyRsvpCancelOpen({ ...base, rsvpSelfServiceOpen: true })).toBe(false);
+    expect(isEmergencyRsvpCancelOpen({ ...base, rsvpDeadlinePassed: false })).toBe(false);
+    expect(isEmergencyRsvpCancelOpen({ ...base, eventType: "Rehearsal" })).toBe(false);
+    expect(isEmergencyRsvpCancelOpen({ ...base, eventType: "Other" })).toBe(false);
   });
 });

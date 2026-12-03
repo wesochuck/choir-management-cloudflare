@@ -16,6 +16,7 @@ const sampleConfiguration: OrganizationRosterConfiguration = {
   onBreakTimeoutEnabled: true,
   performerLabel: "Performer",
   rehearsalAttendanceReportsEnabled: true,
+  rsvpEmergencyCancelEnabled: true,
   rsvpExpiryEnabled: true,
   rsvpFollowUpEnabled: true,
   rsvpFollowUpLeadHours: 48,

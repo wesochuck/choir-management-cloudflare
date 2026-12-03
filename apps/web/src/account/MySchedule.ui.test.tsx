@@ -569,6 +569,78 @@ describe("MySchedule event details and seating link (#192)", () => {
         ),
       ).toBeInTheDocument();
       expect(screen.queryByRole("link", { name: "Roster Settings" })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Emergency cancellation" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("submits an emergency cancellation with a required reason when eligible", async () => {
+      const user = userEvent.setup();
+      const performance = createSampleEvent({
+        directRsvp: "Yes",
+        id: "perf-emergency-1",
+        resolvedRsvp: "Yes",
+        rsvpDeadlineAt: "2026-10-10T23:59:59.000Z",
+        rsvpDeadlineDate: "2026-10-10",
+        rsvpDeadlinePassed: true,
+        rsvpEmergencyCancelOpen: true,
+        rsvpSelfServiceOpen: false,
+        title: "Holiday Concert",
+        type: "Performance",
+      });
+
+      vi.mocked(getMySchedule)
+        .mockResolvedValueOnce({
+          events: [performance],
+          profileId: "00000000-0000-4000-8000-000000000001",
+          requestId: "req-test-1",
+          timezone: "America/New_York",
+        })
+        .mockResolvedValueOnce({
+          events: [
+            {
+              ...performance,
+              directRsvp: "No",
+              resolvedRsvp: "No",
+              rsvpEmergencyCancelOpen: false,
+              rsvpNote: "Sudden flu",
+            },
+          ],
+          profileId: "00000000-0000-4000-8000-000000000001",
+          requestId: "req-test-2",
+          timezone: "America/New_York",
+        });
+
+      vi.mocked(setMyEventRsvp).mockResolvedValueOnce({
+        emergencyCancel: true,
+        eventId: "perf-emergency-1",
+        profileId: "00000000-0000-4000-8000-000000000001",
+        rsvp: "No",
+        rsvpNote: "Sudden flu",
+        updatedAt: "2026-10-15T15:00:00.000Z",
+      });
+
+      render(<MySchedule enabled />);
+
+      await waitFor(() => {
+        expect(screen.getByText("Holiday Concert")).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole("button", { name: "Emergency cancellation" }));
+
+      const submitButton = screen.getByRole("button", { name: "Confirm emergency cancellation" });
+      expect(submitButton).toBeDisabled();
+
+      await user.type(
+        screen.getByRole("textbox", { name: "Reason for emergency cancellation" }),
+        "Sudden flu",
+      );
+      expect(submitButton).toBeEnabled();
+      await user.click(submitButton);
+
+      await waitFor(() => {
+        expect(setMyEventRsvp).toHaveBeenCalledWith("perf-emergency-1", "No", "Sudden flu", true);
+      });
     });
   });
 });

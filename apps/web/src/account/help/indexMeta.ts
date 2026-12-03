@@ -115,7 +115,17 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
     audiences: ["member"],
     requiredModule: "events",
     routePatterns: [{ pathname: "/schedule" }, { pathname: "/calendar" }],
-    keywords: ["schedule", "rsvp", "rehearsal", "performance", "deadline", "calendar", "decline"],
+    keywords: [
+      "schedule",
+      "rsvp",
+      "rehearsal",
+      "performance",
+      "deadline",
+      "calendar",
+      "decline",
+      "emergency cancellation",
+      "late cancel",
+    ],
     quickLinks: [
       {
         label: "Open My Schedule",
@@ -240,6 +250,8 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       "rsvp",
       "deadline",
       "expiry",
+      "emergency cancellation",
+      "late cancel",
       "attendance",
       "reconciliation",
       "venues",

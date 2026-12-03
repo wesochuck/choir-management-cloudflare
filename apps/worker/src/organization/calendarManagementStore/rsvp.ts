@@ -1,6 +1,8 @@
+import { isEmergencyRsvpCancelOpen } from "@choir/domain";
 import {
   decorateEventWithRsvpDeadline,
   profileHasVoicePart,
+  readRosterAutomationConfiguration,
   recalculateProfileStatuses,
   recordEventRsvpChange,
 } from "../statusAutomationStore";
@@ -21,11 +23,95 @@ interface StoredRsvpEvent {
   readonly otherEventRsvpMode: "off" | "optional" | "response_requested" | null;
 }
 
+function validateClosedSelfServiceRsvp(
+  storage: DurableObjectStorage,
+  rsvpOperation: RsvpOperation,
+  event: StoredRsvpEvent,
+  deadlineFields: ReturnType<typeof decorateEventWithRsvpDeadline>,
+  timezone: string,
+  now: Date,
+): { readonly errorResponse: Response } | { readonly emergencyCancel: true } {
+  if (rsvpOperation.rsvp.emergencyCancel !== true || rsvpOperation.rsvp.rsvp !== "No") {
+    return { errorResponse: Response.json({ code: "rsvp_closed" }, { status: 409 }) };
+  }
+  const configuration = readRosterAutomationConfiguration(storage);
+  const currentRoster = storage.sql
+    .exec<{
+      readonly [column: string]: SqlStorageValue;
+      readonly attendance: "Absent" | "Pending" | "Present";
+      readonly rsvp: "No" | "Pending" | "Yes";
+    }>(
+      "SELECT COALESCE(rsvp, 'Pending') AS rsvp, COALESCE(attendance, 'Pending') AS attendance FROM event_rosters WHERE event_id = ? AND profile_id = ? LIMIT 1",
+      rsvpOperation.eventId,
+      rsvpOperation.rsvp.profileId,
+    )
+    .toArray()
+    .at(0);
+  const emergencyOpen = isEmergencyRsvpCancelOpen({
+    attendance: currentRoster?.attendance ?? "Pending",
+    currentRsvp: currentRoster?.rsvp ?? "Pending",
+    eventType: event.type,
+    isCanceled: event.isCanceled === 1,
+    now,
+    rsvpDeadlinePassed: deadlineFields.rsvpDeadlinePassed,
+    rsvpEmergencyCancelEnabled: configuration.rsvpEmergencyCancelEnabled,
+    rsvpSelfServiceOpen: deadlineFields.rsvpSelfServiceOpen,
+    startsAt: event.startsAt,
+    timezone,
+  });
+  if (!emergencyOpen) {
+    return { errorResponse: Response.json({ code: "rsvp_closed" }, { status: 409 }) };
+  }
+  if (rsvpOperation.rsvp.rsvpNote.trim() === "") {
+    return {
+      errorResponse: Response.json({ code: "rsvp_emergency_note_required" }, { status: 400 }),
+    };
+  }
+  return { emergencyCancel: true };
+}
+
+function validateSelfServiceRsvp(
+  storage: DurableObjectStorage,
+  rsvpOperation: RsvpOperation,
+  event: StoredRsvpEvent,
+  occurredAt: string,
+): { readonly errorResponse: Response } | { readonly emergencyCancel: boolean } {
+  if (
+    event.type === "Rehearsal" &&
+    rsvpOperation.rsvp.rsvp === "No" &&
+    rsvpOperation.rsvp.rsvpNote.trim() === ""
+  ) {
+    return {
+      errorResponse: Response.json({ code: "rsvp_decline_note_required" }, { status: 400 }),
+    };
+  }
+  const timezone = storage.sql
+    .exec<{ readonly [column: string]: SqlStorageValue; readonly timezone: string }>(
+      "SELECT timezone FROM organization_metadata LIMIT 1",
+    )
+    .one().timezone;
+  const now = new Date(occurredAt);
+  const deadlineFields = decorateEventWithRsvpDeadline(event, timezone, now);
+  if (deadlineFields.rsvpSelfServiceOpen) {
+    return { emergencyCancel: false };
+  }
+  return validateClosedSelfServiceRsvp(
+    storage,
+    rsvpOperation,
+    event,
+    deadlineFields,
+    timezone,
+    now,
+  );
+}
+
 function validateRsvpOperation(
   storage: DurableObjectStorage,
   rsvpOperation: RsvpOperation,
   occurredAt: string,
-): { readonly errorResponse: Response } | { readonly event: StoredRsvpEvent } {
+):
+  | { readonly errorResponse: Response }
+  | { readonly emergencyCancel: boolean; readonly event: StoredRsvpEvent } {
   if (!recordExists(storage, "events", rsvpOperation.eventId)) {
     return { errorResponse: Response.json({ code: "event_not_found" }, { status: 404 }) };
   }
@@ -51,28 +137,14 @@ function validateRsvpOperation(
   if (event.type === "Other" && event.otherEventRsvpMode === "off") {
     return { errorResponse: Response.json({ code: "rsvp_closed" }, { status: 409 }) };
   }
-  if (
-    rsvpOperation.selfService &&
-    event.type === "Rehearsal" &&
-    rsvpOperation.rsvp.rsvp === "No" &&
-    rsvpOperation.rsvp.rsvpNote.trim() === ""
-  ) {
-    return {
-      errorResponse: Response.json({ code: "rsvp_decline_note_required" }, { status: 400 }),
-    };
+  if (!rsvpOperation.selfService) {
+    return { emergencyCancel: false, event };
   }
-  if (rsvpOperation.selfService) {
-    const timezone = storage.sql
-      .exec<{ readonly [column: string]: SqlStorageValue; readonly timezone: string }>(
-        "SELECT timezone FROM organization_metadata LIMIT 1",
-      )
-      .one().timezone;
-    const deadlineFields = decorateEventWithRsvpDeadline(event, timezone, new Date(occurredAt));
-    if (!deadlineFields.rsvpSelfServiceOpen) {
-      return { errorResponse: Response.json({ code: "rsvp_closed" }, { status: 409 }) };
-    }
+  const selfService = validateSelfServiceRsvp(storage, rsvpOperation, event, occurredAt);
+  if ("errorResponse" in selfService) {
+    return selfService;
   }
-  return { event };
+  return { emergencyCancel: selfService.emergencyCancel, event };
 }
 
 export function updateEventRsvp(
@@ -84,6 +156,7 @@ export function updateEventRsvp(
   if ("errorResponse" in validation) {
     return validation.errorResponse;
   }
+  const { emergencyCancel } = validation;
   storage.transactionSync(() => {
     const rsvpNote = rsvpOperation.rsvp.rsvp === "No" ? rsvpOperation.rsvp.rsvpNote : "";
     recordEventRsvpChange(storage, {
@@ -97,7 +170,11 @@ export function updateEventRsvp(
       newRsvp: rsvpOperation.rsvp.rsvp,
       occurredAt,
       profileId: rsvpOperation.rsvp.profileId,
-      reason: rsvpOperation.selfService ? "Member updated RSVP." : "Administrator updated RSVP.",
+      reason: emergencyCancel
+        ? "Member submitted emergency cancellation after RSVP deadline."
+        : rsvpOperation.selfService
+          ? "Member updated RSVP."
+          : "Administrator updated RSVP.",
       rsvpNote,
     });
   });
@@ -109,8 +186,10 @@ export function updateEventRsvp(
     [rsvpOperation.rsvp.profileId],
   );
   return Response.json({
+    emergencyCancel,
     eventId: rsvpOperation.eventId,
-    ...rsvpOperation.rsvp,
+    profileId: rsvpOperation.rsvp.profileId,
+    rsvp: rsvpOperation.rsvp.rsvp,
     rsvpNote: rsvpOperation.rsvp.rsvp === "No" ? rsvpOperation.rsvp.rsvpNote : "",
     updatedAt: occurredAt,
   });

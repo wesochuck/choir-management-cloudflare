@@ -94,6 +94,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       body.data.token,
       body.data.rsvp,
       body.data.rsvpNote,
+      body.data.emergencyCancel,
     );
     if ("code" in result) {
       const status = result.code === "invalid_link" ? 404 : result.status;
@@ -105,7 +106,9 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
               ? "This RSVP link is invalid or expired."
               : result.code === "rsvp_decline_note_required"
                 ? "A note is required when declining a rehearsal."
-                : "RSVP could not be submitted.",
+                : result.code === "rsvp_emergency_note_required"
+                  ? "A reason is required for an emergency cancellation."
+                  : "RSVP could not be submitted.",
           requestId: context.get("requestId"),
         } satisfies ProblemDetails,
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
@@ -116,6 +119,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       context.executionCtx.waitUntil(
         queueRsvpDeclineNotice(context.env, {
           actorUserId: `public:${result.rsvp.profileId}`,
+          emergencyCancel: result.rsvp.emergencyCancel === true,
           eventId: result.rsvp.eventId,
           organizationId: resolved.value.organizationId,
           organizationOrigin: new URL(context.req.url).origin,

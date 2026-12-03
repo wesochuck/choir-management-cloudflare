@@ -35,6 +35,7 @@ const mockConfiguration: OrganizationRosterConfiguration = {
   onBreakTimeoutEnabled: true,
   performerLabel: "Singer",
   rehearsalAttendanceReportsEnabled: true,
+  rsvpEmergencyCancelEnabled: true,
   rsvpExpiryEnabled: true,
   rsvpFollowUpEnabled: true,
   rsvpFollowUpLeadHours: 48,

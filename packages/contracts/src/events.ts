@@ -55,6 +55,7 @@ export const organizationEventCancelResponseSchema = z.object({
 });
 
 export const organizationRsvpRequestSchema = z.object({
+  emergencyCancel: z.boolean().optional(),
   profileId: z.uuid(),
   rsvp: z.enum(["Yes", "No", "Pending"]),
   rsvpNote: z.string().trim().max(2_000).default(""),
@@ -201,6 +202,7 @@ export const organizationProfileStatusHistoryResponseSchema = z.object({
 });
 
 export const singerRsvpRequestSchema = z.object({
+  emergencyCancel: z.boolean().default(false),
   rsvp: z.enum(["Yes", "No", "Pending"]),
   rsvpNote: z.string().trim().max(2_000).default(""),
 });
@@ -241,6 +243,7 @@ export const singerEventSchema = z.object({
   rsvpDeadlineAt: z.iso.datetime().nullable(),
   rsvpDeadlineDate: z.string().nullable(),
   rsvpDeadlinePassed: z.boolean(),
+  rsvpEmergencyCancelOpen: z.boolean().default(false).optional(),
   rsvpNote: z.string().max(2_000),
   rsvpSelfServiceOpen: z.boolean(),
   seating: z
@@ -301,6 +304,7 @@ export const organizationRosterConfigurationRequestSchema = z
     onBreakTimeoutEnabled: z.boolean().default(true),
     performerLabel: z.string().trim().min(1).max(50).default("Performer"),
     rosterStructure: z.enum(["sections_only", "sections_with_parts"]).optional(),
+    rsvpEmergencyCancelEnabled: z.boolean().default(true),
     rsvpFollowUpEnabled: z.boolean().default(true),
     rsvpFollowUpLeadHours: z.number().int().min(1).max(720).default(48),
     rsvpExpiryEnabled: z.boolean().default(true),

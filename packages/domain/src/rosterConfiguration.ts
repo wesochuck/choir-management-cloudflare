@@ -2,6 +2,7 @@ export const defaultRosterConfiguration = {
   onBreakTimeoutDays: 365,
   onBreakTimeoutEnabled: true,
   performerLabel: "Performer",
+  rsvpEmergencyCancelEnabled: true,
   rsvpFollowUpEnabled: true,
   rsvpFollowUpLeadHours: 48,
   rsvpExpiryEnabled: true,

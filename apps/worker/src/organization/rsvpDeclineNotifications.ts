@@ -20,6 +20,7 @@ const markdownCharacters = ["\\", "`", "*", "_", "[", "]"] as const;
 
 interface RsvpDeclineNoticeInput {
   readonly actorUserId: string;
+  readonly emergencyCancel?: boolean;
   readonly eventId: string;
   readonly organizationId: string;
   readonly organizationOrigin: string;
@@ -58,6 +59,7 @@ export function formatEventShortDate(value: string, timezone: string): string | 
 
 export function buildRsvpDeclineInboxBody(input: {
   readonly displayName: string;
+  readonly emergencyCancel?: boolean;
   readonly eventTitle: string;
   readonly formattedDate: string;
   readonly rsvpNote: string | null | undefined;
@@ -70,7 +72,9 @@ export function buildRsvpDeclineInboxBody(input: {
       : trimmedNote
     : null;
   const voicePart = input.voicePart ?? "Voice part not assigned";
-  const baseBody = `${input.displayName} (${voicePart}) declined ${input.eventTitle} on ${input.formattedDate}.`;
+  const baseBody = input.emergencyCancel
+    ? `Emergency cancellation after RSVP deadline: ${input.displayName} (${voicePart}) can no longer attend ${input.eventTitle} on ${input.formattedDate}.`
+    : `${input.displayName} (${voicePart}) declined ${input.eventTitle} on ${input.formattedDate}.`;
   return notePreview ? `${baseBody} Note: "${notePreview}"` : baseBody;
 }
 
@@ -154,20 +158,24 @@ export async function queueRsvpDeclineNotice(
   const recipients = await administratorRecipients(env, input.organizationId, profiles);
   if (recipients.length === 0) return;
 
+  const emergencyCancel = input.emergencyCancel === true;
   const eventType = event.type.toLowerCase();
   const shortDate = formatEventShortDate(event.startsAt, calendarSettings.timezone);
   const eventTypeWithDate = shortDate ? `${shortDate} ${eventType}` : eventType;
-  const subject = `${event.displayName} declined ${eventTypeWithDate}: ${event.title}`.slice(
-    0,
-    300,
-  );
+  const subject = (
+    emergencyCancel
+      ? `Emergency cancellation: ${event.displayName} declined ${eventTypeWithDate}: ${event.title}`
+      : `${event.displayName} declined ${eventTypeWithDate}: ${event.title}`
+  ).slice(0, 300);
   const contentMarkdown = [
-    `**${escapeMarkdown(event.displayName)}** (${escapeMarkdown(declinedProfile.voicePart || "Voice part not assigned")}) declined a ${eventType} RSVP.`,
+    emergencyCancel
+      ? `**Emergency cancellation (after RSVP deadline):** **${escapeMarkdown(event.displayName)}** (${escapeMarkdown(declinedProfile.voicePart || "Voice part not assigned")}) can no longer attend this ${eventType}.`
+      : `**${escapeMarkdown(event.displayName)}** (${escapeMarkdown(declinedProfile.voicePart || "Voice part not assigned")}) declined a ${eventType} RSVP.`,
     "",
     `- **Event:** ${escapeMarkdown(event.title)}`,
     `- **Date:** ${formatEventDate(event.startsAt, calendarSettings.timezone)}`,
     "",
-    "**Note**",
+    emergencyCancel ? "**Emergency reason**" : "**Note**",
     noteMarkdown(event.rsvpNote),
   ].join("\n");
 
@@ -175,6 +183,7 @@ export async function queueRsvpDeclineNotice(
   const formattedDate = formatEventDate(event.startsAt, calendarSettings.timezone);
   const body = buildRsvpDeclineInboxBody({
     displayName: event.displayName,
+    emergencyCancel,
     eventTitle: event.title,
     formattedDate,
     rsvpNote: event.rsvpNote,

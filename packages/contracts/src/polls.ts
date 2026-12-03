@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { requestIdSchema } from "./primitives";
 export const publicRsvpDetailsResponseSchema = z.object({
+  canEmergencyCancel: z.boolean().default(false),
   canSubmit: z.boolean(),
   event: z.object({
     callTime: z.string(),
@@ -36,6 +37,7 @@ export const publicRsvpDetailsResponseSchema = z.object({
 export type PublicRsvpDetailsResponse = z.infer<typeof publicRsvpDetailsResponseSchema>;
 
 export const publicQuickRsvpRequestSchema = z.object({
+  emergencyCancel: z.boolean().default(false),
   rsvp: z.enum(["Yes", "No", "Pending"]),
   rsvpNote: z.string().trim().max(2_000).default(""),
   token: z.string().min(1).max(4_096),

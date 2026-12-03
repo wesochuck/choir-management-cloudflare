@@ -31,6 +31,7 @@ beforeEach(() => {
     onBreakTimeoutEnabled: false,
     performerLabel: "Singer",
     rehearsalAttendanceReportsEnabled: true,
+    rsvpEmergencyCancelEnabled: true,
     rsvpExpiryEnabled: false,
     rsvpFollowUpEnabled: false,
     rsvpFollowUpLeadHours: 24,

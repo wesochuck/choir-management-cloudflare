@@ -1,5 +1,10 @@
 import { organizationSetListItemSchema, otherEventAudienceSchema } from "@choir/contracts";
-import { hasAttendanceWarning, datePartInTimeZone, zonedLocalDateTimeToUtc } from "@choir/domain";
+import {
+  hasAttendanceWarning,
+  datePartInTimeZone,
+  isEmergencyRsvpCancelOpen,
+  zonedLocalDateTimeToUtc,
+} from "@choir/domain";
 import { z } from "zod";
 
 import { type MemberEventRow, type ProfilePerformanceRow } from "./contracts";
@@ -161,8 +166,21 @@ function mapMemberEvent(
       : event.setListJson;
   const resolvedRsvp = inherits ? event.parentRsvp : directRsvp;
   const otherMeta = resolveOtherEventMetadata(event, profileId, profileVoicePart);
+  const deadlineFields = decorateEventWithRsvpDeadline(event, timezone, now);
+  const rsvpEmergencyCancelOpen = isEmergencyRsvpCancelOpen({
+    attendance: event.directAttendance ?? "Pending",
+    currentRsvp: directRsvp,
+    eventType: event.type,
+    isCanceled: event.isCanceled === 1,
+    now,
+    rsvpDeadlinePassed: deadlineFields.rsvpDeadlinePassed,
+    rsvpEmergencyCancelEnabled: configuration.rsvpEmergencyCancelEnabled,
+    rsvpSelfServiceOpen: deadlineFields.rsvpSelfServiceOpen,
+    startsAt: event.startsAt,
+    timezone,
+  });
   return {
-    ...decorateEventWithRsvpDeadline(event, timezone, now),
+    ...deadlineFields,
     attendanceWarning: attendanceWarningForMemberEvent(event, inherits, directRsvp, configuration),
     callTime: event.callTime,
     details: event.details,
@@ -178,6 +196,7 @@ function mapMemberEvent(
     practice: practiceStateForMemberEvent(event),
     publicGraphicFileId: resolvePublicGraphicFileId(event, inherits),
     resolvedRsvp,
+    rsvpEmergencyCancelOpen,
     rsvpNote: event.rsvpNote,
     seating: seatingStateForMemberEvent(event, inherits, directRsvp),
     setList: resolveMemberEventSetList(
@@ -252,6 +271,7 @@ export function listMemberEventsFromStore(
          e.other_event_audience_json AS otherEventAudienceJson,
          (SELECT COUNT(*) FROM event_rosters r WHERE r.event_id = e.id AND r.rsvp = 'Yes') AS volunteerCount,
          COALESCE(v.name, '') AS venueName, COALESCE(v.address, '') AS venueAddress,
+         direct.attendance AS directAttendance,
          direct.rsvp AS directRsvp, COALESCE(direct.rsvp_note, '') AS rsvpNote,
          parent.rsvp AS parentRsvp,
          parentEvent.set_list_json AS parentSetListJson,

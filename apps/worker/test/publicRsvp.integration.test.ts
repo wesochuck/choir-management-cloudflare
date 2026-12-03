@@ -462,4 +462,209 @@ describe("public RSVP signed flow", () => {
     );
     expect(response.status).toBe(404);
   });
+
+  it("supports one-way emergency cancellation after RSVP deadline when Yes, with required reason and history", async () => {
+    const yesterday = new Date(Date.now() - 2 * 24 * 60 * 60 * 1_000).toISOString().slice(0, 10);
+    await runInDurableObject<OrganizationStore, null>(
+      stores.get(stores.idFromName("organization-alpha")),
+      (_instance, state) => {
+        state.storage.sql.exec(
+          `UPDATE events SET rsvp_deadline_date = ? WHERE id = ?`,
+          yesterday,
+          ALPHA_EVENT,
+        );
+        state.storage.sql.exec(
+          `UPDATE event_rosters SET rsvp = 'Yes', rsvp_note = '', attendance = 'Pending'
+           WHERE event_id = ? AND profile_id = ?`,
+          ALPHA_EVENT,
+          ALPHA_PROFILE,
+        );
+        return null;
+      },
+    );
+
+    const token = await issueRsvpToken("organization-alpha", ALPHA_EVENT, ALPHA_PROFILE);
+    const detailsResponse = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/rsvp-details", {
+        body: JSON.stringify({ token }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(detailsResponse.status).toBe(200);
+    await expect(detailsResponse.json()).resolves.toMatchObject({
+      canEmergencyCancel: true,
+      canSubmit: false,
+      rsvp: "Yes",
+    });
+
+    // Normal decline without emergencyCancel flag is rejected
+    const normalDecline = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/quick-rsvp", {
+        body: JSON.stringify({ rsvp: "No", rsvpNote: "Sick", token }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(normalDecline.status).toBe(409);
+    await expect(normalDecline.json()).resolves.toMatchObject({ code: "rsvp_closed" });
+
+    // Emergency cancel with blank note is rejected
+    const blankNote = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/quick-rsvp", {
+        body: JSON.stringify({ emergencyCancel: true, rsvp: "No", rsvpNote: "   ", token }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(blankNote.status).toBe(400);
+    await expect(blankNote.json()).resolves.toMatchObject({
+      code: "rsvp_emergency_note_required",
+    });
+
+    // Emergency cancel with reason succeeds
+    const emergencyResponse = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/quick-rsvp", {
+        body: JSON.stringify({
+          emergencyCancel: true,
+          rsvp: "No",
+          rsvpNote: "Woke up with a fever",
+          token,
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(emergencyResponse.status).toBe(200);
+
+    const stored = await runInDurableObject<
+      OrganizationStore,
+      { readonly historyReason: string | null; readonly rsvp: string; readonly rsvpNote: string }
+    >(stores.get(stores.idFromName("organization-alpha")), (_instance, state) => {
+      const roster = state.storage.sql
+        .exec<{ readonly rsvp: string; readonly rsvpNote: string }>(
+          `SELECT rsvp, rsvp_note AS rsvpNote FROM event_rosters WHERE event_id = ? AND profile_id = ?`,
+          ALPHA_EVENT,
+          ALPHA_PROFILE,
+        )
+        .one();
+      const history = state.storage.sql
+        .exec<{ readonly reason: string }>(
+          `SELECT reason FROM event_rsvp_history
+           WHERE event_id = ? AND profile_id = ?
+           ORDER BY occurred_at DESC LIMIT 1`,
+          ALPHA_EVENT,
+          ALPHA_PROFILE,
+        )
+        .toArray()
+        .at(0);
+      return {
+        historyReason: history?.reason ?? null,
+        rsvp: roster.rsvp,
+        rsvpNote: roster.rsvpNote,
+      };
+    });
+    expect(stored).toEqual({
+      historyReason: "Member submitted emergency cancellation after RSVP deadline.",
+      rsvp: "No",
+      rsvpNote: "Woke up with a fever",
+    });
+
+    // One-way lock: details no longer allow emergency cancel and self-flip back to Yes is rejected
+    const afterDetails = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/rsvp-details", {
+        body: JSON.stringify({ token }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    await expect(afterDetails.json()).resolves.toMatchObject({
+      canEmergencyCancel: false,
+      canSubmit: false,
+      rsvp: "No",
+    });
+    const flipBack = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/quick-rsvp", {
+        body: JSON.stringify({ emergencyCancel: true, rsvp: "Yes", rsvpNote: "Better", token }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(flipBack.status).toBe(409);
+  });
+
+  it("blocks emergency cancellation when disabled in org settings or when marked Present", async () => {
+    const yesterday = new Date(Date.now() - 2 * 24 * 60 * 60 * 1_000).toISOString().slice(0, 10);
+    await runInDurableObject<OrganizationStore, null>(
+      stores.get(stores.idFromName("organization-alpha")),
+      (_instance, state) => {
+        state.storage.sql.exec(
+          `UPDATE events SET rsvp_deadline_date = ? WHERE id = ?`,
+          yesterday,
+          ALPHA_EVENT,
+        );
+        state.storage.sql.exec(
+          `UPDATE event_rosters SET rsvp = 'Yes', attendance = 'Pending'
+           WHERE event_id = ? AND profile_id = ?`,
+          ALPHA_EVENT,
+          ALPHA_PROFILE,
+        );
+        const currentConfig = state.storage.sql
+          .exec<{ readonly json: string }>(
+            `SELECT roster_configuration_json AS json FROM organization_metadata LIMIT 1`,
+          )
+          .one().json;
+        const parsed: unknown = JSON.parse(currentConfig);
+        const record = typeof parsed === "object" && parsed !== null ? { ...parsed } : {};
+        state.storage.sql.exec(
+          `UPDATE organization_metadata SET roster_configuration_json = ?`,
+          JSON.stringify({ ...record, rsvpEmergencyCancelEnabled: false }),
+        );
+        return null;
+      },
+    );
+
+    const token = await issueRsvpToken("organization-alpha", ALPHA_EVENT, ALPHA_PROFILE);
+    const disabledAttempt = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/quick-rsvp", {
+        body: JSON.stringify({ emergencyCancel: true, rsvp: "No", rsvpNote: "Emergency", token }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(disabledAttempt.status).toBe(409);
+
+    // Re-enable toggle, but mark attendance Present -> still blocked
+    await runInDurableObject<OrganizationStore, null>(
+      stores.get(stores.idFromName("organization-alpha")),
+      (_instance, state) => {
+        const currentConfig = state.storage.sql
+          .exec<{ readonly json: string }>(
+            `SELECT roster_configuration_json AS json FROM organization_metadata LIMIT 1`,
+          )
+          .one().json;
+        const parsed: unknown = JSON.parse(currentConfig);
+        const record = typeof parsed === "object" && parsed !== null ? { ...parsed } : {};
+        state.storage.sql.exec(
+          `UPDATE organization_metadata SET roster_configuration_json = ?`,
+          JSON.stringify({ ...record, rsvpEmergencyCancelEnabled: true }),
+        );
+        state.storage.sql.exec(
+          `UPDATE event_rosters SET attendance = 'Present' WHERE event_id = ? AND profile_id = ?`,
+          ALPHA_EVENT,
+          ALPHA_PROFILE,
+        );
+        return null;
+      },
+    );
+
+    const presentAttempt = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/quick-rsvp", {
+        body: JSON.stringify({ emergencyCancel: true, rsvp: "No", rsvpNote: "Emergency", token }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(presentAttempt.status).toBe(409);
+  });
 });

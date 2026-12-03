@@ -48,6 +48,20 @@ describe("rsvpDeclineNotifications helpers", () => {
     );
   });
 
+  it("labels emergency cancellations distinctly in inbox notice body", () => {
+    const body = buildRsvpDeclineInboxBody({
+      displayName: "Jane Doe",
+      emergencyCancel: true,
+      eventTitle: "Spring Concert",
+      formattedDate: "Saturday, March 14, 2026, 7:30 PM",
+      rsvpNote: "Sudden flu",
+      voicePart: "Soprano 1",
+    });
+    expect(body).toBe(
+      'Emergency cancellation after RSVP deadline: Jane Doe (Soprano 1) can no longer attend Spring Concert on Saturday, March 14, 2026, 7:30 PM. Note: "Sudden flu"',
+    );
+  });
+
   it("formats short event dates with weekday respecting the organization timezone", () => {
     // 2026-11-03T01:30:00Z is Mon Nov 2 in New York and Tue Nov 3 in London
     const isoString = "2026-11-03T01:30:00.000Z";

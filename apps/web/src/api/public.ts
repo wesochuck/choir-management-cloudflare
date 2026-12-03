@@ -318,9 +318,10 @@ export async function submitPublicQuickRsvp(
   token: string,
   rsvp: "Yes" | "No" | "Pending",
   rsvpNote: string,
+  emergencyCancel = false,
 ): Promise<void> {
   await request("/api/public/quick-rsvp", {
-    body: JSON.stringify({ rsvp, rsvpNote, token }),
+    body: JSON.stringify({ emergencyCancel, rsvp, rsvpNote, token }),
     method: "POST",
   });
 }

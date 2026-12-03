@@ -118,6 +118,7 @@ beforeEach(() => {
     performerLabel: "Performer",
     rehearsalAttendanceReportsEnabled: true,
     rosterStructure: "sections_only",
+    rsvpEmergencyCancelEnabled: true,
     rsvpExpiryEnabled: true,
     rsvpFollowUpEnabled: true,
     rsvpFollowUpLeadHours: 48,

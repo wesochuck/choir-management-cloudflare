@@ -6,7 +6,11 @@ import {
   organizationEventFieldsSchema,
   organizationEventRequestSchema,
   organizationEventSchema,
+  organizationRosterConfigurationRequestSchema,
+  publicQuickRsvpRequestSchema,
+  publicRsvpDetailsResponseSchema,
   singerEventSchema,
+  singerRsvpRequestSchema,
 } from "./index";
 
 describe("organization event contracts", () => {
@@ -262,6 +266,71 @@ describe("attendance warning response compatibility", () => {
           profileId: validProfileId,
         }).success,
       ).toBe(false);
+    });
+  });
+
+  describe("emergency cancellation RSVP contracts", () => {
+    it("defaults rsvpEmergencyCancelEnabled to true when omitted and preserves explicit false", () => {
+      const baseConfig = {
+        rosterStructure: "sections_only" as const,
+        sections: [{ code: "S", color: "#1b4d3e", name: "Sopranos", trackOnly: false }],
+      };
+      expect(
+        organizationRosterConfigurationRequestSchema.parse(baseConfig).rsvpEmergencyCancelEnabled,
+      ).toBe(true);
+      expect(
+        organizationRosterConfigurationRequestSchema.parse({
+          ...baseConfig,
+          rsvpEmergencyCancelEnabled: false,
+        }).rsvpEmergencyCancelEnabled,
+      ).toBe(false);
+    });
+
+    it("defaults emergencyCancel to false on singer and public quick RSVP requests", () => {
+      expect(singerRsvpRequestSchema.parse({ rsvp: "No" }).emergencyCancel).toBe(false);
+      expect(
+        singerRsvpRequestSchema.parse({ emergencyCancel: true, rsvp: "No", rsvpNote: "Sick" })
+          .emergencyCancel,
+      ).toBe(true);
+      expect(publicQuickRsvpRequestSchema.parse({ rsvp: "No", token: "tok" }).emergencyCancel).toBe(
+        false,
+      );
+      expect(
+        publicQuickRsvpRequestSchema.parse({
+          emergencyCancel: true,
+          rsvp: "No",
+          rsvpNote: "Car trouble",
+          token: "tok",
+        }).emergencyCancel,
+      ).toBe(true);
+    });
+
+    it("defaults canEmergencyCancel to false on public RSVP details responses", () => {
+      const baseDetails = {
+        canSubmit: false,
+        event: {
+          callTime: "18:30",
+          details: "",
+          durationMinutes: 120,
+          id: "11111111-1111-4111-8111-111111111111",
+          location: "Hall",
+          startsAt: "2026-10-15T19:30:00Z",
+          timezone: "America/New_York",
+          title: "Fall Concert",
+          type: "Performance" as const,
+          venueAddress: "123 Main St",
+          venueName: "Hall",
+        },
+        profileId: "22222222-2222-4222-8222-222222222222",
+        profileName: "Pat Singer",
+        rsvp: "Yes" as const,
+        rsvpNote: "",
+      };
+      expect(publicRsvpDetailsResponseSchema.parse(baseDetails).canEmergencyCancel).toBe(false);
+      expect(
+        publicRsvpDetailsResponseSchema.parse({ ...baseDetails, canEmergencyCancel: true })
+          .canEmergencyCancel,
+      ).toBe(true);
     });
   });
 });

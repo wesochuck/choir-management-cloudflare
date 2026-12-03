@@ -110,13 +110,19 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
           requestId: context.get("requestId"),
         },
         eventId.data,
-        { profileId, rsvp: body.data.rsvp, rsvpNote: body.data.rsvpNote },
+        {
+          emergencyCancel: body.data.emergencyCancel,
+          profileId,
+          rsvp: body.data.rsvp,
+          rsvpNote: body.data.rsvpNote,
+        },
         true,
       );
       if (rsvp.rsvp === "No") {
         context.executionCtx.waitUntil(
           queueRsvpDeclineNotice(context.env, {
             actorUserId: authorization.userId,
+            emergencyCancel: rsvp.emergencyCancel === true,
             eventId: rsvp.eventId,
             organizationId: authorization.organizationId,
             organizationOrigin: new URL(context.req.url).origin,
@@ -147,9 +153,11 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
                 ? "The RSVP deadline has passed."
                 : error.code === "rsvp_decline_note_required"
                   ? "A note is required when declining a rehearsal."
-                  : error.code === "rsvp_voice_part_required"
-                    ? "Assign a voice part before submitting an RSVP."
-                    : "The RSVP could not be updated.",
+                  : error.code === "rsvp_emergency_note_required"
+                    ? "A reason is required for an emergency cancellation."
+                    : error.code === "rsvp_voice_part_required"
+                      ? "Assign a voice part before submitting an RSVP."
+                      : "The RSVP could not be updated.",
             requestId: context.get("requestId"),
           } satisfies ProblemDetails,
           setupFailureStatus(error.status),

@@ -17,6 +17,7 @@ interface EventDetails {
 }
 
 export interface RsvpDetails {
+  readonly canEmergencyCancel?: boolean | undefined;
   readonly canSubmit: boolean;
   readonly event: EventDetails;
   readonly profileId: string;
@@ -137,9 +138,14 @@ async function submitRsvp(
   token: string,
   rsvpValue: "Yes" | "No" | "Pending",
   note: string,
+  emergencyCancel = false,
 ): Promise<void> {
   try {
-    await submitPublicQuickRsvp(token, rsvpValue, note);
+    if (emergencyCancel) {
+      await submitPublicQuickRsvp(token, rsvpValue, note, true);
+    } else {
+      await submitPublicQuickRsvp(token, rsvpValue, note);
+    }
   } catch {
     throw new Error("submit_failed");
   }
@@ -297,6 +303,104 @@ function AttendanceButtons({
   );
 }
 
+function EmergencyCancelSection({
+  busy,
+  onSubmit,
+}: {
+  readonly busy: boolean;
+  readonly onSubmit: (rsvpValue: "Yes" | "No", rsvpNote: string, emergencyCancel?: boolean) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [note, setNote] = useState("");
+  const [touched, setTouched] = useState(false);
+  const trimmedNote = note.trim();
+  const hasError = touched && !trimmedNote;
+
+  if (!expanded) {
+    return (
+      <div className="mt-4">
+        <button
+          className="button button--secondary w-full"
+          disabled={busy}
+          onClick={() => {
+            setExpanded(true);
+          }}
+          type="button"
+        >
+          Have an emergency and can no longer attend?
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-4 flex flex-col gap-3 rounded-control border border-border bg-surface p-4">
+      <p className="m-0 text-sm font-semibold text-text">Emergency cancellation</p>
+      <p className="m-0 text-sm text-text-muted">
+        This will change your RSVP to <strong>Not attending</strong> and immediately notify
+        Organization managers. Once canceled, only a manager can re-add you.
+      </p>
+      <div className="flex flex-col gap-1.5">
+        <label className="text-sm font-semibold text-text" htmlFor="public-emergency-cancel-note">
+          Reason for emergency cancellation (required)
+        </label>
+        <textarea
+          aria-describedby={hasError ? "emergency-cancel-note-error" : undefined}
+          aria-invalid={hasError}
+          aria-required="true"
+          className="w-full rounded-control border border-border bg-surface px-3 py-2.5 text-sm text-text placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          id="public-emergency-cancel-note"
+          maxLength={2000}
+          onChange={(e) => {
+            setNote(e.target.value);
+            if (!touched) setTouched(true);
+          }}
+          placeholder="Let the Organization know what happened..."
+          required
+          rows={3}
+          value={note}
+        />
+        {hasError ? (
+          <p
+            className="field-help field-help--error m-0"
+            id="emergency-cancel-note-error"
+            role="alert"
+          >
+            Please provide a brief reason for your emergency cancellation.
+          </p>
+        ) : null}
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <button
+          className="button button--secondary w-full"
+          disabled={busy}
+          onClick={() => {
+            setExpanded(false);
+            setNote("");
+            setTouched(false);
+          }}
+          type="button"
+        >
+          Cancel
+        </button>
+        <button
+          className={`button button--danger w-full ${busy || !trimmedNote ? "button--disabled" : ""}`}
+          disabled={busy || !trimmedNote}
+          onClick={() => {
+            setTouched(true);
+            if (trimmedNote) {
+              onSubmit("No", trimmedNote, true);
+            }
+          }}
+          type="button"
+        >
+          {busy ? "Submitting..." : "Confirm emergency cancellation"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function RsvpForm({
   details,
   busy,
@@ -304,7 +408,7 @@ export function RsvpForm({
 }: {
   readonly busy: boolean;
   readonly details: RsvpDetails;
-  readonly onSubmit: (rsvpValue: "Yes" | "No", rsvpNote: string) => void;
+  readonly onSubmit: (rsvpValue: "Yes" | "No", rsvpNote: string, emergencyCancel?: boolean) => void;
 }) {
   const [rsvp, setRsvp] = useState<"Yes" | "No" | null>(() => getInitialRsvp(details.rsvp));
   const [rsvpNote, setRsvpNote] = useState(details.rsvpNote);
@@ -313,7 +417,14 @@ export function RsvpForm({
   const isDisabled = busy || rsvp === null || noteMissing;
 
   if (!details.canSubmit) {
-    return <RsvpClosedNotice details={details} />;
+    return (
+      <>
+        <RsvpClosedNotice details={details} />
+        {details.canEmergencyCancel === true ? (
+          <EmergencyCancelSection busy={busy} onSubmit={onSubmit} />
+        ) : null}
+      </>
+    );
   }
 
   return (
@@ -466,15 +577,20 @@ export function PublicRsvpView() {
       });
   }, [token]);
 
-  function handleSubmit(rsvpValue: "Yes" | "No", rsvpNote: string) {
+  function handleSubmit(rsvpValue: "Yes" | "No", rsvpNote: string, emergencyCancel = false) {
     if (!token || (pageStatus.type !== "ready" && pageStatus.type !== "submit_error")) {
       return;
     }
     const details = pageStatus.details;
     setPageStatus({ type: "submitting", details });
-    submitRsvp(token, rsvpValue, rsvpNote)
+    submitRsvp(token, rsvpValue, rsvpNote, emergencyCancel)
       .then(() => {
-        const updatedDetails: RsvpDetails = { ...details, rsvp: rsvpValue, rsvpNote };
+        const updatedDetails: RsvpDetails = {
+          ...details,
+          canEmergencyCancel: emergencyCancel ? false : details.canEmergencyCancel,
+          rsvp: rsvpValue,
+          rsvpNote,
+        };
         setPageStatus({ type: "submitted", details: updatedDetails });
       })
       .catch(() => {

@@ -154,6 +154,18 @@ function DashboardEventActions({
         >
           {busy ? "Updating…" : "Decline"}
         </button>
+        {!event.rsvpSelfServiceOpen && event.rsvpEmergencyCancelOpen === true ? (
+          <button
+            className="button button--secondary"
+            disabled={busy}
+            onClick={() => {
+              onDeclineRehearsal(event);
+            }}
+            type="button"
+          >
+            Emergency cancellation
+          </button>
+        ) : null}
       </div>
     </div>
   );

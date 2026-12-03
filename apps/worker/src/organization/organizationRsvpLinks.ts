@@ -31,6 +31,7 @@ export function issueRsvpToken(
 
 interface EventRsvpDetails {
   readonly callTime: string;
+  readonly canEmergencyCancel?: boolean;
   readonly details: string;
   readonly displayName: string;
   readonly durationMinutes: number | null;
@@ -87,6 +88,7 @@ export async function resolveRsvpDetails(
   token: string,
 ): Promise<
   | {
+      readonly canEmergencyCancel: boolean;
       readonly canSubmit: boolean;
       readonly event: {
         readonly callTime: string;
@@ -121,6 +123,7 @@ export async function resolveRsvpDetails(
     return { code: "profile_event_rsvp_not_found", status: 404 };
   }
   return {
+    canEmergencyCancel: details.canEmergencyCancel ?? false,
     canSubmit: details.rsvpSelfServiceOpen,
     event: {
       callTime: details.callTime,
@@ -149,6 +152,7 @@ export async function submitQuickRsvp(
   token: string,
   rsvp: "Yes" | "No" | "Pending",
   rsvpNote: string,
+  emergencyCancel = false,
 ): Promise<
   | { readonly rsvp: OrganizationRsvp; readonly status: number }
   | { readonly code: string; readonly status: number }
@@ -171,7 +175,7 @@ export async function submitQuickRsvp(
         eventId: envelope.resourceId,
         organizationId,
         requestId: crypto.randomUUID(),
-        rsvp: { profileId: envelope.subjectId, rsvp, rsvpNote },
+        rsvp: { emergencyCancel, profileId: envelope.subjectId, rsvp, rsvpNote },
         selfService: true,
       }),
       headers: { "content-type": "application/json" },

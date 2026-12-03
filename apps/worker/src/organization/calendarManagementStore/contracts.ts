@@ -145,6 +145,7 @@ export interface MemberEventRow {
   readonly attendanceTotal: number;
   readonly callTime: string;
   readonly details: string;
+  readonly directAttendance: "Absent" | "Pending" | "Present" | null;
   readonly directRsvp: "No" | "Pending" | "Yes" | null;
   readonly durationMinutes: number | null;
   readonly id: string;

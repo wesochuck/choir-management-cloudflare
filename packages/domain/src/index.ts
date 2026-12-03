@@ -77,6 +77,7 @@ export {
   calculateRsvpDeadline,
   endOfLocalDate,
   evaluateProfileStatus,
+  isEmergencyRsvpCancelOpen,
   isMissedPerformance,
   isRsvpDeadlinePassed,
   rsvpDeadlineFromDate,

@@ -1,8 +1,12 @@
 import { readTicketSlug } from "../ticketSlugs";
 import { otherEventAudienceSchema, type OtherEventAudience } from "@choir/contracts";
+import { isEmergencyRsvpCancelOpen } from "@choir/domain";
 import { z } from "zod";
 
-import { decorateEventWithRsvpDeadline } from "../statusAutomationStore";
+import {
+  decorateEventWithRsvpDeadline,
+  readRosterAutomationConfiguration,
+} from "../statusAutomationStore";
 import { type DashboardEventRow, type EventRow, type VenueRow } from "./contracts";
 import { identityMatches, parseSetList, rosterConfigurationFromStore } from "./shared";
 
@@ -185,6 +189,7 @@ export function readRosterConfigurationFromStore(
 
 interface EventProfileRsvpRow {
   readonly [column: string]: SqlStorageValue;
+  readonly attendance: "Absent" | "Pending" | "Present";
   readonly callTime: string;
   readonly details: string;
   readonly displayName: string;
@@ -193,7 +198,7 @@ interface EventProfileRsvpRow {
   readonly isCanceled: number;
   readonly location: string;
   readonly rsvpDeadlineDate: string;
-  readonly rsvp: string;
+  readonly rsvp: "No" | "Pending" | "Yes";
   readonly rsvpNote: string;
   readonly startsAt: string;
   readonly title: string;
@@ -222,6 +227,7 @@ export function readProfileEventRsvpFromStore(
          e.is_canceled AS isCanceled, e.location, e.details,
          COALESCE(e.rsvp_deadline_date, '') AS rsvpDeadlineDate,
          COALESCE(v.name, '') AS venueName, COALESCE(v.address, '') AS venueAddress,
+         COALESCE(r.attendance, 'Pending') AS attendance,
          COALESCE(r.rsvp, 'Pending') AS rsvp,
          COALESCE(r.rsvp_note, '') AS rsvpNote,
          p.display_name AS displayName
@@ -244,6 +250,8 @@ export function readProfileEventRsvpFromStore(
       "SELECT timezone FROM organization_metadata LIMIT 1",
     )
     .one().timezone;
+  const now = new Date();
+  const configuration = readRosterAutomationConfiguration(storage);
   const rsvpDeadline = decorateEventWithRsvpDeadline(
     {
       durationMinutes: row.durationMinutes,
@@ -253,9 +261,23 @@ export function readProfileEventRsvpFromStore(
       type: row.type,
     },
     timezone,
+    now,
   );
+  const canEmergencyCancel = isEmergencyRsvpCancelOpen({
+    attendance: row.attendance,
+    currentRsvp: row.rsvp,
+    eventType: row.type,
+    isCanceled: row.isCanceled === 1,
+    now,
+    rsvpDeadlinePassed: rsvpDeadline.rsvpDeadlinePassed,
+    rsvpEmergencyCancelEnabled: configuration.rsvpEmergencyCancelEnabled,
+    rsvpSelfServiceOpen: rsvpDeadline.rsvpSelfServiceOpen,
+    startsAt: row.startsAt,
+    timezone,
+  });
   return Response.json({
     callTime: row.callTime,
+    canEmergencyCancel,
     details: row.details,
     displayName: row.displayName,
     durationMinutes: row.durationMinutes,

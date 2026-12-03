@@ -119,7 +119,8 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
         id: "rsvps-and-attendance",
         heading: "RSVP Balance, Expiry & Attendance Reconciliation",
         body: [
-          "Use the RSVP Manager to monitor real-time RSVP Balance by {Part} and override responses after a deadline when needed. When you record a {performer} as **Present** in Attendance, [[Attendance Reconciliation]] automatically reconciles their RSVP for that event (and the parent Performance for a linked Rehearsal) to Yes.",
+          "Use the RSVP Manager to monitor real-time RSVP Balance by {Part} and override responses after a deadline when needed. When **Emergency cancellations** is enabled in RSVP automation settings (on by default), {performers} who RSVP'd **Yes** can submit a one-way emergency cancellation with a required reason through the end of the performance day, which updates their RSVP to **No** and immediately sends an urgent email and inbox alert to Organization managers.",
+          "When you record a {performer} as **Present** in Attendance, [[Attendance Reconciliation]] automatically reconciles their RSVP for that event (and the parent Performance for a linked Rehearsal) to Yes.",
         ],
         actionLinks: [
           { label: "Open RSVP Manager", target: { kind: "feature", featureId: "rsvp" } },
