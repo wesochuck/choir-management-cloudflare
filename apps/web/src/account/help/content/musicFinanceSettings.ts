@@ -223,6 +223,19 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
         ],
       },
       {
+        id: "team-and-access",
+        heading: "Team & Access (Owners, Administrators & Website Editors)",
+        body: [
+          "Open **Organization Settings → Team & access** to review everyone who holds elevated permissions—Organization Owners, Organization Administrators, and Website Editors (both standalone website-only editors and roster members granted website access). You can invite team members, change roles, grant or remove Website Editor access, and filter to **All portal accounts** to promote an existing member.",
+        ],
+        actionLinks: [
+          {
+            label: "Open Team & access",
+            target: { kind: "feature", featureId: "organization-settings", query: "tab=team" },
+          },
+        ],
+      },
+      {
         id: "audit-and-export",
         heading: "Audit History & Portable Organization Export",
         body: [

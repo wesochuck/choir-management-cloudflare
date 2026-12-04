@@ -12,7 +12,6 @@ import {
   verifyAccountTotpEnrollment,
   verifyOrganizationMfa,
 } from "../api";
-import { OrganizationInvitations } from "./OrganizationInvitations";
 
 type AccessState =
   | { readonly status: "error" }
@@ -388,11 +387,7 @@ function OrganizationSecurityStatus({
   );
 }
 
-export function OrganizationAccess({
-  section = "security",
-}: {
-  readonly section?: "invitations" | "security";
-}) {
+export function OrganizationAccess() {
   const queryClient = useQueryClient();
   const accessQuery = useQuery({
     queryFn: ({ signal }) => readAccessState(signal),
@@ -585,10 +580,6 @@ export function OrganizationAccess({
   const { context } = accessState;
   const enrollmentComplete = context.twoFactorEnabled && context.twoFactorVerified;
   const needsVerification = context.mfaRequired && !context.mfaSatisfied;
-
-  if (section === "invitations") {
-    return <OrganizationInvitations context={context} />;
-  }
 
   return (
     <section

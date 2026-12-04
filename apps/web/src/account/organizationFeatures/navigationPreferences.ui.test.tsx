@@ -42,9 +42,9 @@ describe("Organization-only navigation preferences", () => {
     rerender({ path: "/admin" });
     expect(result.current.expanded).toEqual(["events"]);
     rerender({ path: "/admin/invitations" });
-    expect(result.current.expanded).toEqual(["events", "people"]);
+    expect(result.current.expanded).toEqual(["events", "insights"]);
     act(() => {
-      result.current.toggleGroup("people");
+      result.current.toggleGroup("insights");
     });
     expect(result.current.expanded).toEqual(["events"]);
     rerender({ path: "/admin/roster?section=settings" });
@@ -180,7 +180,7 @@ describe("Organization-only navigation preferences", () => {
 describe("Organization active destination", () => {
   it.each([
     ["/admin/patrons", "/admin/donations"],
-    ["/admin/invitations", "/admin/settings/invitations"],
+    ["/admin/invitations", "/admin/settings"],
     ["/directory?from=admin", "/directory?from=admin"],
     ["/admin/settings/modules", "/admin/settings/modules"],
     ["/admin/roster/detail", "/admin/roster"],

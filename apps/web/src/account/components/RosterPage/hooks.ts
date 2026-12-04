@@ -28,6 +28,7 @@ import {
   updateOrganizationProfileFolderNumber,
 } from "../../../api";
 import {
+  organizationInvitationsQueryOptions,
   organizationMembershipsQueryOptions,
   organizationProfilesQueryOptions,
   organizationRosterConfigurationQueryOptions,
@@ -41,6 +42,7 @@ import type {
   ProfileFolderNumbersState,
   ProfileStatusHistoryState,
   ProfileTab,
+  RosterAccessFilter,
   RosterState,
   RosterStatusFilter,
 } from "./types";
@@ -52,6 +54,27 @@ import {
   profileEditorRequestFrom,
   profileRequestFrom,
 } from "./utils";
+
+function matchesRosterAccessFilter(
+  accessFilter: RosterAccessFilter,
+  linked: OrganizationMembershipsResponse["memberships"][number] | undefined,
+  hasPendingInvite: boolean,
+): boolean {
+  switch (accessFilter) {
+    case "all":
+      return true;
+    case "linked":
+      return Boolean(linked);
+    case "invited":
+      return hasPendingInvite;
+    case "unlinked":
+      return !linked && !hasPendingInvite;
+    case "admins":
+      return linked?.role === "administrator" || linked?.role === "owner";
+    case "websiteEditors":
+      return Boolean(linked?.websiteEditor);
+  }
+}
 
 export type RosterBulkAction =
   | { readonly kind: "directory"; readonly value: boolean }
@@ -107,6 +130,20 @@ export function useRosterPageController({
     enabled,
   });
   const membershipsQuery = useQuery({ ...organizationMembershipsQueryOptions(), enabled });
+  const invitationsQuery = useQuery({ ...organizationInvitationsQueryOptions(), enabled });
+  const pendingInvitations = useMemo(
+    () => invitationsQuery.data?.invitations ?? [],
+    [invitationsQuery.data],
+  );
+  const pendingInvitationByEmail = useMemo(
+    () =>
+      new Map(
+        pendingInvitations.map(
+          (invitation) => [invitation.email.trim().toLowerCase(), invitation] as const,
+        ),
+      ),
+    [pendingInvitations],
+  );
 
   const roster: RosterState = useMemo(() => {
     if (profilesQuery.isError || rosterConfigQuery.isError || membershipsQuery.isError) {
@@ -166,7 +203,23 @@ export function useRosterPageController({
   const [selectedProfileIds, setSelectedProfileIds] = useState<readonly string[]>([]);
   const [showHidden, setShowHidden] = useState(false);
   const [statusFilter, setStatusFilter] = useState<RosterStatusFilter>("all");
+  const [accessFilter, setAccessFilter] = useState<RosterAccessFilter>("all");
   const [bulkBusy, setBulkBusy] = useState(false);
+  const membershipByProfileId = useMemo(() => {
+    if (roster.status !== "ready")
+      return new Map<string, OrganizationMembershipsResponse["memberships"][number]>();
+    return new Map(
+      roster.memberships.flatMap((membership) =>
+        membership.profileId ? [[membership.profileId, membership] as const] : [],
+      ),
+    );
+  }, [roster]);
+  const unlinkedMemberships = useMemo(() => {
+    if (roster.status !== "ready") return [];
+    return roster.memberships.filter(
+      (membership) => !membership.websiteOnly && !membership.profileId,
+    );
+  }, [roster]);
   const emailByProfileId = useMemo(() => {
     if (roster.status !== "ready") return new Map<string, string>();
     return new Map(
@@ -339,13 +392,31 @@ export function useRosterPageController({
           .toLocaleLowerCase()
           .includes(normalized);
       const matchesStatus = statusFilter === "all" || candidate.globalStatus === statusFilter;
+      const linked = membershipByProfileId.get(candidate.id);
+      const normalizedContactEmail = candidate.email.trim().toLowerCase();
+      const hasPendingInvite =
+        !linked &&
+        Boolean(normalizedContactEmail) &&
+        pendingInvitationByEmail.has(normalizedContactEmail);
+      const matchesAccess = matchesRosterAccessFilter(accessFilter, linked, hasPendingInvite);
       return (
         matchesQuery &&
         matchesStatus &&
+        matchesAccess &&
         profileMatchesVoiceFilters(candidate, roster.configuration, selectedVoiceFilters)
       );
     });
-  }, [emailByProfileId, query, roster, selectedVoiceFilters, showHidden, statusFilter]);
+  }, [
+    accessFilter,
+    emailByProfileId,
+    membershipByProfileId,
+    pendingInvitationByEmail,
+    query,
+    roster,
+    selectedVoiceFilters,
+    showHidden,
+    statusFilter,
+  ]);
 
   function toggleVoiceFilter(filter: string): void {
     if (filter === "all") {
@@ -364,6 +435,7 @@ export function useRosterPageController({
     setSelectedVoiceFilters([]);
     setShowHidden(false);
     setStatusFilter("all");
+    setAccessFilter("all");
   }
 
   function toggleProfileSelection(profileId: string, selected: boolean): void {
@@ -790,6 +862,7 @@ export function useRosterPageController({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.organization.profiles }),
         queryClient.invalidateQueries({ queryKey: queryKeys.organization.memberships }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.organization.invitations }),
         queryClient.invalidateQueries({ queryKey: queryKeys.organization.rosterConfiguration }),
       ]);
     } catch {
@@ -798,6 +871,7 @@ export function useRosterPageController({
   }
 
   return {
+    accessFilter,
     applyRosterConfiguration,
     archiveProfile,
     baselineFolderNumbers,
@@ -814,10 +888,13 @@ export function useRosterPageController({
     enabled,
     error,
     filteredProfiles,
+    membershipByProfileId,
     onPhotoPendingChange,
     onRegisterPhotoSave,
     openCreate,
     openEdit,
+    pendingInvitationByEmail,
+    pendingInvitations,
     performanceHistory,
     performerLabel,
     profile,
@@ -840,6 +917,7 @@ export function useRosterPageController({
     selectedProfileIds,
     selectedVoiceFilters,
     sendPasswordReset,
+    setAccessFilter,
     setError,
     setPerformanceHistory,
     setProfile,
@@ -861,6 +939,7 @@ export function useRosterPageController({
     toggleProfileSelection,
     toggleVisibleProfileSelection,
     toggleVoiceFilter,
+    unlinkedMemberships,
   };
 }
 

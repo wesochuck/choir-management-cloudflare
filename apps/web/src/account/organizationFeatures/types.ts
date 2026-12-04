@@ -29,7 +29,6 @@ export type OrganizationFeatureId =
   | "admin-overview"
   | "roster"
   | "contacts"
-  | "membership-invitations"
   | "directory"
   | "auditions"
   | "events"

@@ -121,9 +121,9 @@ describe("RosterPage Safe Profile Removal (#169)", () => {
     const emails = await screen.findAllByRole("link", { name: "singer@example.test" });
     const row = emails.map((email) => email.closest("tr")).find(Boolean);
     expect(row).not.toBeNull();
-    expect(row).toHaveTextContent("Unlinked");
+    expect(row).toHaveTextContent("No account");
     expect(screen.getByRole("columnheader", { name: /Login account/ })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "Linked" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Admin" })).toBeInTheDocument();
   });
 
   it("archives an active profile with confirmation modal and updates UI", async () => {

@@ -26,8 +26,8 @@ describe("Organization feature registry characterization", () => {
   it("derives the approved shared groups and full primary-feature parity", () => {
     const sidebar = getOrganizationSidebarGroups(ready);
     const dashboard = getOrganizationDashboardSections(ready);
-    expect(sidebar.flatMap((g) => g.items)).toHaveLength(25);
-    expect(dashboard.map((g) => g.cards.length)).toEqual([5, 5, 4, 2, 4, 2]);
+    expect(sidebar.flatMap((g) => g.items)).toHaveLength(24);
+    expect(dashboard.map((g) => g.cards.length)).toEqual([4, 5, 4, 2, 4, 2]);
     expect(sidebar.slice(1).map((g) => [g.id, g.label])).toEqual(
       dashboard.map((g) => [g.id, g.label]),
     );
@@ -66,7 +66,7 @@ describe("Organization feature registry characterization", () => {
         label: label === "Add performer" ? "Add Performer" : label,
       })),
     );
-    for (const id of ["contacts", "membership-invitations", "seasons-dues", "reports"])
+    for (const id of ["contacts", "seasons-dues", "reports"])
       expect(organizationFeatures.find((f) => f.id === id)?.iconId).not.toBe("settings");
   });
   it("has unique identities, explicit surface coverage and valid module/icon references", () => {
@@ -93,22 +93,31 @@ describe("Organization feature registry characterization", () => {
       organizationFeatures.filter((f) => f.coverageReason === "contextual").map((f) => f.id),
     ).toEqual(["patrons-dashboard"]);
   });
-  it("preserves static palette IDs/copy/order and only adds Contacts and Reports", () => {
+  it("preserves static palette IDs/copy/order and adds Team & Access, Contacts, and Reports", () => {
     const original = baseline.palette.filter(
       (p) => p.category !== "actions" && !("workspaces" in p),
     );
     const actual = getOrganizationPaletteEntries(ready);
+    const settingsIdx = original.findIndex((p) => p.id === "nav-settings");
     expect(actual.map((p) => p.id)).toEqual([
-      ...original.map((p) => p.id),
+      ...original.slice(0, settingsIdx + 1).map((p) => p.id),
+      "set-team-access",
+      ...original.slice(settingsIdx + 1).map((p) => p.id),
       "nav-contacts",
       "nav-reports",
     ]);
     for (const old of original) {
       const item = actual.find((p) => p.id === old.id);
-      expect(item?.title).toBe(old.id === "nav-admin-overview" ? "Dashboard" : old.title);
-      if (old.id === "nav-admin-overview") expect(item?.subtitle).toContain("Admin Overview");
-      else expect(item?.subtitle).toBe(old.subtitle);
+      if (old.id === "nav-invitations") {
+        expect(item?.title).toBe("Invitations & Invite Links");
+        expect(item?.href).toBe("/admin/roster?section=invitations");
+      } else {
+        expect(item?.title).toBe(old.id === "nav-admin-overview" ? "Dashboard" : old.title);
+        if (old.id === "nav-admin-overview") expect(item?.subtitle).toContain("Admin Overview");
+        else expect(item?.subtitle).toBe(old.subtitle);
+      }
     }
+    expect(actual.find((p) => p.id === "set-team-access")?.href).toBe("/admin/settings?tab=team");
     expect(actual.find((p) => p.id === "nav-website")?.requiredModule).toBe("public_website");
     expect(actual.find((p) => p.id === "set-roster-automation")?.href).toBe(
       "/admin/roster?section=settings",
@@ -159,7 +168,8 @@ describe("Organization feature registry characterization", () => {
     ["/admin/ticketing", "ticketing"],
     ["/admin/tickets/scan", "ticketing"],
     ["/admin/patrons?period=all", "donations"],
-    ["/admin/invitations", "membership-invitations"],
+    ["/admin/invitations", "organization-settings"],
+    ["/admin/settings/invitations", "organization-settings"],
     ["/admin/communications/polls", "polls"],
     ["/directory?from=admin", "directory"],
     ["/admin/reports?tab=music-folders", "reports"],

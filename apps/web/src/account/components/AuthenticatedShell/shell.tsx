@@ -501,9 +501,7 @@ function AuthenticatedOrganizationShell({
             route.pathname === "/admin/roster" ||
             route.pathname === "/account/notifications" ||
             route.pathname === "/admin/auditions" ||
-            route.pathname === "/admin/communications" ||
-            route.pathname === "/admin/invitations" ||
-            route.pathname === "/admin/settings/invitations" ? null : (
+            route.pathname === "/admin/communications" ? null : (
               <div
                 className={`page-heading${selectedWorkspace === "organization" && ["/admin/tickets", "/admin/ticketing"].includes(route.pathname) ? " page-heading--ticketing" : ""}`}
               >

@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import type { ReportTab } from "../Reports/shared";
 import type { TicketingTab } from "../Ticketing/shared";
 
+import type { OrganizationAuthStatusResponse } from "@choir/contracts";
+import { AdminInvitationsRedirect } from "./AdminInvitationsRedirect";
 import { AdminPatronsRedirect } from "./AdminPatronsRedirect";
 import {
   AccountSecurity,
@@ -210,9 +212,14 @@ function reportTabFromSearch(search: string): ReportTab {
   return isReportTab(tab) ? tab : "attendance";
 }
 
-function rosterSectionFromSearch(search: string): "settings" | "automation" | "roster" {
+function rosterSectionFromSearch(
+  search: string,
+): "settings" | "automation" | "invitations" | "roster" {
   const section = new URLSearchParams(search).get("section");
-  return section === "settings" || section === "automation" ? section : "roster";
+  if (section === "settings" || section === "automation" || section === "invitations") {
+    return section;
+  }
+  return "roster";
 }
 
 export function rsvpTabFromSearch(search: string): "events" | "automation" {
@@ -355,6 +362,7 @@ export function renderOrganizationPage(
   canManageSetLists = true,
   canManageEvents = true,
   canManageTicketing = true,
+  actorRole: OrganizationAuthStatusResponse["role"] = "administrator",
 ) {
   const focusedEnabled = enabled && manager;
   const { pathname } = routeState;
@@ -457,6 +465,7 @@ export function renderOrganizationPage(
     }),
     "/admin/roster": (
       <RosterPage
+        actorRole={actorRole}
         enabled={focusedEnabled}
         initialSection={rosterSection}
         initialProfileId={rosterProfileId}
@@ -473,14 +482,21 @@ export function renderOrganizationPage(
     }),
     "/admin/settings": (
       <OrganizationSettingsPage
+        actorRole={actorRole}
         key={`settings:${routeState.search}:${typeof window === "undefined" ? "" : window.location.hash}`}
         enabled={focusedEnabled}
+        navigate={navigate}
+        rosterModuleEnabled={canEditProfiles}
       />
     ),
-    "/admin/invitations": <OrganizationAccess section="invitations" />,
-    "/admin/settings/invitations": <OrganizationAccess section="invitations" />,
+    "/admin/invitations": (
+      <AdminInvitationsRedirect navigate={navigate} rosterModuleEnabled={canEditProfiles} />
+    ),
+    "/admin/settings/invitations": (
+      <AdminInvitationsRedirect navigate={navigate} rosterModuleEnabled={canEditProfiles} />
+    ),
     "/admin/settings/modules": <ModuleSettingsView />,
-    "/admin/settings/security": <OrganizationAccess section="security" />,
+    "/admin/settings/security": <OrganizationAccess />,
     "/admin/settings/setup-checklist": <SetupChecklistView />,
   };
   if (route === "event-roster") {

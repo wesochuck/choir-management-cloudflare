@@ -66,17 +66,23 @@ export function ProfileEditorDialog({
   error,
   linkedMembership,
   onArchive,
+  onCancelInvitation,
+  onChangeRole,
   onClose,
   onCloseAutoFocus,
   onDeletePermanently,
   onImpersonate,
+  onInviteProfile,
+  onLinkExistingLogin,
   onPhotoChanged,
   onPhotoPendingChange,
   onRegisterPhotoSave,
   onResolveDuplicate,
   onRestore,
   onRsvpChanged,
+  onToggleWebsiteAccess,
   open,
+  pendingInvitation,
   performanceHistory,
   profile,
   profileActivity,
@@ -260,11 +266,18 @@ export function ProfileEditorDialog({
                   busy={busy}
                   editingId={editingId}
                   editingProfileRecord={editingProfileRecord}
+                  linkedMembership={linkedMembership}
                   linkedProfileEmail={linkedProfileEmail}
+                  onCancelInvitation={onCancelInvitation}
+                  onChangeRole={onChangeRole}
+                  onInviteProfile={onInviteProfile}
+                  onLinkExistingLogin={onLinkExistingLogin}
                   onPhotoChanged={handlePhotoChanged}
                   onPhotoPendingChange={handlePhotoPendingChange}
                   onRegisterPhotoSave={onRegisterPhotoSave}
+                  onToggleWebsiteAccess={onToggleWebsiteAccess}
                   partLabel={partLabel}
+                  pendingInvitation={pendingInvitation}
                   performerLabel={performerLabel}
                   profile={profile}
                   profileEmail={profileEmail}

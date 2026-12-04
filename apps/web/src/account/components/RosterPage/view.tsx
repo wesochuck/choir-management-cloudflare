@@ -1,5 +1,15 @@
-import type { OrganizationProfile } from "@choir/contracts";
-import { getDirectoryListingReason, isProfileDirectoryListed } from "@choir/domain";
+import type {
+  CurrentAuthSession,
+  OrganizationAuthStatusResponse,
+  OrganizationInvitationSummary,
+  OrganizationMembershipSummary,
+  OrganizationProfile,
+} from "@choir/contracts";
+import {
+  allowedRoleOptionsForActor,
+  getDirectoryListingReason,
+  isProfileDirectoryListed,
+} from "@choir/domain";
 import {
   DataTable,
   DropdownMenu,
@@ -17,6 +27,7 @@ import { ProfileEditorDialog } from "../ProfileEditor";
 import { ProfileAvatarButton } from "../ProfileAvatarButton";
 import { ProfilePhotoViewerDialog } from "../ProfilePhotoViewerDialog";
 import { RosterImportDialog } from "./RosterImportDialog";
+import { RosterInviteLinksSection } from "./RosterInviteLinksSection";
 import { RosterAutomationSettings } from "../../RosterAutomationSettings";
 import { RosterConfiguration } from "../../RosterConfiguration";
 import { OrganizationMfaPrompt } from "../../OrganizationMfaPrompt";
@@ -24,25 +35,169 @@ import { useOrganizationTerminology } from "../../organizationTerminologyContext
 import { DeleteProfileDialog } from "./DeleteProfileDialog";
 import { RosterConfigurationDraftProvider } from "../../RosterConfigurationDraftProvider";
 import { ResolveDuplicateDialog } from "../../ResolveDuplicateDialog";
+import {
+  ChangeMemberRoleDialog,
+  InviteMemberDialog,
+  LinkMembershipDialog,
+  MembershipRoleBadges,
+  PendingInvitationsPanel,
+  UnlinkedMembershipsPanel,
+  displayInvitationDate,
+  formatInvitationCreatedMessage,
+  isSelfMembership,
+  membershipRoleLabel,
+  roleSortKey,
+} from "../MembershipAccess";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { appQueryClient, startOrganizationImpersonation } from "../../../api";
+import {
+  AuthApiError,
+  appQueryClient,
+  cancelOrganizationInvitation,
+  getCurrentSession,
+  startOrganizationImpersonation,
+  updateOrganizationWebsiteAccess,
+} from "../../../api";
 import type { RosterPageModel } from "./hooks";
+import type { RosterAccessFilter, RosterSection } from "./types";
 
-type RosterSection = "roster" | "settings" | "automation";
+function parseRosterAccessFilter(value: string): RosterAccessFilter {
+  if (
+    value === "linked" ||
+    value === "invited" ||
+    value === "unlinked" ||
+    value === "admins" ||
+    value === "websiteEditors"
+  ) {
+    return value;
+  }
+  return "all";
+}
+
+function buildRosterRowAccessItems({
+  actorRole,
+  candidate,
+  candidateMembership,
+  candidatePendingInvite,
+  currentUser,
+  hasUnlinkedMemberships,
+  onCancelInvitation,
+  onChangeRole,
+  onInvite,
+  onLinkLogin,
+  onToggleWebsiteAccess,
+}: {
+  readonly actorRole: OrganizationAuthStatusResponse["role"];
+  readonly candidate: OrganizationProfile;
+  readonly candidateMembership: OrganizationMembershipSummary | undefined;
+  readonly candidatePendingInvite: OrganizationInvitationSummary | undefined;
+  readonly currentUser: CurrentAuthSession | null;
+  readonly hasUnlinkedMemberships: boolean;
+  readonly onCancelInvitation: (invitation: OrganizationInvitationSummary) => void;
+  readonly onChangeRole: (membership: OrganizationMembershipSummary) => void;
+  readonly onInvite: (profile: OrganizationProfile) => void;
+  readonly onLinkLogin: (profile: OrganizationProfile) => void;
+  readonly onToggleWebsiteAccess: (membership: OrganizationMembershipSummary) => void;
+}) {
+  const items: { label: string; onSelect: () => void }[] = [];
+  if (!candidateMembership && !candidatePendingInvite) {
+    items.push({
+      label: "Invite to portal",
+      onSelect: () => {
+        onInvite(candidate);
+      },
+    });
+  }
+  if (!candidateMembership && hasUnlinkedMemberships) {
+    items.push({
+      label: "Link existing login",
+      onSelect: () => {
+        onLinkLogin(candidate);
+      },
+    });
+  }
+  if (candidatePendingInvite) {
+    items.push({
+      label: "Cancel invitation",
+      onSelect: () => {
+        onCancelInvitation(candidatePendingInvite);
+      },
+    });
+  }
+  if (candidateMembership) {
+    const canChangeRole =
+      !candidateMembership.websiteOnly &&
+      allowedRoleOptionsForActor(
+        actorRole,
+        candidateMembership.role,
+        isSelfMembership(candidateMembership, currentUser?.user.id, currentUser?.user.email),
+      ).length > 0;
+    if (canChangeRole) {
+      items.push({
+        label: "Change role",
+        onSelect: () => {
+          onChangeRole(candidateMembership);
+        },
+      });
+    }
+    if (candidateMembership.role === "member") {
+      items.push({
+        label: candidateMembership.websiteEditor ? "Remove website access" : "Grant website access",
+        onSelect: () => {
+          onToggleWebsiteAccess(candidateMembership);
+        },
+      });
+    }
+  }
+  return items;
+}
 
 // eslint-disable-next-line complexity -- render composition preserves the existing screen's independent states and dialogs.
 export function RosterPageView({
+  actorRole = "administrator",
   initialSection = "roster",
   model,
 }: {
+  readonly actorRole?: OrganizationAuthStatusResponse["role"];
   readonly initialSection?: RosterSection;
   readonly model: RosterPageModel;
 }) {
   const { partLabel } = useOrganizationTerminology();
-  const [activeTab, setActiveTab] = useState<RosterSection>(initialSection);
+  const [tabOverride, setTabOverride] = useState<{
+    readonly base: RosterSection;
+    readonly active: RosterSection;
+  } | null>(null);
+  const activeTab = tabOverride?.base === initialSection ? tabOverride.active : initialSection;
+  function setActiveTab(next: RosterSection) {
+    setTabOverride({ active: next, base: initialSection });
+  }
   const [resolveDuplicateOpen, setResolveDuplicateOpen] = useState(false);
   const [viewerPhoto, setViewerPhoto] = useState<{ displayName: string; src: string } | null>(null);
+  const [inviteDialogState, setInviteDialogState] = useState<{
+    readonly email: string;
+    readonly title?: string;
+  } | null>(null);
+  const [roleDialogMembership, setRoleDialogMembership] =
+    useState<OrganizationMembershipSummary | null>(null);
+  const [linkDialogProfile, setLinkDialogProfile] = useState<OrganizationProfile | null>(null);
+  const [currentUser, setCurrentUser] = useState<CurrentAuthSession | null>(null);
+
+  useEffect(() => {
+    if (!roleDialogMembership) return;
+    const controller = new AbortController();
+    getCurrentSession(controller.signal)
+      .then((session) => {
+        setCurrentUser(session);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCurrentUser(null);
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [roleDialogMembership]);
+
   const {
+    accessFilter,
     baselineFolderNumbers,
     busy,
     bulkBusy,
@@ -56,10 +211,12 @@ export function RosterPageView({
     error,
     filteredProfiles,
     importDialogOpen,
+    membershipByProfileId,
     onPhotoPendingChange,
     onRegisterPhotoSave,
     openCreate,
     openEdit,
+    pendingInvitationByEmail,
     performanceHistory,
     profile,
     profileActivity,
@@ -78,6 +235,7 @@ export function RosterPageView({
     selectedProfileIds,
     selectedVoiceFilters,
     sendPasswordReset,
+    setAccessFilter,
     setError,
     setImportDialogOpen,
     setPerformanceHistory,
@@ -100,17 +258,21 @@ export function RosterPageView({
     toggleProfileSelection,
     toggleVisibleProfileSelection,
     toggleVoiceFilter,
+    unlinkedMemberships,
   } = model;
-  const membershipByProfileId = useMemo<Map<string, { readonly email: string }>>(() => {
-    if (roster.status !== "ready") return new Map();
-    return new Map(
-      roster.memberships.map((membership) => [membership.profileId, { email: membership.email }]),
-    );
-  }, [roster]);
   const linkedMembership = useMemo(() => {
     if (roster.status !== "ready" || !editingId) return undefined;
-    return roster.memberships.find((membership) => membership.profileId === editingId);
-  }, [editingId, roster]);
+    return membershipByProfileId.get(editingId);
+  }, [editingId, membershipByProfileId, roster.status]);
+  const editingPendingInvitation = useMemo(() => {
+    if (linkedMembership || !editingProfileRecord?.email) return undefined;
+    return pendingInvitationByEmail.get(editingProfileRecord.email.trim().toLowerCase());
+  }, [editingProfileRecord, linkedMembership, pendingInvitationByEmail]);
+  const unlinkedAdminsCount = useMemo(
+    () =>
+      unlinkedMemberships.filter((m) => m.role === "owner" || m.role === "administrator").length,
+    [unlinkedMemberships],
+  );
   const adminProfileIds = useMemo(() => {
     if (roster.status !== "ready") return new Set<string>();
     return new Set(
@@ -129,6 +291,63 @@ export function RosterPageView({
   }, [editingId, roster]);
 
   const { confirm, confirmationDialog } = useConfirmation();
+
+  async function handleCancelInvitation(invitation: OrganizationInvitationSummary) {
+    const confirmed = await confirm({
+      confirmLabel: "Cancel invitation",
+      description: `Cancel the pending invitation for ${invitation.email}? They will no longer be able to accept it.`,
+      destructive: true,
+      title: `Cancel invitation for ${invitation.email}?`,
+    });
+    if (!confirmed) return;
+    setError(null);
+    setSuccess(null);
+    try {
+      await cancelOrganizationInvitation(invitation.id);
+      setSuccess(`Invitation for ${invitation.email} canceled.`);
+      await model.refreshRoster();
+    } catch (err: unknown) {
+      setError(
+        err instanceof AuthApiError
+          ? err.message
+          : "The Organization invitation could not be canceled.",
+      );
+    }
+  }
+
+  async function handleToggleWebsiteAccess(membership: OrganizationMembershipSummary) {
+    const nextEnabled = membership.websiteEditor !== true;
+    setError(null);
+    setSuccess(null);
+    try {
+      await updateOrganizationWebsiteAccess(membership.id, nextEnabled);
+      setSuccess(nextEnabled ? "Website Editor access granted." : "Website Editor access removed.");
+      await model.refreshRoster();
+    } catch (err: unknown) {
+      setError(
+        err instanceof AuthApiError ? err.message : "Website Editor access could not be updated.",
+      );
+    }
+  }
+
+  function handleRoleUpdated(updatedMembership: OrganizationMembershipSummary, wasSelf: boolean) {
+    setRoster((current) =>
+      current.status === "ready"
+        ? {
+            ...current,
+            memberships: current.memberships.map((candidate) =>
+              candidate.id === updatedMembership.id ? updatedMembership : candidate,
+            ),
+          }
+        : current,
+    );
+    setSuccess(
+      `Role updated to ${membershipRoleLabel(updatedMembership.role)} for ${updatedMembership.name}.`,
+    );
+    if (wasSelf && typeof window !== "undefined" && typeof window.location.reload === "function") {
+      window.location.reload();
+    }
+  }
 
   async function handleArchiveProfile(candidate: OrganizationProfile) {
     const confirmed = await confirm({
@@ -155,7 +374,14 @@ export function RosterPageView({
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reset page on filter change
     setRosterPage(1);
-  }, [filteredProfiles.length, query, selectedVoiceFilters, showHidden, statusFilter]);
+  }, [
+    accessFilter,
+    filteredProfiles.length,
+    query,
+    selectedVoiceFilters,
+    showHidden,
+    statusFilter,
+  ]);
 
   const visibleProfileIds = filteredProfiles.map((candidate) => candidate.id);
   const selectedVisibleCount = visibleProfileIds.filter((profileId) =>
@@ -183,10 +409,21 @@ export function RosterPageView({
             : "Manage profiles, section assignments, and member statuses."}
         </p>
       </div>
-      {enabled && activeTab === "roster" ? (
-        <button className="button button--primary" onClick={openCreate} type="button">
-          Add Profile
-        </button>
+      {enabled && (activeTab === "roster" || activeTab === "invitations") ? (
+        <div className="page-heading__actions">
+          <button
+            className="button button--secondary"
+            onClick={() => {
+              setInviteDialogState({ email: "" });
+            }}
+            type="button"
+          >
+            Invite
+          </button>
+          <button className="button button--primary" onClick={openCreate} type="button">
+            Add Profile
+          </button>
+        </div>
       ) : null}
     </div>
   );
@@ -214,6 +451,14 @@ export function RosterPageView({
             Roster
           </TabsTrigger>
           <TabsTrigger
+            aria-controls="roster-invitations-panel"
+            id="roster-invitations-tab"
+            value="invitations"
+          >
+            Invitations &amp; links
+            {unlinkedMemberships.length > 0 ? ` (${String(unlinkedMemberships.length)})` : ""}
+          </TabsTrigger>
+          <TabsTrigger
             aria-controls="roster-settings-panel"
             id="roster-settings-tab"
             value="settings"
@@ -228,6 +473,29 @@ export function RosterPageView({
             Roster automation
           </TabsTrigger>
         </TabsList>
+        <TabsContent
+          aria-labelledby="roster-invitations-tab"
+          className="settings-stack"
+          id="roster-invitations-panel"
+          value="invitations"
+        >
+          {success ? (
+            <p className="notice notice--success" role="status">
+              {success}
+            </p>
+          ) : null}
+          <RosterInviteLinksSection mfaBlocked={false} />
+          <PendingInvitationsPanel
+            actorRole={actorRole}
+            enabled={enabled}
+            onInviteClick={() => {
+              setInviteDialogState({ email: "" });
+            }}
+          />
+          {roster.status === "ready" ? (
+            <UnlinkedMembershipsPanel memberships={roster.memberships} profiles={roster.profiles} />
+          ) : null}
+        </TabsContent>
         <TabsContent
           aria-labelledby="roster-settings-tab"
           id="roster-settings-panel"
@@ -289,6 +557,37 @@ export function RosterPageView({
           ) : null}
           {roster.status === "ready" ? (
             <>
+              {unlinkedMemberships.length > 0 ? (
+                <aside
+                  aria-label="Unlinked portal accounts"
+                  className="notice notice--warning"
+                  role="status"
+                >
+                  <div>
+                    <strong>
+                      {unlinkedMemberships.length === 1
+                        ? "1 portal account is not linked to a Roster Profile"
+                        : `${String(unlinkedMemberships.length)} portal accounts are not linked to a Roster Profile`}
+                      {unlinkedAdminsCount > 0
+                        ? ` (${String(unlinkedAdminsCount)} ${unlinkedAdminsCount === 1 ? "administrator" : "administrators"})`
+                        : ""}
+                    </strong>
+                    <p>
+                      Link existing logins to their Roster Profiles so members can access
+                      personalized schedules and notifications.
+                    </p>
+                  </div>
+                  <button
+                    className="button button--secondary button--small"
+                    onClick={() => {
+                      setActiveTab("invitations");
+                    }}
+                    type="button"
+                  >
+                    Review &amp; link
+                  </button>
+                </aside>
+              ) : null}
               <VoicePartBalance
                 configuration={roster.configuration}
                 onToggle={toggleVoiceFilter}
@@ -323,6 +622,23 @@ export function RosterPageView({
                     <option value="Inactive">Inactive</option>
                   </select>
                 </label>
+                <label className="field roster-filter-row__status">
+                  <span className="sr-only">Filter by portal access</span>
+                  <select
+                    aria-label="Filter by portal access"
+                    onChange={(event) => {
+                      setAccessFilter(parseRosterAccessFilter(event.target.value));
+                    }}
+                    value={accessFilter}
+                  >
+                    <option value="all">All access</option>
+                    <option value="linked">Has portal account</option>
+                    <option value="invited">Invited (pending)</option>
+                    <option value="unlinked">No account</option>
+                    <option value="admins">Admins &amp; Owners</option>
+                    <option value="websiteEditors">Website Editors</option>
+                  </select>
+                </label>
                 <label className="checkbox-row roster-filter-row__hidden">
                   <input
                     checked={showHidden}
@@ -336,6 +652,7 @@ export function RosterPageView({
                 {query ||
                 selectedVoiceFilters.length > 0 ||
                 statusFilter !== "all" ||
+                accessFilter !== "all" ||
                 showHidden ? (
                   <button
                     className="button button--secondary button--control-height"
@@ -544,10 +861,35 @@ export function RosterPageView({
                     header: "Login account",
                     id: "account",
                     className: "roster-table__secondary",
-                    render: (candidate) =>
-                      membershipByProfileId.has(candidate.id) ? "Linked" : "Unlinked",
-                    sortValue: (candidate) =>
-                      membershipByProfileId.has(candidate.id) ? "Linked" : "Unlinked",
+                    render: (candidate) => {
+                      const linked = membershipByProfileId.get(candidate.id);
+                      if (linked) {
+                        return <MembershipRoleBadges compact membership={linked} />;
+                      }
+                      const pending = candidate.email
+                        ? pendingInvitationByEmail.get(candidate.email.trim().toLowerCase())
+                        : undefined;
+                      if (pending) {
+                        return (
+                          <span
+                            className="status-pill status-pill--warning"
+                            title={`Invitation pending for ${pending.email}. Expires ${displayInvitationDate(pending.expiresAt)}.`}
+                          >
+                            Invited
+                          </span>
+                        );
+                      }
+                      return "No account";
+                    },
+                    sortValue: (candidate) => {
+                      const linked = membershipByProfileId.get(candidate.id);
+                      if (linked) return `0-${roleSortKey(linked)}`;
+                      const pending = candidate.email
+                        ? pendingInvitationByEmail.get(candidate.email.trim().toLowerCase())
+                        : undefined;
+                      if (pending) return "1-invited";
+                      return "2-none";
+                    },
                   },
                   {
                     header: partLabel,
@@ -642,6 +984,33 @@ export function RosterPageView({
                     mobileLabel: "Manage",
                     render: (candidate, { presentation }) => {
                       const isCandidateAdmin = adminProfileIds.has(candidate.id);
+                      const candidateMembership = membershipByProfileId.get(candidate.id);
+                      const candidatePendingInvite =
+                        !candidateMembership && candidate.email
+                          ? pendingInvitationByEmail.get(candidate.email.trim().toLowerCase())
+                          : undefined;
+                      const accessItems = buildRosterRowAccessItems({
+                        actorRole,
+                        candidate,
+                        candidateMembership,
+                        candidatePendingInvite,
+                        currentUser,
+                        hasUnlinkedMemberships: unlinkedMemberships.length > 0,
+                        onCancelInvitation: (inv) => {
+                          void handleCancelInvitation(inv);
+                        },
+                        onChangeRole: setRoleDialogMembership,
+                        onInvite: (prof) => {
+                          setInviteDialogState({
+                            email: prof.email,
+                            title: `Invite ${prof.displayName}`,
+                          });
+                        },
+                        onLinkLogin: setLinkDialogProfile,
+                        onToggleWebsiteAccess: (mem) => {
+                          void handleToggleWebsiteAccess(mem);
+                        },
+                      });
                       return (
                         <div
                           className="table-actions roster-row-actions"
@@ -675,6 +1044,7 @@ export function RosterPageView({
                                   openEdit(candidate);
                                 },
                               },
+                              ...accessItems,
                               ...(!isCandidateAdmin
                                 ? [
                                     {
@@ -777,6 +1147,26 @@ export function RosterPageView({
               }
             : undefined
         }
+        onCancelInvitation={
+          editingPendingInvitation
+            ? () => {
+                void handleCancelInvitation(editingPendingInvitation);
+              }
+            : undefined
+        }
+        onChangeRole={
+          linkedMembership &&
+          !linkedMembership.websiteOnly &&
+          allowedRoleOptionsForActor(
+            actorRole,
+            linkedMembership.role,
+            isSelfMembership(linkedMembership, currentUser?.user.id, currentUser?.user.email),
+          ).length > 0
+            ? () => {
+                setRoleDialogMembership(linkedMembership);
+              }
+            : undefined
+        }
         onClose={closeDialog}
         onDeletePermanently={
           editingId && editingProfileRecord && !isEditingAdmin
@@ -797,6 +1187,31 @@ export function RosterPageView({
             }
           })();
         }}
+        onInviteProfile={
+          editingId && editingProfileRecord && !linkedMembership && !editingPendingInvitation
+            ? () => {
+                setInviteDialogState({
+                  email: profileEmail || editingProfileRecord.email,
+                  title: `Invite ${profile.displayName || editingProfileRecord.displayName}`,
+                });
+              }
+            : undefined
+        }
+        onLinkExistingLogin={
+          editingId && editingProfileRecord && !linkedMembership && unlinkedMemberships.length > 0
+            ? () => {
+                setLinkDialogProfile(editingProfileRecord);
+              }
+            : undefined
+        }
+        onToggleWebsiteAccess={
+          linkedMembership?.role === "member"
+            ? () => {
+                void handleToggleWebsiteAccess(linkedMembership);
+              }
+            : undefined
+        }
+        pendingInvitation={editingPendingInvitation}
         onPhotoChanged={(fileId) => {
           setProfilePhotoFileId(fileId);
           setRoster((current) =>
@@ -893,6 +1308,48 @@ export function RosterPageView({
           void model.deleteProfilePermanently(profileId, contacts);
         }}
       />
+      {inviteDialogState ? (
+        <InviteMemberDialog
+          actorRole={actorRole}
+          defaultRole="member"
+          initialEmail={inviteDialogState.email}
+          onClose={() => {
+            setInviteDialogState(null);
+          }}
+          onInvited={(invitation, invitedEmail) => {
+            setSuccess(formatInvitationCreatedMessage(invitedEmail, invitation.expiresAt));
+          }}
+          open={true}
+          title={inviteDialogState.title ?? "Invite a member"}
+        />
+      ) : null}
+      {roleDialogMembership ? (
+        <ChangeMemberRoleDialog
+          actorRole={actorRole}
+          currentUserEmail={currentUser?.user.email}
+          currentUserId={currentUser?.user.id}
+          key={roleDialogMembership.id}
+          membership={roleDialogMembership}
+          onClose={() => {
+            setRoleDialogMembership(null);
+          }}
+          onRoleUpdated={handleRoleUpdated}
+        />
+      ) : null}
+      {linkDialogProfile ? (
+        <LinkMembershipDialog
+          onClose={() => {
+            setLinkDialogProfile(null);
+          }}
+          onLinked={(membership, linkedProfile) => {
+            setSuccess(`Linked ${membership.email} to ${linkedProfile.displayName}.`);
+            void model.refreshRoster();
+          }}
+          open={true}
+          profile={linkDialogProfile}
+          unlinkedMemberships={unlinkedMemberships}
+        />
+      ) : null}
       {confirmationDialog}
     </RosterConfigurationDraftProvider>
   );

@@ -55,9 +55,8 @@ for (const logo of ["present", "missing"] as const) {
         : route.fulfill({ status: 404 }),
     );
     await page.goto("/admin/settings/invitations");
-    await expect(
-      page.getByRole("heading", { name: "Membership invitations", exact: true }),
-    ).toHaveCount(1);
+    await expect(page).toHaveURL(/\/admin\/roster\?section=invitations/);
+    await expect(page.getByRole("heading", { name: "Roster", exact: true })).toHaveCount(1);
     const section = page.getByRole("group", { name: "Invite by link", exact: true });
     await expect(section).toBeVisible();
     await section.screenshot({ path: testInfo.outputPath("invite-by-link-section.png") });

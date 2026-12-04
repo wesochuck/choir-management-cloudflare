@@ -52,6 +52,24 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
         },
       },
       {
+        id: "roster-invitations-and-linking",
+        heading: "Inviting {Performers} & Linking Portal Accounts",
+        body: [
+          "The **Login account** column on the Roster shows each {performer}'s portal role (**Member**, **Admin**, **Owner**, or **Website**), **Invited** when a direct invitation is pending, or **No account**. Use **Invite** in the Roster header, or open a row's **⋯** menu (or **Edit profile**) to send a direct invitation, cancel a pending invite, change a role, grant Website Editor access, or link an unlinked login.",
+          "Open **Roster → Invitations & links** to create reusable join links and downloadable QR codes, review pending invitations, or link any portal accounts that did not auto-match a Profile by verified email.",
+        ],
+        actionLinks: [
+          {
+            label: "Open Invitations & links",
+            target: { kind: "feature", featureId: "roster", query: "section=invitations" },
+          },
+          {
+            label: "Open Team & access",
+            target: { kind: "feature", featureId: "organization-settings", query: "tab=team" },
+          },
+        ],
+      },
+      {
         id: "member-impersonation",
         heading: "Troubleshooting with Member Impersonation",
         body: [
@@ -67,14 +85,19 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
     sections: [
       {
         id: "organization-invitations",
-        heading: "Granting portal access with Organization Invitations",
+        heading: "Granting portal access & managing Team & access",
         body: [
-          "Portal access is invitation-only. Send an [[Organization Invitation]] to an email address with an Organization Membership role (Member, Administrator, Owner, or Website Editor). Recipients activate their own passkey or password—administrators never handle passwords.",
+          "Portal access is invitation-only. Send an [[Organization Invitation]] from **Roster** (per profile or via **Roster → Invitations & links** for direct emails and reusable QR join links) or from **Organization Settings → Team & access** for Owners, Administrators, and Website Editors. Recipients activate their own passkey or password—administrators never handle passwords.",
+          "Use **Organization Settings → Team & access** to audit everyone with elevated access (Owners, Administrators, and Website Editors, including roster members with administrative roles) or switch the filter to **All portal accounts** to promote an existing member.",
         ],
         actionLinks: [
           {
-            label: "Open Membership Invitations",
-            target: { kind: "feature", featureId: "membership-invitations" },
+            label: "Open Invitations & links",
+            target: { kind: "feature", featureId: "roster", query: "section=invitations" },
+          },
+          {
+            label: "Open Team & access",
+            target: { kind: "feature", featureId: "organization-settings", query: "tab=team" },
           },
         ],
       },

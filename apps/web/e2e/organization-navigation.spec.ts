@@ -99,7 +99,7 @@ for (const theme of ["dark", "light"] as const) {
     }, theme);
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto("/admin");
-    await expect(page.locator(".admin-overview__card")).toHaveCount(22);
+    await expect(page.locator(".admin-overview__card")).toHaveCount(21);
     const sidebar = page.locator(".signed-in-sidebar");
     await expect(
       sidebar.getByRole("button", { name: "People & membership", exact: true }),
@@ -164,7 +164,7 @@ for (const theme of ["dark", "light"] as const) {
     );
 
     await sidebar.getByRole("link", { name: /^Dashboard/ }).click();
-    await expect(page.locator(".admin-overview__card")).toHaveCount(22);
+    await expect(page.locator(".admin-overview__card")).toHaveCount(21);
 
     await page.getByRole("button", { name: "Collapse navigation", exact: true }).click();
     await shot(`compact-${theme}`);
@@ -333,16 +333,14 @@ for (const theme of ["dark", "light"] as const) {
     }, theme);
     await page.setViewportSize({ width: 1024, height: 900 });
     await page.goto("/admin");
-    await expect(page.locator(".admin-overview__card")).toHaveCount(7);
+    await expect(page.locator(".admin-overview__card")).toHaveCount(6);
     await page.getByRole("button", { name: "Open workspace navigation" }).click();
     const nav = page.getByRole("dialog", { name: "Workspace navigation" }).getByRole("navigation");
     await expect(nav.getByRole("button", { name: "Communications", exact: true })).toHaveCount(0);
     await expect(nav.getByRole("button", { name: "Finance", exact: true })).toHaveCount(0);
     await expect(nav.getByRole("link", { name: "Contacts", exact: true })).toBeVisible();
     await expect(page.locator('.admin-overview__cards a[href="/admin/contacts"]')).toBeVisible();
-    await expect(
-      page.locator('.admin-overview__cards a[href="/admin/settings/invitations"]'),
-    ).toBeVisible();
+    await expect(page.locator('.admin-overview__cards a[href="/admin/roster"]')).toBeVisible();
     await expect(page.locator('.admin-overview__cards a[href="/admin/reports"]')).toHaveCount(0);
     const path = info.outputPath(`reduced-${theme}.png`);
     await page.screenshot({ path, fullPage: true, animations: "disabled" });

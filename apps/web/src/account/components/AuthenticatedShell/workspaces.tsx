@@ -370,6 +370,7 @@ function OrganizationWorkspacePage({
     canManageSetLists,
     canManageEvents,
     canManageTicketing,
+    access.context.role,
   );
   return (
     page ?? (

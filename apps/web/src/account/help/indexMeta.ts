@@ -72,7 +72,7 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       { label: "Manage modules", target: { kind: "feature", featureId: "modules" } },
       {
         label: "Invite members",
-        target: { kind: "feature", featureId: "membership-invitations" },
+        target: { kind: "feature", featureId: "roster", query: "section=invitations" },
       },
     ],
   },
@@ -181,6 +181,7 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
     requiredModule: "roster",
     routePatterns: [
       { pathname: "/admin/roster", prefix: true },
+      { pathname: "/admin/roster", queryKey: "section", queryValue: "invitations" },
       { pathname: "/admin/roster", queryKey: "section", queryValue: "settings" },
     ],
     keywords: [
@@ -193,37 +194,61 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       "impersonation",
       "sections",
       "parts",
+      "invitations",
+      "invite links",
+      "qr",
+      "profile linking",
     ],
     quickLinks: [
       { label: "Open Roster", target: { kind: "feature", featureId: "roster" } },
       {
-        label: "Status automation settings",
-        target: { kind: "feature", featureId: "roster", query: "section=settings" },
+        label: "Invitations & links",
+        target: { kind: "feature", featureId: "roster", query: "section=invitations" },
       },
       {
-        label: "Membership Invitations",
-        target: { kind: "feature", featureId: "membership-invitations" },
+        label: "Status automation settings",
+        target: { kind: "feature", featureId: "roster", query: "section=settings" },
       },
     ],
   },
   {
     slug: "invitations-contacts-auditions",
-    title: "Invitations, Contacts & Auditions",
+    title: "Invitations, Team Access, Contacts & Auditions",
     summary:
-      "Grant portal access via Organization Invitations, organize marketing Contacts, and review Auditions.",
+      "Invite members from Roster, manage Owners, Administrators, and Website Editors in Team & access, organize Contacts, and review Auditions.",
     category: "roster-people",
     audiences: ["admin", "owner"],
     routePatterns: [
+      { pathname: "/admin/roster", queryKey: "section", queryValue: "invitations" },
+      { pathname: "/admin/settings", queryKey: "tab", queryValue: "team" },
       { pathname: "/admin/settings/invitations" },
       { pathname: "/admin/invitations" },
       { pathname: "/admin/contacts", prefix: true },
       { pathname: "/admin/auditions", prefix: true },
     ],
-    keywords: ["invitations", "contacts", "lists", "auditions", "inquiries", "onboarding"],
+    keywords: [
+      "invitations",
+      "invite links",
+      "qr",
+      "team",
+      "access",
+      "roles",
+      "website editor",
+      "profile linking",
+      "contacts",
+      "lists",
+      "auditions",
+      "inquiries",
+      "onboarding",
+    ],
     quickLinks: [
       {
-        label: "Membership Invitations",
-        target: { kind: "feature", featureId: "membership-invitations" },
+        label: "Invitations & links",
+        target: { kind: "feature", featureId: "roster", query: "section=invitations" },
+      },
+      {
+        label: "Team & access",
+        target: { kind: "feature", featureId: "organization-settings", query: "tab=team" },
       },
       { label: "Contacts", target: { kind: "feature", featureId: "contacts" } },
       { label: "Auditions & Inquiries", target: { kind: "feature", featureId: "auditions" } },
@@ -433,11 +458,16 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
     audiences: ["admin", "owner"],
     routePatterns: [
       { pathname: "/admin/settings", prefix: true },
+      { pathname: "/admin/settings", queryKey: "tab", queryValue: "team" },
       { pathname: "/admin/reports", prefix: true },
       { pathname: "/admin/resources", prefix: true },
     ],
     keywords: [
       "settings",
+      "team",
+      "access",
+      "roles",
+      "website editor",
       "timezone",
       "address",
       "compliance",
@@ -452,6 +482,10 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       {
         label: "Organization Settings",
         target: { kind: "feature", featureId: "organization-settings" },
+      },
+      {
+        label: "Team & access",
+        target: { kind: "feature", featureId: "organization-settings", query: "tab=team" },
       },
       { label: "Modules", target: { kind: "feature", featureId: "modules" } },
       {

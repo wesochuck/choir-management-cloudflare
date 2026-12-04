@@ -393,16 +393,31 @@ test("enrolls, verifies, and safely manages an Organization MFA policy", async (
   );
 
   await page.goto("/admin/settings/invitations");
-  const invitationSection = page.getByRole("group", { name: "Invite a member" });
-  await expect(invitationSection.getByLabel("Email address")).toBeVisible();
-  await invitationSection.getByLabel("Email address").fill("future.member@example.test");
-  await invitationSection
+  await expect(page).toHaveURL(/\/admin\/roster\?section=invitations/);
+  await page.getByRole("button", { name: "Invite by email", exact: true }).click();
+  const invitationDialog = page.getByRole("dialog", { name: "Invite a member" });
+  await expect(invitationDialog.getByLabel("Email address")).toBeVisible();
+  await invitationDialog.getByLabel("Email address").fill("future.member@example.test");
+  await invitationDialog
     .getByLabel("Organization role")
     .selectOption({ label: "Organization Administrator" });
-  await invitationSection.getByRole("button", { name: "Create invitation" }).click();
-  await expect(
-    invitationSection.getByRole("status").filter({ hasText: "Invitation created" }),
-  ).toContainText("Invitation created for future.member@example.test");
+  await invitationDialog.getByRole("button", { name: "Create invitation" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Invitation created" })).toContainText(
+    "Invitation created for future.member@example.test",
+  );
+
+  await page.route("**/api/organization/transaction-fee-settings", (route) =>
+    route.fulfill({
+      json: {
+        fixedCents: 30,
+        passFeeToDonor: false,
+        percentage: 2.9,
+        requestId: "req-fee-settings",
+      },
+    }),
+  );
+  await page.goto("/admin/settings?tab=team");
+  await expect(page.getByRole("group", { name: "Team & access" })).toBeVisible();
 
   await page.goto("/admin/settings/setup-checklist");
   const providerStatus = page.getByRole("group", { name: "Payments and email setup" });

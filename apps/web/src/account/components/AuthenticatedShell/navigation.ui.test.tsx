@@ -229,13 +229,10 @@ describe("sidebar navigation behavior", () => {
 
   it("resolves route-specific settings subtitles instead of falling back to generic settings (#173)", () => {
     expect(pageDescription("/admin/settings")).toBe(
-      "Manage organization preferences, terminology, and defaults.",
+      "Manage organization preferences, team access, terminology, and defaults.",
     );
     expect(pageDescription("/admin/settings/security")).toBe(
       "Manage two-factor authentication and organization security policies.",
-    );
-    expect(pageDescription("/admin/settings/invitations")).toBe(
-      "Invite new members, managers, and administrators to the organization.",
     );
     expect(pageDescription("/admin/settings/modules")).toBe(
       "Enable or disable feature modules for your organization.",
@@ -244,6 +241,42 @@ describe("sidebar navigation behavior", () => {
       "Review configuration steps to prepare your organization for launch.",
     );
     expect(pageDescription("/admin/attendance")).toBeNull();
+  });
+
+  it("redirects legacy /admin/invitations routes to Roster invitations when roster is enabled and Team & access when disabled", () => {
+    const navigateEnabled = vi.fn();
+    render(
+      <>
+        {renderOrganizationPage(
+          { pathname: "/admin/settings/invitations", search: "" },
+          true,
+          true,
+          navigateEnabled,
+          () => null,
+          true,
+        )}
+      </>,
+    );
+    expect(navigateEnabled).toHaveBeenCalledWith("/admin/roster?section=invitations", {
+      replace: true,
+    });
+
+    const navigateDisabled = vi.fn();
+    render(
+      <>
+        {renderOrganizationPage(
+          { pathname: "/admin/invitations", search: "" },
+          true,
+          true,
+          navigateDisabled,
+          () => null,
+          false,
+        )}
+      </>,
+    );
+    expect(navigateDisabled).toHaveBeenCalledWith("/admin/settings?tab=team", {
+      replace: true,
+    });
   });
 
   it("redirects /admin/patrons to canonical /admin/donations preserving query parameters (#180)", () => {
@@ -269,7 +302,7 @@ describe("registry aliases retain exactly one active destination", () => {
     ["/admin/music/settings", "/admin/library"],
     ["/admin/ticketing", "/admin/tickets"],
     ["/admin/tickets/scan", "/admin/tickets"],
-    ["/admin/invitations", "/admin/settings/invitations"],
+    ["/admin/invitations", "/admin/settings"],
     ["/admin/communications/polls", "/admin/polls"],
     ["/admin/patrons?range=all", "/admin/donations"],
     ["/directory?from=admin", "/directory?from=admin"],

@@ -1,10 +1,13 @@
 import type {
+  OrganizationInvitationSummary,
+  OrganizationMembershipSummary,
   OrganizationProfile,
   OrganizationProfileRequest,
   OrganizationRosterConfiguration,
 } from "@choir/contracts";
 import { getAssignableVoiceParts } from "@choir/domain";
 import { ProfilePhotoEditor } from "../../../MemberProfileDirectory";
+import { MembershipRoleBadges, displayInvitationDate } from "../../MembershipAccess";
 import { formatProfileTransitionDate, statusLabel } from "../../RosterPage/utils";
 import type { ProfileStatusHistoryState } from "../types";
 
@@ -12,11 +15,18 @@ export interface ProfileInfoPanelProps {
   readonly busy: boolean;
   readonly editingId: string | null;
   readonly editingProfileRecord?: OrganizationProfile | null | undefined;
+  readonly linkedMembership?: OrganizationMembershipSummary | null | undefined;
   readonly linkedProfileEmail?: string | undefined;
+  readonly onCancelInvitation?: (() => void) | undefined;
+  readonly onChangeRole?: (() => void) | undefined;
+  readonly onInviteProfile?: (() => void) | undefined;
+  readonly onLinkExistingLogin?: (() => void) | undefined;
   readonly onPhotoChanged?: ((fileId: string | null) => void) | undefined;
   readonly onPhotoPendingChange: (pending: boolean) => void;
   readonly onRegisterPhotoSave?: ((saveFn: (() => Promise<boolean>) | null) => void) | undefined;
+  readonly onToggleWebsiteAccess?: (() => void) | undefined;
   readonly partLabel: string;
+  readonly pendingInvitation?: OrganizationInvitationSummary | null | undefined;
   readonly performerLabel: string;
   readonly profile: OrganizationProfileRequest;
   readonly profileEmail: string;
@@ -34,11 +44,18 @@ export function ProfileInfoPanel({
   busy,
   editingId,
   editingProfileRecord,
+  linkedMembership,
   linkedProfileEmail,
+  onCancelInvitation,
+  onChangeRole,
+  onInviteProfile,
+  onLinkExistingLogin,
   onPhotoChanged,
   onPhotoPendingChange,
   onRegisterPhotoSave,
+  onToggleWebsiteAccess,
   partLabel,
+  pendingInvitation,
   profile,
   profileEmail,
   profilePhotoFileId,
@@ -106,19 +123,22 @@ export function ProfileInfoPanel({
           type="email"
           value={profileEmail}
         />
-        <p className="field-help">{accountDescription(linkedProfileEmail)}</p>
-        {linkedProfileEmail && sendPasswordReset ? (
-          <button
-            className="button button--secondary button--small"
-            disabled={busy || resettingProfileId !== null}
-            onClick={() => {
-              void sendPasswordReset();
-            }}
-            type="button"
-          >
-            {resettingProfileId ? "Sending reset email…" : "Send password reset"}
-          </button>
-        ) : null}
+        <p className="field-help">{accountDescription(linkedProfileEmail, pendingInvitation)}</p>
+        {linkedMembership ? <MembershipRoleBadges membership={linkedMembership} /> : null}
+        <ProfileAccountActions
+          busy={busy}
+          editingId={editingId}
+          linkedMembership={linkedMembership}
+          linkedProfileEmail={linkedProfileEmail}
+          onCancelInvitation={onCancelInvitation}
+          onChangeRole={onChangeRole}
+          onInviteProfile={onInviteProfile}
+          onLinkExistingLogin={onLinkExistingLogin}
+          onToggleWebsiteAccess={onToggleWebsiteAccess}
+          pendingInvitation={pendingInvitation}
+          resettingProfileId={resettingProfileId}
+          sendPasswordReset={sendPasswordReset}
+        />
         {resetFeedback ? (
           <p className="notice notice--info" role="status">
             {resetFeedback}
@@ -332,8 +352,152 @@ export function ProfileInfoPanel({
   );
 }
 
-function accountDescription(email: string | undefined): string {
-  return email
-    ? `Linked account — sign-in email: ${email}`
-    : "No account. Saving contact details does not send an invitation.";
+interface AccountActionButton {
+  readonly className: string;
+  readonly disabled: boolean;
+  readonly id: string;
+  readonly label: string;
+  readonly onClick: () => void;
+}
+
+function buildLinkedAccountButtons(
+  props: Pick<
+    ProfileInfoPanelProps,
+    | "busy"
+    | "linkedMembership"
+    | "linkedProfileEmail"
+    | "onChangeRole"
+    | "onToggleWebsiteAccess"
+    | "resettingProfileId"
+    | "sendPasswordReset"
+  >,
+): readonly AccountActionButton[] {
+  const buttons: AccountActionButton[] = [];
+  if (props.linkedProfileEmail && props.sendPasswordReset) {
+    const sendReset = props.sendPasswordReset;
+    buttons.push({
+      className: "button button--secondary button--small",
+      disabled: props.busy || props.resettingProfileId !== null,
+      id: "reset-password",
+      label: props.resettingProfileId ? "Sending reset email…" : "Send password reset",
+      onClick: () => {
+        void sendReset();
+      },
+    });
+  }
+  if (props.linkedMembership && props.onChangeRole) {
+    buttons.push({
+      className: "button button--secondary button--small",
+      disabled: props.busy,
+      id: "change-role",
+      label: "Change role",
+      onClick: props.onChangeRole,
+    });
+  }
+  if (props.linkedMembership?.role === "member" && props.onToggleWebsiteAccess) {
+    buttons.push({
+      className: "button button--secondary button--small",
+      disabled: props.busy,
+      id: "website-access",
+      label: props.linkedMembership.websiteEditor
+        ? "Remove website access"
+        : "Grant website access",
+      onClick: props.onToggleWebsiteAccess,
+    });
+  }
+  return buttons;
+}
+
+function buildUnlinkedAccountButtons(
+  props: Pick<
+    ProfileInfoPanelProps,
+    | "busy"
+    | "editingId"
+    | "linkedMembership"
+    | "onCancelInvitation"
+    | "onInviteProfile"
+    | "onLinkExistingLogin"
+    | "pendingInvitation"
+  >,
+): readonly AccountActionButton[] {
+  if (props.linkedMembership) return [];
+  const buttons: AccountActionButton[] = [];
+  if (props.pendingInvitation && props.onCancelInvitation) {
+    buttons.push({
+      className: "button button--danger button--small",
+      disabled: props.busy,
+      id: "cancel-invitation",
+      label: "Cancel invitation",
+      onClick: props.onCancelInvitation,
+    });
+  }
+  if (props.editingId && !props.pendingInvitation && props.onInviteProfile) {
+    buttons.push({
+      className: "button button--secondary button--small",
+      disabled: props.busy,
+      id: "invite-profile",
+      label: "Invite to portal",
+      onClick: props.onInviteProfile,
+    });
+  }
+  if (props.editingId && props.onLinkExistingLogin) {
+    buttons.push({
+      className: "button button--secondary button--small",
+      disabled: props.busy,
+      id: "link-login",
+      label: "Link existing login",
+      onClick: props.onLinkExistingLogin,
+    });
+  }
+  return buttons;
+}
+
+function ProfileAccountActions(
+  props: Pick<
+    ProfileInfoPanelProps,
+    | "busy"
+    | "editingId"
+    | "linkedMembership"
+    | "linkedProfileEmail"
+    | "onCancelInvitation"
+    | "onChangeRole"
+    | "onInviteProfile"
+    | "onLinkExistingLogin"
+    | "onToggleWebsiteAccess"
+    | "pendingInvitation"
+    | "resettingProfileId"
+    | "sendPasswordReset"
+  >,
+) {
+  const buttons = [...buildLinkedAccountButtons(props), ...buildUnlinkedAccountButtons(props)];
+  if (buttons.length === 0) return null;
+
+  return (
+    <div className="form-actions">
+      {buttons.map((button) => (
+        <button
+          className={button.className}
+          disabled={button.disabled}
+          key={button.id}
+          onClick={button.onClick}
+          type="button"
+        >
+          {button.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function accountDescription(
+  email: string | undefined,
+  pendingInvitation?: OrganizationInvitationSummary | null,
+): string {
+  if (email) {
+    return `Linked account — sign-in email: ${email}`;
+  }
+  if (pendingInvitation) {
+    return `Invitation pending for ${pendingInvitation.email} (expires ${displayInvitationDate(pendingInvitation.expiresAt)}).`;
+  }
+  return "No account. Saving contact details does not send an invitation.";
 }

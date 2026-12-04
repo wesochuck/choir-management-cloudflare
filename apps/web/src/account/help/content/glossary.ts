@@ -36,8 +36,12 @@ export const glossaryTerms: readonly GlossaryTerm[] = [
     relatedArticleSlugs: ["invitations-contacts-auditions"],
     relatedLinks: [
       {
-        label: "Membership Invitations",
-        target: { kind: "feature", featureId: "membership-invitations" },
+        label: "Invitations & links",
+        target: { kind: "feature", featureId: "roster", query: "section=invitations" },
+      },
+      {
+        label: "Team & access",
+        target: { kind: "feature", featureId: "organization-settings", query: "tab=team" },
       },
     ],
   },

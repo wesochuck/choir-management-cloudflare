@@ -18,7 +18,9 @@ import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
 import { OrganizationBrandingPanel } from "./OrganizationBrandingPanel";
 import { OrganizationNonprofitCompliancePanel } from "./OrganizationNonprofitCompliancePanel";
 import { OrganizationEmailSettingsPanel } from "./OrganizationEmailSettingsPanel";
+import { TeamAccessPanel } from "./components/MembershipAccess";
 import type {
+  OrganizationAuthStatusResponse,
   OrganizationExportStatusResponse,
   OrganizationPaymentSettingsResponse,
   TransactionFeeSettings,
@@ -503,6 +505,7 @@ function TransactionFeeSettingsSection({
 
 const settingsTabs = [
   { id: "general", label: "General" },
+  { id: "team", label: "Team & access" },
   { id: "compliance", label: "Compliance & deadlines" },
   { id: "payments", label: "Payments" },
   { id: "email", label: "Email" },
@@ -521,10 +524,21 @@ function initialSettingsTab(): string {
   if (url.hash === "#nonprofit-compliance-title") return "compliance";
   if (["#organization-export-title", "#export"].includes(url.hash)) return "export";
   if (["#email-settings-title", "#communications"].includes(url.hash)) return "email";
+  if (["#team-access", "#team"].includes(url.hash)) return "team";
   return "general";
 }
 
-export function OrganizationSettingsPage({ enabled }: { readonly enabled: boolean }) {
+export function OrganizationSettingsPage({
+  actorRole = "administrator",
+  enabled,
+  navigate,
+  rosterModuleEnabled = true,
+}: {
+  readonly actorRole?: OrganizationAuthStatusResponse["role"];
+  readonly enabled: boolean;
+  readonly navigate?: ((href: string) => void) | undefined;
+  readonly rosterModuleEnabled?: boolean;
+}) {
   const [activeTab, setActiveTab] = useState(initialSettingsTab);
   const { guard } = useNavigationGuard();
   function changeTab(next: string) {
@@ -635,6 +649,14 @@ export function OrganizationSettingsPage({ enabled }: { readonly enabled: boolea
           </TabsTrigger>
         ))}
       </TabsList>
+      <TabsContent value="team">
+        <TeamAccessPanel
+          actorRole={actorRole}
+          enabled={enabled}
+          navigate={navigate}
+          rosterModuleEnabled={rosterModuleEnabled}
+        />
+      </TabsContent>
       <TabsContent value="compliance">
         <OrganizationNonprofitCompliancePanel timezone={timezone} />
       </TabsContent>

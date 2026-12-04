@@ -5,6 +5,7 @@ import {
   getOrganizationCalendarSettings,
   getOrganizationRosterConfiguration,
   listOrganizationEvents,
+  listOrganizationInvitations,
   listOrganizationMemberships,
   listOrganizationMusic,
   listOrganizationProfiles,
@@ -63,6 +64,14 @@ export function organizationMembershipsQueryOptions() {
   return queryOptions({
     queryFn: ({ signal }) => listOrganizationMemberships(signal),
     queryKey: queryKeys.organization.memberships,
+    staleTime: ORGANIZATION_CORE_STALE_TIME_MS,
+  });
+}
+
+export function organizationInvitationsQueryOptions() {
+  return queryOptions({
+    queryFn: ({ signal }) => listOrganizationInvitations(signal),
+    queryKey: queryKeys.organization.invitations,
     staleTime: ORGANIZATION_CORE_STALE_TIME_MS,
   });
 }

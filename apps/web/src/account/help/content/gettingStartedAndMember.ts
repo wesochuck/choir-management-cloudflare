@@ -60,8 +60,12 @@ export const gettingStartedAndMemberArticles: readonly HelpArticle[] = [
         actionLinks: [
           { label: "Go to Roster", target: { kind: "feature", featureId: "roster" } },
           {
-            label: "Send Membership Invitations",
-            target: { kind: "feature", featureId: "membership-invitations" },
+            label: "Invitations & links",
+            target: { kind: "feature", featureId: "roster", query: "section=invitations" },
+          },
+          {
+            label: "Team & access",
+            target: { kind: "feature", featureId: "organization-settings", query: "tab=team" },
           },
         ],
         callout: {
