@@ -63,6 +63,9 @@ function combineProjections(
     ...published,
     payload: {
       ...published.payload,
+      ...(commerce.payload.checkoutDonation
+        ? { checkoutDonation: commerce.payload.checkoutDonation }
+        : {}),
       mediaFileIds,
       performances: mergePerformances(
         published.payload.performances,

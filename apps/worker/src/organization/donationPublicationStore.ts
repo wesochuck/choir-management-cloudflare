@@ -19,7 +19,15 @@ const revisionSchema = z
     }),
   )
   .max(500);
-function compiledPublication(row: DonationRow) {
+type PublicationContextInput = Pick<
+  DonationRow,
+  | "publicationJson"
+  | "publicationPaidAt"
+  | "publicationRevisionsJson"
+  | "publicationCapturedRevision"
+> & { readonly artworkUploadedAt?: string | null };
+
+function compiledPublication(row: PublicationContextInput) {
   const publication = donationPublicationSchema.parse(JSON.parse(row.publicationJson ?? "null"));
   const revisions = revisionSchema.parse(JSON.parse(row.publicationRevisionsJson ?? "[]"));
   const compile = (field: "recognitionDate" | "artworkDate") =>
@@ -45,7 +53,7 @@ function compiledPublication(row: DonationRow) {
       ]),
     ]),
   );
-  return (fact: DonationRow) => {
+  return (fact: PublicationContextInput) => {
     const paidAt = fact.publicationPaidAt ?? null;
     const atCheckout = advertised.get(fact.publicationCapturedRevision ?? 1)?.(paidAt);
     return {
@@ -55,14 +63,14 @@ function compiledPublication(row: DonationRow) {
         atCheckout === "on_time" || atCheckout === "unconfigured"
           ? atCheckout
           : recognition(paidAt),
-      artworkStatus: artwork(fact.artworkUploadedAt),
+      artworkStatus: artwork(fact.artworkUploadedAt ?? null),
     };
   };
 }
 /** A request-scoped policy cache avoids scanning/reconverting history for each row. */
 export function createPublicationContextReader() {
   const policies = new Map<string, ReturnType<typeof compiledPublication>>();
-  return (row: DonationRow) => {
+  return (row: PublicationContextInput) => {
     if (!row.publicationJson) return null;
     let read = policies.get(row.publicationJson);
     if (!read) {
@@ -72,7 +80,7 @@ export function createPublicationContextReader() {
     return read(row);
   };
 }
-export function publicationContext(row: DonationRow) {
+export function publicationContext(row: PublicationContextInput) {
   return createPublicationContextReader()(row);
 }
 export function currentDonationPublication(storage: DurableObjectStorage) {

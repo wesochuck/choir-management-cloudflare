@@ -10,6 +10,7 @@ export interface TicketPriceInput {
 
 export interface TransactionFeeSettings {
   readonly fixedCents: number;
+  readonly passFeeToDonor?: boolean;
   readonly percentage: number;
 }
 
@@ -18,6 +19,7 @@ export type TicketDiscountType = "fixed" | "percentage";
 export interface TicketDiscountInput {
   readonly discountType: TicketDiscountType;
   readonly discountValue: number;
+  readonly donationAmountCents?: number;
   readonly quantity: number;
   readonly unitPriceCents: number;
 }
@@ -25,8 +27,11 @@ export interface TicketDiscountInput {
 export interface TicketOrderQuote extends TicketDiscountInput {
   readonly discountAmountCents: number;
   readonly discountedSubtotalCents: number;
+  readonly donationAmountCents: number;
+  readonly donationFeeCents: number;
   readonly feeCents: number;
   readonly originalSubtotalCents: number;
+  readonly ticketFeeCents: number;
   readonly totalCents: number;
 }
 
@@ -60,14 +65,23 @@ export function ticketOrderQuote(
       : Math.min(input.unitPriceCents, input.discountValue) * input.quantity;
   const discountAmountCents = Math.min(originalSubtotalCents, Math.max(0, rawDiscountCents));
   const discountedSubtotalCents = Math.max(0, originalSubtotalCents - discountAmountCents);
-  const feeCents = transactionProcessingFeeCents(discountedSubtotalCents, settings);
+  const donationAmountCents = Math.max(0, Math.trunc(input.donationAmountCents ?? 0));
+  const ticketFeeCents = transactionProcessingFeeCents(discountedSubtotalCents, settings);
+  const feeCents =
+    donationAmountCents > 0 && settings.passFeeToDonor
+      ? transactionProcessingFeeCents(discountedSubtotalCents + donationAmountCents, settings)
+      : ticketFeeCents;
+  const donationFeeCents = Math.max(0, feeCents - ticketFeeCents);
   return {
     ...input,
     discountAmountCents,
     discountedSubtotalCents,
+    donationAmountCents,
+    donationFeeCents,
     feeCents,
     originalSubtotalCents,
-    totalCents: discountedSubtotalCents + feeCents,
+    ticketFeeCents,
+    totalCents: discountedSubtotalCents + donationAmountCents + feeCents,
   };
 }
 
@@ -236,12 +250,16 @@ export function ticketWillCallFilename(eventTitle: string, eventId: string): str
 
 export interface TicketCheckoutLineItemsInput {
   readonly discountedSubtotalCents: number;
+  readonly donationAmountCents?: number;
+  readonly donationProductName?: string;
   readonly feeCents: number;
   readonly productName: string;
 }
 
 export function ticketCheckoutLineItems({
   discountedSubtotalCents,
+  donationAmountCents = 0,
+  donationProductName,
   feeCents,
   productName,
 }: TicketCheckoutLineItemsInput): readonly {
@@ -256,6 +274,20 @@ export function ticketCheckoutLineItems({
       productName,
       quantity: 1,
       unitAmountCents: discountedSubtotalCents,
+    });
+  } else if (donationAmountCents > 0) {
+    lineItems.push({
+      productName: `${productName} (Free)`,
+      quantity: 1,
+      unitAmountCents: 0,
+    });
+  }
+  if (donationAmountCents > 0) {
+    lineItems.push({
+      productName: donationProductName ?? "Donation",
+      productDescription: "Optional charitable contribution",
+      quantity: 1,
+      unitAmountCents: donationAmountCents,
     });
   }
   if (feeCents > 0) {
@@ -273,6 +305,7 @@ export interface FinancialOrderInput {
   readonly amountPaidCents?: number;
   readonly checkoutMode?: "fake" | "free" | "stripe";
   readonly customerFeeCents?: number;
+  readonly excludeProcessorFeeTracking?: boolean;
   readonly feeCents?: number;
   readonly processorFeeCents?: number | null;
   readonly status: "expired" | "paid" | "pending" | "refunded";
@@ -310,7 +343,9 @@ export function calculatePaymentFinancialSummary(
       refundCents += chargeAmount;
     }
 
-    const isStripe = order.checkoutMode === undefined || order.checkoutMode === "stripe";
+    const isStripe =
+      !order.excludeProcessorFeeTracking &&
+      (order.checkoutMode === undefined || order.checkoutMode === "stripe");
     if (isStripe) {
       if (order.processorFeeCents !== null && order.processorFeeCents !== undefined) {
         processorFeeCents += order.processorFeeCents;

@@ -60,9 +60,14 @@ export function BundleOrdersPanel({
   async function handleRefundClick(order: OrganizationTicketOrder) {
     const formattedAmount = money(order.amountPaidCents);
     const itemTitle = bundleTitle(order) || "this bundle order";
+    const donationAmountCents = order.donationAmountCents ?? 0;
+    const donationNote =
+      donationAmountCents > 0
+        ? ` This includes their ${money(donationAmountCents)} add-on donation.`
+        : "";
     const confirmed = await confirm({
       confirmLabel: "Refund order",
-      description: `Refund ${formattedAmount} to ${order.buyerName} for ${itemTitle}? This financial refund cannot be undone.`,
+      description: `Refund ${formattedAmount} to ${order.buyerName} for ${itemTitle}?${donationNote} This financial refund cannot be undone.`,
       destructive: true,
       title: "Refund bundle order?",
     });

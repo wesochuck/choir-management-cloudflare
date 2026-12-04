@@ -5,20 +5,38 @@ import type { DonationSettingsState } from "./types";
 
 export function DonationPageSettingsTab({
   busy,
+  checkoutDonationDescription = "",
+  checkoutDonationEnabled = false,
+  checkoutDonationError = null,
+  checkoutDonationHeading = "Support our music",
+  checkoutDonationPresets = "5, 10, 25, 50",
   portalButtonText,
   portalDescription,
   portalThankYouMessage,
   savePortalSettings,
+  setCheckoutDonationDescription,
+  setCheckoutDonationEnabled,
+  setCheckoutDonationHeading,
+  setCheckoutDonationPresets,
   setPortalButtonText,
   setPortalDescription,
   setPortalThankYouMessage,
   settingsState,
 }: {
   readonly busy: boolean;
+  readonly checkoutDonationDescription?: string;
+  readonly checkoutDonationEnabled?: boolean;
+  readonly checkoutDonationError?: string | null;
+  readonly checkoutDonationHeading?: string;
+  readonly checkoutDonationPresets?: string;
   readonly portalButtonText: string;
   readonly portalDescription: string;
   readonly portalThankYouMessage: string;
   readonly savePortalSettings: (event: SyntheticEvent<HTMLFormElement>) => Promise<void>;
+  readonly setCheckoutDonationDescription?: (value: string) => void;
+  readonly setCheckoutDonationEnabled?: (value: boolean) => void;
+  readonly setCheckoutDonationHeading?: (value: string) => void;
+  readonly setCheckoutDonationPresets?: (value: string) => void;
   readonly setPortalButtonText: (value: string) => void;
   readonly setPortalDescription: (value: string) => void;
   readonly setPortalThankYouMessage: (value: string) => void;
@@ -89,10 +107,74 @@ export function DonationPageSettingsTab({
             Shown after a successful gift. Use plain text; this message cannot contain HTML.
           </p>
         </div>
-        <button className="button button--primary" disabled={busy} type="submit">
-          {busy ? "Saving…" : "Save page settings"}
-        </button>
       </fieldset>
+      {setCheckoutDonationEnabled ? (
+        <fieldset className="surface-card form-stack donation-page-settings">
+          <legend>Ticket checkout donation</legend>
+          <p>
+            Offer ticket buyers an optional add-on donation during single-performance and bundle
+            checkout. Requires online Donations payments to be activated.
+          </p>
+          <label className="checkbox-row">
+            <input
+              checked={checkoutDonationEnabled}
+              onChange={(event) => {
+                setCheckoutDonationEnabled(event.target.checked);
+              }}
+              type="checkbox"
+            />
+            <span>Offer an optional donation during ticket checkout</span>
+          </label>
+          <div className="field">
+            <label htmlFor="checkout-donation-heading">Checkout prompt heading</label>
+            <input
+              id="checkout-donation-heading"
+              maxLength={160}
+              onChange={(event) => {
+                setCheckoutDonationHeading?.(event.target.value);
+              }}
+              required={checkoutDonationEnabled}
+              value={checkoutDonationHeading}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="checkout-donation-description">Checkout prompt description</label>
+            <input
+              id="checkout-donation-description"
+              maxLength={500}
+              onChange={(event) => {
+                setCheckoutDonationDescription?.(event.target.value);
+              }}
+              value={checkoutDonationDescription}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="checkout-donation-presets">Suggested amounts (USD)</label>
+            <input
+              aria-describedby="checkout-donation-presets-help"
+              aria-invalid={Boolean(checkoutDonationError)}
+              id="checkout-donation-presets"
+              onChange={(event) => {
+                setCheckoutDonationPresets?.(event.target.value);
+              }}
+              placeholder="5, 10, 25, 50"
+              value={checkoutDonationPresets}
+            />
+            <p className="field-help" id="checkout-donation-presets-help">
+              Comma-separated dollar amounts (1 to 6 presets, minimum $1.00). Buyers can always
+              choose a custom amount or skip donating.
+            </p>
+            {checkoutDonationError ? (
+              <p className="notice notice--error" role="alert">
+                {checkoutDonationError}
+              </p>
+            ) : null}
+          </div>
+        </fieldset>
+      ) : null}
+      <button className="button button--primary" disabled={busy} type="submit">
+        {busy ? "Saving…" : "Save page settings"}
+      </button>
     </form>
   );
 }

@@ -137,6 +137,7 @@ export interface DonationRow {
   readonly sponsorName: string;
   readonly status: "expired" | "paid" | "pending" | "refunded";
   readonly thankYouSentAt: string | null;
+  readonly ticketPurchaseId?: string | null;
   readonly tributeName: string;
   readonly tributeNotifyEmail: string;
   readonly tributeType: string;
@@ -169,6 +170,7 @@ export const donationSelect = `SELECT d.id,
   COALESCE(d.payment_method, 'stripe') AS paymentMethod,
   COALESCE(d.payment_reference, '') AS paymentReference,
   d.thank_you_sent_at AS thankYouSentAt,
+  d.ticket_purchase_id AS ticketPurchaseId,
   d.tribute_type AS tributeType, d.tribute_name AS tributeName,
   d.tribute_notify_email AS tributeNotifyEmail, d.anonymous,
   d.recognition_opt_in AS recognitionOptIn,

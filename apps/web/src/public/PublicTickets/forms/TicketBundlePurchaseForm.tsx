@@ -14,6 +14,8 @@ import { TicketDiscountControls } from "../discounts/TicketDiscountControls";
 import { useTicketDiscountQuote } from "../discounts/useTicketDiscountQuote";
 import { money, publicDate, publicTime } from "../shared";
 import { TicketCheckoutFooter } from "./TicketCheckoutFooter";
+import { EMPTY_CHECKOUT_DONATION, type CheckoutDonationSelection } from "./checkoutDonationState";
+import { TicketCheckoutDonationFields } from "./TicketCheckoutDonationFields";
 
 export function TicketBundlePurchaseForm({
   recovery,
@@ -33,9 +35,12 @@ export function TicketBundlePurchaseForm({
   const [quantity, setQuantity] = useState(restored.quantity);
   const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [checkoutRequestId, setCheckoutRequestId] = useState(() => crypto.randomUUID());
+  const [donation, setDonation] = useState<CheckoutDonationSelection>(EMPTY_CHECKOUT_DONATION);
+  const [nowMs] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const discount = useTicketDiscountQuote({
+    donationAmountCents: donation.amountCents,
     initialCode: restored.discountCode,
     feeSettings,
     quantity,
@@ -73,6 +78,17 @@ export function TicketBundlePurchaseForm({
         buyerEmail: buyerEmail.trim(),
         buyerName: buyerName.trim(),
         checkoutRequestId,
+        ...(donation.amountCents >= 100
+          ? {
+              donation: {
+                amountCents: donation.amountCents,
+                ...(donation.recognitionDisplayName.trim()
+                  ? { recognitionDisplayName: donation.recognitionDisplayName.trim() }
+                  : {}),
+                recognitionOptIn: donation.recognitionOptIn,
+              },
+            }
+          : {}),
         marketingOptIn,
         quantity,
         ...(discount.appliedCode ? { discountCode: discount.appliedCode } : {}),
@@ -204,6 +220,12 @@ export function TicketBundlePurchaseForm({
           />
         </label>
         <TicketDiscountControls state={discount} />
+        <TicketCheckoutDonationFields
+          config={projection.payload.checkoutDonation}
+          nowMs={nowMs}
+          onChange={setDonation}
+          value={donation}
+        />
         <label className="checkbox-row">
           <input
             checked={marketingOptIn}
@@ -220,6 +242,9 @@ export function TicketBundlePurchaseForm({
             <p>
               Discount ({displayedQuote.discountCode}): -{money(displayedQuote.discountAmountCents)}
             </p>
+          ) : null}
+          {(displayedQuote.donationAmountCents ?? 0) > 0 ? (
+            <p>Optional donation: {money(displayedQuote.donationAmountCents ?? 0)}</p>
           ) : null}
           <p>Processing fee: {money(displayedQuote.feeCents)}</p>
           <p>

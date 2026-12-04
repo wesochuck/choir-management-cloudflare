@@ -10,7 +10,13 @@ import type {
   stripeTicketRefundedOperationSchema,
 } from "./contracts";
 import { purchaseSelect, type TicketPurchaseRow } from "./contracts";
-import { linkPaidTicketPurchaseContact } from "../commerceContacts";
+import { linkPaidDonationContact, linkPaidTicketPurchaseContact } from "../commerceContacts";
+import {
+  attachLinkedDonationStripeSession,
+  completeLinkedTicketDonation,
+  expireLinkedTicketDonation,
+  refundLinkedTicketDonation,
+} from "../donation/linkedLifecycle";
 import { queueTicketConfirmation, queueTicketRefundNotification } from "./notifications";
 import { purchaseResult } from "./readModel";
 
@@ -49,20 +55,27 @@ export function attachStripeSession(
   if (!purchase) return Response.json({ code: "ticket_purchase_not_found" }, { status: 404 });
   if (purchase.status !== "pending") return Response.json(purchaseResult(purchase));
   try {
+    const now = new Date().toISOString();
     storage.transactionSync(() => {
       storage.sql.exec(
         `UPDATE ticket_purchases SET provider_session_id = ?, updated_at = ?
          WHERE id = ? AND status = 'pending'`,
         operation.providerSessionId,
-        new Date().toISOString(),
+        now,
         operation.purchaseId,
       );
       storage.sql.exec(
         `UPDATE payment_attempts SET provider_session_id = ?, updated_at = ?
          WHERE resource_id = ? AND status = 'pending'`,
         operation.providerSessionId,
-        new Date().toISOString(),
+        now,
         operation.purchaseId,
+      );
+      attachLinkedDonationStripeSession(
+        storage,
+        operation.purchaseId,
+        operation.providerSessionId,
+        now,
       );
     });
   } catch {
@@ -116,6 +129,7 @@ export function refundFakePurchase(
         )
         .toArray().length > 0;
     if (!transition.changed) return;
+    refundLinkedTicketDonation(storage, row.id, occurredAt);
     suppressRefundedTicketNotifications(storage, row.id, occurredAt);
     storage.sql.exec(
       `INSERT INTO audit_events
@@ -196,6 +210,7 @@ export function completeStripeTicketPurchase(
   const occurredAt = new Date().toISOString();
   const shouldFulfill = row.status === "pending" || row.status === "expired";
   let schedulerWorkQueued = false;
+  const linkedCompletion: { donationId: string | null } = { donationId: null };
   storage.transactionSync(() => {
     if (shouldFulfill) {
       storage.sql.exec(
@@ -232,6 +247,13 @@ export function completeStripeTicketPurchase(
         occurredAt,
         row.id,
       );
+      linkedCompletion.donationId = completeLinkedTicketDonation(storage, {
+        occurredAt,
+        ...(operation.paidAt ? { paidAt: operation.paidAt } : {}),
+        providerPaymentId: operation.providerPaymentId,
+        providerSessionId: operation.providerSessionId,
+        purchaseId: row.id,
+      });
       schedulerWorkQueued = queueTicketConfirmation(storage, row, occurredAt);
     }
     storage.sql.exec(
@@ -289,7 +311,12 @@ export function completeStripeTicketPurchase(
     .at(0);
   // Phase 8: a purchase that just became paid (or an older paid row meeting a
   // duplicate webhook) links its Contact after the fulfillment transaction.
-  if (updated?.status === "paid") linkPaidTicketPurchaseContact(storage, updated.id);
+  if (updated?.status === "paid") {
+    linkPaidTicketPurchaseContact(storage, updated.id);
+    if (linkedCompletion.donationId) {
+      linkPaidDonationContact(storage, linkedCompletion.donationId);
+    }
+  }
   return {
     response: updated
       ? Response.json(purchaseResult(updated))
@@ -342,6 +369,13 @@ export function expireStripeTicketPurchase(
         occurredAt,
         occurredAt,
         row.id,
+      );
+      expireLinkedTicketDonation(
+        storage,
+        row.id,
+        operation.providerSessionId,
+        operation.stripeEventId,
+        occurredAt,
       );
     }
     storage.sql.exec(
@@ -420,6 +454,7 @@ export function refundStripeTicketPurchases(
           )
           .toArray().length > 0;
       if (!transitioned) continue;
+      refundLinkedTicketDonation(storage, row.id, occurredAt);
       suppressRefundedTicketNotifications(storage, row.id, occurredAt);
       schedulerWorkQueued =
         queueTicketRefundNotification(storage, row, occurredAt, {

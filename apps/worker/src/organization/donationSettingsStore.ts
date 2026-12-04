@@ -1,14 +1,23 @@
 import { currentDonationPublication } from "./donationPublicationStore";
 import type { DurableObjectStorage } from "@cloudflare/workers-types";
-import { donationSettingsSchema, type DonationSettings } from "@choir/contracts";
+import {
+  checkoutDonationSettingsSchema,
+  donationSettingsSchema,
+  type CheckoutDonationSettings,
+  type DonationSettings,
+} from "@choir/contracts";
 
 interface DonationSettingsActor {
   readonly actorUserId: string;
   readonly requestId: string;
 }
 
+export const defaultCheckoutDonationSettings: CheckoutDonationSettings =
+  checkoutDonationSettingsSchema.parse({});
+
 const defaultDonationSettings: DonationSettings = {
   buttonText: "Support our Music",
+  checkoutDonation: defaultCheckoutDonationSettings,
   description:
     "Your contribution helps us keep the music playing and supports our mission in the community.",
   levels: [
@@ -39,6 +48,7 @@ export function storedDonationSettings(storage: DurableObjectStorage): DonationS
       if (parsed.success)
         return {
           ...parsed.data,
+          checkoutDonation: parsed.data.checkoutDonation ?? defaultCheckoutDonationSettings,
           levels: [...parsed.data.levels].sort((a, b) => a.amountCents - b.amountCents),
           publication: currentDonationPublication(storage),
         };
@@ -83,6 +93,7 @@ export function updateDonationSettingsInStore(
   const now = new Date().toISOString();
   const sortedSettings: DonationSettings = {
     ...settings,
+    checkoutDonation: settings.checkoutDonation ?? defaultCheckoutDonationSettings,
     levels: [...settings.levels].sort((a, b) => a.amountCents - b.amountCents),
   };
   storage.transactionSync(() => {
@@ -101,7 +112,10 @@ export function updateDonationSettingsInStore(
       actor.actorUserId,
       organizationId,
       actor.requestId,
-      JSON.stringify({ levelCount: sortedSettings.levels.length }),
+      JSON.stringify({
+        checkoutDonationEnabled: sortedSettings.checkoutDonation?.enabled ?? false,
+        levelCount: sortedSettings.levels.length,
+      }),
       now,
     );
   });

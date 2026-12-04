@@ -2737,6 +2737,19 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
     // Updates built-in member event/RSVP reminder templates to include {eventInternalDetails} while preserving customized templates.
     statements: [],
   },
+  {
+    version: 158,
+    statements: [
+      "ALTER TABLE ticket_purchases ADD COLUMN donation_id TEXT REFERENCES donations(id)",
+      "ALTER TABLE ticket_purchases ADD COLUMN donation_amount_cents INTEGER NOT NULL DEFAULT 0 CHECK (donation_amount_cents >= 0)",
+      "ALTER TABLE ticket_purchases ADD COLUMN donation_fee_cents INTEGER NOT NULL DEFAULT 0 CHECK (donation_fee_cents >= 0)",
+      "ALTER TABLE donations ADD COLUMN ticket_purchase_id TEXT REFERENCES ticket_purchases(id)",
+      // Point lookup from a ticket purchase to its linked add-on donation during checkout attach, completion, expiration, refund, and reconciliation.
+      `CREATE UNIQUE INDEX idx_donations_ticket_purchase
+       ON donations(ticket_purchase_id)
+       WHERE ticket_purchase_id IS NOT NULL`,
+    ],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

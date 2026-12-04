@@ -46,21 +46,26 @@ function resolveRecognitionOptIn(row: DonationRow): boolean | null {
   return row.recognitionOptIn === 1;
 }
 
+function artworkFields(row: DonationRow) {
+  return {
+    artworkFileId: row.artworkFileId ?? null,
+    artworkFileName: row.artworkFileName ?? null,
+    artworkInstructions: row.artworkInstructions || null,
+    artworkStatus: resolveArtworkStatus(row),
+    artworkUploadedAt: row.artworkUploadedAt ?? null,
+  };
+}
+
 export function donationResult(row: DonationRow, context = publicationContext(row)) {
   const tributeTypeParsed = donationTributeTypeSchema.safeParse(row.tributeType);
   const tributeType = tributeTypeParsed.success ? tributeTypeParsed.data : "none";
   const paymentMethodParsed = donationPaymentMethodSchema.safeParse(row.paymentMethod);
   const paymentMethod = paymentMethodParsed.success ? paymentMethodParsed.data : "stripe";
-  const artworkStatus = resolveArtworkStatus(row);
   return {
     ...publicationFields(row, context),
+    ...artworkFields(row),
     amountCents: row.amountCents,
     anonymous: row.anonymous === 1,
-    artworkFileId: row.artworkFileId ?? null,
-    artworkFileName: row.artworkFileName ?? null,
-    artworkInstructions: row.artworkInstructions || null,
-    artworkStatus,
-    artworkUploadedAt: row.artworkUploadedAt ?? null,
     buyerEmail: row.buyerEmail,
     buyerName: row.buyerName,
     createdAt: row.createdAt,
@@ -85,6 +90,7 @@ export function donationResult(row: DonationRow, context = publicationContext(ro
     sponsorName: row.sponsorName || null,
     status: row.status,
     thankYouSentAt: row.thankYouSentAt,
+    ticketPurchaseId: row.ticketPurchaseId ?? null,
     tributeName: row.tributeName,
     tributeNotifyEmail: row.tributeNotifyEmail,
     tributeType,

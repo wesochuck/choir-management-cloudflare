@@ -7,6 +7,7 @@ export function TicketPriceSummary({
   quote: TicketCheckoutQuote;
   checkoutAmountSupported: boolean;
 }) {
+  const donationAmountCents = quote.donationAmountCents ?? 0;
   return (
     <div className="ticket-price-summary" aria-live="polite">
       <p>
@@ -16,6 +17,11 @@ export function TicketPriceSummary({
       {quote.discountCode ? (
         <p>
           Discount ({quote.discountCode}): -{money(quote.discountAmountCents)}
+        </p>
+      ) : null}
+      {donationAmountCents > 0 ? (
+        <p>
+          Optional donation <span>{money(donationAmountCents)}</span>
         </p>
       ) : null}
       <p>

@@ -247,6 +247,14 @@ export function readTicketNotificationJobFromStore(
       readonly discountAmountCents: number;
       readonly discountCode: string | null;
       readonly discountedSubtotalCents: number;
+      readonly donationAmountCents: number;
+      readonly donationFeeCents: number;
+      readonly donationRecognitionOptIn: number | null;
+      readonly donationPublicationName: string | null;
+      readonly donationPublicationClosedAt: string | null;
+      readonly donationPublicationRecognitionDate: string | null;
+      readonly donationPublicationTimezone: string | null;
+      readonly donationDisplayName: string | null;
       readonly eventLocation: string;
       readonly doorsOpenTime: string;
       readonly eventStartsAt: string;
@@ -290,6 +298,14 @@ export function readTicketNotificationJobFromStore(
         p.discount_code AS discountCode,
         p.discount_amount_cents AS discountAmountCents,
         p.discounted_subtotal_cents AS discountedSubtotalCents,
+        COALESCE(p.donation_amount_cents, 0) AS donationAmountCents,
+        COALESCE(p.donation_fee_cents, 0) AS donationFeeCents,
+        (SELECT d.recognition_opt_in FROM donations d WHERE d.id = p.donation_id LIMIT 1) AS donationRecognitionOptIn,
+        (SELECT d.recognition_display_name FROM donations d WHERE d.id = p.donation_id LIMIT 1) AS donationDisplayName,
+        (SELECT pub.name FROM donation_publication_facts f JOIN donation_publications pub ON pub.id = f.publication_id WHERE f.donation_id = p.donation_id LIMIT 1) AS donationPublicationName,
+        (SELECT pub.closed_at FROM donation_publication_facts f JOIN donation_publications pub ON pub.id = f.publication_id WHERE f.donation_id = p.donation_id LIMIT 1) AS donationPublicationClosedAt,
+        (SELECT pub.recognition_date FROM donation_publication_facts f JOIN donation_publications pub ON pub.id = f.publication_id WHERE f.donation_id = p.donation_id LIMIT 1) AS donationPublicationRecognitionDate,
+        (SELECT pub.timezone FROM donation_publication_facts f JOIN donation_publications pub ON pub.id = f.publication_id WHERE f.donation_id = p.donation_id LIMIT 1) AS donationPublicationTimezone,
         p.fee_cents AS feeCents,
         p.gift_mode AS giftMode,
         p.recipient_name AS recipientName,

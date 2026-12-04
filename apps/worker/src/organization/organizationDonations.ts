@@ -602,6 +602,13 @@ export async function refundOrganizationDonation(
     ({ id }) => id === donationId,
   );
   if (!current) throw new DonationError("donation_not_found", 404, "Donation not found.");
+  if (current.ticketPurchaseId) {
+    throw new DonationError(
+      "linked_ticket_order_refund_required",
+      409,
+      "This donation was added to a ticket order. Refund the linked ticket order to refund the full payment.",
+    );
+  }
   if (current.paymentMethod === "stripe") {
     let refundRequest: { readonly fake: boolean };
     try {

@@ -335,6 +335,13 @@ export function DonationHistoryTab({
                   </button>
                 </div>
               </div>
+            ) : donation.status === "paid" && donation.ticketPurchaseId ? (
+              <span
+                className="badge badge--muted"
+                title="This gift was added to a ticket order. Refund from Ticket Orders to refund the full payment."
+              >
+                Ticket order
+              </span>
             ) : donation.status === "paid" && canRefundDonation(donation) ? (
               <button
                 className="text-button"

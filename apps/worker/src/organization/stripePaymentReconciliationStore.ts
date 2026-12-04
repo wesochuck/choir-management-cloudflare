@@ -1,7 +1,11 @@
 import type { SqlStorageValue } from "@cloudflare/workers-types";
 import type { PlatformStripeReconciliationCursor } from "@choir/contracts";
 import type { LocalPaymentCandidate } from "@choir/domain";
-import { linkPaidTicketPurchaseContact } from "./commerceContacts";
+import { linkPaidDonationContact, linkPaidTicketPurchaseContact } from "./commerceContacts";
+import {
+  completeLinkedTicketDonation,
+  refundLinkedTicketDonation,
+} from "./donation/linkedLifecycle";
 
 const CANDIDATE_SELECT_COLUMNS = `pa.id AS paymentAttemptId,
   pa.payment_type AS paymentType,
@@ -812,6 +816,7 @@ export function applyHistoricalStripeReconciliationInStore(
   const actionsApplied: ("mark_paid" | "mark_refunded" | "backfill_fee")[] = [];
   const changes: string[] = [];
   let rejectionMessage: string | undefined;
+  const linkedCompletion: { donationId: string | null } = { donationId: null };
 
   try {
     storage.transactionSync(() => {
@@ -821,6 +826,12 @@ export function applyHistoricalStripeReconciliationInStore(
           rejectionMessage = transition.message ?? "Ticket fulfillment requires manual review.";
           return;
         }
+        linkedCompletion.donationId = completeLinkedTicketDonation(storage, {
+          occurredAt,
+          providerPaymentId: input.providerPaymentId,
+          providerSessionId: input.candidate.providerSessionId,
+          purchaseId: input.candidate.resourceId,
+        });
         actionsApplied.push("mark_paid");
         changes.push("resource_status", "payment_attempt_status");
         if (input.candidate.discountCodeId) changes.push("discount_redemption_status");
@@ -834,6 +845,9 @@ export function applyHistoricalStripeReconciliationInStore(
           refundTimestamp,
           occurredAt,
         );
+        if (purchaseUpdated) {
+          refundLinkedTicketDonation(storage, input.candidate.resourceId, occurredAt);
+        }
         if (purchaseUpdated || attemptUpdated) {
           actionsApplied.push("mark_refunded");
           if (purchaseUpdated) changes.push("resource_status");
@@ -884,6 +898,9 @@ export function applyHistoricalStripeReconciliationInStore(
 
   if (actionsApplied.includes("mark_paid")) {
     linkPaidTicketPurchaseContact(storage, input.candidate.resourceId);
+    if (linkedCompletion.donationId) {
+      linkPaidDonationContact(storage, linkedCompletion.donationId);
+    }
   }
 
   return {

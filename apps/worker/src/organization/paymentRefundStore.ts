@@ -222,7 +222,7 @@ function findMatchingRefundDomains(
   const donationCount =
     countMatchingRows(
       storage,
-      "SELECT COUNT(*) AS count FROM donations WHERE provider_payment_id = ?",
+      "SELECT COUNT(*) AS count FROM donations WHERE provider_payment_id = ? AND ticket_purchase_id IS NULL",
       providerPaymentId,
     ) +
     countMatchingRows(

@@ -3,7 +3,7 @@ import type {
   TicketCheckoutQuoteRequest,
   TransactionFeeSettings,
 } from "@choir/contracts";
-import { ticketProcessingFeeCents } from "@choir/domain";
+import { ticketOrderQuote } from "@choir/domain";
 import { useEffect, useState } from "react";
 import { getPublicTicketDiscountAvailability, quotePublicTicketCheckout } from "../../../api";
 
@@ -25,12 +25,14 @@ export interface TicketDiscountState {
 }
 
 export function useTicketDiscountQuote({
+  donationAmountCents = 0,
   initialCode = "",
   feeSettings,
   quantity,
   target,
   unitPriceCents,
 }: {
+  readonly donationAmountCents?: number;
   readonly initialCode?: string;
   readonly feeSettings: TransactionFeeSettings;
   readonly quantity: number;
@@ -74,6 +76,7 @@ export function useTicketDiscountQuote({
           {
             bundleId: bundleId ?? null,
             ...(appliedCode ? { discountCode: appliedCode } : {}),
+            ...(donationAmountCents > 0 ? { donationAmountCents } : {}),
             eventId: eventId ?? null,
             quantity,
           } satisfies TicketCheckoutQuoteRequest,
@@ -97,24 +100,37 @@ export function useTicketDiscountQuote({
     return () => {
       controller.abort();
     };
-  }, [appliedCode, bundleId, eventId, quantity]);
+  }, [appliedCode, bundleId, donationAmountCents, eventId, quantity]);
 
+  const computedLocal = ticketOrderQuote(
+    {
+      discountType: "fixed",
+      discountValue: 0,
+      donationAmountCents,
+      quantity,
+      unitPriceCents,
+    },
+    feeSettings,
+  );
   const localQuote: TicketCheckoutQuote = {
-    discountAmountCents: 0,
+    discountAmountCents: computedLocal.discountAmountCents,
     discountCode: null,
     discountType: null,
     discountValue: null,
-    discountedSubtotalCents: unitPriceCents * quantity,
-    feeCents: ticketProcessingFeeCents(unitPriceCents, quantity, feeSettings),
-    originalSubtotalCents: unitPriceCents * quantity,
+    discountedSubtotalCents: computedLocal.discountedSubtotalCents,
+    donationAmountCents: computedLocal.donationAmountCents,
+    donationFeeCents: computedLocal.donationFeeCents,
+    feeCents: computedLocal.feeCents,
+    originalSubtotalCents: computedLocal.originalSubtotalCents,
     originalUnitPriceCents: unitPriceCents,
     quantity,
-    totalCents:
-      unitPriceCents * quantity + ticketProcessingFeeCents(unitPriceCents, quantity, feeSettings),
+    ticketFeeCents: computedLocal.ticketFeeCents,
+    totalCents: computedLocal.totalCents,
   };
 
   const matchingQuote =
     quote?.quantity === quantity &&
+    (quote.donationAmountCents ?? 0) === donationAmountCents &&
     (quote.discountCode ?? "").toUpperCase() === (appliedCode ?? "").toUpperCase()
       ? quote
       : null;

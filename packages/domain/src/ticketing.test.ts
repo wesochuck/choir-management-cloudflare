@@ -337,5 +337,116 @@ describe("ticketing rules", () => {
         unreconciledProcessorFeeCount: 0,
       });
     });
+
+    it("excludes ticket-linked donations from unreconciled processor fee tracking", () => {
+      const summary = calculatePaymentFinancialSummary([
+        {
+          amountPaidCents: 1_000,
+          checkoutMode: "stripe",
+          excludeProcessorFeeTracking: true,
+          feeCents: 0,
+          processorFeeCents: null,
+          status: "paid",
+        },
+      ]);
+      expect(summary).toEqual({
+        customerFeeCents: 0,
+        grossChargedCents: 1_000,
+        netProceedsCents: 1_000,
+        processorFeeCents: 0,
+        refundCents: 0,
+        unreconciledProcessorFeeCount: 0,
+      });
+    });
+  });
+
+  describe("checkout add-on donations", () => {
+    it("absorbs donation processing fee when passFeeToDonor is false", () => {
+      const quote = ticketOrderQuote(
+        {
+          discountType: "fixed",
+          discountValue: 0,
+          donationAmountCents: 1_000,
+          quantity: 2,
+          unitPriceCents: 2_000,
+        },
+        { fixedCents: 30, passFeeToDonor: false, percentage: 2.9 },
+      );
+      expect(quote.discountedSubtotalCents).toBe(4_000);
+      expect(quote.donationAmountCents).toBe(1_000);
+      expect(quote.donationFeeCents).toBe(0);
+      expect(quote.feeCents).toBe(quote.ticketFeeCents);
+      expect(quote.totalCents).toBe(4_000 + 1_000 + quote.ticketFeeCents);
+    });
+
+    it("grosses up combined ticket + donation once when passFeeToDonor is true", () => {
+      const settings = { fixedCents: 30, passFeeToDonor: true, percentage: 2.9 };
+      const quote = ticketOrderQuote(
+        {
+          discountType: "fixed",
+          discountValue: 0,
+          donationAmountCents: 1_000,
+          quantity: 2,
+          unitPriceCents: 2_000,
+        },
+        settings,
+      );
+      expect(quote.donationFeeCents).toBeGreaterThan(0);
+      expect(quote.feeCents).toBe(quote.ticketFeeCents + quote.donationFeeCents);
+      // Combined fee should be strictly less than paying two separate $0.30 fixed fees.
+      expect(quote.donationFeeCents).toBeLessThan(60);
+      expect(quote.totalCents).toBe(4_000 + 1_000 + quote.feeCents);
+    });
+
+    it("supports free tickets paired with a donation", () => {
+      const absorbed = ticketOrderQuote(
+        {
+          discountType: "percentage",
+          discountValue: 100,
+          donationAmountCents: 1_500,
+          quantity: 2,
+          unitPriceCents: 2_000,
+        },
+        { fixedCents: 30, passFeeToDonor: false, percentage: 2.9 },
+      );
+      expect(absorbed.discountedSubtotalCents).toBe(0);
+      expect(absorbed.ticketFeeCents).toBe(0);
+      expect(absorbed.donationFeeCents).toBe(0);
+      expect(absorbed.totalCents).toBe(1_500);
+
+      const passed = ticketOrderQuote(
+        {
+          discountType: "percentage",
+          discountValue: 100,
+          donationAmountCents: 1_500,
+          quantity: 2,
+          unitPriceCents: 2_000,
+        },
+        { fixedCents: 30, passFeeToDonor: true, percentage: 2.9 },
+      );
+      expect(passed.ticketFeeCents).toBe(0);
+      expect(passed.donationFeeCents).toBeGreaterThan(0);
+      expect(passed.feeCents).toBe(passed.donationFeeCents);
+      expect(passed.totalCents).toBe(1_500 + passed.donationFeeCents);
+    });
+
+    it("builds Stripe line items for free and paid tickets with an add-on donation", () => {
+      const freeWithDonation = ticketCheckoutLineItems({
+        discountedSubtotalCents: 0,
+        donationAmountCents: 1_000,
+        donationProductName: "Donation to Seattle Chorus",
+        feeCents: 0,
+        productName: "Spring Concert ticket",
+      });
+      expect(freeWithDonation).toEqual([
+        { productName: "Spring Concert ticket (Free)", quantity: 1, unitAmountCents: 0 },
+        {
+          productDescription: "Optional charitable contribution",
+          productName: "Donation to Seattle Chorus",
+          quantity: 1,
+          unitAmountCents: 1_000,
+        },
+      ]);
+    });
   });
 });

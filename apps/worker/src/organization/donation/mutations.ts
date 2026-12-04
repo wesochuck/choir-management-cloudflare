@@ -106,6 +106,9 @@ export function refundDonation(
 ): Response {
   const row = donationById(storage, operation.donationId);
   if (!row) return Response.json({ code: "donation_not_found" }, { status: 404 });
+  if (row.ticketPurchaseId) {
+    return Response.json({ code: "linked_ticket_order_refund_required" }, { status: 409 });
+  }
   if (row.status === "refunded") return Response.json(donationResult(row));
   if (row.status !== "paid")
     return Response.json({ code: "donation_not_refundable" }, { status: 409 });

@@ -144,6 +144,19 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
         ],
       },
       {
+        id: "checkout-donations",
+        heading: "Offer an optional donation at ticket checkout",
+        body: [
+          "To invite ticket buyers to add a charitable gift during single-performance or bundle checkout, open **Donations → Page settings**, enable **Offer an optional donation during ticket checkout**, customize the heading, short description, and suggested dollar presets (1 to 6 amounts, minimum $1.00), and save.",
+          "Online Donations payments must be activated under [[Payment Activation]] for the prompt to appear to live ticket buyers. Buyers always start with **No thanks** selected, can pick a preset or enter a custom amount (even on free or 100%-discounted ticket orders), and can optionally opt into program recognition.",
+          "When payment completes, the buyer receives one combined confirmation email with both their tickets and itemized donation receipt. The gift is recorded automatically in Donations, Patrons, and (when opted in) Program recognition. Because tickets and the add-on gift share one Stripe charge, refund the full payment from the linked order in **Ticketing** rather than from Donations.",
+        ],
+        actionLinks: [
+          { label: "Open Donations", target: { kind: "feature", featureId: "donations" } },
+          { label: "Open Ticketing", target: { kind: "feature", featureId: "ticketing" } },
+        ],
+      },
+      {
         id: "tickets-donations-seasons",
         heading: "Ticketing, Donations & Season Dues",
         body: [

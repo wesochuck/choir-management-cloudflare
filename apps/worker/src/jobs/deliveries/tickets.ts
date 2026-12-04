@@ -2,7 +2,11 @@ import type { z } from "zod";
 import { walletApiKey } from "../../payments/ticketWallet";
 import { withDefaultTicketDoorsOpenTime } from "../../organization/ticketMessageTemplates";
 import { escapeMarkdown } from "../../organization/ticketSaleAlerts";
-import { formatCommunicationEventDate, renderCommunicationTemplate } from "@choir/domain";
+import {
+  formatCommunicationEventDate,
+  renderCommunicationTemplate,
+  resolveProgramRecognitionWindow,
+} from "@choir/domain";
 import { deliverOrganizationCommunication } from "../../communications/provider";
 import { invokeOrganizationRpc, organizationStoreStub } from "../../organization/rpc/client";
 import type { DeliveryJob } from "../contracts";
@@ -160,6 +164,71 @@ function resolveTicketNotificationContent(
   };
 }
 
+function buildTicketRecognitionLine(
+  notification: z.infer<typeof ticketNotificationJobSchema>,
+): string {
+  if (notification.donationRecognitionOptIn !== 1) {
+    return "**Program recognition:** Your donation will remain private.";
+  }
+  const trimmedDisplay = notification.donationDisplayName?.trim();
+  const listedAs = escapeMarkdown(
+    trimmedDisplay && trimmedDisplay.length > 0 ? trimmedDisplay : notification.buyerName,
+  );
+  const pubWindow = notification.donationPublicationName
+    ? resolveProgramRecognitionWindow(
+        {
+          artworkDate: null,
+          closedAt: notification.donationPublicationClosedAt ?? null,
+          id: "notification-pub",
+          name: notification.donationPublicationName,
+          recognitionDate: notification.donationPublicationRecognitionDate ?? null,
+          timezone: notification.donationPublicationTimezone ?? notification.timezone,
+        },
+        Date.now(),
+      )
+    : null;
+  return pubWindow?.acceptsImmediateRecognition && notification.donationPublicationName
+    ? `**Program recognition:** Listed as ${listedAs} in ${escapeMarkdown(notification.donationPublicationName)}.`
+    : `**Program recognition:** Listed as ${listedAs} in the next available program.`;
+}
+
+function buildTicketPaymentSummary(
+  notification: z.infer<typeof ticketNotificationJobSchema>,
+): string {
+  const hasDiscount = Boolean(notification.discountCode);
+  const hasDonation = notification.donationAmountCents > 0;
+  if (!hasDiscount && !hasDonation) return "";
+  if (notification.kind === "refund" && hasDonation && !hasDiscount) {
+    return `\n\nThis refund includes your ${money(notification.donationAmountCents, notification.currency)} optional donation.`;
+  }
+  const lines: string[] = ["", "", "### Payment summary", ""];
+  if (hasDiscount && notification.discountCode) {
+    lines.push(
+      `- **Discount code:** ${notification.discountCode}`,
+      `- **Original subtotal:** ${money(notification.originalSubtotalCents, notification.currency)}`,
+      `- **Discount:** -${money(notification.discountAmountCents, notification.currency)}`,
+      `- **Discounted subtotal:** ${money(notification.discountedSubtotalCents, notification.currency)}`,
+    );
+  } else {
+    lines.push(
+      `- **Tickets subtotal:** ${money(notification.discountedSubtotalCents, notification.currency)}`,
+    );
+  }
+  if (hasDonation) {
+    lines.push(
+      `- **Optional donation:** ${money(notification.donationAmountCents, notification.currency)} (charitable contribution)`,
+    );
+  }
+  if (notification.feeCents > 0 || hasDiscount) {
+    lines.push(`- **Processing fee:** ${money(notification.feeCents, notification.currency)}`);
+  }
+  lines.push(`- **Total:** ${money(notification.amountPaidCents, notification.currency)}`);
+  if (hasDonation && notification.kind !== "refund") {
+    lines.push("", buildTicketRecognitionLine(notification));
+  }
+  return lines.join("\n");
+}
+
 export async function deliverTicketNotificationJob(
   env: JobConsumerEnv,
   job: DeliveryJob,
@@ -233,23 +302,7 @@ export async function deliverTicketNotificationJob(
     undefined,
     orderLinkLabel,
   );
-  const discountSummary = notification.data.discountCode
-    ? [
-        "",
-        "",
-        "### Payment summary",
-        "",
-        "- **Discount code:** " + notification.data.discountCode,
-        "- **Original subtotal:** " +
-          money(notification.data.originalSubtotalCents, notification.data.currency),
-        "- **Discount:** -" +
-          money(notification.data.discountAmountCents, notification.data.currency),
-        "- **Discounted subtotal:** " +
-          money(notification.data.discountedSubtotalCents, notification.data.currency),
-        "- **Processing fee:** " + money(notification.data.feeCents, notification.data.currency),
-        "- **Total:** " + money(notification.data.amountPaidCents, notification.data.currency),
-      ].join("\n")
-    : "";
+  const paymentSummary = buildTicketPaymentSummary(notification.data);
   const [senderConfig, branding] = await Promise.all([
     readOrganizationEmailSenderConfig(env, job.organizationId),
     readOrganizationBrandingConfig(env, job.organizationId),
@@ -261,10 +314,10 @@ export async function deliverTicketNotificationJob(
       templatedContent,
       notification.data.kind === "refund",
       orderLinkLabel,
-    ) + discountSummary;
+    ) + paymentSummary;
   const result = await deliverOrganizationCommunication(env, {
     channel: "email",
-    contentMarkdown: contentWithTicketLink + discountSummary,
+    contentMarkdown: contentWithTicketLink + paymentSummary,
     deliveryId: notification.data.id,
     destination: notification.data.destination,
     fromName: senderConfig.fromName ?? undefined,

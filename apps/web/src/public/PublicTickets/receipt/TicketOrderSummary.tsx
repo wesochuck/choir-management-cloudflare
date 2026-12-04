@@ -4,7 +4,8 @@ import { getEventVenueDetails } from "../../venueDetails";
 import { money, publicDate } from "../shared";
 
 export function TicketReceiptPricing({ purchase }: { readonly purchase: PublicTicketReceipt }) {
-  if (!purchase.discountCode) {
+  const donationAmountCents = purchase.donationAmountCents ?? 0;
+  if (!purchase.discountCode && donationAmountCents === 0) {
     return (
       <p className="ticket-order-pricing-line">
         Total: <strong>{money(purchase.amountPaidCents)}</strong>
@@ -14,21 +15,46 @@ export function TicketReceiptPricing({ purchase }: { readonly purchase: PublicTi
 
   return (
     <div className="ticket-price-summary">
-      <p>
-        Original subtotal: <strong>{money(purchase.originalSubtotalCents)}</strong>
-      </p>
-      <p>
-        Discount ({purchase.discountCode}): <strong>-{money(purchase.discountAmountCents)}</strong>
-      </p>
-      <p>
-        Discounted subtotal: <strong>{money(purchase.discountedSubtotalCents)}</strong>
-      </p>
+      {purchase.discountCode ? (
+        <>
+          <p>
+            Original subtotal: <strong>{money(purchase.originalSubtotalCents)}</strong>
+          </p>
+          <p>
+            Discount ({purchase.discountCode}):{" "}
+            <strong>-{money(purchase.discountAmountCents)}</strong>
+          </p>
+          <p>
+            Discounted subtotal: <strong>{money(purchase.discountedSubtotalCents)}</strong>
+          </p>
+        </>
+      ) : (
+        <p>
+          Tickets subtotal: <strong>{money(purchase.discountedSubtotalCents)}</strong>
+        </p>
+      )}
+      {donationAmountCents > 0 ? (
+        <p>
+          Optional donation: <strong>{money(donationAmountCents)}</strong>
+        </p>
+      ) : null}
       <p>
         Processing fee: <strong>{money(purchase.feeCents)}</strong>
       </p>
       <p className="ticket-order-pricing-line">
         Total: <strong>{money(purchase.amountPaidCents)}</strong>
       </p>
+      {donationAmountCents > 0 ? (
+        <p className="field-help">
+          Thank you for your charitable contribution.{" "}
+          {purchase.donationRecognitionOptIn === true
+            ? purchase.donationPublicationName &&
+              purchase.donationPublicationStatus !== "after_cutoff"
+              ? `Your name will be listed in ${purchase.donationPublicationName}.`
+              : "Your name will be listed in the next available program."
+            : "Your donation will remain private."}
+        </p>
+      ) : null}
     </div>
   );
 }

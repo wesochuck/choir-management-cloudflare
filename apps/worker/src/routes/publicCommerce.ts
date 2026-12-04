@@ -7,6 +7,7 @@ import type { Context, Hono } from "hono";
 import { z } from "zod";
 
 import { validateStartupConfig } from "../env";
+import { ticketCheckoutMode } from "../payments/ticketCheckout";
 import {
   readPublishedOrganization,
   readPublishedOrganizationMedia,
@@ -81,6 +82,13 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     }
     const url = new URL("https://organization.internal/internal/website/commerce-projection");
     url.searchParams.set("organizationId", resolvedOrganization.value.organizationId);
+    try {
+      if (ticketCheckoutMode(context.env) === "stripe") {
+        url.searchParams.set("requireDonationActivation", "1");
+      }
+    } catch {
+      // If checkout is unavailable, commerce projection still serves read-only ticket listings.
+    }
     const response = await invokeOrganizationRpc(
       organizationStoreStub(context.env, resolvedOrganization.value.organizationId),
       url,

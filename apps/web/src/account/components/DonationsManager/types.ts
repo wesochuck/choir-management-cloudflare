@@ -108,7 +108,7 @@ export function donationStatusDisplay(
 }
 
 export function canRefundDonation(
-  donation: Pick<DonationRecord, "refundRequested" | "status">,
+  donation: Pick<DonationRecord, "refundRequested" | "status" | "ticketPurchaseId">,
 ): boolean {
-  return donation.status === "paid" && !donation.refundRequested;
+  return donation.status === "paid" && !donation.refundRequested && !donation.ticketPurchaseId;
 }

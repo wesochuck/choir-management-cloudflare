@@ -110,6 +110,8 @@ export async function issueOrganizationTicketScanCredential(
 
 function ticketCheckoutFailureMessage(code: string, fallback: string): string {
   const messages: Readonly<Record<string, string>> = {
+    checkout_donation_disabled: "Optional donations are not currently enabled for ticket checkout.",
+    checkout_donation_not_activated: "Online donations are not enabled for this Organization.",
     ticket_price_changed: "The ticket price changed. Review the updated total before continuing.",
     checkout_request_conflict:
       "This checkout attempt no longer matches the current order. Please try again.",
@@ -255,7 +257,10 @@ export async function createPublicTicketCheckout(
       };
     }
     const settings = await readOrganizationPaymentActivations(env, organizationId);
-    if (!settings.activations.tickets) {
+    const donationAmountCents = pendingPurchase.donationAmountCents ?? 0;
+    const requiresTicketActivation = pendingPurchase.discountedSubtotalCents > 0;
+    const requiresDonationActivation = donationAmountCents > 0;
+    if (requiresTicketActivation && !settings.activations.tickets) {
       if (isNewReservation) {
         await expirePendingTicketCheckout(
           env,
@@ -269,6 +274,22 @@ export async function createPublicTicketCheckout(
         "payments_not_activated",
         409,
         "Online ticket payments are not enabled for this Organization.",
+      );
+    }
+    if (requiresDonationActivation && !settings.activations.donations) {
+      if (isNewReservation) {
+        await expirePendingTicketCheckout(
+          env,
+          organizationId,
+          pendingPurchase.id,
+          validated.checkoutRequestId,
+          pendingSessionId,
+        );
+      }
+      throw new TicketingError(
+        "checkout_donation_not_activated",
+        409,
+        "Online donations are not enabled for this Organization.",
       );
     }
     const stripeStatusResponse = await invokeOrganizationRpc(
@@ -346,6 +367,12 @@ export async function createPublicTicketCheckout(
 
     const lineItems = ticketCheckoutLineItems({
       discountedSubtotalCents: pendingPurchase.discountedSubtotalCents,
+      ...(donationAmountCents > 0
+        ? {
+            donationAmountCents,
+            donationProductName: `Donation to ${settings.organizationName}`,
+          }
+        : {}),
       feeCents: pendingPurchase.feeCents,
       productName: pendingPurchase.bundleId
         ? `${pendingPurchase.bundleTitle} tickets`
@@ -360,6 +387,7 @@ export async function createPublicTicketCheckout(
         lineItems,
         metadata: {
           checkout_request_id: validated.checkoutRequestId,
+          ...(pendingPurchase.donationId ? { donation_id: pendingPurchase.donationId } : {}),
           organization_id: organizationId,
           payment_type: pendingPurchase.bundleId ? "bundle" : "ticket",
           purchase_id: pendingPurchase.id,

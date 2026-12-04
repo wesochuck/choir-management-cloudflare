@@ -189,6 +189,13 @@ export interface TicketPurchaseRow {
   readonly discountType: string;
   readonly discountValue: number;
   readonly discountedSubtotalCents: number;
+  readonly donationAmountCents?: number;
+  readonly donationFeeCents?: number;
+  readonly donationId?: string | null;
+  readonly donationPublicationJson?: string | null;
+  readonly donationPublicationPaidAt?: string | null;
+  readonly donationPublicationRevisionsJson?: string | null;
+  readonly donationRecognitionOptIn?: number | null;
   readonly feeCents: number;
   readonly id: string;
   readonly includedEventsJson: string;
@@ -261,6 +268,18 @@ export const purchaseSelect = `SELECT gift_mode AS giftMode, recipient_name AS r
   original_subtotal_cents AS originalSubtotalCents,
   discount_amount_cents AS discountAmountCents,
   discounted_subtotal_cents AS discountedSubtotalCents,
+  donation_id AS donationId,
+  COALESCE(donation_amount_cents, 0) AS donationAmountCents,
+  COALESCE(donation_fee_cents, 0) AS donationFeeCents,
+  (SELECT d.recognition_opt_in FROM donations d WHERE d.id = ticket_purchases.donation_id LIMIT 1) AS donationRecognitionOptIn,
+  (SELECT json_object('id',p.id,'name',p.name,'recognitionDate',p.recognition_date,'artworkDate',p.artwork_date,'timezone',p.timezone,'revision',p.revision,'closedAt',p.closed_at)
+   FROM donation_publication_facts f JOIN donation_publications p ON p.id = f.publication_id
+   WHERE f.donation_id = ticket_purchases.donation_id LIMIT 1) AS donationPublicationJson,
+  (SELECT json_group_array(json_object('effectiveAt',r.effective_at,'recognitionDate',r.recognition_date,'artworkDate',r.artwork_date,'timezone',r.timezone))
+   FROM (SELECT r.* FROM donation_publication_revisions r
+         WHERE r.publication_id = (SELECT f.publication_id FROM donation_publication_facts f WHERE f.donation_id = ticket_purchases.donation_id LIMIT 1)
+         ORDER BY r.revision LIMIT 500) r) AS donationPublicationRevisionsJson,
+  (SELECT paid_at FROM donation_publication_facts WHERE donation_id = ticket_purchases.donation_id LIMIT 1) AS donationPublicationPaidAt,
   provider_session_id AS providerSessionId, provider_payment_id AS providerPaymentId,
   status, marketing_opt_in AS marketingOptIn,
   EXISTS (SELECT 1 FROM payment_attempts pa

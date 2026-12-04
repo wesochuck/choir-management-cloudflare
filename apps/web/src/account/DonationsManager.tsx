@@ -92,10 +92,19 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
   });
 
   const {
+    checkoutDonationDescription,
+    checkoutDonationEnabled,
+    checkoutDonationError,
+    checkoutDonationHeading,
+    checkoutDonationPresets,
     portalButtonText,
     portalDescription,
     portalThankYouMessage,
     savePortalSettings,
+    setCheckoutDonationDescription,
+    setCheckoutDonationEnabled,
+    setCheckoutDonationHeading,
+    setCheckoutDonationPresets,
     setPortalButtonText,
     setPortalDescription,
     setPortalThankYouMessage,
@@ -312,10 +321,19 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
           <PublicationSettings />
           <DonationPageSettingsTab
             busy={busy}
+            checkoutDonationDescription={checkoutDonationDescription}
+            checkoutDonationEnabled={checkoutDonationEnabled}
+            checkoutDonationError={checkoutDonationError}
+            checkoutDonationHeading={checkoutDonationHeading}
+            checkoutDonationPresets={checkoutDonationPresets}
             portalButtonText={portalButtonText}
             portalDescription={portalDescription}
             portalThankYouMessage={portalThankYouMessage}
             savePortalSettings={savePortalSettings}
+            setCheckoutDonationDescription={setCheckoutDonationDescription}
+            setCheckoutDonationEnabled={setCheckoutDonationEnabled}
+            setCheckoutDonationHeading={setCheckoutDonationHeading}
+            setCheckoutDonationPresets={setCheckoutDonationPresets}
             setPortalButtonText={setPortalButtonText}
             setPortalDescription={setPortalDescription}
             setPortalThankYouMessage={setPortalThankYouMessage}

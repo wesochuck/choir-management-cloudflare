@@ -1,5 +1,6 @@
 import { validatePublicWebsiteSettingsSize } from "./publicWebsitePages";
 import { z } from "zod";
+import { donationPublicationSchema } from "./donations";
 import { organizationIdSchema, requestIdSchema } from "./primitives";
 import {
   publicWebsiteSettingsRequestSchema,
@@ -105,9 +106,24 @@ export const publicTicketDiscountAvailabilityResponseSchema = z.object({
   hasRedeemableCode: z.boolean(),
 });
 
+export const ticketCheckoutDonationInputSchema = z.object({
+  amountCents: z.number().int().min(100).max(10_000_000),
+  recognitionDisplayName: z.string().trim().max(200).optional(),
+  recognitionOptIn: z.boolean().default(false),
+});
+
+export const publicCheckoutDonationConfigSchema = z.object({
+  description: z.string().max(500),
+  enabled: z.boolean(),
+  heading: z.string().min(1).max(160),
+  publication: donationPublicationSchema.nullable().default(null),
+  suggestedAmountsCents: z.array(z.number().int().min(100).max(10_000_000)).max(6),
+});
+
 const ticketCheckoutTargetFieldsSchema = z.object({
   bundleId: z.uuid().nullable().default(null),
   discountCode: z.string().trim().max(64).optional(),
+  donationAmountCents: z.number().int().nonnegative().max(10_000_000).optional(),
   eventId: z.uuid().nullable().default(null),
   quantity: z.number().int().min(1).max(10),
 });
@@ -121,6 +137,17 @@ export const ticketCheckoutQuoteRequestSchema = ticketCheckoutTargetFieldsSchema
         path: [target.eventId === null ? "bundleId" : "eventId"],
       });
     }
+    if (
+      target.donationAmountCents !== undefined &&
+      target.donationAmountCents > 0 &&
+      target.donationAmountCents < 100
+    ) {
+      context.addIssue({
+        code: "custom",
+        message: "Donations must be at least $1.00.",
+        path: ["donationAmountCents"],
+      });
+    }
   },
 );
 
@@ -130,16 +157,20 @@ export const ticketCheckoutQuoteSchema = z.object({
   discountType: discountCodeTypeSchema.nullable(),
   discountValue: z.number().int().nonnegative().nullable(),
   discountedSubtotalCents: z.number().int().nonnegative(),
+  donationAmountCents: z.number().int().nonnegative().optional(),
+  donationFeeCents: z.number().int().nonnegative().optional(),
   feeCents: z.number().int().nonnegative(),
   originalSubtotalCents: z.number().int().nonnegative(),
   originalUnitPriceCents: z.number().int().nonnegative(),
   quantity: z.number().int().positive(),
+  ticketFeeCents: z.number().int().nonnegative().optional(),
   totalCents: z.number().int().nonnegative(),
 });
 const ticketBuyerSchema = z.object({
   buyerEmail: z.email().max(320),
   buyerName: z.string().trim().min(1).max(200),
   checkoutRequestId: z.uuid(),
+  donation: ticketCheckoutDonationInputSchema.optional(),
   marketingOptIn: z.boolean().default(false),
   quantity: z.number().int().min(1).max(10),
   discountCode: z.string().trim().max(64).optional(),
@@ -229,6 +260,15 @@ export const publicTicketPurchaseSchema = z.object({
   discountType: discountCodeTypeSchema.nullable().default(null),
   discountValue: z.number().int().nonnegative().nullable().default(null),
   discountedSubtotalCents: z.number().int().nonnegative().default(0),
+  donationAmountCents: z.number().int().nonnegative().optional(),
+  donationFeeCents: z.number().int().nonnegative().optional(),
+  donationId: z.uuid().nullable().optional(),
+  donationPublicationName: z.string().nullable().optional(),
+  donationPublicationStatus: z
+    .enum(["unconfigured", "pending", "on_time", "after_cutoff"])
+    .nullable()
+    .optional(),
+  donationRecognitionOptIn: z.boolean().nullable().optional(),
   originalSubtotalCents: z.number().int().nonnegative().default(0),
   originalUnitPriceCents: z.number().int().nonnegative().default(0),
   refundedAt: z.iso.datetime().nullable().optional(),
@@ -362,6 +402,7 @@ export const publicTicketBundleSchema = z.object({
 });
 
 export const publicWebsiteProjectionPayloadSchema = z.object({
+  checkoutDonation: publicCheckoutDonationConfigSchema.optional(),
   performerLabel: z.string().trim().min(1).max(50).optional(),
   mediaFileIds: z.array(z.uuid()).max(102),
   organizationName: z.string().min(1).max(120),
@@ -392,6 +433,8 @@ export const publicWebsitePublishResponseSchema = z.object({
 
 export type DiscountCode = z.infer<typeof discountCodeSchema>;
 export type DiscountCodeRequest = z.infer<typeof discountCodeRequestSchema>;
+export type PublicCheckoutDonationConfig = z.infer<typeof publicCheckoutDonationConfigSchema>;
+export type TicketCheckoutDonationInput = z.infer<typeof ticketCheckoutDonationInputSchema>;
 export type TicketCheckoutQuote = z.infer<typeof ticketCheckoutQuoteSchema>;
 export type TicketCheckoutQuoteRequest = z.infer<typeof ticketCheckoutQuoteRequestSchema>;
 

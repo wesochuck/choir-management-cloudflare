@@ -10,6 +10,8 @@ import {
 import { z } from "zod";
 
 import { rosterConfigurationFromStore } from "./calendarManagementStore/shared";
+import { storedDonationSettings } from "./donationSettingsStore";
+import { parseActivations } from "./paymentSettingsStore";
 import { isOwnedWebsiteUpload } from "./websiteFileEligibility";
 
 const actorSchema = z.object({
@@ -227,6 +229,7 @@ export function readPublicWebsiteSettingsFromStore(
 export function readPublicCommerceProjectionFromStore(
   storage: DurableObjectStorage,
   organizationId: string | null,
+  requireDonationActivation = false,
 ): Response {
   const organization = identity(storage);
   if (organization?.organizationId !== organizationId) {
@@ -297,7 +300,29 @@ export function readPublicCommerceProjectionFromStore(
       ].filter((id): id is string => typeof id === "string" && id.length > 0),
     ),
   );
+  const donationSettings = storedDonationSettings(storage);
+  const paymentActivationRaw =
+    storage.sql
+      .exec<{ readonly paymentActivationJson: string }>(
+        "SELECT payment_activation_json AS paymentActivationJson FROM organization_metadata LIMIT 1",
+      )
+      .toArray()
+      .at(0)?.paymentActivationJson ?? "{}";
+  const activations = parseActivations(paymentActivationRaw);
+  const checkoutDonationSetting = donationSettings.checkoutDonation;
+  const checkoutDonation = checkoutDonationSetting
+    ? {
+        description: checkoutDonationSetting.description,
+        enabled: Boolean(
+          checkoutDonationSetting.enabled && (!requireDonationActivation || activations.donations),
+        ),
+        heading: checkoutDonationSetting.heading,
+        publication: donationSettings.publication ?? null,
+        suggestedAmountsCents: checkoutDonationSetting.suggestedAmountsCents,
+      }
+    : undefined;
   const payload = publicWebsiteProjectionPayloadSchema.parse({
+    ...(checkoutDonation ? { checkoutDonation } : {}),
     mediaFileIds,
     organizationName: organization.name,
     performerLabel: rosterConfigurationFromStore(storage).performerLabel,

@@ -24,6 +24,8 @@ import {
   type TicketPurchaseRow,
 } from "./contracts";
 import { transactionFeeSettingsFromStore } from "../transactionFeeSettingsStore";
+import { storedDonationSettings } from "../donationSettingsStore";
+import { insertLinkedTicketDonation } from "../donation/linkedLifecycle";
 import { resolveOrCreateContactForCommerce } from "../commerceContacts";
 import {
   bundleEventIds,
@@ -64,6 +66,17 @@ function matchesReviewedTotal(existing: TicketPurchaseRow, checkout: Checkout) {
     existing.amountPaidCents === checkout.expectedTotalCents
   );
 }
+function sameDonationSelection(
+  existing: TicketPurchaseRow,
+  donation: Checkout["donation"],
+): boolean {
+  const expectedDonationCents = donation?.amountCents ?? 0;
+  const expectedRecognition = donation ? (donation.recognitionOptIn ? 1 : 0) : null;
+  return (
+    (existing.donationAmountCents ?? 0) === expectedDonationCents &&
+    (existing.donationRecognitionOptIn ?? null) === expectedRecognition
+  );
+}
 function sameCheckoutRequest(
   existing: TicketPurchaseRow,
   checkout: z.infer<typeof createFakeCheckoutOperationSchema>["checkout"],
@@ -71,6 +84,7 @@ function sameCheckoutRequest(
   return (
     sameGift(existing, checkout.gift) &&
     matchesReviewedTotal(existing, checkout) &&
+    sameDonationSelection(existing, checkout.donation) &&
     existing.eventId === ("eventId" in checkout ? checkout.eventId : existing.eventId) &&
     existing.bundleId === ("bundleId" in checkout ? checkout.bundleId : null) &&
     existing.buyerName === checkout.buyerName &&
@@ -272,6 +286,16 @@ function redeemableDiscountCode(
   return code;
 }
 
+function requestedDonationAmountCents(
+  checkout:
+    | z.infer<typeof createFakeCheckoutOperationSchema>["checkout"]
+    | z.infer<typeof quoteTicketCheckoutOperationSchema>["checkout"],
+): number {
+  if ("donation" in checkout) return checkout.donation?.amountCents ?? 0;
+  if ("donationAmountCents" in checkout) return checkout.donationAmountCents ?? 0;
+  return 0;
+}
+
 function checkoutQuote(
   storage: DurableObjectStorage,
   checkout:
@@ -288,6 +312,7 @@ function checkoutQuote(
     {
       discountType: code?.discountType ?? "fixed",
       discountValue: code?.discountValue ?? 0,
+      donationAmountCents: requestedDonationAmountCents(checkout),
       quantity: checkout.quantity,
       unitPriceCents: resolution.unitPriceCents,
     },
@@ -299,10 +324,13 @@ function checkoutQuote(
     discountType: code?.discountType ?? null,
     discountValue: code?.discountValue ?? null,
     discountedSubtotalCents: quote.discountedSubtotalCents,
+    donationAmountCents: quote.donationAmountCents,
+    donationFeeCents: quote.donationFeeCents,
     feeCents: quote.feeCents,
     originalSubtotalCents: quote.originalSubtotalCents,
     originalUnitPriceCents: quote.unitPriceCents,
     quantity: quote.quantity,
+    ticketFeeCents: quote.ticketFeeCents,
     totalCents: quote.totalCents,
   });
 }
@@ -359,6 +387,12 @@ export function createFakeCheckout(
     return sameCheckoutRequest(existing, operation.checkout)
       ? Response.json(enrichPurchaseWithCurrentVenue(storage, purchaseResult(existing)))
       : Response.json({ code: "checkout_request_conflict" }, { status: 409 });
+  }
+  if (operation.checkout.donation) {
+    const donationSettings = storedDonationSettings(storage);
+    if (!donationSettings.checkoutDonation?.enabled) {
+      return Response.json({ code: "checkout_donation_disabled" }, { status: 409 });
+    }
   }
   const now = new Date();
   const resolution = resolveCheckoutItem(storage, operation.checkout, organization, now, true);
@@ -466,8 +500,9 @@ export function createFakeCheckout(
          status, marketing_opt_in, created_at, updated_at, fulfilled_at,
          discount_code_id, discount_code, discount_type, discount_value,
          original_unit_price_cents, original_subtotal_cents, discount_amount_cents,
-         discounted_subtotal_cents, contact_id, expires_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'usd', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         discounted_subtotal_cents, donation_amount_cents, donation_fee_cents,
+         contact_id, expires_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'usd', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         operation.purchaseId,
         operation.checkout.checkoutRequestId,
         primaryEvent.id,
@@ -498,9 +533,40 @@ export function createFakeCheckout(
         quote.originalSubtotalCents,
         quote.discountAmountCents,
         quote.discountedSubtotalCents,
+        quote.donationAmountCents,
+        quote.donationFeeCents,
         purchaseContactId,
         expiresAt,
       );
+      const donationInput = operation.checkout.donation;
+      const quoteDonationAmountCents = quote.donationAmountCents ?? 0;
+      const quoteDonationFeeCents = quote.donationFeeCents ?? 0;
+      if (donationInput && quoteDonationAmountCents > 0) {
+        const linkedDonationId = crypto.randomUUID();
+        insertLinkedTicketDonation(storage, {
+          amountCents: quoteDonationAmountCents,
+          buyerEmail: operation.checkout.buyerEmail,
+          buyerName: operation.checkout.buyerName,
+          checkoutRequestId: operation.checkout.checkoutRequestId,
+          contactId: purchaseContactId,
+          donationId: linkedDonationId,
+          expiresAt,
+          feeCents: quoteDonationFeeCents,
+          marketingConsent: operation.checkout.marketingOptIn,
+          occurredAt,
+          providerPaymentId,
+          providerSessionId: effectiveProviderSessionId,
+          purchaseId: operation.purchaseId,
+          recognitionDisplayName: donationInput.recognitionDisplayName ?? null,
+          recognitionOptIn: donationInput.recognitionOptIn,
+          status,
+        });
+        storage.sql.exec(
+          "UPDATE ticket_purchases SET donation_id = ? WHERE id = ?",
+          linkedDonationId,
+          operation.purchaseId,
+        );
+      }
       const gift = operation.checkout.gift;
       if (gift) {
         storage.sql.exec(

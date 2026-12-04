@@ -345,6 +345,77 @@ const populatedUpgrades = [
       });
     },
   },
+  {
+    version: 158,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      const now = "2026-12-01T12:00:00.000Z";
+      sql.exec(
+        `INSERT INTO events
+          (id, title, type, starts_at, location, advance_price_cents, day_of_price_cents,
+           is_ticketing_enabled, publish_on_website, is_archived, is_canceled, created_at, updated_at)
+         VALUES ('event-v157', 'Winter Concert', 'Performance', '2026-12-20T03:00:00.000Z',
+           'Main Hall', 2000, 2500, 1, 1, 0, 0, ?, ?)`,
+        now,
+        now,
+      );
+      sql.exec(
+        `INSERT INTO ticket_purchases
+          (id, checkout_request_id, event_id, event_title, event_starts_at, event_timezone,
+           buyer_name, buyer_email, quantity, unit_price_cents, fee_cents, amount_paid_cents,
+           currency, provider_session_id, provider_payment_id, status, marketing_opt_in,
+           created_at, updated_at)
+         VALUES ('purchase-v157', 'req-v157', 'event-v157', 'Winter Concert',
+           '2026-12-20T03:00:00.000Z', 'America/Los_Angeles', 'Legacy Buyer',
+           'legacy@example.test', 1, 2000, 91, 2091, 'usd', 'cs_v157', 'pi_v157',
+           'paid', 0, ?, ?)`,
+        now,
+        now,
+      );
+      sql.exec(
+        `INSERT INTO donations
+          (id, checkout_request_id, status, amount_cents, fee_cents, tribute_type,
+           tribute_name, tribute_notify_email, anonymous, marketing_consent,
+           buyer_name, buyer_email, provider_session_id, provider_payment_id,
+           created_at, updated_at)
+         VALUES ('donation-v157', 'don-req-v157', 'paid', 5000, 0, 'none', '', '', 0, 0,
+           'Legacy Donor', 'donor@example.test', 'cs_don_v157', 'pi_don_v157', ?, ?)`,
+        now,
+        now,
+      );
+
+      upgrade();
+
+      const legacyPurchase = sql
+        .exec<{
+          readonly donationAmountCents: number;
+          readonly donationFeeCents: number;
+          readonly donationId: string | null;
+        }>(
+          `SELECT donation_id AS donationId, donation_amount_cents AS donationAmountCents,
+                  donation_fee_cents AS donationFeeCents
+           FROM ticket_purchases WHERE id = 'purchase-v157'`,
+        )
+        .one();
+      const legacyDonation = sql
+        .exec<{ readonly ticketPurchaseId: string | null }>(
+          "SELECT ticket_purchase_id AS ticketPurchaseId FROM donations WHERE id = 'donation-v157'",
+        )
+        .one();
+      const indexExists = sql
+        .exec<{ readonly count: number }>(
+          "SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'index' AND name = 'idx_donations_ticket_purchase'",
+        )
+        .one().count;
+
+      expect(legacyPurchase).toEqual({
+        donationAmountCents: 0,
+        donationFeeCents: 0,
+        donationId: null,
+      });
+      expect(legacyDonation).toEqual({ ticketPurchaseId: null });
+      expect(indexExists).toBe(1);
+    },
+  },
 ];
 
 afterEach(async () => {

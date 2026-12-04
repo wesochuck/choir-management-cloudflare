@@ -65,9 +65,25 @@ export const donationInclusionMutationSchema = z.object({
 export type DonationPublication = z.infer<typeof donationPublicationSchema>;
 export type DonationPublicationContext = z.infer<typeof donationPublicationContextSchema>;
 
+export const checkoutDonationSettingsSchema = z.object({
+  enabled: z.boolean().default(false),
+  heading: z.string().trim().min(1).max(160).default("Support our music"),
+  description: z
+    .string()
+    .trim()
+    .max(500)
+    .default("Add an optional tax-deductible donation to your ticket order."),
+  suggestedAmountsCents: z
+    .array(z.number().int().min(100).max(10_000_000))
+    .min(1)
+    .max(6)
+    .default([500, 1_000, 2_500, 5_000]),
+});
+
 export const donationSettingsSchema = z.object({
   publication: donationPublicationSchema.nullable().optional(),
   buttonText: z.string().trim().min(1).max(200),
+  checkoutDonation: checkoutDonationSettingsSchema.optional(),
   description: z.string().trim().max(2_000),
   levels: z.array(donationLevelSchema).max(20),
   thankYouMessage: z.string().trim().min(1).max(2_000).default(defaultDonationThankYouMessage),
@@ -216,6 +232,7 @@ export const donationRecordSchema = z.object({
   sponsorName: z.string().nullable().default(null),
   status: donationStatusSchema,
   thankYouSentAt: z.iso.datetime().nullable().default(null),
+  ticketPurchaseId: z.uuid().nullable().optional(),
   tributeName: z.string().max(500),
   tributeNotifyEmail: z.string().max(320),
   tributeType: donationTributeTypeSchema,
@@ -309,6 +326,7 @@ export type DonationPaymentMethod = z.infer<typeof donationPaymentMethodSchema>;
 export type DonationTributeType = z.infer<typeof donationTributeTypeSchema>;
 export type DonationTributeInput = z.infer<typeof donationTributeInputSchema>;
 export type DonationLevel = z.infer<typeof donationLevelSchema>;
+export type CheckoutDonationSettings = z.infer<typeof checkoutDonationSettingsSchema>;
 // Keep the new setting optional at call sites so older settings objects remain source-compatible.
 // Parsing through donationSettingsSchema always supplies the safe default.
 export type DonationSettings = z.input<typeof donationSettingsSchema> & {

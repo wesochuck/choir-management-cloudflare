@@ -1,4 +1,5 @@
 import { readTicketSlug } from "../ticketSlugs";
+import { publicationContext } from "../donationPublicationStore";
 import { discountCodeSchema, ticketBundleSchema } from "@choir/contracts";
 import { ticketBundleSaleEnd, ticketEventSaleEnd } from "@choir/domain";
 import { z } from "zod";
@@ -66,10 +67,25 @@ export function purchaseResult(row: TicketPurchaseRow) {
     row.originalSubtotalCents > 0 || originalUnitPriceCents === 0
       ? row.originalSubtotalCents || originalUnitPriceCents * row.quantity
       : originalUnitPriceCents * row.quantity;
+  const donationAmountCents = row.donationAmountCents ?? 0;
+  const donationFeeCents = row.donationFeeCents ?? 0;
+  const netTicketFallback = Math.max(0, row.amountPaidCents - row.feeCents - donationAmountCents);
   const discountedSubtotalCents =
-    row.discountedSubtotalCents > 0 || row.amountPaidCents - row.feeCents === 0
-      ? row.discountedSubtotalCents || Math.max(0, row.amountPaidCents - row.feeCents)
-      : Math.max(0, row.amountPaidCents - row.feeCents);
+    row.discountedSubtotalCents > 0 || netTicketFallback === 0
+      ? row.discountedSubtotalCents || netTicketFallback
+      : netTicketFallback;
+  const donationPubContext =
+    row.donationId && row.donationPublicationJson
+      ? publicationContext({
+          publicationJson: row.donationPublicationJson,
+          publicationPaidAt: row.donationPublicationPaidAt ?? null,
+          publicationRevisionsJson: row.donationPublicationRevisionsJson ?? null,
+        })
+      : null;
+  const donationRecognitionOptIn =
+    row.donationRecognitionOptIn === null || row.donationRecognitionOptIn === undefined
+      ? null
+      : row.donationRecognitionOptIn === 1;
   return {
     ...(row.giftMode
       ? {
@@ -98,6 +114,12 @@ export function purchaseResult(row: TicketPurchaseRow) {
     discountType: hasDiscountSnapshot ? row.discountType : null,
     discountValue: hasDiscountSnapshot ? row.discountValue : null,
     discountedSubtotalCents,
+    donationAmountCents,
+    donationFeeCents,
+    donationId: row.donationId ?? null,
+    donationPublicationName: donationPubContext?.publication.name ?? null,
+    donationPublicationStatus: donationPubContext?.recognitionStatus ?? null,
+    donationRecognitionOptIn,
     doorsOpenTime: "",
     eventId: row.eventId,
     eventStartsAt: row.eventStartsAt,

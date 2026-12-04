@@ -7,6 +7,8 @@ import { isSupportedPaidCheckoutAmount, ticketUnitPriceCents } from "@choir/doma
 import { useState, type SyntheticEvent } from "react";
 
 import { TicketPriceSummary } from "./TicketPriceSummary";
+import { EMPTY_CHECKOUT_DONATION, type CheckoutDonationSelection } from "./checkoutDonationState";
+import { TicketCheckoutDonationFields } from "./TicketCheckoutDonationFields";
 import { TicketGiftFields } from "./TicketGiftFields";
 import type { TicketCheckoutRequest } from "@choir/contracts";
 import { AuthApiError, quotePublicTicketCheckout, createPublicTicketCheckout } from "../../../api";
@@ -34,6 +36,7 @@ export function TicketPurchaseForm({
   readonly projection: PublishedOrganizationProjection;
 }) {
   const [gift, setGift] = useState<TicketCheckoutRequest["gift"]>();
+  const [donation, setDonation] = useState<CheckoutDonationSelection>(EMPTY_CHECKOUT_DONATION);
   const restored = checkoutRecoveryFormDefaults(recovery);
   const [buyerName, setBuyerName] = useState("");
   const [buyerEmail, setBuyerEmail] = useState(restored.email);
@@ -51,6 +54,7 @@ export function TicketPurchaseForm({
     timezone: projection.payload.timezone,
   });
   const discount = useTicketDiscountQuote({
+    donationAmountCents: donation.amountCents,
     initialCode: restored.discountCode,
     feeSettings,
     quantity,
@@ -77,6 +81,17 @@ export function TicketPurchaseForm({
     try {
       const result = await createPublicTicketCheckout({
         ...(gift ? { gift } : {}),
+        ...(donation.amountCents >= 100
+          ? {
+              donation: {
+                amountCents: donation.amountCents,
+                ...(donation.recognitionDisplayName.trim()
+                  ? { recognitionDisplayName: donation.recognitionDisplayName.trim() }
+                  : {}),
+                recognitionOptIn: donation.recognitionOptIn,
+              },
+            }
+          : {}),
         expectedTotalCents: displayedQuote.totalCents,
         buyerEmail: buyerEmail.trim(),
         buyerName: buyerName.trim(),
@@ -94,6 +109,7 @@ export function TicketPurchaseForm({
             await quotePublicTicketCheckout({
               eventId: event.id,
               bundleId: null,
+              ...(donation.amountCents >= 100 ? { donationAmountCents: donation.amountCents } : {}),
               quantity,
               ...(discount.appliedCode ? { discountCode: discount.appliedCode } : {}),
             }),
@@ -234,6 +250,12 @@ export function TicketPurchaseForm({
           </div>
         </div>
         <TicketDiscountControls state={discount} />
+        <TicketCheckoutDonationFields
+          config={projection.payload.checkoutDonation}
+          nowMs={nowMs}
+          onChange={setDonation}
+          value={donation}
+        />
         <label className="checkbox-row">
           <input
             checked={marketingOptIn}

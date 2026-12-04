@@ -44,10 +44,15 @@ export function CommerceReport({
   const financialSummary = useMemo(() => {
     const inputs = rows.map((row) => {
       if (row.kind === "ticket") {
+        const linkedDonationCents = filter === "all" ? (row.record.donationAmountCents ?? 0) : 0;
+        const linkedDonationFeeCents = filter === "all" ? (row.record.donationFeeCents ?? 0) : 0;
         return {
-          amountPaidCents: row.record.amountPaidCents,
+          amountPaidCents: Math.max(
+            0,
+            row.record.amountPaidCents - linkedDonationCents - linkedDonationFeeCents,
+          ),
           checkoutMode: row.record.checkoutMode,
-          feeCents: row.record.feeCents,
+          feeCents: Math.max(0, row.record.feeCents - linkedDonationFeeCents),
           processorFeeCents: row.record.processorFeeCents,
           status: row.record.status,
         };
@@ -57,13 +62,14 @@ export function CommerceReport({
         checkoutMode:
           row.record.paymentMethod === "stripe" ? ("stripe" as const) : ("fake" as const),
         customerFeeCents: row.record.feeCents,
+        excludeProcessorFeeTracking: Boolean(row.record.ticketPurchaseId),
         feeCents: row.record.feeCents,
         processorFeeCents: row.record.processorFeeCents,
         status: row.record.status,
       };
     });
     return calculatePaymentFinancialSummary(inputs);
-  }, [rows]);
+  }, [filter, rows]);
   const emptyMessage =
     filter === "donations"
       ? "No donations have been recorded."

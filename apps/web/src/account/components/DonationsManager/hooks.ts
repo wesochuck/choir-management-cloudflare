@@ -272,11 +272,82 @@ export function useDonationLevels({
   };
 }
 
+const DEFAULT_CHECKOUT_DONATION = {
+  description: "Add an optional tax-deductible donation to your ticket order.",
+  enabled: false,
+  heading: "Support our music",
+  suggestedAmountsCents: [500, 1_000, 2_500, 5_000] as readonly number[],
+};
+
+function formatPresetDollars(amountsCents: readonly number[]): string {
+  return amountsCents
+    .map((cents) => (cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2)))
+    .join(", ");
+}
+
+function parsePresetDollars(raw: string): number[] | null {
+  const parts = raw
+    .split(",")
+    .map((part) => part.trim().replace(/^\$/, ""))
+    .filter((part) => part.length > 0);
+  if (parts.length === 0 || parts.length > 6) return null;
+  const result: number[] = [];
+  for (const part of parts) {
+    const value = Number(part);
+    if (!Number.isFinite(value)) return null;
+    const cents = Math.round(value * 100);
+    if (cents < 100 || cents > 10_000_000) return null;
+    if (!result.includes(cents)) result.push(cents);
+  }
+  return result.length > 0 ? result : null;
+}
+
 interface DonationPortalCopyDraft {
   buttonText: string;
+  checkoutDonationDescription: string;
+  checkoutDonationEnabled: boolean;
+  checkoutDonationHeading: string;
+  checkoutDonationPresets: string;
   description: string;
   thankYouMessage: string;
 }
+
+function buildPortalCopyDraft(settings: DonationSettings): DonationPortalCopyDraft {
+  const cd = settings.checkoutDonation ?? DEFAULT_CHECKOUT_DONATION;
+  return {
+    buttonText: settings.buttonText,
+    checkoutDonationDescription: cd.description ?? DEFAULT_CHECKOUT_DONATION.description,
+    checkoutDonationEnabled: cd.enabled ?? false,
+    checkoutDonationHeading: cd.heading ?? DEFAULT_CHECKOUT_DONATION.heading,
+    checkoutDonationPresets: formatPresetDollars(
+      cd.suggestedAmountsCents ?? DEFAULT_CHECKOUT_DONATION.suggestedAmountsCents,
+    ),
+    description: settings.description,
+    thankYouMessage: settings.thankYouMessage ?? DEFAULT_DONATION_THANK_YOU_MESSAGE,
+  };
+}
+
+function normalizePortalCopyDraft(val: DonationPortalCopyDraft): DonationPortalCopyDraft {
+  return {
+    buttonText: val.buttonText.trim(),
+    checkoutDonationDescription: val.checkoutDonationDescription.trim(),
+    checkoutDonationEnabled: val.checkoutDonationEnabled,
+    checkoutDonationHeading: val.checkoutDonationHeading.trim(),
+    checkoutDonationPresets: val.checkoutDonationPresets.trim(),
+    description: val.description.trim(),
+    thankYouMessage: val.thankYouMessage.trim(),
+  };
+}
+
+const EMPTY_PORTAL_COPY_DRAFT: DonationPortalCopyDraft = {
+  buttonText: "",
+  checkoutDonationDescription: DEFAULT_CHECKOUT_DONATION.description,
+  checkoutDonationEnabled: false,
+  checkoutDonationHeading: DEFAULT_CHECKOUT_DONATION.heading,
+  checkoutDonationPresets: formatPresetDollars(DEFAULT_CHECKOUT_DONATION.suggestedAmountsCents),
+  description: "",
+  thankYouMessage: DEFAULT_DONATION_THANK_YOU_MESSAGE,
+};
 
 export function useDonationPortalCopy({
   onSaveSettings,
@@ -286,14 +357,11 @@ export function useDonationPortalCopy({
   readonly onSaveSettings: (settings: DonationSettings) => Promise<void>;
   readonly settings: DonationSettings | undefined;
 }) {
-  const initialValue = useMemo<DonationPortalCopyDraft | null>(() => {
-    if (!settings) return null;
-    return {
-      buttonText: settings.buttonText,
-      description: settings.description,
-      thankYouMessage: settings.thankYouMessage ?? DEFAULT_DONATION_THANK_YOU_MESSAGE,
-    };
-  }, [settings]);
+  const [checkoutDonationError, setCheckoutDonationError] = useState<string | null>(null);
+  const initialValue = useMemo<DonationPortalCopyDraft | null>(
+    () => (settings ? buildPortalCopyDraft(settings) : null),
+    [settings],
+  );
 
   const {
     draft,
@@ -301,35 +369,40 @@ export function useDonationPortalCopy({
     updateField,
   } = usePersistedDraft<DonationPortalCopyDraft>({
     initialValue,
-    normalize: (val) => ({
-      buttonText: val.buttonText.trim(),
-      description: val.description.trim(),
-      thankYouMessage: val.thankYouMessage.trim(),
-    }),
+    normalize: normalizePortalCopyDraft,
     resourceKey: "organization-donation-portal-copy",
     save: async (currentDraft) => {
       if (!settings || !currentDraft.buttonText.trim()) {
         throw new Error("Button text is required.");
       }
+      const parsedPresets = parsePresetDollars(currentDraft.checkoutDonationPresets);
+      if (!parsedPresets) {
+        setCheckoutDonationError(
+          "Enter 1 to 6 comma-separated dollar amounts of at least $1.00 (for example: 5, 10, 25, 50).",
+        );
+        throw new Error("Invalid suggested donation amounts.");
+      }
+      const heading =
+        currentDraft.checkoutDonationHeading.trim() || DEFAULT_CHECKOUT_DONATION.heading;
+      setCheckoutDonationError(null);
       const updated: DonationSettings = {
         ...settings,
         buttonText: currentDraft.buttonText.trim(),
+        checkoutDonation: {
+          description: currentDraft.checkoutDonationDescription.trim(),
+          enabled: currentDraft.checkoutDonationEnabled,
+          heading,
+          suggestedAmountsCents: parsedPresets,
+        },
         description: currentDraft.description.trim(),
         thankYouMessage: currentDraft.thankYouMessage.trim(),
       };
       await onSaveSettings(updated);
-      return {
-        buttonText: updated.buttonText,
-        description: updated.description,
-        thankYouMessage: currentDraft.thankYouMessage.trim(),
-      };
+      return buildPortalCopyDraft(updated);
     },
   });
 
-  const portalButtonText = draft?.buttonText ?? settings?.buttonText ?? "";
-  const portalDescription = draft?.description ?? settings?.description ?? "";
-  const portalThankYouMessage =
-    draft?.thankYouMessage ?? settings?.thankYouMessage ?? DEFAULT_DONATION_THANK_YOU_MESSAGE;
+  const resolved = draft ?? initialValue ?? EMPTY_PORTAL_COPY_DRAFT;
 
   async function savePortalSettings(formEvent: SyntheticEvent<HTMLFormElement>): Promise<void> {
     formEvent.preventDefault();
@@ -337,10 +410,28 @@ export function useDonationPortalCopy({
   }
 
   return {
-    portalButtonText,
-    portalDescription,
-    portalThankYouMessage,
+    checkoutDonationDescription: resolved.checkoutDonationDescription,
+    checkoutDonationEnabled: resolved.checkoutDonationEnabled,
+    checkoutDonationError,
+    checkoutDonationHeading: resolved.checkoutDonationHeading,
+    checkoutDonationPresets: resolved.checkoutDonationPresets,
+    portalButtonText: resolved.buttonText,
+    portalDescription: resolved.description,
+    portalThankYouMessage: resolved.thankYouMessage,
     savePortalSettings,
+    setCheckoutDonationDescription: (value: string) => {
+      updateField("checkoutDonationDescription", value);
+    },
+    setCheckoutDonationEnabled: (value: boolean) => {
+      updateField("checkoutDonationEnabled", value);
+    },
+    setCheckoutDonationHeading: (value: string) => {
+      updateField("checkoutDonationHeading", value);
+    },
+    setCheckoutDonationPresets: (value: string) => {
+      setCheckoutDonationError(null);
+      updateField("checkoutDonationPresets", value);
+    },
     setPortalButtonText: (text: string) => {
       updateField("buttonText", text);
     },
