@@ -10,6 +10,7 @@ export function DonationPageSettingsTab({
   checkoutDonationError = null,
   checkoutDonationHeading = "Support our music",
   checkoutDonationPresets = "5, 10, 25, 50",
+  donationsPaymentActive,
   portalButtonText,
   portalDescription,
   portalThankYouMessage,
@@ -29,6 +30,7 @@ export function DonationPageSettingsTab({
   readonly checkoutDonationError?: string | null;
   readonly checkoutDonationHeading?: string;
   readonly checkoutDonationPresets?: string;
+  readonly donationsPaymentActive?: boolean | undefined;
   readonly portalButtonText: string;
   readonly portalDescription: string;
   readonly portalThankYouMessage: string;
@@ -125,6 +127,17 @@ export function DonationPageSettingsTab({
             />
             <span>Offer an optional donation during ticket checkout</span>
           </label>
+          {donationsPaymentActive === false ? (
+            <p
+              className={`notice ${checkoutDonationEnabled ? "notice--warning" : "notice--info"}`}
+              role="status"
+            >
+              {checkoutDonationEnabled
+                ? "Online Donations payments are currently inactive, so ticket buyers will not see this prompt yet. Activate Donations in "
+                : "Online Donations payments are currently inactive. Before ticket buyers can see this prompt, activate Donations in "}
+              <a href="/admin/settings#payments-settings">Payment Settings</a>.
+            </p>
+          ) : null}
           <div className="field">
             <label htmlFor="checkout-donation-heading">Checkout prompt heading</label>
             <input

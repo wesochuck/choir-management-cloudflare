@@ -650,6 +650,30 @@ export async function installOrganizationApi(
       requestId,
     });
   });
+  await page.route("**/api/organization/payment-settings", async (route) => {
+    await fulfillJson(route, {
+      activations: { donations: true, dues: true, tickets: true },
+      environment: "local",
+      externalEffectsMode: "fake",
+      globalPaymentsEnabled: true,
+      organizationName: "Example Choir",
+      readiness: {
+        brevoConfigured: true,
+        stripeAccountReady: true,
+        stripeConfigured: true,
+        webhookConfigured: true,
+      },
+      requestId,
+      stripe: {
+        accountId: "acct_mock123",
+        chargesEnabled: true,
+        detailsSubmitted: true,
+        payoutsEnabled: true,
+        requirementsDue: [],
+        status: "ready",
+      },
+    });
+  });
   await page.route("**/api/organization/patrons", async (route) => {
     await fulfillJson(route, { patrons: [], requestId });
   });

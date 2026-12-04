@@ -84,6 +84,7 @@ export const queryKeys = {
     myDues: ["organization", "my-dues"] as const,
     mySchedule: ["organization", "my-schedule"] as const,
     patrons: ["organization", "patrons"] as const,
+    paymentSettings: ["organization", "payment-settings"] as const,
     polls: (archived = false) => ["organization", "polls", { archived }] as const,
     profiles: ["organization", "profiles"] as const,
     providerStatus: ["organization", "provider-status"] as const,

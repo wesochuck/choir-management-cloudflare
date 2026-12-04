@@ -13,6 +13,7 @@ import { useState } from "react";
 
 import {
   createManualOrganizationDonation,
+  getOrganizationPaymentSettings,
   queryKeys,
   refundOrganizationDonation,
   updateOrganizationDonationSettings,
@@ -118,6 +119,11 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
     enabled: enabled && manualModalOpen,
     queryKey: queryKeys.organization.donationPublications(),
     queryFn: () => listDonationPublications(),
+  });
+  const paymentSettingsQuery = useQuery({
+    enabled: enabled && tab === "pageSettings",
+    queryFn: ({ signal }) => getOrganizationPaymentSettings(signal),
+    queryKey: queryKeys.organization.paymentSettings,
   });
   const donorSuggestions = useDonorSuggestions(manualModalOpen, patrons);
   const [refreshing, setRefreshing] = useState(false);
@@ -326,6 +332,7 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
             checkoutDonationError={checkoutDonationError}
             checkoutDonationHeading={checkoutDonationHeading}
             checkoutDonationPresets={checkoutDonationPresets}
+            donationsPaymentActive={paymentSettingsQuery.data?.activations.donations}
             portalButtonText={portalButtonText}
             portalDescription={portalDescription}
             portalThankYouMessage={portalThankYouMessage}
