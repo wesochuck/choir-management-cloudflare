@@ -7,7 +7,14 @@ import {
   type OrganizationProfile,
 } from "@choir/contracts";
 import { allowedRoleOptionsForActor } from "@choir/domain";
-import { Dialog, DialogClose, useConfirmation } from "@choir/ui";
+import {
+  DataTable,
+  Dialog,
+  DialogClose,
+  DropdownMenu,
+  useConfirmation,
+  type DataTableColumn,
+} from "@choir/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -241,12 +248,47 @@ function ChangeMemberRoleDialog({
   );
 }
 
-function MembershipProfileActions({
+type RoleFilterValue = "all" | "owner" | "administrator" | "member" | "websiteEditor";
+type LinkFilterValue = "all" | "linked" | "unlinked";
+
+function parseRoleFilter(value: string): RoleFilterValue {
+  if (
+    value === "owner" ||
+    value === "administrator" ||
+    value === "member" ||
+    value === "websiteEditor"
+  ) {
+    return value;
+  }
+  return "all";
+}
+
+function parseLinkFilter(value: string): LinkFilterValue {
+  if (value === "linked" || value === "unlinked") {
+    return value;
+  }
+  return "all";
+}
+
+function roleSortKey(membership: OrganizationMembershipSummary): string {
+  if (membership.websiteOnly) return "3-website-editor";
+  switch (membership.role) {
+    case "owner":
+      return "0-owner";
+    case "administrator":
+      return "1-administrator";
+    case "member":
+      return membership.websiteEditor ? "2-member-website-editor" : "2-member";
+  }
+}
+
+function MembershipProfileCell({
   membership,
   profiles,
   profileMembership,
   selectedProfile,
   busyMembershipId,
+  onCreateAndLink,
   onSelectedProfile,
   onLink,
 }: {
@@ -255,61 +297,213 @@ function MembershipProfileActions({
   readonly profileMembership: ReadonlyMap<string, string>;
   readonly selectedProfile: string | undefined;
   readonly busyMembershipId: string | null;
+  readonly onCreateAndLink?: ((membership: OrganizationMembershipSummary) => void) | undefined;
   readonly onSelectedProfile: (membershipId: string, profileId: string) => void;
   readonly onLink: (membership: OrganizationMembershipSummary) => void;
 }) {
-  if (membership.websiteOnly) return null;
+  if (membership.websiteOnly) {
+    return <span className="membership-profile-cell__muted">Website-only</span>;
+  }
+  const currentSelection = selectedProfile ?? "";
+  const savedProfileId = membership.profileId ?? "";
+  const isDirty = Boolean(currentSelection) && currentSelection !== savedProfileId;
+  const isUnlinked = !membership.profileId;
+  const isUnlinkedAdmin =
+    isUnlinked && (membership.role === "owner" || membership.role === "administrator");
+
   return (
-    <>
-      <label className="field">
-        Organization Profile
-        <select
-          value={selectedProfile ?? ""}
-          onChange={(event) => {
-            onSelectedProfile(membership.id, event.target.value);
-          }}
-        >
-          <option value="">Choose a Profile</option>
-          {profiles.map((profile) => {
-            const linkedMembershipId = profileMembership.get(profile.id);
-            return (
-              <option
-                disabled={linkedMembershipId !== undefined && linkedMembershipId !== membership.id}
-                key={profile.id}
-                value={profile.id}
-              >
-                {profile.displayName}
-                {linkedMembershipId === membership.id ? " (linked)" : ""}
-              </option>
-            );
-          })}
-        </select>
-      </label>
-      <button
-        className="button button--secondary button--control-height"
-        disabled={
-          busyMembershipId !== null || !selectedProfile || selectedProfile === membership.profileId
+    <div className="membership-profile-cell">
+      <select
+        aria-label={`Organization Profile for ${membership.name}`}
+        className={
+          isUnlinked
+            ? "membership-profile-cell__select membership-profile-cell__select--unlinked"
+            : "membership-profile-cell__select"
         }
-        onClick={() => {
-          onLink(membership);
+        disabled={busyMembershipId !== null}
+        onChange={(event) => {
+          onSelectedProfile(membership.id, event.target.value);
         }}
-        type="button"
+        value={currentSelection}
       >
-        {busyMembershipId === membership.id ? "Linking…" : "Link Profile"}
-      </button>
-    </>
+        <option value="">Choose a Profile</option>
+        {profiles.map((profile) => {
+          const linkedMembershipId = profileMembership.get(profile.id);
+          return (
+            <option
+              disabled={linkedMembershipId !== undefined && linkedMembershipId !== membership.id}
+              key={profile.id}
+              value={profile.id}
+            >
+              {profile.displayName}
+              {linkedMembershipId === membership.id ? " (linked)" : ""}
+            </option>
+          );
+        })}
+      </select>
+      {isDirty ? (
+        <button
+          aria-label={`Link Profile for ${membership.name}`}
+          className="button button--primary button--small"
+          disabled={busyMembershipId !== null}
+          onClick={() => {
+            onLink(membership);
+          }}
+          type="button"
+        >
+          {busyMembershipId === membership.id ? "Linking…" : "Save"}
+        </button>
+      ) : isUnlinkedAdmin && onCreateAndLink ? (
+        <button
+          aria-label={`Create and link Profile for ${membership.name}`}
+          className="button button--secondary button--small"
+          disabled={busyMembershipId !== null}
+          onClick={() => {
+            onCreateAndLink(membership);
+          }}
+          type="button"
+        >
+          {busyMembershipId === membership.id ? "Creating…" : "Create and link"}
+        </button>
+      ) : isUnlinked ? (
+        <span className="membership-profile-cell__status membership-profile-cell__status--unlinked">
+          Unlinked
+        </span>
+      ) : (
+        <span className="membership-profile-cell__status membership-profile-cell__status--linked">
+          Linked
+        </span>
+      )}
+    </div>
   );
 }
 
-function MembershipRole({ membership }: { readonly membership: OrganizationMembershipSummary }) {
-  if (membership.websiteOnly) return <p>Website Editor</p>;
+function matchesMembershipFilters(
+  membership: OrganizationMembershipSummary,
+  query: string,
+  roleFilter: RoleFilterValue,
+  linkFilter: LinkFilterValue,
+  profileNameById: ReadonlyMap<string, string>,
+): boolean {
+  if (query) {
+    const linkedProfileName = (profileNameById.get(membership.profileId ?? "") ?? "").toLowerCase();
+    const matchesQuery =
+      membership.name.toLowerCase().includes(query) ||
+      membership.email.toLowerCase().includes(query) ||
+      linkedProfileName.includes(query);
+    if (!matchesQuery) return false;
+  }
+  if (roleFilter === "websiteEditor") {
+    if (!membership.websiteEditor && !membership.websiteOnly) return false;
+  } else if (roleFilter !== "all" && membership.role !== roleFilter) {
+    return false;
+  }
+  if (linkFilter === "linked") return Boolean(membership.profileId);
+  if (linkFilter === "unlinked") return !membership.websiteOnly && !membership.profileId;
+  return true;
+}
+
+function buildMembershipActionItems({
+  actorRole,
+  busyMembershipId,
+  currentUserEmail,
+  currentUserId,
+  membership,
+  onCreateAndLink,
+  onOpenResolveDuplicate,
+  onOpenRoleChange,
+  onWebsiteAccess,
+}: {
+  readonly actorRole: OrganizationAuthStatusResponse["role"];
+  readonly busyMembershipId: string | null;
+  readonly currentUserEmail?: string | undefined;
+  readonly currentUserId?: string | undefined;
+  readonly membership: OrganizationMembershipSummary;
+  readonly onCreateAndLink?: ((membership: OrganizationMembershipSummary) => void) | undefined;
+  readonly onOpenResolveDuplicate?:
+    ((membership: OrganizationMembershipSummary) => void) | undefined;
+  readonly onOpenRoleChange: (membership: OrganizationMembershipSummary) => void;
+  readonly onWebsiteAccess: (membership: OrganizationMembershipSummary) => void;
+}) {
+  const isSelf = isSelfMembership(membership, currentUserId, currentUserEmail);
+  const allowedOptions = allowedRoleOptionsForActor(actorRole, membership.role, isSelf);
+  const canChangeRole = !membership.websiteOnly && allowedOptions.length > 0;
+  const disabled = busyMembershipId !== null;
+  const items = [];
+
+  if (canChangeRole) {
+    items.push({
+      disabled,
+      id: "change-role",
+      label: "Change role",
+      onSelect: () => {
+        onOpenRoleChange(membership);
+      },
+    });
+  }
+  if (membership.role === "member") {
+    items.push({
+      disabled,
+      id: "website-access",
+      label: membership.websiteEditor ? "Remove website access" : "Grant website access",
+      onSelect: () => {
+        onWebsiteAccess(membership);
+      },
+    });
+  }
+  if (onOpenResolveDuplicate && membership.profileId) {
+    items.push({
+      disabled,
+      id: "resolve-duplicate",
+      label: "Resolve duplicate",
+      onSelect: () => {
+        onOpenResolveDuplicate(membership);
+      },
+    });
+  }
+  if (
+    onCreateAndLink &&
+    !membership.profileId &&
+    (membership.role === "owner" || membership.role === "administrator")
+  ) {
+    items.push({
+      disabled,
+      id: "create-and-link",
+      label: "Create and link Profile",
+      onSelect: () => {
+        onCreateAndLink(membership);
+      },
+    });
+  }
+  return items;
+}
+
+function MembershipRoleBadges({
+  membership,
+}: {
+  readonly membership: OrganizationMembershipSummary;
+}) {
+  if (membership.websiteOnly) {
+    return (
+      <div className="status-pill-group">
+        <span className="status-pill status-pill--neutral">Website Editor</span>
+      </div>
+    );
+  }
+  const rolePillClass =
+    membership.role === "owner"
+      ? "status-pill status-pill--info"
+      : membership.role === "administrator"
+        ? "status-pill status-pill--success"
+        : "status-pill status-pill--neutral";
+
   return (
-    <>
-      <p>{roleLabel(membership.role)}</p>
+    <div className="status-pill-group">
+      <span className={rolePillClass}>{roleLabel(membership.role)}</span>
       {membership.websiteEditor && membership.role === "member" ? (
-        <p>Website Editor access</p>
+        <span className="status-pill status-pill--neutral">Website Editor access</span>
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -340,17 +534,160 @@ function MembershipProfileLinkList({
   readonly selectedProfiles: Readonly<Record<string, string>>;
   readonly state: Extract<MembershipLinkState, { status: "ready" }>;
 }) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState<RoleFilterValue>("all");
+  const [linkFilter, setLinkFilter] = useState<LinkFilterValue>("all");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+
+  const profileMembership = useMemo(
+    () =>
+      new Map(
+        state.memberships.flatMap((membership) =>
+          membership.profileId ? [[membership.profileId, membership.id] as const] : [],
+        ),
+      ),
+    [state.memberships],
+  );
+
+  const profileNameById = useMemo(
+    () => new Map(state.profiles.map((profile) => [profile.id, profile.displayName] as const)),
+    [state.profiles],
+  );
+
+  const unlinkedAdmins = useMemo(
+    () =>
+      state.memberships.filter(
+        (m) => (m.role === "owner" || m.role === "administrator") && !m.profileId,
+      ),
+    [state.memberships],
+  );
+
+  const unlinkedCount = useMemo(
+    () => state.memberships.filter((m) => !m.websiteOnly && !m.profileId).length,
+    [state.memberships],
+  );
+
+  const filteredMemberships = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return state.memberships.filter((membership) =>
+      matchesMembershipFilters(membership, query, roleFilter, linkFilter, profileNameById),
+    );
+  }, [linkFilter, profileNameById, roleFilter, searchQuery, state.memberships]);
+
+  const columns: readonly DataTableColumn<OrganizationMembershipSummary>[] = useMemo(
+    () => [
+      {
+        header: "Member",
+        id: "member",
+        render: (membership) => {
+          const isSelf = isSelfMembership(membership, currentUserId, currentUserEmail);
+          return (
+            <div className="membership-member-cell">
+              <div className="membership-member-cell__name-row">
+                <span className="membership-member-cell__name">{membership.name}</span>
+                {isSelf ? <span className="status-pill status-pill--neutral">You</span> : null}
+              </div>
+              <span className="membership-member-cell__email">{membership.email}</span>
+            </div>
+          );
+        },
+        sortValue: (membership) => membership.name || membership.email,
+      },
+      {
+        header: "Role",
+        id: "role",
+        render: (membership) => <MembershipRoleBadges membership={membership} />,
+        sortValue: (membership) => roleSortKey(membership),
+      },
+      {
+        header: "Organization Profile",
+        id: "profile",
+        render: (membership) => (
+          <MembershipProfileCell
+            busyMembershipId={busyMembershipId}
+            membership={membership}
+            onCreateAndLink={onCreateAndLink}
+            onLink={onLink}
+            onSelectedProfile={onSelectedProfile}
+            profileMembership={profileMembership}
+            profiles={state.profiles}
+            selectedProfile={selectedProfiles[membership.id]}
+          />
+        ),
+        sortValue: (membership) =>
+          membership.websiteOnly ? "" : (profileNameById.get(membership.profileId ?? "") ?? ""),
+      },
+      {
+        align: "right",
+        header: "Actions",
+        id: "actions",
+        mobileLabel: "Actions",
+        render: (membership) => {
+          const menuItems = buildMembershipActionItems({
+            actorRole,
+            busyMembershipId,
+            currentUserEmail,
+            currentUserId,
+            membership,
+            onCreateAndLink,
+            onOpenResolveDuplicate,
+            onOpenRoleChange,
+            onWebsiteAccess,
+          });
+
+          if (menuItems.length === 0) {
+            return (
+              <span aria-hidden="true" className="membership-actions-empty">
+                —
+              </span>
+            );
+          }
+
+          return (
+            <div className="table-actions">
+              <DropdownMenu
+                accessibleLabel={`Actions for ${membership.name}`}
+                items={menuItems}
+                trigger={
+                  <button
+                    className="button button--secondary button--small"
+                    disabled={busyMembershipId !== null}
+                    type="button"
+                  >
+                    <span aria-hidden="true">⋯</span>
+                  </button>
+                }
+              />
+            </div>
+          );
+        },
+      },
+    ],
+    [
+      actorRole,
+      busyMembershipId,
+      currentUserEmail,
+      currentUserId,
+      onCreateAndLink,
+      onLink,
+      onOpenResolveDuplicate,
+      onOpenRoleChange,
+      onSelectedProfile,
+      onWebsiteAccess,
+      profileMembership,
+      profileNameById,
+      selectedProfiles,
+      state.profiles,
+    ],
+  );
+
   if (state.memberships.length === 0) {
     return <p className="empty-state">There are no Organization Memberships.</p>;
   }
-  const unlinkedAdmins = state.memberships.filter(
-    (m) => (m.role === "owner" || m.role === "administrator") && !m.profileId,
-  );
-  const profileMembership = new Map(
-    state.memberships.flatMap((membership) =>
-      membership.profileId ? [[membership.profileId, membership.id] as const] : [],
-    ),
-  );
+
+  const hasFilters = searchQuery.trim().length > 0 || roleFilter !== "all" || linkFilter !== "all";
+
   return (
     <>
       {unlinkedAdmins.length > 0 ? (
@@ -372,92 +709,80 @@ function MembershipProfileLinkList({
             ))}
           </ul>
           <p>
-            Select an existing Profile below and choose Link Profile, or use Create and link to
-            create a roster Profile now.
+            Select an existing Profile below and choose Save, or use Create and link to create a
+            roster Profile now.
           </p>
         </aside>
       ) : null}
-      <ul className="account-list organization-invitation-list">
-        {state.memberships.map((membership) => {
-          const isSelf = isSelfMembership(membership, currentUserId, currentUserEmail);
-          const allowedOptions = allowedRoleOptionsForActor(actorRole, membership.role, isSelf);
-          const canChangeRole = !membership.websiteOnly && allowedOptions.length > 0;
 
-          return (
-            <li aria-label={`Membership: ${membership.email}`} key={membership.id}>
-              <div>
-                <h4>{membership.name}</h4>
-                <p>{membership.email}</p>
-                <MembershipRole membership={membership} />
-              </div>
-              <div className="form-actions">
-                {canChangeRole ? (
-                  <button
-                    aria-label={`Change role for ${membership.name}`}
-                    className="button button--secondary button--control-height"
-                    disabled={busyMembershipId !== null}
-                    onClick={() => {
-                      onOpenRoleChange(membership);
-                    }}
-                    type="button"
-                  >
-                    Change role
-                  </button>
-                ) : null}
-                {onOpenResolveDuplicate && membership.profileId ? (
-                  <button
-                    aria-label={`Resolve duplicate for ${membership.name}`}
-                    className="button button--secondary button--control-height"
-                    disabled={busyMembershipId !== null}
-                    onClick={() => {
-                      onOpenResolveDuplicate(membership);
-                    }}
-                    type="button"
-                  >
-                    Resolve duplicate
-                  </button>
-                ) : null}
-                {onCreateAndLink &&
-                !membership.profileId &&
-                (membership.role === "owner" || membership.role === "administrator") ? (
-                  <button
-                    aria-label={`Create and link Profile for ${membership.name}`}
-                    className="button button--secondary button--control-height"
-                    disabled={busyMembershipId !== null}
-                    onClick={() => {
-                      onCreateAndLink(membership);
-                    }}
-                    type="button"
-                  >
-                    {busyMembershipId === membership.id ? "Creating…" : "Create and link"}
-                  </button>
-                ) : null}
-                {membership.role === "member" ? (
-                  <button
-                    className="button button--secondary button--control-height"
-                    disabled={busyMembershipId !== null}
-                    onClick={() => {
-                      onWebsiteAccess(membership);
-                    }}
-                    type="button"
-                  >
-                    {membership.websiteEditor ? "Remove website access" : "Grant website access"}
-                  </button>
-                ) : null}
-                <MembershipProfileActions
-                  membership={membership}
-                  profiles={state.profiles}
-                  profileMembership={profileMembership}
-                  selectedProfile={selectedProfiles[membership.id]}
-                  busyMembershipId={busyMembershipId}
-                  onSelectedProfile={onSelectedProfile}
-                  onLink={onLink}
-                />
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="membership-table-toolbar">
+        <input
+          aria-label="Search Organization Memberships"
+          className="membership-table-toolbar__search"
+          onChange={(event) => {
+            setSearchQuery(event.target.value);
+            setPage(1);
+          }}
+          placeholder="Search name, email, or Profile…"
+          type="search"
+          value={searchQuery}
+        />
+        <select
+          aria-label="Filter by role"
+          className="membership-table-toolbar__select"
+          onChange={(event) => {
+            setRoleFilter(parseRoleFilter(event.target.value));
+            setPage(1);
+          }}
+          value={roleFilter}
+        >
+          <option value="all">All roles</option>
+          <option value="owner">Organization Owner</option>
+          <option value="administrator">Organization Administrator</option>
+          <option value="member">Organization Member</option>
+          <option value="websiteEditor">Website Editor access</option>
+        </select>
+        <select
+          aria-label="Filter by Profile link status"
+          className="membership-table-toolbar__select"
+          onChange={(event) => {
+            setLinkFilter(parseLinkFilter(event.target.value));
+            setPage(1);
+          }}
+          value={linkFilter}
+        >
+          <option value="all">All link statuses</option>
+          <option value="linked">Linked to Profile</option>
+          <option value="unlinked">Unlinked</option>
+        </select>
+        <span className="membership-table-toolbar__summary">
+          {filteredMemberships.length} of {state.memberships.length} Memberships
+          {unlinkedCount > 0 ? ` · ${String(unlinkedCount)} unlinked` : ""}
+        </span>
+      </div>
+
+      <DataTable
+        columns={columns}
+        emptyMessage={
+          hasFilters
+            ? "No Organization Memberships match the current filters."
+            : "There are no Organization Memberships."
+        }
+        initialSort={{ columnId: "member", direction: "asc" }}
+        keySelector={(membership) => membership.id}
+        pagination={{
+          onPageChange: setPage,
+          onPageSizeChange: (nextSize) => {
+            setPageSize(nextSize);
+            setPage(1);
+          },
+          page,
+          pageSize,
+          pageSizeOptions: [10, 25, 50, 100],
+        }}
+        rows={filteredMemberships}
+      />
+
       {state.truncated ? (
         <p className="notice notice--warning">
           Showing the first 500 Memberships. Manage additional accounts through a smaller

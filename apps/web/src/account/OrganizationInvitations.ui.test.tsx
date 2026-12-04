@@ -47,6 +47,7 @@ vi.mock("../api/profiles", () => ({
 import {
   AuthApiError,
   getCurrentSession,
+  linkOrganizationMembershipProfile,
   listOrganizationInvitations,
   listOrganizationMemberships,
   listOrganizationProfiles,
@@ -153,7 +154,7 @@ describe("OrganizationInvitations membership role management", () => {
     vi.mocked(getCurrentSession).mockResolvedValue(MOCK_SESSION_OWNER);
   });
 
-  it("renders Organization Memberships section with role labels and Change role buttons", async () => {
+  it("renders Organization Memberships table with role badges and row action menus", async () => {
     render(<OrganizationInvitations context={OWNER_CONTEXT} />);
 
     await waitFor(() => {
@@ -161,26 +162,22 @@ describe("OrganizationInvitations membership role management", () => {
     });
 
     const membershipsGroup = screen.getByRole("group", { name: "Organization Memberships" });
+    const table = within(membershipsGroup).getByRole("table");
+
+    expect(within(table).getByText("alice@example.com")).toBeInTheDocument();
+    expect(within(table).getByText("Bob Admin")).toBeInTheDocument();
+    expect(within(table).getByText("Owner User")).toBeInTheDocument();
+
+    expect(within(table).getByText("Organization Member")).toBeInTheDocument();
+    expect(within(table).getByText("Organization Administrator")).toBeInTheDocument();
+    expect(within(table).getByText("Organization Owner")).toBeInTheDocument();
 
     expect(
-      within(membershipsGroup).getByRole("heading", { level: 4, name: "Alice Smith" }),
+      within(table).getByRole("button", { name: "Actions for Alice Smith" }),
     ).toBeInTheDocument();
-    expect(
-      within(membershipsGroup).getByRole("heading", { level: 4, name: "Bob Admin" }),
-    ).toBeInTheDocument();
-    expect(
-      within(membershipsGroup).getByRole("heading", { level: 4, name: "Owner User" }),
-    ).toBeInTheDocument();
-
-    expect(within(membershipsGroup).getByText("Organization Member")).toBeInTheDocument();
-    expect(within(membershipsGroup).getByText("Organization Administrator")).toBeInTheDocument();
-    expect(within(membershipsGroup).getByText("Organization Owner")).toBeInTheDocument();
-
-    const changeRoleButtons = screen.getAllByRole("button", { name: /Change role/i });
-    expect(changeRoleButtons.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("opens dialog, allows selecting new role, displays owner promotion notice, and saves role", async () => {
+  it("opens dialog from Actions menu, allows selecting new role, displays owner promotion notice, and saves role", async () => {
     const user = userEvent.setup();
     vi.mocked(updateOrganizationMemberRole).mockResolvedValue({
       membershipId: "mem-alice",
@@ -193,12 +190,14 @@ describe("OrganizationInvitations membership role management", () => {
     render(<OrganizationInvitations context={OWNER_CONTEXT} />);
 
     await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "Change role for Alice Smith" }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "Organization Memberships" })).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole("button", { name: "Change role for Alice Smith" }));
+    const table = within(screen.getByRole("group", { name: "Organization Memberships" })).getByRole(
+      "table",
+    );
+    await user.click(within(table).getByRole("button", { name: "Actions for Alice Smith" }));
+    await user.click(screen.getByRole("menuitem", { name: "Change role" }));
 
     const dialog = screen.getByRole("dialog");
     expect(dialog).toBeInTheDocument();
@@ -237,12 +236,15 @@ describe("OrganizationInvitations membership role management", () => {
     render(<OrganizationInvitations context={OWNER_CONTEXT} />);
 
     await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "Change role for Alice Smith" }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "Organization Memberships" })).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole("button", { name: "Change role for Alice Smith" }));
+    const table = within(screen.getByRole("group", { name: "Organization Memberships" })).getByRole(
+      "table",
+    );
+    await user.click(within(table).getByRole("button", { name: "Actions for Alice Smith" }));
+    await user.click(screen.getByRole("menuitem", { name: "Change role" }));
+
     const dialog = screen.getByRole("dialog");
     const roleSelect = within(dialog).getByLabelText("Organization role");
 
@@ -260,6 +262,7 @@ describe("OrganizationInvitations membership role management", () => {
   });
 
   it("administrator cannot change their own role or owner role", async () => {
+    const user = userEvent.setup();
     const mockSessionAdmin: CurrentAuthSession = {
       session: {
         createdAt: new Date().toISOString(),
@@ -286,18 +289,23 @@ describe("OrganizationInvitations membership role management", () => {
       expect(screen.getByRole("group", { name: "Organization Memberships" })).toBeInTheDocument();
     });
 
+    const table = within(screen.getByRole("group", { name: "Organization Memberships" })).getByRole(
+      "table",
+    );
+
     // Admin can change Alice's role (member)
-    expect(screen.getByRole("button", { name: "Change role for Alice Smith" })).toBeInTheDocument();
+    await user.click(within(table).getByRole("button", { name: "Actions for Alice Smith" }));
+    expect(screen.getByRole("menuitem", { name: "Change role" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
 
     // Admin cannot change their own role (Bob Admin)
-    expect(
-      screen.queryByRole("button", { name: "Change role for Bob Admin" }),
-    ).not.toBeInTheDocument();
+    await user.click(within(table).getByRole("button", { name: "Actions for Bob Admin" }));
+    expect(screen.queryByRole("menuitem", { name: "Change role" })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
 
     // Admin cannot change Owner User's role
-    expect(
-      screen.queryByRole("button", { name: "Change role for Owner User" }),
-    ).not.toBeInTheDocument();
+    await user.click(within(table).getByRole("button", { name: "Actions for Owner User" }));
+    expect(screen.queryByRole("menuitem", { name: "Change role" })).not.toBeInTheDocument();
   });
 
   it("shows invite links as a section of Membership invitations", () => {
@@ -319,8 +327,12 @@ describe("OrganizationInvitations membership role management", () => {
     expect(
       screen.getByRole("alert", { name: "Administrators without a linked Profile" }),
     ).toBeInTheDocument();
+
+    const table = within(screen.getByRole("group", { name: "Organization Memberships" })).getByRole(
+      "table",
+    );
     expect(
-      screen.getByRole("button", { name: "Create and link Profile for Bob Admin" }),
+      within(table).getByRole("button", { name: "Create and link Profile for Bob Admin" }),
     ).toBeInTheDocument();
   });
 
@@ -343,12 +355,14 @@ describe("OrganizationInvitations membership role management", () => {
     render(<OrganizationInvitations context={OWNER_CONTEXT} />);
 
     await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "Change role for Unlinked Singer" }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "Organization Memberships" })).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole("button", { name: "Change role for Unlinked Singer" }));
+    const table = within(screen.getByRole("group", { name: "Organization Memberships" })).getByRole(
+      "table",
+    );
+    await user.click(within(table).getByRole("button", { name: "Actions for Unlinked Singer" }));
+    await user.click(screen.getByRole("menuitem", { name: "Change role" }));
 
     const dialog = screen.getByRole("dialog", { name: "Change member role" });
     expect(dialog).toBeInTheDocument();
@@ -364,5 +378,111 @@ describe("OrganizationInvitations membership role management", () => {
 
     const saveButton = within(dialog).getByRole("button", { name: "Save role" });
     expect(saveButton).toBeDisabled();
+  });
+
+  it("filters memberships by search, role, and link status, and links a profile inline", async () => {
+    const user = userEvent.setup();
+    const unlinkedProfile = organizationProfileSchema.parse({
+      createdAt: new Date().toISOString(),
+      displayName: "Bob Tenor",
+      id: "11111111-1111-4111-8111-111111111111",
+      updatedAt: new Date().toISOString(),
+    });
+    vi.mocked(listOrganizationProfiles).mockResolvedValue([...MOCK_PROFILES, unlinkedProfile]);
+    vi.mocked(linkOrganizationMembershipProfile).mockResolvedValue(undefined);
+
+    render(<OrganizationInvitations context={OWNER_CONTEXT} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("group", { name: "Organization Memberships" })).toBeInTheDocument();
+    });
+
+    const membershipsGroup = screen.getByRole("group", { name: "Organization Memberships" });
+    const searchInput = within(membershipsGroup).getByLabelText("Search Organization Memberships");
+    const roleFilter = within(membershipsGroup).getByLabelText("Filter by role");
+    const linkFilter = within(membershipsGroup).getByLabelText("Filter by Profile link status");
+
+    await user.selectOptions(linkFilter, "unlinked");
+    let table = within(membershipsGroup).getByRole("table");
+    expect(within(table).queryByText("alice@example.com")).not.toBeInTheDocument();
+    expect(within(table).getByText("Bob Admin")).toBeInTheDocument();
+
+    await user.selectOptions(roleFilter, "administrator");
+    expect(within(table).queryByText("Owner User")).not.toBeInTheDocument();
+    expect(within(table).getByText("Bob Admin")).toBeInTheDocument();
+
+    await user.type(searchInput, "bob-admin");
+    expect(within(table).getByText("Bob Admin")).toBeInTheDocument();
+
+    // Selecting a new Profile reveals the Save button
+    const profileSelect = within(table).getByLabelText("Organization Profile for Bob Admin");
+    await user.selectOptions(profileSelect, unlinkedProfile.id);
+
+    const saveLinkButton = within(table).getByRole("button", {
+      name: "Link Profile for Bob Admin",
+    });
+    await user.click(saveLinkButton);
+
+    expect(linkOrganizationMembershipProfile).toHaveBeenCalledWith("mem-bob", unlinkedProfile.id);
+    await waitFor(() => {
+      expect(screen.getByText("Profile linked for bob-admin@example.com.")).toBeInTheDocument();
+    });
+
+    // Clear filters and verify Alice is visible again
+    await user.clear(searchInput);
+    await user.selectOptions(roleFilter, "all");
+    await user.selectOptions(linkFilter, "all");
+    table = within(membershipsGroup).getByRole("table");
+    expect(within(table).getByText("alice@example.com")).toBeInTheDocument();
+  });
+
+  it("paginates Organization Memberships and resets to page 1 when filtering", async () => {
+    const user = userEvent.setup();
+    const manyMemberships: OrganizationMembershipSummary[] = Array.from(
+      { length: 30 },
+      (_, index) => {
+        const num = String(index + 1).padStart(2, "0");
+        return {
+          email: `member${num}@example.com`,
+          id: `mem-${num}`,
+          name: `Member ${num}`,
+          profileId: null,
+          role: "member",
+          userId: `user-${num}`,
+        };
+      },
+    );
+    vi.mocked(listOrganizationMemberships).mockResolvedValue({
+      memberships: manyMemberships,
+      requestId: "req-1",
+      truncated: false,
+    });
+
+    render(<OrganizationInvitations context={OWNER_CONTEXT} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("group", { name: "Organization Memberships" })).toBeInTheDocument();
+    });
+
+    const membershipsGroup = screen.getByRole("group", { name: "Organization Memberships" });
+    const table = within(membershipsGroup).getByRole("table");
+
+    // Page 1 shows 25 of 30
+    expect(within(membershipsGroup).getByText("1–25 of 30 items")).toBeInTheDocument();
+    expect(within(table).getByText("Member 01")).toBeInTheDocument();
+    expect(within(table).queryByText("Member 26")).not.toBeInTheDocument();
+
+    // Go to Page 2
+    await user.click(within(membershipsGroup).getByRole("button", { name: "Next page" }));
+    expect(within(membershipsGroup).getByText("26–30 of 30 items")).toBeInTheDocument();
+    expect(within(table).getByText("Member 26")).toBeInTheDocument();
+    expect(within(table).queryByText("Member 01")).not.toBeInTheDocument();
+
+    // Filtering resets back to page 1
+    await user.type(
+      within(membershipsGroup).getByLabelText("Search Organization Memberships"),
+      "Member 01",
+    );
+    expect(within(table).getByText("Member 01")).toBeInTheDocument();
   });
 });
