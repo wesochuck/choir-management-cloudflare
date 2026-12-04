@@ -27,7 +27,9 @@ export function TicketWalletButton({
       setBusy(false);
     }
   }
-  const wrapperClassName = className ? `no-print ${className}` : "no-print";
+  const wrapperClassName = className
+    ? `ticket-wallet-action no-print ${className}`
+    : "ticket-wallet-action no-print";
   return (
     <div className={wrapperClassName}>
       <button

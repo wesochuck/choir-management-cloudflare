@@ -125,7 +125,7 @@ export function ChangeMemberRoleDialog({
       description={`Change Organization role for ${membership.name} (${membership.email}).`}
       dirty={isDirty}
       footer={
-        <div className="dialog__actions">
+        <>
           <DialogClose asChild>
             <button className="button button--secondary" disabled={busy} type="button">
               Cancel
@@ -141,7 +141,7 @@ export function ChangeMemberRoleDialog({
           >
             {busy ? "Saving…" : "Save role"}
           </button>
-        </div>
+        </>
       }
       onClose={handleClose}
       open={true}

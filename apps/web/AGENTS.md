@@ -166,6 +166,19 @@ and check keyboard interaction and a narrow viewport.
   creating a separate top header row solely for summary pills or secondary actions when they can sit
   inline on the right side of the primary control row (using `.button--control-height` so inline
   buttons align with neighboring inputs and selects).
+- Under Tailwind v4 preflight (`p` and heading margins reset to `0`) and global `width: 100%` form
+  control rules:
+  - Never place a button and adjacent `.field-help`, status text, or section description inside an
+    unstyled `<div>`. Use an explicit flex/grid container with `gap` (such as
+    `.section-heading--actions` for a description + action button header, or a flex-column wrapper
+    with `gap: var(--spacing-xs)` for a standalone button + help/status text).
+  - In horizontal flex toolbars containing `<input>` or `<select>`, set `width: auto` (at
+    specificity matching or exceeding the form reset) alongside `flex` so controls stay on a single
+    row on desktop instead of wrapping to full width.
+  - In repeating multi-row CSS grids where rows render different-length action labels (such as
+    `Remove` vs. `Manage assignments`), use a consistent fixed track width for the action column on
+    desktop (with `justify-self: end; white-space: nowrap`, resetting to `stretch` on narrow
+    viewports) rather than `auto`, so sibling input columns remain vertically aligned across rows.
 - Redefine tokens for dark mode instead of adding raw component-level dark-mode overrides.
 - Use the existing `--font-size-*`, `--line-height-*`, `--font-weight-*`, `--radius-*`, and
   `--shadow-*` scales. Adjust the nearest shared token when a scale step is genuinely wrong rather
@@ -192,10 +205,13 @@ and check keyboard interaction and a narrow viewport.
   alignment audit in `apps/web/e2e/responsive.audit.spec.ts` enforce this.
 - Modal action bars must never allow scrolled content to peek below or beside them. Prefer passing
   dialog footer buttons via the `Dialog` `footer` prop (`.dialog__footer`, rendered as a flex
-  sibling outside `.dialog__body`), or when `.dialog__actions` / `.track-import-review-footer` is
-  rendered inside `.dialog__body`, keep `.dialog__body` at `padding-bottom: 0` with full-bleed
-  negative inline margins (`margin-inline: calc(-1 * var(--spacing-lg))`) and opaque bottom/inline
-  padding on the sticky footer without `border-radius`. `npm run check:control-alignment` and
+  sibling outside `.dialog__body`). `Dialog` already wraps `footer` in
+  `<div className="dialog__actions dialog__footer">`, so pass footer buttons directly (or in a React
+  Fragment `<>...</>`) and never nest another `.dialog__actions` wrapper inside `footer`. When
+  `.dialog__actions` / `.track-import-review-footer` is rendered inside `.dialog__body`, keep
+  `.dialog__body` at `padding-bottom: 0` with full-bleed negative inline margins
+  (`margin-inline: calc(-1 * var(--spacing-lg))`) and opaque bottom/inline padding on the sticky
+  footer without `border-radius`. `npm run check:control-alignment` and
   `apps/web/e2e/responsive.audit.spec.ts` enforce this.
 
 ## Web Verification

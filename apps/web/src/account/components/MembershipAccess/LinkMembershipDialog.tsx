@@ -63,7 +63,7 @@ export function LinkMembershipDialog({
       description={`Link an existing unlinked portal login to ${profile.displayName}.`}
       dirty={isDirty}
       footer={
-        <div className="dialog__actions">
+        <>
           <DialogClose asChild>
             <button className="button button--secondary" disabled={busy} type="button">
               Cancel
@@ -79,7 +79,7 @@ export function LinkMembershipDialog({
           >
             {busy ? "Linking…" : "Link login"}
           </button>
-        </div>
+        </>
       }
       onClose={handleClose}
       open={open}

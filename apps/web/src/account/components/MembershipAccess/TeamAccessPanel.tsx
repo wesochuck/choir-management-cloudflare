@@ -770,7 +770,7 @@ export function TeamAccessPanel({
       {confirmationDialog}
       <fieldset className="surface-card organization-settings-panel">
         <legend>Team &amp; access</legend>
-        <div className="section-heading section-heading--compact">
+        <div className="section-heading section-heading--compact section-heading--actions">
           <p className="section-description">
             Manage Organization Owners, Administrators, and Website Editors. Switch the filter to
             view all portal accounts and promote existing members.

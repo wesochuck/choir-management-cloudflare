@@ -227,7 +227,7 @@ export function PendingInvitationsPanel({
     <fieldset className="surface-card organization-settings-panel organization-pending-invitations">
       <legend>{legend}</legend>
       {onInviteClick ? (
-        <div className="section-heading section-heading--compact">
+        <div className="section-heading section-heading--compact section-heading--actions">
           <p className="section-description">
             Direct email invitations expire after 8 days. Recipients must sign in with the invited
             email to accept.

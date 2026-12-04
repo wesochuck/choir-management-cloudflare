@@ -290,7 +290,9 @@
 
   .roster-configuration-row {
     display: grid;
-    grid-template-columns: minmax(5rem, 0.6fr) minmax(10rem, 2fr) minmax(7rem, 1fr) auto auto;
+    grid-template-columns:
+      minmax(4.5rem, 5.5rem) minmax(9rem, 1.35fr) minmax(6.5rem, 0.85fr)
+      auto 11.5rem;
     align-items: end;
     gap: var(--spacing-sm);
   }
@@ -303,6 +305,11 @@
   .roster-configuration-row > .checkbox-row {
     min-height: var(--control-height);
     align-items: center;
+  }
+
+  .roster-configuration-row > .button {
+    justify-self: end;
+    white-space: nowrap;
   }
 
   .roster-performer-list {
@@ -405,6 +412,10 @@
   @media (max-width: 64rem) {
     .roster-configuration-row {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .roster-configuration-row > .button {
+      justify-self: stretch;
     }
   }
 

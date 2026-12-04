@@ -90,7 +90,7 @@ export function InviteMemberDialog({
       description={description}
       dirty={isDirty}
       footer={
-        <div className="dialog__actions">
+        <>
           <DialogClose asChild>
             <button className="button button--secondary" disabled={busy} type="button">
               Cancel
@@ -104,7 +104,7 @@ export function InviteMemberDialog({
           >
             {busy ? "Creating invitation…" : "Create invitation"}
           </button>
-        </div>
+        </>
       }
       onClose={handleClose}
       open={open}
