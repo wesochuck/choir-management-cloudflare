@@ -113,7 +113,7 @@ describe("OrganizationAdminOverview", () => {
 
     // Shared semantic groups and full inventory, with exact visible card counts.
     for (const [name, count] of [
-      ["People & membership", 5],
+      ["People & membership", 4],
       ["Events & attendance", 5],
       ["Music & content", 4],
       ["Communications", 2],
@@ -284,8 +284,8 @@ describe("OrganizationAdminOverview", () => {
     );
     await screen.findByText("88");
     const people = screen.getByRole("region", { name: "People & membership" });
-    expect(within(people).getAllByRole("link")).toHaveLength(3);
-    expect(within(people).getByText("3 tools")).toBeVisible();
+    expect(within(people).getAllByRole("link")).toHaveLength(2);
+    expect(within(people).getByText("2 tools")).toBeVisible();
     expect(within(people).getByRole("link", { name: /Manage Roster/ })).toBeVisible();
     expect(
       within(screen.getByRole("region", { name: "Events & attendance" })).getByText("4 tools"),
