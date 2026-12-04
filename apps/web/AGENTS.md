@@ -157,7 +157,11 @@ and check keyboard interaction and a narrow viewport.
 - Design tokens live in the `@theme` block in `main.css`. `theme.css` is the ordered stylesheet
   manifest, and `tokens.css` owns aliases, control geometry, and dark-theme overrides.
 - Prefer Tailwind utilities for new UI and retain BEM classes for existing components. Preserve the
-  import and cascade order in `theme.css`.
+  import and cascade order in `theme.css`. Never introduce an undefined BEM class name in JSX:
+  before using a BEM class, verify it exists in `apps/web/src/styles/` or add its rule there (or use
+  Tailwind utilities instead). When wrapping controls in a new `<div>` inside an existing flex/grid
+  container (such as `.page-heading--actions`), check for broad `> div` child selectors so the
+  wrapper does not inherit unintended `flex` or `grid` sizing.
 - Do not use eyebrows (small uppercase kicker labels above headings). Use the `h1`/`h2` with
   `page-heading__description` or section-heading copy directly. `npm run check:no-eyebrows` and the
   global `.eyebrow` E2E assertion enforce this.

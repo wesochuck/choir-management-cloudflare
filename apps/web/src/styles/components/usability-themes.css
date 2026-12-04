@@ -246,9 +246,18 @@
   }
 
   .page-heading.page-heading--ticketing > div,
-  .page-heading.page-heading--actions > div {
+  .page-heading.page-heading--actions > div:not(.page-heading__actions) {
     width: auto;
     flex: 1 1 0;
+  }
+
+  .page-heading.page-heading--actions > .page-heading__actions {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--spacing-sm);
   }
 
   .page-heading--ticketing > .button,
