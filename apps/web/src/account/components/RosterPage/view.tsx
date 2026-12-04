@@ -400,7 +400,7 @@ export function RosterPageView({
   }
 
   const heading = (
-    <div className="page-heading page-heading--actions roster-page-heading">
+    <div className="page-heading roster-page-heading">
       <div>
         <h1>Roster</h1>
         <p className="page-heading__description">
@@ -409,22 +409,6 @@ export function RosterPageView({
             : "Manage profiles, section assignments, and member statuses."}
         </p>
       </div>
-      {enabled && (activeTab === "roster" || activeTab === "invitations") ? (
-        <div className="page-heading__actions">
-          <button
-            className="button button--secondary"
-            onClick={() => {
-              setInviteDialogState({ email: "" });
-            }}
-            type="button"
-          >
-            Invite
-          </button>
-          <button className="button button--primary" onClick={openCreate} type="button">
-            Add Profile
-          </button>
-        </div>
-      ) : null}
     </div>
   );
   if (!enabled) {
@@ -518,13 +502,18 @@ export function RosterPageView({
         >
           <div className="page-toolbar">
             <div className="page-toolbar__actions">
-              <a
+              <button className="button button--primary" onClick={openCreate} type="button">
+                Add Profile
+              </button>
+              <button
                 className="button button--secondary"
-                download
-                href="/api/organization/profiles/export.csv"
+                onClick={() => {
+                  setInviteDialogState({ email: "" });
+                }}
+                type="button"
               >
-                Export CSV
-              </a>
+                Invite
+              </button>
               <button
                 className="button button--secondary"
                 onClick={() => {
@@ -536,6 +525,13 @@ export function RosterPageView({
               >
                 Import CSV
               </button>
+              <a
+                className="button button--secondary"
+                download
+                href="/api/organization/profiles/export.csv"
+              >
+                Export CSV
+              </a>
             </div>
           </div>
 

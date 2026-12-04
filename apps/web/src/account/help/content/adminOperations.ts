@@ -55,7 +55,7 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
         id: "roster-invitations-and-linking",
         heading: "Inviting {Performers} & Linking Portal Accounts",
         body: [
-          "The **Login account** column on the Roster shows each {performer}'s portal role (**Member**, **Admin**, **Owner**, or **Website**), **Invited** when a direct invitation is pending, or **No account**. Use **Invite** in the Roster header, or open a row's **⋯** menu (or **Edit profile**) to send a direct invitation, cancel a pending invite, change a role, grant Website Editor access, or link an unlinked login.",
+          "The **Login account** column on the Roster shows each {performer}'s portal role (**Member**, **Admin**, **Owner**, or **Website**), **Invited** when a direct invitation is pending, or **No account**. Use **Invite** in the Roster toolbar, or open a row's **⋯** menu (or **Edit profile**) to send a direct invitation, cancel a pending invite, change a role, grant Website Editor access, or link an unlinked login.",
           "Open **Roster → Invitations & links** to create reusable join links and downloadable QR codes, review pending invitations, or link any portal accounts that did not auto-match a Profile by verified email.",
         ],
         actionLinks: [
