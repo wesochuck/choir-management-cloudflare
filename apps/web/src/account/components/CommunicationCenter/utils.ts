@@ -54,6 +54,45 @@ export function eventLabel(event: OrganizationEvent, timezone?: string | null): 
   return `${event.title} · ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", ...(timezone ? { timeZone: timezone } : {}) }).format(new Date(event.startsAt))}`;
 }
 
+export function partitionCommunicationSelectorEvents(
+  events: readonly OrganizationEvent[],
+  nowMs?: number,
+): {
+  readonly past: readonly OrganizationEvent[];
+  readonly upcoming: readonly OrganizationEvent[];
+} {
+  const cutoffMs = nowMs ?? 0;
+  const upcomingEntries: { readonly event: OrganizationEvent; readonly startsAtMs: number }[] = [];
+  const pastEntries: { readonly event: OrganizationEvent; readonly startsAtMs: number }[] = [];
+
+  for (const event of events) {
+    const startsAtMs = Date.parse(event.startsAt);
+    if (nowMs !== undefined && Number.isFinite(startsAtMs) && startsAtMs < cutoffMs) {
+      pastEntries.push({ event, startsAtMs });
+    } else {
+      upcomingEntries.push({ event, startsAtMs });
+    }
+  }
+
+  upcomingEntries.sort(
+    (left, right) =>
+      left.startsAtMs - right.startsAtMs ||
+      left.event.title.localeCompare(right.event.title) ||
+      left.event.id.localeCompare(right.event.id),
+  );
+  pastEntries.sort(
+    (left, right) =>
+      right.startsAtMs - left.startsAtMs ||
+      left.event.title.localeCompare(right.event.title) ||
+      left.event.id.localeCompare(right.event.id),
+  );
+
+  return {
+    past: pastEntries.map((entry) => entry.event),
+    upcoming: upcomingEntries.map((entry) => entry.event),
+  };
+}
+
 export function channelFromValue(value: string): CommunicationChannel {
   if (value === "SMS" || value === "Both") return value;
   return "Email";

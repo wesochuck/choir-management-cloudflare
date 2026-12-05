@@ -12,6 +12,7 @@ import {
   contactFiltersSummary,
   eventLabel,
   memberFiltersSummary,
+  partitionCommunicationSelectorEvents,
   reachSummaryText,
   recipientTypeSummary,
 } from "./utils";
@@ -26,6 +27,7 @@ interface RecipientContextPanelProps {
   readonly eventPromotion?: CommunicationMessage["eventPromotion"] | undefined;
   readonly expanded: boolean;
   readonly idPrefix?: string | undefined;
+  readonly nowMs?: number | undefined;
   readonly onChannelChange: (channel: CommunicationChannel) => void;
   readonly onToggleExpanded: (expanded: boolean) => void;
   readonly onUpdateAudience: (
@@ -221,11 +223,26 @@ function TicketBuyerModeField({
   );
 }
 
+function EventOption({
+  event,
+  timezone,
+}: {
+  readonly event: OrganizationEvent;
+  readonly timezone?: string | null | undefined;
+}) {
+  return (
+    <option value={event.id}>
+      {event.isCanceled ? `${eventLabel(event, timezone)} (canceled)` : eventLabel(event, timezone)}
+    </option>
+  );
+}
+
 function EventSelector({
   audience,
   events,
   idPrefix,
   isTicketServiceNotice,
+  nowMs,
   onUpdateAudience,
   timezone,
 }: {
@@ -233,9 +250,13 @@ function EventSelector({
   readonly events: readonly OrganizationEvent[];
   readonly idPrefix: string;
   readonly isTicketServiceNotice: boolean;
+  readonly nowMs?: number | undefined;
   readonly onUpdateAudience: RecipientContextPanelProps["onUpdateAudience"];
   readonly timezone?: string | null | undefined;
 }) {
+  const { past, upcoming } = partitionCommunicationSelectorEvents(events, nowMs);
+  const showGroups = upcoming.length > 0 && past.length > 0;
+
   return (
     <div className="field only:col-span-full">
       <label htmlFor={`${idPrefix}-event`}>
@@ -262,13 +283,24 @@ function EventSelector({
         <option value="">
           {isTicketServiceNotice ? "Select the affected performance" : "No event selected"}
         </option>
-        {events.map((event) => (
-          <option key={event.id} value={event.id}>
-            {event.isCanceled
-              ? `${eventLabel(event, timezone)} (canceled)`
-              : eventLabel(event, timezone)}
-          </option>
-        ))}
+        {showGroups ? (
+          <>
+            <optgroup label="Upcoming events">
+              {upcoming.map((event) => (
+                <EventOption event={event} key={event.id} timezone={timezone} />
+              ))}
+            </optgroup>
+            <optgroup label="Past events">
+              {past.map((event) => (
+                <EventOption event={event} key={event.id} timezone={timezone} />
+              ))}
+            </optgroup>
+          </>
+        ) : (
+          [...upcoming, ...past].map((event) => (
+            <EventOption event={event} key={event.id} timezone={timezone} />
+          ))
+        )}
       </select>
       <p className="field-hint" id={`${idPrefix}-event-help`}>
         {isTicketServiceNotice
@@ -336,6 +368,7 @@ function EventAudienceContext({
   isMembersSelected,
   isTicketBuyersSelected,
   isTicketServiceNotice,
+  nowMs,
   onUpdateAudience,
   timezone,
 }: {
@@ -346,6 +379,7 @@ function EventAudienceContext({
   readonly isMembersSelected: boolean;
   readonly isTicketBuyersSelected: boolean;
   readonly isTicketServiceNotice: boolean;
+  readonly nowMs?: number | undefined;
   readonly onUpdateAudience: RecipientContextPanelProps["onUpdateAudience"];
   readonly timezone?: string | null | undefined;
 }) {
@@ -357,6 +391,7 @@ function EventAudienceContext({
         events={events}
         idPrefix={idPrefix}
         isTicketServiceNotice={isTicketServiceNotice}
+        nowMs={nowMs}
         onUpdateAudience={onUpdateAudience}
         timezone={timezone}
       />
@@ -509,6 +544,7 @@ export function RecipientContextPanel({
   eventPromotion = null,
   expanded,
   idPrefix = "communication",
+  nowMs,
   onChannelChange,
   onToggleExpanded,
   onUpdateAudience,
@@ -635,6 +671,7 @@ export function RecipientContextPanel({
               isMembersSelected={isMembersSelected}
               isTicketBuyersSelected={isTicketBuyersSelected}
               isTicketServiceNotice={isTicketServiceNotice}
+              nowMs={nowMs}
               onUpdateAudience={onUpdateAudience}
               timezone={timezone}
             />

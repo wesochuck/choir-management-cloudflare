@@ -122,7 +122,7 @@ describe("renderTestEmailPayload", () => {
 
     expect(rendered.templatedSubject).toBe("Performance details for: Downtown Christmas Stroll");
     expect(rendered.templatedContent).toContain(
-      "### Set list\n\n- Adeste Fideles\n- God Rest You Merry, Gentlemen\n- A King is Born",
+      "### Set list\n\n**1.** Adeste Fideles\n**2.** God Rest You Merry, Gentlemen\n**3.** A King is Born",
     );
     expect(rendered.templatedContent).not.toContain("{setlist}");
   });
@@ -138,7 +138,7 @@ describe("renderTestEmailPayload", () => {
       timezone: "America/New_York",
     });
 
-    expect(rendered.templatedContent).toContain("- Set list not published");
+    expect(rendered.templatedContent).toContain("Set list not published");
     expect(rendered.templatedContent).not.toContain("{setlist}");
   });
 
@@ -170,7 +170,7 @@ describe("renderTestEmailPayload", () => {
       timezone: "America/New_York",
     });
     expect(inherited.templatedContent).toContain(
-      "### Set list\n\n- Concert Opener\n- Concert Finale",
+      "### Set list\n\n**1.** Concert Opener\n**2.** Concert Finale",
     );
 
     const ownPublished = renderTestEmailPayload({
@@ -187,7 +187,9 @@ describe("renderTestEmailPayload", () => {
       subject: "Rehearsal reminder: {eventTitle}",
       timezone: "America/New_York",
     });
-    expect(ownPublished.templatedContent).toContain("### Set list\n\n- Rehearsal Specific Piece");
+    expect(ownPublished.templatedContent).toContain(
+      "### Set list\n\n**1.** Rehearsal Specific Piece",
+    );
     expect(ownPublished.templatedContent).not.toContain("Concert Opener");
   });
 
@@ -431,7 +433,7 @@ describe("handleTestEmailDelivery render budget enforcement (SEC-01)", () => {
     const origin = "https://alpha.localhost";
     const expectedTicketLink = `[View event details and buy tickets](${origin}/tickets/${event.id})`;
     const bodyTemplate = "{setlist}\n{{EVENT_TICKET_LINK}}";
-    const expectedBodyLength = `- Adeste Fideles\n${expectedTicketLink}`.length;
+    const expectedBodyLength = `**1.** Adeste Fideles\n${expectedTicketLink}`.length;
     const subjectTemplate = "Update: {eventTitle}";
     const expectedSubjectLength = "Update: Winter Concert".length;
 

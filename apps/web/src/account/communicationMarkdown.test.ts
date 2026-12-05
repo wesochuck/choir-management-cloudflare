@@ -369,7 +369,11 @@ describe("renderCommunicationMarkdownPreview", () => {
       rsvpFollowUpLeadHours: null,
       rsvpFollowUpMode: "inherit",
       rsvpSelfServiceOpen: true,
-      setList: [{ title: "Adeste Fideles" }, { title: "Hark The Herald Angels Sing" }],
+      setList: [
+        { title: "Adeste Fideles" },
+        { title: "No Announcements", type: "intermission" },
+        { title: "Hark The Herald Angels Sing" },
+      ],
       setListApproved: false,
       setListDefaultTransitionSeconds: 0,
       startsAt: futureIsoDate({ days: 10 }),
@@ -386,14 +390,14 @@ describe("renderCommunicationMarkdownPreview", () => {
       communicationPreviewValues(eventWithSetList, "America/New_York"),
     );
     expect(populatedHtml).toContain(
-      "<ul><li>Adeste Fideles</li><li>Hark The Herald Angels Sing</li></ul>",
+      "<p><strong>1.</strong> Adeste Fideles</p><p>— <em>No Announcements</em></p><p><strong>2.</strong> Hark The Herald Angels Sing</p>",
     );
 
     const emptyHtml = renderCommunicationMarkdownPreview(
       "### Set list\n\n{setlist}",
       communicationPreviewValues({ ...eventWithSetList, setList: [] }, "America/New_York"),
     );
-    expect(emptyHtml).toContain("<ul><li>Set list not published</li></ul>");
+    expect(emptyHtml).toContain("<p>Set list not published</p>");
 
     const parentPerformance: OrganizationEvent = {
       ...eventWithSetList,
@@ -418,7 +422,9 @@ describe("renderCommunicationMarkdownPreview", () => {
         events: [parentPerformance, linkedRehearsalNoSetList],
       }),
     );
-    expect(inheritedHtml).toContain("<ul><li>Parent Song 1</li><li>Parent Song 2</li></ul>");
+    expect(inheritedHtml).toContain(
+      "<p><strong>1.</strong> Parent Song 1</p><p><strong>2.</strong> Parent Song 2</p>",
+    );
 
     const rehearsalWithOwnPublished: OrganizationEvent = {
       ...linkedRehearsalNoSetList,
@@ -431,7 +437,7 @@ describe("renderCommunicationMarkdownPreview", () => {
         events: [parentPerformance, rehearsalWithOwnPublished],
       }),
     );
-    expect(ownSetListHtml).toContain("<ul><li>Rehearsal Piece</li></ul>");
+    expect(ownSetListHtml).toContain("<p><strong>1.</strong> Rehearsal Piece</p>");
     expect(ownSetListHtml).not.toContain("Parent Song 1");
   });
 

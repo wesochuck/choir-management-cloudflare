@@ -534,10 +534,9 @@ describe("Event reminder rendered Communications history (#172)", () => {
     expect(sentEmails[0]?.html).toContain(expectedEventDate);
     expect(sentEmails[0]?.text).toContain(expectedEventDate);
     expect(sentEmails[0]?.text).not.toContain("{eventDate}");
-    expect(sentEmails[0]?.html).toContain("<li");
-    expect(sentEmails[0]?.html).toContain("Adeste Fideles</li>");
-    expect(sentEmails[0]?.html).toContain("God Rest You Merry, Gentlemen</li>");
-    expect(sentEmails[0]?.text).toContain("- Adeste Fideles\n- God Rest You Merry, Gentlemen");
+    expect(sentEmails[0]?.html).toContain(">1.</strong> Adeste Fideles");
+    expect(sentEmails[0]?.html).toContain(">2.</strong> God Rest You Merry, Gentlemen");
+    expect(sentEmails[0]?.text).toContain("1. Adeste Fideles\n2. God Rest You Merry, Gentlemen");
     expect(sentEmails[0]?.text).not.toContain("{setlist}");
   });
 
@@ -571,7 +570,11 @@ describe("Event reminder rendered Communications history (#172)", () => {
          ) VALUES (?, 'Spring Gala', 'Performance', ?, '18:30', 'Main Hall', '', ?, 1, 0, 0, ?, ?)`,
         parentPerformanceId,
         parentStartsAt,
-        JSON.stringify([{ title: "Gala Opener" }, { title: "Gala Finale" }]),
+        JSON.stringify([
+          { title: "Gala Opener", type: "song" },
+          { title: "No Announcements", type: "intermission" },
+          { title: "Gala Finale", type: "song" },
+        ]),
         now,
         now,
       );
@@ -677,7 +680,7 @@ describe("Event reminder rendered Communications history (#172)", () => {
       explicitAcks: [`delivery-${jobId}`],
     });
     expect(sentEmails).toHaveLength(1);
-    expect(sentEmails[0]?.text).toContain("- Gala Opener\n- Gala Finale");
+    expect(sentEmails[0]?.text).toContain("1. Gala Opener\n— No Announcements\n2. Gala Finale");
     expect(sentEmails[0]?.text).not.toContain("Set list not published");
   });
 

@@ -754,6 +754,7 @@ export function MessageComposer({
         eventPromotion={eventPromotion}
         expanded={recipientsExpanded}
         idPrefix={idPrefix}
+        nowMs={nowMs}
         onChannelChange={onChannelChange}
         onToggleExpanded={onToggleRecipientsExpanded}
         onUpdateAudience={onUpdateAudience}

@@ -213,20 +213,21 @@ describe("Organization communications", () => {
     ).toContain("retry");
   });
 
-  it("formats communication set lists as Markdown bullet items with empty fallback", () => {
+  it("formats communication set lists with numbered songs, unnumbered intermissions, and empty fallback", () => {
     expect(
       formatCommunicationSetList([
-        { title: " Adeste Fideles " },
+        { title: " Adeste Fideles ", type: "song" },
         { title: "" },
         { title: 123 },
+        { title: "No Announcements", type: "intermission" },
         { title: "God Rest You Merry, Gentlemen" },
       ]),
-    ).toBe("- Adeste Fideles\n- God Rest You Merry, Gentlemen");
+    ).toBe("**1.** Adeste Fideles\n— *No Announcements*\n**2.** God Rest You Merry, Gentlemen");
 
-    expect(formatCommunicationSetList([])).toBe("- Set list not published");
-    expect(formatCommunicationSetList(null)).toBe("- Set list not published");
-    expect(formatCommunicationSetList(undefined)).toBe("- Set list not published");
-    expect(formatCommunicationSetList([{ title: "   " }])).toBe("- Set list not published");
+    expect(formatCommunicationSetList([])).toBe("Set list not published");
+    expect(formatCommunicationSetList(null)).toBe("Set list not published");
+    expect(formatCommunicationSetList(undefined)).toBe("Set list not published");
+    expect(formatCommunicationSetList([{ title: "   " }])).toBe("Set list not published");
     expect(formatCommunicationSetList([], "")).toBe("");
   });
 

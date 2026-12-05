@@ -94,6 +94,7 @@ export function communicationReach(
 
 export interface CommunicationSetListItemLike {
   readonly title?: unknown;
+  readonly type?: unknown;
 }
 
 export interface CommunicationSetListEventLike {
@@ -146,12 +147,20 @@ export function resolveCommunicationSetList(
 
 export function formatCommunicationSetList(
   items: readonly CommunicationSetListItemLike[] | null | undefined,
-  emptyFallback = "- Set list not published",
+  emptyFallback = "Set list not published",
 ): string {
-  const lines = (items ?? [])
-    .map((item) => (typeof item.title === "string" ? item.title.trim() : ""))
-    .filter(Boolean)
-    .map((title) => `- ${title}`);
+  let songNumber = 0;
+  const lines: string[] = [];
+  for (const item of items ?? []) {
+    const title = typeof item.title === "string" ? item.title.trim() : "";
+    if (!title) continue;
+    if (item.type === "intermission") {
+      lines.push(`— *${title}*`);
+    } else {
+      songNumber += 1;
+      lines.push(`**${String(songNumber)}.** ${title}`);
+    }
+  }
   return lines.length > 0 ? lines.join("\n") : emptyFallback;
 }
 

@@ -93,13 +93,16 @@ export function readMessage(storage: DurableObjectStorage, messageId: string) {
   return row ? parseMessage(row) : null;
 }
 
-function parseSetListItems(value: string | null): readonly { readonly title?: unknown }[] {
+function parseSetListItems(
+  value: string | null,
+): readonly { readonly title?: unknown; readonly type?: unknown }[] {
   if (!value) return [];
   try {
     const parsed: unknown = JSON.parse(value);
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
-      (item): item is { readonly title?: unknown } => typeof item === "object" && item !== null,
+      (item): item is { readonly title?: unknown; readonly type?: unknown } =>
+        typeof item === "object" && item !== null,
     );
   } catch {
     return [];
