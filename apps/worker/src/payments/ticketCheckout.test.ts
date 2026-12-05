@@ -41,7 +41,24 @@ describe("ticket checkout provider boundary", () => {
     ).toBe("stripe");
   });
 
-  it("passes the authoritative discounted subtotal and fee to Stripe", () => {
+  it("passes the authoritative discounted subtotal, quantity, unit price, and fee to Stripe", () => {
+    expect(
+      ticketCheckoutLineItems({
+        discountedSubtotalCents: 5_000,
+        feeCents: 185,
+        productName: "Concert ticket",
+        quantity: 5,
+      }),
+    ).toEqual([
+      { productName: "Concert ticket", quantity: 5, unitAmountCents: 1_000 },
+      {
+        productName: "Processing fee",
+        productDescription: "Covers payment processing costs",
+        quantity: 1,
+        unitAmountCents: 185,
+      },
+    ]);
+
     expect(
       ticketCheckoutLineItems({
         discountedSubtotalCents: 1_600,

@@ -448,5 +448,59 @@ describe("ticketing rules", () => {
         },
       ]);
     });
+
+    it("rounds percentage discounts per ticket so discounted subtotals always divide evenly by quantity for Stripe line items", () => {
+      // 15% of 1050 cents = 157.5 cents -> 157 cents off per ticket -> 893 cents/ticket * 3 = 2679 cents
+      const quote = ticketOrderQuote({
+        discountType: "percentage",
+        discountValue: 15,
+        quantity: 3,
+        unitPriceCents: 1_050,
+      });
+      expect(quote.discountAmountCents).toBe(471);
+      expect(quote.discountedSubtotalCents).toBe(2_679);
+      expect(quote.discountedSubtotalCents % quote.quantity).toBe(0);
+
+      const lineItems = ticketCheckoutLineItems({
+        discountedSubtotalCents: quote.discountedSubtotalCents,
+        feeCents: quote.feeCents,
+        productName: "Spring Concert ticket",
+        quantity: quote.quantity,
+      });
+      expect(lineItems[0]).toEqual({
+        productName: "Spring Concert ticket",
+        quantity: 3,
+        unitAmountCents: 893,
+      });
+
+      // Free multi-ticket order with donation preserves ticket quantity
+      const freeMulti = ticketCheckoutLineItems({
+        discountedSubtotalCents: 0,
+        donationAmountCents: 1_000,
+        feeCents: 0,
+        productName: "Spring Concert ticket",
+        quantity: 4,
+      });
+      expect(freeMulti[0]).toEqual({
+        productName: "Spring Concert ticket (Free)",
+        quantity: 4,
+        unitAmountCents: 0,
+      });
+
+      // Defensive fallback when a caller passes a non-divisible subtotal directly
+      const unevenFallback = ticketCheckoutLineItems({
+        discountedSubtotalCents: 2_500,
+        feeCents: 0,
+        productName: "Spring Concert ticket",
+        quantity: 3,
+      });
+      expect(unevenFallback).toEqual([
+        {
+          productName: "Spring Concert ticket (3 tickets)",
+          quantity: 1,
+          unitAmountCents: 2_500,
+        },
+      ]);
+    });
   });
 });

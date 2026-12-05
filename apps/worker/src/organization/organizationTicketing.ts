@@ -377,6 +377,7 @@ export async function createPublicTicketCheckout(
       productName: pendingPurchase.bundleId
         ? `${pendingPurchase.bundleTitle} tickets`
         : `${pendingPurchase.eventTitle} ticket`,
+      quantity: pendingPurchase.quantity,
     });
     let stripeSession: { readonly id: string; readonly url: string };
     try {

@@ -59,10 +59,11 @@ export function ticketOrderQuote(
   settings: TransactionFeeSettings = defaultTransactionFeeSettings,
 ): TicketOrderQuote {
   const originalSubtotalCents = input.unitPriceCents * input.quantity;
-  const rawDiscountCents =
+  const unitDiscountCents =
     input.discountType === "percentage"
-      ? Math.round((originalSubtotalCents * input.discountValue) / 100)
-      : Math.min(input.unitPriceCents, input.discountValue) * input.quantity;
+      ? Math.floor((input.unitPriceCents * input.discountValue) / 100)
+      : Math.min(input.unitPriceCents, input.discountValue);
+  const rawDiscountCents = unitDiscountCents * input.quantity;
   const discountAmountCents = Math.min(originalSubtotalCents, Math.max(0, rawDiscountCents));
   const discountedSubtotalCents = Math.max(0, originalSubtotalCents - discountAmountCents);
   const donationAmountCents = Math.max(0, Math.trunc(input.donationAmountCents ?? 0));
@@ -254,6 +255,7 @@ export interface TicketCheckoutLineItemsInput {
   readonly donationProductName?: string;
   readonly feeCents: number;
   readonly productName: string;
+  readonly quantity?: number;
 }
 
 export function ticketCheckoutLineItems({
@@ -262,23 +264,33 @@ export function ticketCheckoutLineItems({
   donationProductName,
   feeCents,
   productName,
+  quantity = 1,
 }: TicketCheckoutLineItemsInput): readonly {
   readonly productName: string;
   readonly productDescription?: string;
   readonly quantity: number;
   readonly unitAmountCents: number;
 }[] {
+  const resolvedQuantity = Number.isInteger(quantity) && quantity > 0 ? quantity : 1;
   const lineItems = [];
   if (discountedSubtotalCents > 0) {
-    lineItems.push({
-      productName,
-      quantity: 1,
-      unitAmountCents: discountedSubtotalCents,
-    });
+    if (discountedSubtotalCents % resolvedQuantity === 0) {
+      lineItems.push({
+        productName,
+        quantity: resolvedQuantity,
+        unitAmountCents: discountedSubtotalCents / resolvedQuantity,
+      });
+    } else {
+      lineItems.push({
+        productName: `${productName} (${String(resolvedQuantity)} tickets)`,
+        quantity: 1,
+        unitAmountCents: discountedSubtotalCents,
+      });
+    }
   } else if (donationAmountCents > 0) {
     lineItems.push({
       productName: `${productName} (Free)`,
-      quantity: 1,
+      quantity: resolvedQuantity,
       unitAmountCents: 0,
     });
   }
