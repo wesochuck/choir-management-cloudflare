@@ -242,7 +242,7 @@ describe("Organization branding and public logo endpoint", () => {
     const legacyHtmlRes = await exports.default.fetch(api("alpha.localhost", "/api/public/logo"));
     expect(legacyHtmlRes.status).toBe(404);
 
-    // Even if a legacy row points to a valid PNG without logo_verified_content_type, refuse it.
+    // A legacy row pointing to a genuine PNG without logo_verified_content_type is verified by magic bytes at read time and backfilled.
     await uploadFile(LOGO_FILE_ID, "legacy.png", "image/png", pngBytes);
     await runInDurableObject<OrganizationStore, null>(alphaStub, (_instance, state) => {
       state.storage.sql.exec(
@@ -251,10 +251,15 @@ describe("Organization branding and public logo endpoint", () => {
       );
       return null;
     });
-    const legacyUnverifiedPngRes = await exports.default.fetch(
+    const legacyValidPngRes = await exports.default.fetch(
       api("alpha.localhost", "/api/public/logo"),
     );
-    expect(legacyUnverifiedPngRes.status).toBe(404);
+    expect(legacyValidPngRes.status).toBe(200);
+    expect(legacyValidPngRes.headers.get("content-type")).toBe("image/png");
+    expect(legacyValidPngRes.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(new Uint8Array(await legacyValidPngRes.arrayBuffer())).toEqual(pngBytes);
+    const backfilledRef = await alphaStub.readVerifiedOrganizationLogo("organization-alpha");
+    expect(backfilledRef.logoVerifiedContentType).toBe("image/png");
 
     // Even if logo_verified_content_type were forged to image/png for mislabeled HTML bytes, read-time sniff refuses it.
     await runInDurableObject<OrganizationStore, null>(alphaStub, (_instance, state) => {

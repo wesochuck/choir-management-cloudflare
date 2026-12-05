@@ -153,7 +153,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     try {
       const stub = organizationStoreStub(context.env, resolved.value.organizationId);
       const logoRef = await stub.readVerifiedOrganizationLogo(resolved.value.organizationId);
-      if (!logoRef.logoFileId || !logoRef.logoVerifiedContentType) {
+      if (!logoRef.logoFileId) {
         return context.json(
           {
             code: "not_found",
@@ -178,6 +178,13 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
           } satisfies ProblemDetails,
           404,
         );
+      }
+      if (!logoRef.logoVerifiedContentType) {
+        await stub.backfillVerifiedOrganizationLogo({
+          logoFileId: logoRef.logoFileId,
+          logoVerifiedContentType: logo.verifiedContentType,
+          organizationId: resolved.value.organizationId,
+        });
       }
       context.header("etag", logo.etag);
       context.header("vary", "Host");

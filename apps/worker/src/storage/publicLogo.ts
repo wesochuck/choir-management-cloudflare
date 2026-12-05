@@ -51,16 +51,22 @@ export async function readVerifiedLogoImage(
   logoFileId: string,
   expectedVerifiedContentType: string | null | undefined,
 ): Promise<VerifiedLogoImage | null> {
-  if (!isVerifiedPublicLogoMimeType(expectedVerifiedContentType)) {
+  if (
+    expectedVerifiedContentType !== null &&
+    expectedVerifiedContentType !== undefined &&
+    !isVerifiedPublicLogoMimeType(expectedVerifiedContentType)
+  ) {
     return null;
   }
   const file = await readPrivateOrganizationFile(env, organizationId, logoFileId);
   if (!file) {
     return null;
   }
+  const targetContentType = expectedVerifiedContentType ?? file.metadata.contentType;
   if (
     file.metadata.sizeBytes > MAX_PUBLIC_LOGO_BYTES ||
-    file.metadata.contentType !== expectedVerifiedContentType
+    !isVerifiedPublicLogoMimeType(targetContentType) ||
+    file.metadata.contentType !== targetContentType
   ) {
     await file.object.body.cancel().catch(() => undefined);
     return null;
@@ -70,12 +76,12 @@ export async function readVerifiedLogoImage(
     return null;
   }
   const sniffed = sniffPublicLogoMimeType(new Uint8Array(bytes.slice(0, 16)));
-  if (sniffed !== expectedVerifiedContentType) {
+  if (sniffed !== targetContentType) {
     return null;
   }
   return {
     bytes,
     etag: file.object.httpEtag,
-    verifiedContentType: expectedVerifiedContentType,
+    verifiedContentType: sniffed,
   };
 }

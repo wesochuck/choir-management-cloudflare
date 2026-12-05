@@ -183,7 +183,7 @@ import {
   schedulePaymentFeeReconciliationInStore,
 } from "./feeReconciliation";
 import { runOrganizationAlarm, wakeOrganizationAlarm } from "./scheduler";
-import { readVerifiedLogoFromStore } from "./brandingStore";
+import { backfillVerifiedLogoInStore, readVerifiedLogoFromStore } from "./brandingStore";
 import { clearUnsuccessfulEventReminderMarkers } from "./schedulingStore";
 import { canMemberReadPrivateFileFromStore } from "./organizationStore/files";
 import {
@@ -298,6 +298,10 @@ export class OrganizationStore extends DurableObject {
 
   readVerifiedOrganizationLogo(organizationId: string) {
     return readVerifiedLogoFromStore(this.ctx.storage, organizationId);
+  }
+
+  backfillVerifiedOrganizationLogo(input: Parameters<typeof backfillVerifiedLogoInStore>[1]): void {
+    backfillVerifiedLogoInStore(this.ctx.storage, input);
   }
 
   reservePendingSponsorArtwork(input: Parameters<typeof reservePendingSponsorArtworkInStore>[1]) {

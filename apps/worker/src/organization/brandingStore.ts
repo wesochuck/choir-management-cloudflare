@@ -39,6 +39,27 @@ export function readVerifiedLogoFromStore(
   };
 }
 
+export function backfillVerifiedLogoInStore(
+  storage: DurableObjectStorage,
+  input: {
+    readonly logoFileId: string;
+    readonly logoVerifiedContentType: string;
+    readonly organizationId: string;
+  },
+): void {
+  const parsedMime = verifiedLogoMimeSchema.safeParse(input.logoVerifiedContentType);
+  if (!parsedMime.success) return;
+  storage.sql.exec(
+    `UPDATE organization_metadata
+     SET logo_verified_content_type = ?, updated_at = ?
+     WHERE organization_id = ? AND logo_file_id = ? AND logo_verified_content_type IS NULL`,
+    parsedMime.data,
+    new Date().toISOString(),
+    input.organizationId,
+    input.logoFileId,
+  );
+}
+
 export function readBrandingFromStore(
   storage: DurableObjectStorage,
   organizationId: string | null,
