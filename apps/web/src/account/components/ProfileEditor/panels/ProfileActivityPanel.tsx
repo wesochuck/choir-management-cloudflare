@@ -44,6 +44,8 @@ function kindLabel(kind: OrganizationProfileActivityKind): string {
       return "Attendance";
     case "dues_payment":
       return "Dues";
+    case "email_delivery":
+      return "Email";
     case "poll_response":
       return "Poll";
     case "portal_joined":

@@ -606,8 +606,8 @@ export function MusicCatalogView({
                           </small>
                         ) : null}
                       </label>
-                      <label className="field music-field--wide">
-                        Genres
+                      <div className="field music-field--wide">
+                        <span>Genres</span>
                         <MusicGenrePicker
                           availableGenres={availableGenres}
                           selected={uniqueLabels(genresInput)}
@@ -615,7 +615,7 @@ export function MusicCatalogView({
                             setGenresInput(genres.join(", "));
                           }}
                         />
-                      </label>
+                      </div>
                       <label className="field music-field--wide">
                         Parent work
                         <select

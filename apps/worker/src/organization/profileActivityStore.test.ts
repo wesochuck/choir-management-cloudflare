@@ -155,9 +155,19 @@ describe("readProfileActivityFromStore", () => {
       );
 
       storage.sql.exec(
+        `INSERT INTO communication_messages
+          (id, channel, status, subject, content_markdown, audience_json, reach_json, created_by, created_at, updated_at, sent_at)
+         VALUES
+           ('msg-1', 'Email', 'Sent', 'Weekly Rehearsal Update', 'See you Tuesday.', '{}', '{}', 'user-admin', '2026-06-11T14:58:00.000Z', '2026-06-11T15:00:00.000Z', '2026-06-11T15:00:00.000Z'),
+           ('msg-2', 'Email', 'Sent', 'Reminder: Spring Concert', 'Reminder body.', '{}', '{}', 'system:scheduler', '2026-06-11T16:00:00.000Z', '2026-06-11T16:01:00.000Z', '2026-06-11T16:01:00.000Z')`,
+      );
+      storage.sql.exec(
         `INSERT INTO communication_deliveries
           (id, message_id, profile_id, recipient_name, channel, destination, status, attempts, provider_status, provider_event_at, last_attempt_at, created_at, updated_at)
-         VALUES ('del-1', 'msg-1', ?, 'John Long', 'email', 'john@example.test', 'sent', 1, 'delivered', '2026-06-11T15:00:00.000Z', '2026-06-11T14:59:00.000Z', '2026-06-11T14:59:00.000Z', '2026-06-11T15:00:00.000Z')`,
+         VALUES
+           ('del-1', 'msg-1', ?, 'John Long', 'email', 'john@example.test', 'sent', 1, 'delivered', '2026-06-11T15:00:00.000Z', '2026-06-11T14:59:00.000Z', '2026-06-11T14:59:00.000Z', '2026-06-11T15:00:00.000Z'),
+           ('del-2', 'msg-2', ?, 'John Long', 'email', 'john@example.test', 'sent', 1, 'accepted', NULL, '2026-06-11T16:01:00.000Z', '2026-06-11T16:00:00.000Z', '2026-06-11T16:01:00.000Z')`,
+        profileId,
         profileId,
       );
 
@@ -187,7 +197,7 @@ describe("readProfileActivityFromStore", () => {
         bounceReason: "",
         doNotEmail: false,
         lastBounceAt: null,
-        lastDeliveredAt: "2026-06-11T15:00:00.000Z",
+        lastDeliveredAt: "2026-06-11T16:01:00.000Z",
         providerEmailSuppressed: false,
       });
       expect(result.data.lastPollResponseAt).toBe("2026-06-07T16:30:00.000Z");
@@ -196,10 +206,54 @@ describe("readProfileActivityFromStore", () => {
         "attendance",
         "attendance",
         "dues_payment",
+        "email_delivery",
+        "email_delivery",
         "poll_response",
         "rsvp_change",
         "status_change",
       ]);
+
+      const emailEntries = result.data.timeline.filter((item) => item.kind === "email_delivery");
+      expect(emailEntries).toEqual([
+        {
+          actorId: "system:scheduler",
+          actorType: "system",
+          automatic: true,
+          detail: "Sent to john@example.test",
+          id: "email:del-2",
+          kind: "email_delivery",
+          occurredAt: "2026-06-11T16:01:00.000Z",
+          title: "Reminder: Spring Concert",
+        },
+        {
+          actorId: "user-admin",
+          actorType: "administrator",
+          automatic: false,
+          detail: "Delivered to john@example.test",
+          id: "email:del-1",
+          kind: "email_delivery",
+          occurredAt: "2026-06-11T15:00:00.000Z",
+          title: "Weekly Rehearsal Update",
+        },
+      ]);
+
+      // Verify idx_communication_deliveries_profile backs per-profile email lookups.
+      const emailPlanDetails = readExplainPlanDetails(
+        db,
+        `EXPLAIN QUERY PLAN
+         SELECT d.id, d.status, d.destination
+         FROM communication_deliveries d
+         LEFT JOIN communication_messages m ON m.id = d.message_id
+         WHERE d.profile_id = ?
+           AND d.channel = 'email'
+           AND d.status IN ('sent', 'failed')
+         ORDER BY COALESCE(d.provider_event_at, d.last_attempt_at, d.updated_at) DESC, d.id DESC
+         LIMIT 20`,
+        profileId,
+      );
+      expect(
+        emailPlanDetails.some((detail) => detail.includes("idx_communication_deliveries_profile")),
+      ).toBe(true);
 
       // Verify idx_poll_responses_profile backs per-profile poll lookups without full table scan.
       const planDetails = readExplainPlanDetails(

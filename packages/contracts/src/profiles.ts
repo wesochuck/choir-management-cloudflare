@@ -230,6 +230,7 @@ export const organizationProfileEmailHealthSchema = z.object({
 export const organizationProfileActivityKindSchema = z.enum([
   "attendance",
   "dues_payment",
+  "email_delivery",
   "poll_response",
   "portal_joined",
   "profile_created",

@@ -27,7 +27,13 @@ export interface ProfileActivityStoreTimelineEntry {
   readonly automatic: boolean;
   readonly detail: string;
   readonly id: string;
-  readonly kind: "attendance" | "dues_payment" | "poll_response" | "rsvp_change" | "status_change";
+  readonly kind:
+    | "attendance"
+    | "dues_payment"
+    | "email_delivery"
+    | "poll_response"
+    | "rsvp_change"
+    | "status_change";
   readonly occurredAt: string;
   readonly title: string;
 }
@@ -407,6 +413,102 @@ function readDuesTimeline(
   });
 }
 
+function formatEmailDeliveryStatus(row: {
+  readonly failureDetail: string;
+  readonly providerReason: string;
+  readonly providerStatus: string | null;
+  readonly status: string;
+}): { readonly label: string; readonly reason: string } {
+  if (row.providerStatus === "bounced") {
+    return { label: "Bounced", reason: row.providerReason || row.failureDetail };
+  }
+  if (row.providerStatus === "complained") {
+    return { label: "Spam complaint", reason: row.providerReason || row.failureDetail };
+  }
+  if (
+    row.providerStatus === "rejected" ||
+    row.providerStatus === "failed" ||
+    row.status === "failed"
+  ) {
+    return { label: "Failed", reason: row.providerReason || row.failureDetail };
+  }
+  if (row.providerStatus === "deferred") {
+    return { label: "Deferred", reason: row.providerReason || row.failureDetail };
+  }
+  if (row.providerStatus === "delivered") {
+    return { label: "Delivered", reason: "" };
+  }
+  return { label: "Sent", reason: "" };
+}
+
+function readEmailDeliveryTimeline(
+  storage: ProfileActivitySqlStorage,
+  profileId: string,
+): readonly ProfileActivityStoreTimelineEntry[] {
+  const rows = storage.sql
+    .exec<{
+      readonly [column: string]: SqlStorageValue;
+      readonly createdBy: string | null;
+      readonly destination: string;
+      readonly failureDetail: string;
+      readonly id: string;
+      readonly isAutomatic: number;
+      readonly occurredAt: string;
+      readonly providerReason: string;
+      readonly providerStatus: string | null;
+      readonly status: string;
+      readonly subject: string | null;
+    }>(
+      `SELECT d.id,
+        d.status,
+        d.destination,
+        d.failure_detail AS failureDetail,
+        d.provider_status AS providerStatus,
+        d.provider_reason AS providerReason,
+        COALESCE(d.provider_event_at, d.last_attempt_at, d.updated_at) AS occurredAt,
+        m.subject,
+        m.created_by AS createdBy,
+        CASE
+          WHEN m.automation_json IS NOT NULL OR m.created_by = 'system:scheduler' THEN 1
+          ELSE 0
+        END AS isAutomatic
+       FROM communication_deliveries d
+       LEFT JOIN communication_messages m ON m.id = d.message_id
+       WHERE d.profile_id = ?
+         AND d.channel = 'email'
+         AND d.status IN ('sent', 'failed')
+       ORDER BY COALESCE(d.provider_event_at, d.last_attempt_at, d.updated_at) DESC, d.id DESC
+       LIMIT 20`,
+      profileId,
+    )
+    .toArray();
+
+  return rows.flatMap((row) => {
+    const occurredAt = normalizeIsoTimestamp(row.occurredAt);
+    if (!occurredAt) return [];
+    const { label, reason } = formatEmailDeliveryStatus(row);
+    const trimmedSubject = row.subject?.trim();
+    const title = (
+      trimmedSubject && trimmedSubject.length > 0 ? trimmedSubject : "(no subject)"
+    ).slice(0, 500);
+    const baseDetail = row.destination ? `${label} to ${row.destination}` : label;
+    const detail = (reason ? `${baseDetail} · ${reason}` : baseDetail).slice(0, 1_000);
+    const automatic = row.isAutomatic === 1;
+    return [
+      {
+        actorId: row.createdBy ?? "",
+        actorType: automatic ? "system" : "administrator",
+        automatic,
+        detail,
+        id: `email:${row.id}`,
+        kind: "email_delivery" as const,
+        occurredAt,
+        title,
+      },
+    ];
+  });
+}
+
 export function readProfileActivityFromStore(
   storage: ProfileActivitySqlStorage,
   input: ReadProfileActivityInput,
@@ -503,6 +605,7 @@ export function readProfileActivityFromStore(
         ...readStatusTimeline(storage, profileId),
         ...pollTimeline.entries,
         ...readDuesTimeline(storage, profileId),
+        ...readEmailDeliveryTimeline(storage, profileId),
       ],
     },
     ok: true,

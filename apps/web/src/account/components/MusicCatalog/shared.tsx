@@ -81,6 +81,7 @@ export function MusicGenrePicker({
   readonly summaryLabel?: string;
 }) {
   const pickerRef = useRef<HTMLDetailsElement>(null);
+  const filterInputRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
   const [newGenre, setNewGenre] = useState("");
   const options = uniqueGenreLabels([...availableGenres, ...selected]);
@@ -134,6 +135,10 @@ export function MusicGenrePicker({
       onToggle={(event) => {
         if (disabled) {
           event.currentTarget.open = false;
+          return;
+        }
+        if (event.currentTarget.open && document.activeElement !== filterInputRef.current) {
+          filterInputRef.current?.focus();
         }
       }}
     >
@@ -143,6 +148,13 @@ export function MusicGenrePicker({
         onClick={(event) => {
           if (disabled) {
             event.preventDefault();
+            return;
+          }
+          const picker = pickerRef.current;
+          if (picker && !picker.open) {
+            event.preventDefault();
+            picker.open = true;
+            filterInputRef.current?.focus();
           }
         }}
         onKeyDown={handleSummaryKeyDown}
@@ -193,6 +205,7 @@ export function MusicGenrePicker({
           aria-label="Filter genres"
           disabled={disabled}
           placeholder="Filter…"
+          ref={filterInputRef}
           type="search"
           value={search}
           onChange={(event) => {
@@ -292,6 +305,7 @@ export function MusicGenreFilter({
 }) {
   const filterRef = useRef<HTMLDetailsElement>(null);
   const summaryRef = useRef<HTMLElement>(null);
+  const filterInputRef = useRef<HTMLInputElement>(null);
   const visibleGenres = genres.filter((genre) => genreKey(genre).includes(genreKey(search)));
 
   const [isOpen, setIsOpen] = useState(false);
@@ -325,10 +339,26 @@ export function MusicGenreFilter({
       className="music-genre-filter"
       ref={filterRef}
       onToggle={(event) => {
-        setIsOpen(event.currentTarget.open);
+        const nextOpen = event.currentTarget.open;
+        setIsOpen(nextOpen);
+        if (nextOpen && document.activeElement !== filterInputRef.current) {
+          filterInputRef.current?.focus();
+        }
       }}
     >
-      <summary ref={summaryRef} aria-expanded={isOpen}>
+      <summary
+        ref={summaryRef}
+        aria-expanded={isOpen}
+        onClick={(event) => {
+          const filter = filterRef.current;
+          if (filter && !filter.open) {
+            event.preventDefault();
+            filter.open = true;
+            setIsOpen(true);
+            filterInputRef.current?.focus();
+          }
+        }}
+      >
         Genres
         <span className="music-genre-filter__summary-count">
           {showUncategorized
@@ -378,6 +408,7 @@ export function MusicGenreFilter({
         <input
           aria-label="Filter genres"
           placeholder="Filter genres…"
+          ref={filterInputRef}
           type="search"
           value={search}
           onChange={(event) => {

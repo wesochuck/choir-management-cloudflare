@@ -48,6 +48,14 @@ const linkedActivityData: OrganizationProfileActivityResponse = {
   requestId: "33333333-3333-4333-8333-333333333333",
   timeline: [
     {
+      actorType: "administrator",
+      detail: "Delivered to john@example.test",
+      id: "email:del-1",
+      kind: "email_delivery",
+      occurredAt: "2026-06-11T15:00:00.000Z",
+      title: "Weekly Rehearsal Update",
+    },
+    {
       actorType: "member",
       detail: "Pending → Yes · Confirmed",
       id: "rsvp:1",
@@ -88,7 +96,11 @@ describe("ProfileActivityPanel", () => {
     expect(screen.getByText("Joined via invite link")).toBeInTheDocument();
     expect(screen.getByText(/Dress Rehearsal/)).toBeInTheDocument();
     expect(screen.getByText("5 present · 1 absent")).toBeInTheDocument();
-    expect(screen.getByText("2 events")).toBeInTheDocument();
+    expect(screen.getByText("3 events")).toBeInTheDocument();
+    expect(screen.getByText("Email")).toBeInTheDocument();
+    expect(screen.getByText("Weekly Rehearsal Update")).toBeInTheDocument();
+    expect(screen.getByText("Delivered to john@example.test")).toBeInTheDocument();
+    expect(screen.getByText("By administrator")).toBeInTheDocument();
     expect(screen.getByText("RSVP updated for Spring Concert")).toBeInTheDocument();
     expect(screen.getByText("By member")).toBeInTheDocument();
     expect(screen.getByText("Automatic")).toBeInTheDocument();
