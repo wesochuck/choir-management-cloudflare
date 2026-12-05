@@ -78,6 +78,7 @@ function renderBulletinContentWithLinks(
         contentWithLinks,
         formatUpcomingPerformancesList(upcoming.performances, {
           allowRelativeLinks: true,
+          includeInternalNotes: includeUnpublished,
           timezone: upcoming.timezone,
         }),
       );

@@ -196,4 +196,60 @@ describe("upcomingPerformances domain logic", () => {
       UPCOMING_PERFORMANCES_EMPTY_FALLBACK,
     );
   });
+
+  it("includes sanitized internal notes only when includeInternalNotes is enabled and details are non-empty", () => {
+    const items = [
+      makeEvent({
+        details: "  Call time 6:00 PM.\n  Wear concert black.\r\nBring black folder.  ",
+        id: "perf-notes",
+        isTicketingEnabled: true,
+        location: "Main Hall",
+        startsAt: "2027-05-02T01:00:00.000Z",
+        ticketSlug: "spring-concert",
+        title: "Spring Concert",
+      }),
+      makeEvent({
+        details: "   \n  ",
+        id: "perf-blank",
+        location: "Side Chapel",
+        startsAt: "2027-06-02T01:00:00.000Z",
+        title: "Blank Notes Concert",
+      }),
+      makeEvent({
+        details: undefined,
+        id: "perf-none",
+        location: "Courtyard",
+        startsAt: "2027-07-02T01:00:00.000Z",
+        title: "No Notes Concert",
+      }),
+    ];
+
+    const withNotes = formatUpcomingPerformancesList(items, {
+      canonicalOrigin: "https://alpha.example.test",
+      includeInternalNotes: true,
+      timezone: "America/New_York",
+    });
+    expect(withNotes).toBe(
+      [
+        "- **Spring Concert**\n  - **Date and time:** Saturday, May 1, 2027 at 9:00 PM\n  - **Location:** Main Hall\n  - **Tickets:** [Buy tickets](https://alpha.example.test/tickets/spring-concert)\n  - **Notes:** Call time 6:00 PM. Wear concert black. Bring black folder.",
+        "- **Blank Notes Concert**\n  - **Date and time:** Tuesday, June 1, 2027 at 9:00 PM\n  - **Location:** Side Chapel",
+        "- **No Notes Concert**\n  - **Date and time:** Thursday, July 1, 2027 at 9:00 PM\n  - **Location:** Courtyard",
+      ].join("\n\n"),
+    );
+
+    const defaultOmitted = formatUpcomingPerformancesList(items, {
+      canonicalOrigin: "https://alpha.example.test",
+      timezone: "America/New_York",
+    });
+    expect(defaultOmitted).not.toContain("Call time 6:00 PM.");
+    expect(defaultOmitted).not.toContain("**Notes:**");
+
+    const explicitlyDisabled = formatUpcomingPerformancesList(items, {
+      canonicalOrigin: "https://alpha.example.test",
+      includeInternalNotes: false,
+      timezone: "America/New_York",
+    });
+    expect(explicitlyDisabled).not.toContain("Call time 6:00 PM.");
+    expect(explicitlyDisabled).not.toContain("**Notes:**");
+  });
 });

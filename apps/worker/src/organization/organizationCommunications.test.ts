@@ -142,6 +142,55 @@ describe("renderTestEmailPayload", () => {
     expect(rendered.templatedContent).not.toContain("{setlist}");
   });
 
+  it("falls back to the linked performance's published set list for rehearsals without a published set list", () => {
+    const parentPerformance = makeEvent({
+      id: "22222222-2222-4222-8222-222222222222",
+      setList: [{ title: "Concert Opener" }, { title: "Concert Finale" }],
+      setListApproved: true,
+      title: "Winter Concert",
+      type: "Performance",
+    });
+    const rehearsal = makeEvent({
+      id: "33333333-3333-4333-8333-333333333333",
+      parentPerformanceId: parentPerformance.id,
+      setList: [],
+      setListApproved: false,
+      title: "Dress Rehearsal",
+      type: "Rehearsal",
+    });
+
+    const inherited = renderTestEmailPayload({
+      baseDomain: "alpha.localhost",
+      branding: { logoFileId: null, organizationName: "Alpha Choir" },
+      contentMarkdown: "### Set list\n\n{setlist}",
+      event: rehearsal,
+      fromName: "Alpha Choir",
+      parentPerformance,
+      subject: "Rehearsal reminder: {eventTitle}",
+      timezone: "America/New_York",
+    });
+    expect(inherited.templatedContent).toContain(
+      "### Set list\n\n- Concert Opener\n- Concert Finale",
+    );
+
+    const ownPublished = renderTestEmailPayload({
+      baseDomain: "alpha.localhost",
+      branding: { logoFileId: null, organizationName: "Alpha Choir" },
+      contentMarkdown: "### Set list\n\n{setlist}",
+      event: {
+        ...rehearsal,
+        setList: [{ title: "Rehearsal Specific Piece" }],
+        setListApproved: true,
+      },
+      fromName: "Alpha Choir",
+      parentPerformance,
+      subject: "Rehearsal reminder: {eventTitle}",
+      timezone: "America/New_York",
+    });
+    expect(ownPublished.templatedContent).toContain("### Set list\n\n- Rehearsal Specific Piece");
+    expect(ownPublished.templatedContent).not.toContain("Concert Opener");
+  });
+
   it("leaves {setlist} unresolved when no event is selected", () => {
     const rendered = renderTestEmailPayload({
       baseDomain: "alpha.localhost",
@@ -329,10 +378,13 @@ function createTestEmailDeliveryEnv(
       }
       throw new Error(`Unexpected contentRpc path: ${call.path}`);
     },
-    readUpcomingPerformancesContext() {
+    readUpcomingPerformancesContext(input?: { readonly includeUnpublished?: boolean }) {
+      const includeInternalNotes = input?.includeUnpublished ?? false;
       return Promise.resolve({
+        includeInternalNotes,
         performances: [
           {
+            details: includeInternalNotes ? event.details : "",
             id: event.id,
             isTicketingEnabled: true,
             location: event.location,

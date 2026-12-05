@@ -369,6 +369,7 @@ describe("Upcoming performances communication placeholder", () => {
     expect(membersDelivered.text).toContain("Alpha Ticketed Gala");
     expect(membersDelivered.text).toContain("Alpha Symphony Hall, 100 Music Way");
     expect(membersDelivered.text).toContain(`https://alpha.localhost/tickets/${ticketPathSegment}`);
+    expect(membersDelivered.text).toContain("Internal performance notes");
     expect(membersDelivered.text).not.toContain("Alpha Canceled Concert");
     expect(membersDelivered.text).not.toContain("Alpha Past Concert");
     expect(membersDelivered.text).not.toContain("Alpha Dress Rehearsal");
@@ -387,6 +388,7 @@ describe("Upcoming performances communication placeholder", () => {
     expect(mixedDeliveredToContact.text).not.toContain("Alpha Internal Assembly");
     expect(mixedDeliveredToContact.text).toContain("Alpha Free Showcase");
     expect(mixedDeliveredToContact.text).toContain("Alpha Ticketed Gala");
+    expect(mixedDeliveredToContact.text).not.toContain("Internal performance notes");
 
     // 3. Verify member bulletins resolve {{UPCOMING_PERFORMANCES}} cleanly too
     const bulletinRes = await alphaStub.fetch(
@@ -409,6 +411,7 @@ describe("Upcoming performances communication placeholder", () => {
     if (!memberBulletin) throw new Error("Missing member bulletin");
     expect(memberBulletin.contentMarkdown).not.toContain("{{UPCOMING_PERFORMANCES}}");
     expect(memberBulletin.contentMarkdown).toContain("Alpha Internal Assembly");
+    expect(memberBulletin.contentMarkdown).toContain("Internal performance notes");
     expect(memberBulletin.contentMarkdown).toContain(
       `[Buy tickets](/tickets/${ticketPathSegment})`,
     );
@@ -566,14 +569,17 @@ describe("Upcoming performances communication placeholder", () => {
       includeUnpublished: true,
       organizationId: "organization-alpha",
     });
+    expect(memberRpc.includeInternalNotes).toBe(true);
     expect(memberRpc.performances.map((p) => p.title)).toEqual([
       "Alpha Member-Only Rehearsal Concert",
     ]);
+    expect(memberRpc.performances[0]?.details).toBe("Internal performance notes");
 
     const externalRpc = await alphaStub.readUpcomingPerformancesContext({
       includeUnpublished: false,
       organizationId: "organization-alpha",
     });
+    expect(externalRpc.includeInternalNotes).toBe(false);
     expect(externalRpc.performances).toEqual([]);
 
     await runInDurableObject<OrganizationStore, undefined>(alphaStub, async (instance) => {

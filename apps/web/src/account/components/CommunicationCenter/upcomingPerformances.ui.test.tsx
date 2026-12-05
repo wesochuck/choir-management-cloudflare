@@ -65,6 +65,7 @@ const venue: OrganizationVenue = {
 };
 
 const internalPerformance = makeEvent({
+  details: "Enter through the north gym doors.",
   id: "22222222-2222-4222-8222-222222222222",
   location: "Local School",
   publishOnWebsite: false,
@@ -73,6 +74,7 @@ const internalPerformance = makeEvent({
 });
 
 const publishedPerformance = makeEvent({
+  details: "Backstage warm-up starts at 6:15 PM.",
   id: "33333333-3333-4333-8333-333333333333",
   isTicketingEnabled: true,
   publishOnWebsite: true,
@@ -173,6 +175,7 @@ describe("Upcoming performances placeholder in MessageComposer", () => {
     const preview = screen.getByLabelText("Live formatted message preview");
     expect(preview).toHaveTextContent("Internal Outreach Concert");
     expect(preview).toHaveTextContent("Local School");
+    expect(preview).toHaveTextContent("Enter through the north gym doors.");
     expect(screen.getByRole("button", { name: "Review & send" })).toBeEnabled();
 
     // Adding Contacts excludes unpublished performance and triggers blocking conflict banner
@@ -207,6 +210,7 @@ describe("Upcoming performances placeholder in MessageComposer", () => {
     expect(preview).not.toHaveTextContent("Internal Outreach Concert");
     expect(preview).toHaveTextContent("Season Finale");
     expect(preview).toHaveTextContent("Grand Hall, 500 Concert Blvd");
+    expect(preview).not.toHaveTextContent("Backstage warm-up starts at 6:15 PM.");
     expect(within(preview).getByRole("link", { name: "Buy tickets" })).toHaveAttribute(
       "href",
       "/tickets/season-finale",

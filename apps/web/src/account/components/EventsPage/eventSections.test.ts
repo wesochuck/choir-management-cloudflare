@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { OrganizationEventRequest } from "@choir/contracts";
+import { eventDirtySections } from "./eventDirtySections";
 import {
   computeSectionErrors,
+  firstInvalidFieldId,
   firstInvalidSection,
   isSectionRequired,
   sectionFromInitialSection,
@@ -115,5 +117,33 @@ describe("event section validation", () => {
     expect(sectionFromInitialSection("promotion", "Performance")).toBe("promotion");
     expect(sectionFromInitialSection("promotion", "Other")).toBeNull();
     expect(sectionFromInitialSection("unknown", "Performance")).toBeNull();
+  });
+
+  it("attributes parent performance validation and dirty state to Basics", () => {
+    const baseline: OrganizationEventRequest = {
+      ...emptyEvent,
+      parentPerformanceId: null,
+      title: "Dress Rehearsal",
+      type: "Rehearsal",
+      venueId,
+    };
+    const invalidParent: OrganizationEventRequest = {
+      ...baseline,
+      parentPerformanceId: "33333333-3333-4333-8333-333333333333",
+    };
+
+    const errors = computeSectionErrors({
+      event: invalidParent,
+      eventStart: "2026-10-01T19:00",
+      graphicError: null,
+      state: readyState,
+    });
+    expect(errors.basics).toEqual(["The linked parent performance is no longer available."]);
+    expect(errors.schedule).toEqual([]);
+    expect(firstInvalidFieldId("basics", invalidParent)).toBe("events-page-parent");
+
+    const dirty = eventDirtySections(invalidParent, baseline);
+    expect(dirty.basics).toBe(true);
+    expect(dirty.schedule).toBe(false);
   });
 });

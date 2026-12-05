@@ -19,6 +19,7 @@ import {
   formatCommunicationEventDate,
   formatCommunicationEventLocation,
   formatCommunicationSetList,
+  resolveCommunicationSetList,
   ticketSalesPath,
   type UpcomingPerformanceListItem,
 } from "@choir/domain";
@@ -92,16 +93,16 @@ export function readMessage(storage: DurableObjectStorage, messageId: string) {
   return row ? parseMessage(row) : null;
 }
 
-function setListTitles(value: string): string {
+function parseSetListItems(value: string | null): readonly { readonly title?: unknown }[] {
+  if (!value) return [];
   try {
     const parsed: unknown = JSON.parse(value);
-    if (!Array.isArray(parsed)) return formatCommunicationSetList([]);
-    const items = parsed.filter(
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
       (item): item is { readonly title?: unknown } => typeof item === "object" && item !== null,
     );
-    return formatCommunicationSetList(items);
   } catch {
-    return formatCommunicationSetList([]);
+    return [];
   }
 }
 
@@ -110,6 +111,7 @@ export function queryUpcomingPerformancesForCommunication(
   includeUnpublished: boolean,
   nowMs = Date.now(),
 ): {
+  readonly includeInternalNotes: boolean;
   readonly performances: readonly UpcomingPerformanceListItem[];
   readonly timezone: string;
 } {
@@ -122,6 +124,7 @@ export function queryUpcomingPerformancesForCommunication(
     : "AND (e.publish_on_website = 1 OR e.is_ticketing_enabled = 1)";
   const rows = storage.sql
     .exec<{
+      readonly details: string;
       readonly id: string;
       readonly isTicketingEnabled: number;
       readonly location: string;
@@ -133,6 +136,7 @@ export function queryUpcomingPerformancesForCommunication(
       readonly venueName: string;
     }>(
       `SELECT e.id, e.title, e.starts_at AS startsAt, e.location,
+         COALESCE(e.details, '') AS details,
          e.publish_on_website AS publishOnWebsite,
          e.is_ticketing_enabled AS isTicketingEnabled,
          COALESCE(v.name, '') AS venueName,
@@ -153,6 +157,7 @@ export function queryUpcomingPerformancesForCommunication(
 
   const performances = filterUpcomingPerformances(
     rows.map((row): UpcomingPerformanceListItem => ({
+      details: includeUnpublished ? row.details : "",
       id: row.id,
       isArchived: false,
       isCanceled: false,
@@ -169,7 +174,7 @@ export function queryUpcomingPerformancesForCommunication(
     { includeUnpublished, nowMs },
   );
 
-  return { performances, timezone };
+  return { includeInternalNotes: includeUnpublished, performances, timezone };
 }
 
 export function eventCommunicationContext(
@@ -189,7 +194,12 @@ export function eventCommunicationContext(
       readonly venueName: string;
       readonly eventTitle: string;
       readonly eventType: string;
+      readonly parentIsCanceled: number | null;
+      readonly parentPerformanceId: string | null;
+      readonly parentSetListApproved: number | null;
+      readonly parentSetListJson: string | null;
       readonly ticketSlug: string | null;
+      readonly setListApproved: number;
       readonly setListJson: string;
     }>(
       `SELECT e.title AS eventTitle, e.type AS eventType, e.starts_at AS eventDate,
@@ -197,9 +207,16 @@ export function eventCommunicationContext(
         COALESCE(e.location, '') AS location,
         COALESCE(v.name, '') AS venueName,
         COALESCE(v.address, '') AS venueAddress,
+        e.parent_performance_id AS parentPerformanceId,
         e.set_list_json AS setListJson,
+        e.set_list_approved AS setListApproved,
+        parentEvent.set_list_json AS parentSetListJson,
+        parentEvent.set_list_approved AS parentSetListApproved,
+        parentEvent.is_canceled AS parentIsCanceled,
         (SELECT slug FROM ticket_url_names WHERE kind = 'performance' AND resource_id = e.id) AS ticketSlug
-       FROM events e LEFT JOIN venues v ON v.id = e.venue_id
+       FROM events e
+       LEFT JOIN venues v ON v.id = e.venue_id
+       LEFT JOIN events parentEvent ON parentEvent.id = e.parent_performance_id AND parentEvent.is_archived = 0
        WHERE e.id = ? AND e.is_archived = 0 ${canceledFilter} LIMIT 1`,
       eventId,
     )
@@ -214,6 +231,22 @@ export function eventCommunicationContext(
     venueAddress: event.venueAddress,
     venueName: event.venueName,
   };
+  const effectiveSetList = resolveCommunicationSetList(
+    {
+      parentPerformanceId: event.parentPerformanceId,
+      setList: parseSetListItems(event.setListJson),
+      setListApproved: event.setListApproved === 1,
+      type: event.eventType,
+    },
+    event.parentPerformanceId && event.parentSetListJson !== null
+      ? {
+          isCanceled: event.parentIsCanceled === 1,
+          setList: parseSetListItems(event.parentSetListJson),
+          setListApproved: event.parentSetListApproved === 1,
+          type: "Performance",
+        }
+      : null,
+  );
   return {
     eventId,
     eventCallTime: formatClockTime12Hour(event.callTime),
@@ -224,7 +257,7 @@ export function eventCommunicationContext(
     eventTitle: event.eventTitle,
     eventType: event.eventType,
     eventTicketPath: ticketSalesPath({ id: eventId, ticketSlug: event.ticketSlug }),
-    setlist: setListTitles(event.setListJson),
+    setlist: formatCommunicationSetList(effectiveSetList),
   };
 }
 

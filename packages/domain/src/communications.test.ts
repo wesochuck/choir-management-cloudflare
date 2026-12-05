@@ -14,6 +14,7 @@ import {
   maskCommunicationDestination,
   renderCommunicationTemplate,
   renderOrganizationLogoPlaceholder,
+  resolveCommunicationSetList,
   summarizeCommunicationDeliveries,
 } from "./communications";
 import { replaceUpcomingPerformancesPlaceholder } from "./upcomingPerformances";
@@ -227,6 +228,78 @@ describe("Organization communications", () => {
     expect(formatCommunicationSetList(undefined)).toBe("- Set list not published");
     expect(formatCommunicationSetList([{ title: "   " }])).toBe("- Set list not published");
     expect(formatCommunicationSetList([], "")).toBe("");
+  });
+
+  it("falls back to the linked performance's published set list for rehearsals without a published set list", () => {
+    const parentPublished = {
+      isCanceled: false,
+      setList: [{ title: "Winter Song" }, { title: "Finale" }],
+      setListApproved: true,
+      type: "Performance",
+    };
+
+    // Rehearsal with no set list inherits published parent set list
+    expect(
+      resolveCommunicationSetList(
+        {
+          parentPerformanceId: "perf-1",
+          setList: [],
+          setListApproved: false,
+          type: "Rehearsal",
+        },
+        parentPublished,
+      ),
+    ).toEqual(parentPublished.setList);
+
+    // Rehearsal with unpublished draft items also falls back to published parent set list
+    expect(
+      resolveCommunicationSetList(
+        {
+          parentPerformanceId: "perf-1",
+          setList: [{ title: "Draft Warmup" }],
+          setListApproved: false,
+          type: "Rehearsal",
+        },
+        parentPublished,
+      ),
+    ).toEqual(parentPublished.setList);
+
+    // Rehearsal with its own published set list keeps its own set list
+    expect(
+      resolveCommunicationSetList(
+        {
+          parentPerformanceId: "perf-1",
+          setList: [{ title: "Sectional Focus" }],
+          setListApproved: true,
+          type: "Rehearsal",
+        },
+        parentPublished,
+      ),
+    ).toEqual([{ title: "Sectional Focus" }]);
+
+    // Does not fall back when parent set list is unpublished or parent is canceled
+    expect(
+      resolveCommunicationSetList(
+        {
+          parentPerformanceId: "perf-1",
+          setList: [],
+          setListApproved: false,
+          type: "Rehearsal",
+        },
+        { ...parentPublished, setListApproved: false },
+      ),
+    ).toEqual([]);
+    expect(
+      resolveCommunicationSetList(
+        {
+          parentPerformanceId: "perf-1",
+          setList: [],
+          setListApproved: false,
+          type: "Rehearsal",
+        },
+        { ...parentPublished, isCanceled: true },
+      ),
+    ).toEqual([]);
   });
 
   it("enforces rendered-size budgets for body, subject, and upcoming performance expansions (SEC-01)", () => {

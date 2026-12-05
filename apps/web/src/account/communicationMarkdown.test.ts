@@ -268,6 +268,7 @@ describe("renderCommunicationMarkdownPreview", () => {
     const events: OrganizationEvent[] = [
       {
         ...baseEvent,
+        details: "Arrive 30 minutes early via the side entrance.",
         id: "33333333-3333-4333-8333-333333333333",
         isTicketingEnabled: false,
         location: "Community Center",
@@ -277,7 +278,10 @@ describe("renderCommunicationMarkdownPreview", () => {
         startsAt: futureIsoDate({ days: 5 }),
         venueId: null,
       },
-      baseEvent,
+      {
+        ...baseEvent,
+        details: "Concert black attire with red folders.",
+      },
       {
         ...baseEvent,
         id: "44444444-4444-4444-8444-444444444444",
@@ -304,8 +308,10 @@ describe("renderCommunicationMarkdownPreview", () => {
     );
     expect(membersHtml).toContain("Internal School Concert");
     expect(membersHtml).toContain("Community Center");
+    expect(membersHtml).toContain("Arrive 30 minutes early via the side entrance.");
     expect(membersHtml).toContain("Winter Gala");
     expect(membersHtml).toContain("Symphony Hall, 123 Symphony Way");
+    expect(membersHtml).toContain("Concert black attire with red folders.");
     expect(membersHtml).toContain('href="/tickets/winter-gala"');
     expect(membersHtml).not.toContain("Canceled Concert");
     expect(membersHtml).not.toContain("Past Concert");
@@ -324,6 +330,8 @@ describe("renderCommunicationMarkdownPreview", () => {
     );
     expect(contactsHtml).not.toContain("Internal School Concert");
     expect(contactsHtml).toContain("Winter Gala");
+    expect(contactsHtml).not.toContain("Concert black attire with red folders.");
+    expect(contactsHtml).not.toContain("Arrive 30 minutes early via the side entrance.");
 
     const internalEvent = events[0];
     if (!internalEvent) throw new Error("Missing internal test event");
@@ -386,6 +394,45 @@ describe("renderCommunicationMarkdownPreview", () => {
       communicationPreviewValues({ ...eventWithSetList, setList: [] }, "America/New_York"),
     );
     expect(emptyHtml).toContain("<ul><li>Set list not published</li></ul>");
+
+    const parentPerformance: OrganizationEvent = {
+      ...eventWithSetList,
+      id: "77777777-7777-4777-8777-777777777777",
+      setList: [{ title: "Parent Song 1" }, { title: "Parent Song 2" }],
+      setListApproved: true,
+      title: "Holiday Concert",
+      type: "Performance",
+    };
+    const linkedRehearsalNoSetList: OrganizationEvent = {
+      ...eventWithSetList,
+      id: "88888888-8888-4888-8888-888888888888",
+      parentPerformanceId: parentPerformance.id,
+      setList: [],
+      setListApproved: false,
+      title: "Dress Rehearsal",
+      type: "Rehearsal",
+    };
+    const inheritedHtml = renderCommunicationMarkdownPreview(
+      "### Set list\n\n{setlist}",
+      communicationPreviewValues(linkedRehearsalNoSetList, "America/New_York", null, undefined, {
+        events: [parentPerformance, linkedRehearsalNoSetList],
+      }),
+    );
+    expect(inheritedHtml).toContain("<ul><li>Parent Song 1</li><li>Parent Song 2</li></ul>");
+
+    const rehearsalWithOwnPublished: OrganizationEvent = {
+      ...linkedRehearsalNoSetList,
+      setList: [{ title: "Rehearsal Piece" }],
+      setListApproved: true,
+    };
+    const ownSetListHtml = renderCommunicationMarkdownPreview(
+      "### Set list\n\n{setlist}",
+      communicationPreviewValues(rehearsalWithOwnPublished, "America/New_York", null, undefined, {
+        events: [parentPerformance, rehearsalWithOwnPublished],
+      }),
+    );
+    expect(ownSetListHtml).toContain("<ul><li>Rehearsal Piece</li></ul>");
+    expect(ownSetListHtml).not.toContain("Parent Song 1");
   });
 
   it("resolves {eventLocation} from the selected event venue and formats {eventCallTime} in 12-hour time", () => {

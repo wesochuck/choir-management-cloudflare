@@ -15,6 +15,7 @@ import {
   formatUpcomingPerformancesList,
   renderOrganizationLogoPlaceholder,
   replaceUpcomingPerformancesPlaceholder,
+  resolveCommunicationSetList,
   shouldIncludeUnpublishedUpcomingPerformances,
   type CommunicationAudienceLike,
   type UpcomingPerformanceListItem,
@@ -173,10 +174,14 @@ function previewUpcomingPerformancesValue(
   if (!options?.events) {
     return `- **Example Performance**\n  - **Date and time:** ${SAMPLE_COMMUNICATION_EVENT_DATE}\n  - **Location:** Main Hall, 12 Main Street\n  - **Tickets:** [Buy tickets](/tickets/example-performance)`;
   }
+  const includeUnpublished = options.audience
+    ? shouldIncludeUnpublishedUpcomingPerformances(options.audience.targetAudiences)
+    : false;
   const venueById = new Map((options.venues ?? []).map((venue) => [venue.id, venue]));
   const items: UpcomingPerformanceListItem[] = options.events.map((eventItem) => {
     const venue = eventItem.venueId ? venueById.get(eventItem.venueId) : undefined;
     return {
+      details: includeUnpublished ? eventItem.details : "",
       id: eventItem.id,
       isArchived: false,
       isCanceled: eventItem.isCanceled,
@@ -191,17 +196,26 @@ function previewUpcomingPerformancesValue(
       venueName: venue?.name ?? "",
     };
   });
-  const includeUnpublished = options.audience
-    ? shouldIncludeUnpublishedUpcomingPerformances(options.audience.targetAudiences)
-    : false;
   const upcoming = filterUpcomingPerformances(items, {
     includeUnpublished,
     nowMs: options.nowMs ?? Date.now(),
   });
   return formatUpcomingPerformancesList(upcoming, {
     allowRelativeLinks: true,
+    includeInternalNotes: includeUnpublished,
     timezone: timezone ?? "UTC",
   });
+}
+
+function resolvePreviewSetList(
+  event: OrganizationEvent | null,
+  events: readonly OrganizationEvent[] | undefined,
+): string {
+  const parentPerformance =
+    event?.parentPerformanceId && events
+      ? (events.find((item) => item.id === event.parentPerformanceId) ?? null)
+      : null;
+  return formatCommunicationSetList(resolveCommunicationSetList(event, parentPerformance));
 }
 
 export function communicationPreviewValues(
@@ -221,7 +235,7 @@ export function communicationPreviewValues(
     : SAMPLE_COMMUNICATION_EVENT_DATE;
   const eventLocation = resolvePreviewEventLocation(event, options?.venues);
   const eventInternalDetails = previewText(event?.details, "Internal details will appear here.");
-  const setlist = formatCommunicationSetList(event?.setList);
+  const setlist = resolvePreviewSetList(event, options?.events);
 
   const recipientNameValues = communicationRecipientNamePlaceholderKeys.reduce<
     Record<string, string>

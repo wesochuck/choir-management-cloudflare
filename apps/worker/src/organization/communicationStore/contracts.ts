@@ -335,8 +335,10 @@ export const deliveryJobResponseSchema = z.object({
   subject: z.string().max(300),
   upcomingPerformancesContext: z
     .object({
+      includeInternalNotes: z.boolean().default(false).optional(),
       performances: z.array(
         z.object({
+          details: z.string().default(""),
           id: z.uuid(),
           isTicketingEnabled: z.boolean(),
           location: z.string(),

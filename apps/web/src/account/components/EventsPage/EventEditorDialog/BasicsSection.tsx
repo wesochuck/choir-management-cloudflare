@@ -3,6 +3,7 @@ import { TabsContent } from "@choir/ui";
 import type { Dispatch, SetStateAction } from "react";
 
 import type { SectionErrors } from "../eventSections";
+import type { EventsState } from "../types";
 
 export function BasicsSection({
   error,
@@ -11,6 +12,7 @@ export function BasicsSection({
   sectionErrors,
   setEvent,
   showErrorBadges,
+  state,
 }: {
   readonly error: string | null;
   readonly event: OrganizationEventRequest;
@@ -18,7 +20,17 @@ export function BasicsSection({
   readonly sectionErrors: SectionErrors;
   readonly setEvent: Dispatch<SetStateAction<OrganizationEventRequest>>;
   readonly showErrorBadges: boolean;
+  readonly state: EventsState;
 }) {
+  const performanceCandidates =
+    event.type === "Rehearsal" && state.status === "ready"
+      ? state.events.filter((candidate) => candidate.type === "Performance")
+      : [];
+  const titleError = sectionErrors.basics.find((message) => message.includes("title"));
+  const parentError = sectionErrors.basics.find((message) =>
+    message.toLowerCase().includes("parent performance"),
+  );
+
   return (
     <TabsContent
       aria-labelledby="event-editor-basics-tab"
@@ -36,7 +48,7 @@ export function BasicsSection({
         <label htmlFor="events-page-title">Title *</label>
         <input
           aria-describedby={error ? "event-editor-error" : undefined}
-          aria-invalid={sectionErrors.basics.length > 0}
+          aria-invalid={Boolean(titleError)}
           id="events-page-title"
           maxLength={500}
           onChange={(change) => {
@@ -45,9 +57,9 @@ export function BasicsSection({
           required
           value={event.title}
         />
-        {sectionErrors.basics.some((message) => message.includes("title")) && showErrorBadges ? (
+        {titleError && showErrorBadges ? (
           <p className="notice notice--error" role="alert">
-            {sectionErrors.basics.find((message) => message.includes("title"))}
+            {titleError}
           </p>
         ) : null}
       </div>
@@ -68,6 +80,37 @@ export function BasicsSection({
           <option value="Other">Other</option>
         </select>
       </div>
+      {event.type === "Rehearsal" ? (
+        <div className="field">
+          <label htmlFor="events-page-parent">Parent performance</label>
+          <select
+            aria-describedby={
+              parentError && showErrorBadges ? "events-page-parent-error" : undefined
+            }
+            aria-invalid={Boolean(parentError && showErrorBadges)}
+            id="events-page-parent"
+            onChange={(change) => {
+              setEvent((current) => ({
+                ...current,
+                parentPerformanceId: change.target.value || null,
+              }));
+            }}
+            value={event.parentPerformanceId ?? ""}
+          >
+            <option value="">None</option>
+            {performanceCandidates.map((candidate) => (
+              <option key={candidate.id} value={candidate.id}>
+                {candidate.title}
+              </option>
+            ))}
+          </select>
+          {parentError && showErrorBadges ? (
+            <p className="notice notice--error" id="events-page-parent-error" role="alert">
+              {parentError}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <div className="field">
         <label htmlFor="events-page-details">Internal details</label>
         <textarea

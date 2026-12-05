@@ -70,7 +70,7 @@ export function sectionFromInitialSection(
 
 export type SectionErrors = Record<EventEditorSection, readonly string[]>;
 
-function basicsErrors(event: OrganizationEventRequest): string[] {
+function basicsErrors(event: OrganizationEventRequest, state: EventsState): string[] {
   const errors: string[] = [];
   const title = event.title.trim();
   if (!title) errors.push("Enter an event title.");
@@ -78,6 +78,7 @@ function basicsErrors(event: OrganizationEventRequest): string[] {
   if (event.details.length > 100_000) {
     errors.push("Internal details must be 100,000 characters or fewer.");
   }
+  errors.push(...parentErrors(event, state));
   return errors;
 }
 
@@ -119,11 +120,7 @@ function scheduleErrors(
   eventStart: string,
   state: EventsState,
 ): string[] {
-  return [
-    ...startErrors(eventStart, state),
-    ...venueErrors(event, state),
-    ...parentErrors(event, state),
-  ];
+  return [...startErrors(eventStart, state), ...venueErrors(event, state)];
 }
 
 function rsvpPerformanceErrors(event: OrganizationEventRequest): string[] {
@@ -231,7 +228,7 @@ export function computeSectionErrors(options: {
 }): SectionErrors {
   const { event, eventStart, graphicError, state } = options;
   return {
-    basics: basicsErrors(event),
+    basics: basicsErrors(event, state),
     public: publicErrors(event, graphicError),
     rsvp:
       event.type === "Performance"
@@ -292,7 +289,11 @@ export function firstInvalidFieldId(
 ): string {
   switch (section) {
     case "basics":
-      return !event.title.trim() ? "events-page-title" : "events-page-type";
+      if (!event.title.trim()) return "events-page-title";
+      if (event.type === "Rehearsal" && event.parentPerformanceId !== null) {
+        return "events-page-parent";
+      }
+      return "events-page-type";
     case "schedule":
       return firstInvalidScheduleFieldId(event);
     case "rsvp":

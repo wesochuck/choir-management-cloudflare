@@ -5,6 +5,7 @@ import type { EventEditorSection } from "./eventSections";
 const FIELD_SECTIONS = {
   title: "basics",
   type: "basics",
+  parentPerformanceId: "basics",
   details: "basics",
   setList: "basics",
   setListApproved: "basics",
@@ -15,7 +16,6 @@ const FIELD_SECTIONS = {
   durationMinutes: "schedule",
   location: "schedule",
   venueId: "schedule",
-  parentPerformanceId: "schedule",
   rsvpDeadlineDate: "rsvp",
   rsvpFollowUpMode: "rsvp",
   rsvpFollowUpLeadHours: "rsvp",

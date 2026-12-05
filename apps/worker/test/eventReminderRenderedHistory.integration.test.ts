@@ -541,6 +541,146 @@ describe("Event reminder rendered Communications history (#172)", () => {
     expect(sentEmails[0]?.text).not.toContain("{setlist}");
   });
 
+  it("falls back to the linked performance's published set list for {setlist} on a rehearsal without a published set list", async () => {
+    const cookie = await signIn();
+    const alphaStub = stores.get(stores.idFromName("organization-alpha"));
+    const now = new Date().toISOString();
+    const memberProfileId = crypto.randomUUID();
+    const parentPerformanceId = crypto.randomUUID();
+    const linkedRehearsalId = crypto.randomUUID();
+    const parentStartsAt = futureIsoDate({ days: 14, hours: 2 });
+    const rehearsalStartsAt = futureIsoDate({ days: 10, hours: 2 });
+    const messageId = crypto.randomUUID();
+    const deliveryId = crypto.randomUUID();
+    const jobId = crypto.randomUUID();
+
+    await runInDurableObject<OrganizationStore, null>(alphaStub, (_instance, state) => {
+      state.storage.sql.exec("UPDATE organization_metadata SET timezone = 'America/New_York'");
+      state.storage.sql.exec(
+        `INSERT INTO profiles (id, display_name, phone, voice_part, global_status,
+           show_in_directory, created_at, updated_at)
+         VALUES (?, 'Sam Soprano', '+15550000002', 'S1', 'Active', 1, ?, ?)`,
+        memberProfileId,
+        now,
+        now,
+      );
+      state.storage.sql.exec(
+        `INSERT INTO events (
+           id, title, type, starts_at, call_time, location, details,
+           set_list_json, set_list_approved, is_archived, is_canceled, created_at, updated_at
+         ) VALUES (?, 'Spring Gala', 'Performance', ?, '18:30', 'Main Hall', '', ?, 1, 0, 0, ?, ?)`,
+        parentPerformanceId,
+        parentStartsAt,
+        JSON.stringify([{ title: "Gala Opener" }, { title: "Gala Finale" }]),
+        now,
+        now,
+      );
+      state.storage.sql.exec(
+        `INSERT INTO events (
+           id, title, type, starts_at, call_time, location, details,
+           parent_performance_id, set_list_json, set_list_approved, is_archived, is_canceled, created_at, updated_at
+         ) VALUES (?, 'Spring Gala Dress Rehearsal', 'Rehearsal', ?, '18:00', 'Rehearsal Room', '', ?, '[]', 0, 0, 0, ?, ?)`,
+        linkedRehearsalId,
+        rehearsalStartsAt,
+        parentPerformanceId,
+        now,
+        now,
+      );
+      state.storage.sql.exec(
+        `INSERT INTO communication_messages
+          (id, channel, status, subject, content_markdown, audience_json, reach_json,
+           created_by, created_at, updated_at, queued_at)
+         VALUES (?, 'Email', 'Queued', 'Rehearsal set list for {eventTitle}',
+           '### Set list\n\n{setlist}', ?,
+           '{"total":1,"email":1,"sms":0,"both":0,"unreachable":0}',
+           'communications-manager', ?, ?, ?)`,
+        messageId,
+        JSON.stringify({ eventId: linkedRehearsalId, globalStatuses: ["Active"] }),
+        now,
+        now,
+        now,
+      );
+      state.storage.sql.exec(
+        `INSERT INTO communication_deliveries
+          (id, message_id, profile_id, recipient_name, channel, destination, status,
+           created_at, updated_at, unsubscribe_url)
+         VALUES (?, ?, ?, 'Sam Soprano', 'email', 'sam-rehearsal@example.test', 'queued',
+           ?, ?, NULL)`,
+        deliveryId,
+        messageId,
+        memberProfileId,
+        now,
+        now,
+      );
+      state.storage.sql.exec(
+        `INSERT INTO scheduled_job_outbox (job_id, kind, idempotency_key, due_at, created_at)
+         VALUES (?, 'communication_delivery', ?, ?, ?)`,
+        jobId,
+        `communication_delivery:${messageId}`,
+        now,
+        now,
+      );
+      return null;
+    });
+
+    const testEmailResponse = await exports.default.fetch(
+      api("alpha.localhost", "/api/organization/communications/test-email", cookie, {
+        body: JSON.stringify({
+          audience: { eventId: linkedRehearsalId },
+          contentMarkdown: "### Set list\n\n{setlist}",
+          email: "qa-rehearsal@example.test",
+          subject: "Test: {eventTitle}",
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(testEmailResponse.status).toBe(202);
+
+    const sentEmails: { readonly text: string }[] = [];
+    const send = vi.fn<(message: EmailMessage | EmailMessageBuilder) => Promise<EmailSendResult>>(
+      (message) => {
+        if ("text" in message && typeof message.text === "string") {
+          sentEmails.push({ text: message.text });
+        }
+        return Promise.resolve({ messageId: `msg-${String(sentEmails.length)}` });
+      },
+    );
+    const batch = createMessageBatch("choir-management-jobs-local", [
+      {
+        attempts: 1,
+        body: {
+          attempt: 1,
+          idempotencyKey: `communication_delivery:${messageId}`,
+          jobId,
+          kind: "communication_delivery",
+          organizationId: "organization-alpha",
+          version: 1,
+        } satisfies DeliveryJob,
+        id: `delivery-${jobId}`,
+        timestamp: new Date(),
+      },
+    ]);
+    await processDeliveryBatch(batch, {
+      CONTROL_DB: database,
+      EXTERNAL_EFFECTS_MODE: "sandbox",
+      ORGANIZATION_FILES: organizationFiles,
+      ORGANIZATION_STORE: stores,
+      PLATFORM_EMAIL: { send } satisfies SendEmail,
+      PLATFORM_EMAIL_ALLOWED_RECIPIENTS: "",
+      PLATFORM_EMAIL_FROM: "notifications@example.test",
+      PLATFORM_EMAIL_MODE: "sandbox",
+      PRODUCT_BASE_DOMAIN: env.PRODUCT_BASE_DOMAIN,
+      SIGNED_LINK_SECRET: env.SIGNED_LINK_SECRET,
+    });
+    expect(await getQueueResult(batch, createExecutionContext())).toMatchObject({
+      explicitAcks: [`delivery-${jobId}`],
+    });
+    expect(sentEmails).toHaveLength(1);
+    expect(sentEmails[0]?.text).toContain("- Gala Opener\n- Gala Finale");
+    expect(sentEmails[0]?.text).not.toContain("Set list not published");
+  });
+
   it("includes internal event details in automated roster reminders and omits the heading when blank", async () => {
     const alphaStub = stores.get(stores.idFromName("organization-alpha"));
     const now = new Date().toISOString();

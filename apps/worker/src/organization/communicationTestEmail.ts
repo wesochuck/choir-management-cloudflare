@@ -11,6 +11,7 @@ import {
   renderCommunicationTemplate,
   renderOrganizationLogoPlaceholder,
   replaceUpcomingPerformancesPlaceholder,
+  resolveCommunicationSetList,
   shouldIncludeUnpublishedUpcomingPerformances,
   ticketSalesPath,
   usesUpcomingPerformancesPlaceholder,
@@ -40,6 +41,7 @@ interface TestEmailTemplateOptions {
   readonly contentMarkdown: string;
   readonly event: OrganizationEvent | null;
   readonly fromName: string | null;
+  readonly parentPerformance?: OrganizationEvent | null | undefined;
   readonly renderLimits?: CommunicationRenderLimits | undefined;
   readonly subject: string;
   readonly timezone: string;
@@ -52,6 +54,7 @@ function resolveTestEmailEventContext(
   timezone: string,
   venueName: string | null | undefined,
   venueAddress: string | null | undefined,
+  parentPerformance?: OrganizationEvent | null,
 ): {
   readonly bodyContext: Record<string, string>;
   readonly subjectContext: Record<string, string>;
@@ -69,7 +72,7 @@ function resolveTestEmailEventContext(
     eventId: event.id,
     eventTitle: event.title,
     eventType: event.type,
-    setlist: formatCommunicationSetList(event.setList),
+    setlist: formatCommunicationSetList(resolveCommunicationSetList(event, parentPerformance)),
   };
   return {
     bodyContext: {
@@ -112,6 +115,7 @@ export function renderTestEmailPayload(options: TestEmailTemplateOptions): {
     options.timezone,
     options.venueName,
     options.venueAddress,
+    options.parentPerformance,
   );
 
   const testRsvpLink = `[Open RSVP page](https://${options.baseDomain || "localhost"}/rsvp?sample=1) (No login required.)`;
@@ -182,6 +186,7 @@ function finalizeTestEmailContent(input: {
     contentWithEventTicketLink,
     formatUpcomingPerformancesList(input.upcomingContext.performances, {
       canonicalOrigin: input.canonicalOrigin,
+      includeInternalNotes: input.upcomingContext.includeInternalNotes,
       timezone: input.upcomingContext.timezone,
     }),
     input.bodyLimit,
@@ -200,7 +205,7 @@ export async function handleTestEmailDelivery(
   await assertEmailProviderRecipientAvailable(env.CONTROL_DB, data.email);
   const eventId = data.eventId ?? data.audience?.eventId ?? null;
   const includeUpcoming = usesUpcomingPerformancesPlaceholder(data.contentMarkdown);
-  const [senderConfig, branding, selectedEvent, venues, timezone, upcomingContext] =
+  const [senderConfig, branding, loadedEvent, venues, timezone, upcomingContext] =
     await Promise.all([
       readOrganizationEmailSenderConfig(env, organizationId),
       readOrganizationBrandingConfig(env, organizationId),
@@ -217,6 +222,7 @@ export async function handleTestEmailDelivery(
         : Promise.resolve(null),
     ]);
 
+  const { event: selectedEvent, parentPerformance } = loadedEvent;
   const { address: venueAddress, name: venueName } = resolveTestEmailVenue(selectedEvent, venues);
   const { fromName, organizationLogoUrl, organizationName, templatedContent, templatedSubject } =
     renderTestEmailPayload({
@@ -226,6 +232,7 @@ export async function handleTestEmailDelivery(
       contentMarkdown: data.contentMarkdown,
       event: selectedEvent,
       fromName: senderConfig.fromName,
+      parentPerformance,
       renderLimits,
       subject: data.subject,
       timezone,
@@ -267,9 +274,13 @@ export async function handleTestEmailDelivery(
 }
 
 async function loadTestEmailEvent(env: Env, organizationId: string, eventId: string | null) {
-  if (!eventId) return null;
+  if (!eventId) return { event: null, parentPerformance: null };
   const events = await listOrganizationEvents(env, organizationId).catch(() => []);
-  return events.find((event) => event.id === eventId) ?? null;
+  const event = events.find((item) => item.id === eventId) ?? null;
+  const parentPerformance = event?.parentPerformanceId
+    ? (events.find((item) => item.id === event.parentPerformanceId) ?? null)
+    : null;
+  return { event, parentPerformance };
 }
 
 async function loadTestEmailVenues(env: Env, organizationId: string, eventId: string | null) {

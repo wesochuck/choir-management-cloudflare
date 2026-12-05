@@ -9,6 +9,7 @@ const upcomingPerformancesPlaceholderPattern = /\{\{UPCOMING_PERFORMANCES\}\}/i;
 const upcomingPerformancesReplacementPattern = /\{\{UPCOMING_PERFORMANCES\}\}/gi;
 
 export interface UpcomingPerformanceListItem {
+  readonly details?: string | undefined;
   readonly id: string;
   readonly isArchived?: boolean | undefined;
   readonly isCanceled?: boolean | undefined;
@@ -57,7 +58,7 @@ function compareText(left: string, right: string): number {
 }
 
 function sanitizeSingleLine(value: string): string {
-  return value.replace(/[\r\n]+/g, " ").trim();
+  return value.replace(/[\t ]*[\r\n]+[\t ]*/g, " ").trim();
 }
 
 function formatPerformanceLocation(event: UpcomingPerformanceListItem): string {
@@ -134,6 +135,7 @@ export function formatUpcomingPerformancesList(
     readonly allowRelativeLinks?: boolean | undefined;
     readonly canonicalOrigin?: string | null | undefined;
     readonly emptyFallback?: string | undefined;
+    readonly includeInternalNotes?: boolean | undefined;
     readonly timezone: string;
   },
 ): string {
@@ -147,6 +149,7 @@ export function formatUpcomingPerformancesList(
     timeZone: options.timezone,
   });
   const allowRelativeLinks = options.allowRelativeLinks ?? false;
+  const includeInternalNotes = options.includeInternalNotes ?? false;
 
   return performances
     .map((event) => {
@@ -156,7 +159,9 @@ export function formatUpcomingPerformancesList(
       const locationLine = location.length > 0 ? `\n  - **Location:** ${location}` : "";
       const ticketUrl = buildTicketLink(event, options.canonicalOrigin, allowRelativeLinks);
       const ticketsLine = ticketUrl ? `\n  - **Tickets:** [Buy tickets](${ticketUrl})` : "";
-      return `- **${title}**\n  - **Date and time:** ${dateTime}${locationLine}${ticketsLine}`;
+      const notes = includeInternalNotes ? sanitizeSingleLine(event.details ?? "") : "";
+      const notesLine = notes.length > 0 ? `\n  - **Notes:** ${notes}` : "";
+      return `- **${title}**\n  - **Date and time:** ${dateTime}${locationLine}${ticketsLine}${notesLine}`;
     })
     .join("\n\n");
 }

@@ -193,6 +193,7 @@ function renderUpcomingPerformancesContent(
   const ticketOrigin = canonicalOrigin ?? safeOriginFromUrl(unsubscribeUrl);
   const formattedList = formatUpcomingPerformancesList(upcomingContext.performances, {
     canonicalOrigin: ticketOrigin,
+    includeInternalNotes: upcomingContext.includeInternalNotes ?? false,
     timezone: upcomingContext.timezone,
   });
   return replaceUpcomingPerformancesPlaceholder(content, formattedList, bodyLimit);

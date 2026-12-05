@@ -710,6 +710,7 @@ export function EventEditorDialog({
                     sectionErrors={sectionErrors}
                     setEvent={setEvent}
                     showErrorBadges={showErrorBadges}
+                    state={state}
                   />
 
                   <ScheduleSection

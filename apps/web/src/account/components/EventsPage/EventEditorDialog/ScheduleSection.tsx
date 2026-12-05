@@ -75,7 +75,6 @@ function VenueTbdHelper({
 function ScheduleTimingFields({
   event,
   eventStart,
-  performanceCandidates,
   setEvent,
   setEventStart,
   showErrorBadges,
@@ -83,7 +82,6 @@ function ScheduleTimingFields({
 }: {
   readonly event: OrganizationEventRequest;
   readonly eventStart: string;
-  readonly performanceCandidates: readonly { readonly id: string; readonly title: string }[];
   readonly setEvent: Dispatch<SetStateAction<OrganizationEventRequest>>;
   readonly setEventStart: (value: string) => void;
   readonly showErrorBadges: boolean;
@@ -147,28 +145,6 @@ function ScheduleTimingFields({
           value={event.durationMinutes ?? ""}
         />
       </div>
-      {event.type === "Rehearsal" ? (
-        <div className="field">
-          <label htmlFor="events-page-parent">Parent performance</label>
-          <select
-            id="events-page-parent"
-            onChange={(change) => {
-              setEvent((current) => ({
-                ...current,
-                parentPerformanceId: change.target.value || null,
-              }));
-            }}
-            value={event.parentPerformanceId ?? ""}
-          >
-            <option value="">None</option>
-            {performanceCandidates.map((candidate) => (
-              <option key={candidate.id} value={candidate.id}>
-                {candidate.title}
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -211,11 +187,6 @@ export function ScheduleSection({
   readonly tbdInfo: { readonly isTbd: boolean };
   readonly timezoneLabel: string | null;
 }) {
-  const performanceCandidates =
-    event.type === "Rehearsal" && state.status === "ready"
-      ? state.events.filter((candidate) => candidate.type === "Performance")
-      : [];
-
   const startError = sectionErrors.schedule.find((err) =>
     err.toLowerCase().includes("start date and time"),
   );
@@ -245,7 +216,6 @@ export function ScheduleSection({
       <ScheduleTimingFields
         event={event}
         eventStart={eventStart}
-        performanceCandidates={performanceCandidates}
         setEvent={setEvent}
         setEventStart={setEventStart}
         showErrorBadges={showErrorBadges}

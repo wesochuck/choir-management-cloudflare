@@ -92,8 +92,60 @@ export function communicationReach(
   };
 }
 
+export interface CommunicationSetListItemLike {
+  readonly title?: unknown;
+}
+
+export interface CommunicationSetListEventLike {
+  readonly isCanceled?: boolean | undefined;
+  readonly parentPerformanceId?: string | null | undefined;
+  readonly setList: readonly CommunicationSetListItemLike[] | null | undefined;
+  readonly setListApproved?: boolean | undefined;
+  readonly type?: string | undefined;
+}
+
+function hasCommunicationSetListItems(
+  items: readonly CommunicationSetListItemLike[] | null | undefined,
+): boolean {
+  return (items ?? []).some(
+    (item) => typeof item.title === "string" && item.title.trim().length > 0,
+  );
+}
+
+/**
+ * Resolves the set list to render for `{setlist}` in communications.
+ *
+ * When the selected event is a Rehearsal linked to a parent Performance and
+ * does not have its own published (`setListApproved`) non-empty set list,
+ * falls back to the linked Performance's published set list (unless the
+ * parent Performance is canceled).
+ */
+export function resolveCommunicationSetList(
+  event: CommunicationSetListEventLike | null | undefined,
+  parentPerformance?: CommunicationSetListEventLike | null,
+): readonly CommunicationSetListItemLike[] {
+  if (!event) return [];
+  const eventItems = event.setList ?? [];
+  const eventHasPublishedSetList =
+    event.setListApproved === true && hasCommunicationSetListItems(eventItems);
+
+  if (
+    event.type === "Rehearsal" &&
+    !eventHasPublishedSetList &&
+    event.parentPerformanceId &&
+    parentPerformance &&
+    parentPerformance.isCanceled !== true &&
+    parentPerformance.setListApproved === true &&
+    hasCommunicationSetListItems(parentPerformance.setList)
+  ) {
+    return parentPerformance.setList ?? [];
+  }
+
+  return eventItems;
+}
+
 export function formatCommunicationSetList(
-  items: readonly { readonly title?: unknown }[] | null | undefined,
+  items: readonly CommunicationSetListItemLike[] | null | undefined,
   emptyFallback = "- Set list not published",
 ): string {
   const lines = (items ?? [])

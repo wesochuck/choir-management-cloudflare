@@ -372,6 +372,8 @@ function resolveDeliveryDialogTitle(model: Model): string {
     selectedEvent,
     model.timezone ?? null,
     model.branding,
+    undefined,
+    { events: model.events },
   );
   return populateCommunicationPreview(deliveryMessage.subject, previewValues);
 }
