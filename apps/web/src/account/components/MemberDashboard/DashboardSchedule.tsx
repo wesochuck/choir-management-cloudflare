@@ -13,8 +13,10 @@ function rsvpLabel(value: DashboardEvent["resolvedRsvp"]): string {
   return "Needs response";
 }
 
-function isActionDisabled(event: DashboardEvent): boolean {
-  return !event.rsvpSelfServiceOpen;
+function closedRsvpBadgeLabel(value: DashboardEvent["resolvedRsvp"]): string {
+  if (value === "Yes") return "RSVP: Attending (closed)";
+  if (value === "No") return "RSVP: Declined (closed)";
+  return "RSVP: Pending (closed)";
 }
 
 function DashboardEventHighlights({ event }: { readonly event: DashboardEvent }) {
@@ -119,8 +121,33 @@ function DashboardEventActions({
   if (event.type === "Other" && event.otherEventRsvpMode === "off") {
     return null;
   }
-  const actionDisabled = isActionDisabled(event);
   const busy = busyEventId === event.id;
+  if (!event.rsvpSelfServiceOpen) {
+    return (
+      <div className="member-dashboard__event-actions">
+        <div
+          className="member-dashboard__rsvp-actions member-dashboard__rsvp-actions--closed"
+          aria-label={`${event.title} RSVP`}
+        >
+          <span className={`rsvp-status-badge rsvp-status-badge--${event.resolvedRsvp}`}>
+            {closedRsvpBadgeLabel(event.resolvedRsvp)}
+          </span>
+          {event.rsvpEmergencyCancelOpen === true ? (
+            <button
+              className="button button--secondary schedule-rsvp__emergency-button"
+              disabled={busy}
+              onClick={() => {
+                onDeclineRehearsal(event);
+              }}
+              type="button"
+            >
+              Emergency cancellation
+            </button>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="member-dashboard__event-actions">
       <div className="member-dashboard__rsvp-actions" aria-label={`${event.title} RSVP`}>
@@ -129,7 +156,7 @@ function DashboardEventActions({
             event.resolvedRsvp === "Yes" ? "button button--primary" : "button button--secondary"
           }
           aria-busy={busy}
-          disabled={actionDisabled || busy}
+          disabled={busy}
           onClick={() => {
             onRsvp(event, "Yes");
           }}
@@ -142,7 +169,7 @@ function DashboardEventActions({
             event.resolvedRsvp === "No" ? "button button--danger" : "button button--secondary"
           }
           aria-busy={busy}
-          disabled={actionDisabled || busy}
+          disabled={busy}
           onClick={() => {
             if (event.type === "Rehearsal") {
               onDeclineRehearsal(event);
@@ -154,18 +181,6 @@ function DashboardEventActions({
         >
           {busy ? "Updating…" : "Decline"}
         </button>
-        {!event.rsvpSelfServiceOpen && event.rsvpEmergencyCancelOpen === true ? (
-          <button
-            className="button button--secondary"
-            disabled={busy}
-            onClick={() => {
-              onDeclineRehearsal(event);
-            }}
-            type="button"
-          >
-            Emergency cancellation
-          </button>
-        ) : null}
       </div>
     </div>
   );

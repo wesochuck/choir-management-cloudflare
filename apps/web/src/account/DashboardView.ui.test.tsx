@@ -966,4 +966,60 @@ describe("DashboardView", () => {
       vi.useRealTimers();
     }
   });
+
+  it("renders a compact closed RSVP badge and emergency cancellation button instead of disabled Attend/Decline buttons", async () => {
+    const dashboardWithClosedEvent: MemberDashboardResponse = {
+      ...mockDashboard,
+      events: [
+        {
+          attendanceWarning: null,
+          callTime: "18:30",
+          details: "",
+          directRsvp: "Yes",
+          durationMinutes: 90,
+          featuredAssignments: [],
+          id: "perf-closed-1",
+          inheritedFromParent: false,
+          isInvited: true,
+          location: "Main Hall",
+          otherEventRsvpMode: "response_requested",
+          practice: {
+            sourceEventId: "perf-closed-1",
+            status: "available",
+            trackCount: 4,
+          },
+          resolvedRsvp: "Yes",
+          rsvpDeadlineAt: "2026-10-10T23:59:59Z",
+          rsvpDeadlineDate: "2026-10-10",
+          rsvpDeadlinePassed: true,
+          rsvpEmergencyCancelOpen: true,
+          rsvpNote: "",
+          rsvpSelfServiceOpen: false,
+          seating: { status: "not_published" },
+          setList: [],
+          startsAt: "2026-10-15T19:00:00Z",
+          title: "Christmas Concert",
+          type: "Performance",
+          venueAddress: "123 Main St",
+          venueName: "Main Hall",
+          volunteerCount: 0,
+          volunteerGoal: null,
+        },
+      ],
+    };
+
+    vi.spyOn(authApi, "getMemberDashboard").mockResolvedValueOnce(dashboardWithClosedEvent);
+
+    render(<DashboardView accessStatus="ready" enabled={true} navigate={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("group", { name: "Christmas Concert" })).toBeInTheDocument();
+    });
+
+    const card = screen.getByRole("group", { name: "Christmas Concert" });
+    expect(within(card).getByText("RSVP: Attending (closed)")).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Attend" })).not.toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Decline" })).not.toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Emergency cancellation" })).toBeEnabled();
+  });
 });

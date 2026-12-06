@@ -63,6 +63,18 @@ function OtherEventProgressLine({
   );
 }
 
+function closedRsvpBadgeLabel(
+  resolvedRsvp: SingerEvent["resolvedRsvp"],
+  volunteerMode = false,
+): string {
+  if (volunteerMode) {
+    return resolvedRsvp === "Yes" ? "RSVP: Committed (closed)" : "RSVP: Closed";
+  }
+  if (resolvedRsvp === "Yes") return "RSVP: Attending (closed)";
+  if (resolvedRsvp === "No") return "RSVP: Declined (closed)";
+  return "RSVP: Pending (closed)";
+}
+
 function ScheduleVolunteerRsvpButtons({
   busy,
   event,
@@ -74,6 +86,15 @@ function ScheduleVolunteerRsvpButtons({
   readonly onRsvp: (event: SingerEvent, rsvp: "No" | "Yes") => void;
   readonly pendingStatus?: "No" | "Yes" | null | undefined;
 }) {
+  if (!event.rsvpSelfServiceOpen) {
+    return (
+      <div className="schedule-rsvp__buttons schedule-rsvp__buttons--closed">
+        <span className={`rsvp-status-badge rsvp-status-badge--${event.resolvedRsvp}`}>
+          {closedRsvpBadgeLabel(event.resolvedRsvp, true)}
+        </span>
+      </div>
+    );
+  }
   const isHelping = event.resolvedRsvp === "Yes";
   return (
     <div className="schedule-rsvp__buttons">
@@ -81,7 +102,7 @@ function ScheduleVolunteerRsvpButtons({
         <button
           aria-busy={busy && pendingStatus === "No"}
           className="button button--secondary"
-          disabled={busy || !event.rsvpSelfServiceOpen}
+          disabled={busy}
           onClick={() => {
             onRsvp(event, "No");
           }}
@@ -93,7 +114,7 @@ function ScheduleVolunteerRsvpButtons({
         <button
           aria-busy={busy && pendingStatus === "Yes"}
           className="button button--primary"
-          disabled={busy || !event.rsvpSelfServiceOpen}
+          disabled={busy}
           onClick={() => {
             onRsvp(event, "Yes");
           }}
@@ -119,6 +140,28 @@ function ScheduleStandardRsvpButtons({
   readonly onRsvp: (event: SingerEvent, rsvp: "No" | "Yes") => void;
   readonly pendingStatus?: "No" | "Yes" | null | undefined;
 }) {
+  if (!event.rsvpSelfServiceOpen) {
+    return (
+      <div className="schedule-rsvp__buttons schedule-rsvp__buttons--closed">
+        <span className={`rsvp-status-badge rsvp-status-badge--${event.resolvedRsvp}`}>
+          {closedRsvpBadgeLabel(event.resolvedRsvp)}
+        </span>
+        {event.rsvpEmergencyCancelOpen === true ? (
+          <button
+            className="button button--secondary schedule-rsvp__emergency-button"
+            disabled={busy}
+            onClick={() => {
+              onDeclineRehearsal(event);
+            }}
+            type="button"
+          >
+            Emergency cancellation
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+
   const isSelectedYes = event.resolvedRsvp === "Yes";
   const isSelectedNo = event.resolvedRsvp === "No";
 
@@ -127,7 +170,7 @@ function ScheduleStandardRsvpButtons({
       <button
         aria-busy={busy && pendingStatus === "Yes"}
         className={isSelectedYes ? "button button--primary" : "button button--secondary"}
-        disabled={busy || !event.rsvpSelfServiceOpen}
+        disabled={busy}
         onClick={() => {
           onRsvp(event, "Yes");
         }}
@@ -138,7 +181,7 @@ function ScheduleStandardRsvpButtons({
       <button
         aria-busy={busy && pendingStatus === "No"}
         className={isSelectedNo ? "button button--danger" : "button button--secondary"}
-        disabled={busy || !event.rsvpSelfServiceOpen}
+        disabled={busy}
         onClick={() => {
           if (event.type === "Rehearsal") {
             onDeclineRehearsal(event);
@@ -150,18 +193,6 @@ function ScheduleStandardRsvpButtons({
       >
         {busy && pendingStatus === "No" ? "Saving…" : "No"}
       </button>
-      {!event.rsvpSelfServiceOpen && event.rsvpEmergencyCancelOpen === true ? (
-        <button
-          className="button button--secondary"
-          disabled={busy}
-          onClick={() => {
-            onDeclineRehearsal(event);
-          }}
-          type="button"
-        >
-          Emergency cancellation
-        </button>
-      ) : null}
     </div>
   );
 }

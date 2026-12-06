@@ -568,6 +568,9 @@ describe("MySchedule event details and seating link (#192)", () => {
           /RSVP deadline passed on Oct 10, 2026\. Member self-service RSVP is closed\./,
         ),
       ).toBeInTheDocument();
+      expect(screen.getByText("RSVP: Pending (closed)")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Yes" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "No" })).not.toBeInTheDocument();
       expect(screen.queryByRole("link", { name: "Roster Settings" })).not.toBeInTheDocument();
       expect(
         screen.queryByRole("button", { name: "Emergency cancellation" }),
@@ -626,6 +629,10 @@ describe("MySchedule event details and seating link (#192)", () => {
         expect(screen.getByText("Holiday Concert")).toBeInTheDocument();
       });
 
+      expect(screen.getByText("RSVP: Attending (closed)")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Yes" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "No" })).not.toBeInTheDocument();
+
       await user.click(screen.getByRole("button", { name: "Emergency cancellation" }));
 
       const submitButton = screen.getByRole("button", { name: "Confirm emergency cancellation" });
@@ -640,6 +647,13 @@ describe("MySchedule event details and seating link (#192)", () => {
 
       await waitFor(() => {
         expect(setMyEventRsvp).toHaveBeenCalledWith("perf-emergency-1", "No", "Sudden flu", true);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText("RSVP: Declined (closed)")).toBeInTheDocument();
+        expect(
+          screen.queryByRole("button", { name: "Emergency cancellation" }),
+        ).not.toBeInTheDocument();
       });
     });
   });

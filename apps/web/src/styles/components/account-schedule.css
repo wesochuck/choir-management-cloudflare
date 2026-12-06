@@ -202,6 +202,7 @@
 
   .schedule-rsvp__buttons {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--spacing-xs);
     margin-left: auto;
@@ -211,6 +212,16 @@
     min-height: 2.35rem;
     min-width: 4.5rem;
     font-weight: var(--font-weight-semibold);
+  }
+
+  .schedule-rsvp__emergency-button {
+    border-color: color-mix(in srgb, var(--color-danger) 55%, var(--color-border));
+    color: var(--color-danger-text);
+  }
+
+  .schedule-rsvp__emergency-button:hover:not(:disabled) {
+    border-color: var(--color-danger);
+    background: color-mix(in srgb, var(--color-danger) 10%, var(--color-surface));
   }
 
   .schedule-rsvp__note {
@@ -237,6 +248,16 @@
       flex: 1 1 0;
       justify-content: center;
       text-align: center;
+    }
+
+    .schedule-rsvp__buttons--closed {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .schedule-rsvp__buttons--closed .button {
+      flex: 0 0 auto;
+      width: 100%;
     }
 
     .my-schedule__controls {
@@ -575,6 +596,9 @@
     .member-event-card__buttons {
       width: 100%;
       justify-content: flex-end;
+    }
+    .member-event-card .member-dashboard__event-actions {
+      width: 100%;
     }
   }
   @media print {
