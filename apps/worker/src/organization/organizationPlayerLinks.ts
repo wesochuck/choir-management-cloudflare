@@ -19,7 +19,7 @@ const playerLinkRowSchema = z.object({
   updatedAt: z.iso.datetime(),
 });
 
-const PLAYER_LINK_TTL_SECONDS = 7 * 24 * 60 * 60;
+export const DEFAULT_PRACTICE_PLAYER_LINK_LIFETIME_DAYS = 180;
 const CALENDAR_PLAYER_LINK_WINDOW_SECONDS = 7 * 24 * 60 * 60;
 const CALENDAR_PLAYER_LINK_TTL_SECONDS = 30 * 24 * 60 * 60;
 
@@ -43,10 +43,12 @@ export function issuePlayerToken(
   eventId: string,
   profileId: string,
   issuedAt = Math.floor(Date.now() / 1000),
+  lifetimeDays = DEFAULT_PRACTICE_PLAYER_LINK_LIFETIME_DAYS,
 ): Promise<string> {
+  const boundedDays = Math.min(3650, Math.max(1, Math.trunc(lifetimeDays)));
   return issueSignedLink(env.SIGNED_LINK_SECRET, {
     algorithm: "HS256",
-    expiresAt: issuedAt + PLAYER_LINK_TTL_SECONDS,
+    expiresAt: issuedAt + boundedDays * 24 * 60 * 60,
     issuedAt,
     nonce: crypto.randomUUID(),
     organizationId,

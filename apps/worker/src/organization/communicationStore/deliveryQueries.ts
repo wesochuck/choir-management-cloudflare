@@ -636,12 +636,20 @@ export function readCommunicationJobFromStore(
   const automation: unknown = automationRow?.automationJson
     ? JSON.parse(automationRow.automationJson)
     : null;
+  const practicePlayerLinkLifetimeDays =
+    storage.sql
+      .exec<{ readonly lifetimeDays: number }>(
+        "SELECT practice_player_link_lifetime_days AS lifetimeDays FROM organization_metadata LIMIT 1",
+      )
+      .toArray()
+      .at(0)?.lifetimeDays ?? 180;
   return Response.json({
     automation: automation === null ? null : communicationAutomationSchema.parse(automation),
     contentMarkdown: message.contentMarkdown,
     context,
     deliveries,
     messageId,
+    practicePlayerLinkLifetimeDays,
     subject: message.subject,
     ticketServiceNotice: message.audience.ticketBuyerMode === "ticket_service",
     upcomingPerformancesContext,

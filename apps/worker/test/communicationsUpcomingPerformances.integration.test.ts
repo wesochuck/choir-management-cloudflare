@@ -286,6 +286,9 @@ describe("Upcoming performances communication placeholder", () => {
     // and approved/unapproved set lists directly
     await runInDurableObject<OrganizationStore, undefined>(alphaStub, (_instance, state) => {
       const now = new Date().toISOString();
+      state.storage.sql.exec(
+        `UPDATE organization_metadata SET practice_player_link_lifetime_days = 45`,
+      );
       const pieceWithTrackId = crypto.randomUUID();
       state.storage.sql.exec(
         `INSERT INTO music_pieces (id, title, track_file_ids_json, created_at, updated_at)
@@ -404,6 +407,21 @@ describe("Upcoming performances communication placeholder", () => {
     expect(membersDelivered.text).toContain(
       "Practice player: Open practice player: https://alpha.localhost/player?token=",
     );
+    const playerTokenMatch = /https:\/\/alpha\.localhost\/player\?token=([A-Za-z0-9._%-]+)/.exec(
+      membersDelivered.text,
+    );
+    expect(playerTokenMatch?.[1]).toBeTruthy();
+    const decodedPayload = z
+      .object({ expiresAt: z.number(), issuedAt: z.number() })
+      .parse(
+        JSON.parse(
+          Buffer.from(
+            decodeURIComponent(playerTokenMatch?.[1] ?? "").split(".")[0] ?? "",
+            "base64url",
+          ).toString("utf8"),
+        ),
+      );
+    expect(decodedPayload.expiresAt - decodedPayload.issuedAt).toBe(45 * 24 * 60 * 60);
     expect(membersDelivered.text).toContain("(No login required.)");
     expect(membersDelivered.text).toContain("Set list: 1. Messiah; Intermission; 2. Hallelujah");
     expect(membersDelivered.text).toContain("Set list: 1. A Cappella Opener");

@@ -503,6 +503,7 @@ export async function renderPlayerLinks(
   },
   canonicalOrigin?: string | null,
   maxLength = DEFAULT_COMMUNICATION_RENDER_BODY_LIMIT,
+  practicePlayerLinkLifetimeDays?: number,
 ): Promise<string> {
   if (!playerPlaceholderPattern.test(content)) {
     if (content.length > maxLength) {
@@ -518,7 +519,14 @@ export async function renderPlayerLinks(
       { field: "body", limit: maxLength },
     );
   }
-  const token = await issuePlayerToken(env, organizationId, eventId, delivery.profileId);
+  const token = await issuePlayerToken(
+    env,
+    organizationId,
+    eventId,
+    delivery.profileId,
+    undefined,
+    practicePlayerLinkLifetimeDays,
+  );
   const playerLink = `${await deliveryOrigin(env, organizationId, delivery, canonicalOrigin)}/player?token=${encodeURIComponent(token)}`;
   const replacement = formatNoLoginActionLink("Open practice player", playerLink);
   return replaceBoundedPattern(content, playerPlaceholderReplacementPattern, () => replacement, {

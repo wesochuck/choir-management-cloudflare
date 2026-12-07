@@ -332,6 +332,7 @@ export const deliveryJobResponseSchema = z.object({
     )
     .max(COMMUNICATION_DELIVERY_BATCH_SIZE),
   messageId: z.uuid(),
+  practicePlayerLinkLifetimeDays: z.number().int().min(1).max(3_650).default(180).optional(),
   subject: z.string().max(300),
   upcomingPerformancesContext: z
     .object({

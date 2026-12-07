@@ -148,6 +148,7 @@ async function renderDeliveryContent(
     delivery,
     canonicalOrigin,
     bodyLimit,
+    deliveryJob.practicePlayerLinkLifetimeDays,
   );
   const contentWithPollLinks = await renderPollLinks(
     env,
@@ -165,6 +166,7 @@ async function renderDeliveryContent(
     delivery,
     canonicalOrigin,
     bodyLimit,
+    deliveryJob.practicePlayerLinkLifetimeDays,
   );
 }
 
@@ -191,6 +193,7 @@ async function renderUpcomingPerformancesContent(
   },
   canonicalOrigin: string | null,
   bodyLimit = DEFAULT_COMMUNICATION_RENDER_BODY_LIMIT,
+  practicePlayerLinkLifetimeDays?: number,
 ): Promise<string> {
   if (!usesUpcomingPerformancesPlaceholder(content) || !upcomingContext) {
     if (content.length > bodyLimit) {
@@ -207,7 +210,14 @@ async function renderUpcomingPerformancesContent(
       const origin = await deliveryOrigin(env, organizationId, delivery, canonicalOrigin);
       const entries = await Promise.all(
         practiceEvents.map(async (event) => {
-          const token = await issuePlayerToken(env, organizationId, event.id, delivery.profileId);
+          const token = await issuePlayerToken(
+            env,
+            organizationId,
+            event.id,
+            delivery.profileId,
+            undefined,
+            practicePlayerLinkLifetimeDays,
+          );
           return [event.id, `${origin}/player?token=${encodeURIComponent(token)}`] as const;
         }),
       );
