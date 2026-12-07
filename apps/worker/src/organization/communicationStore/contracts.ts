@@ -338,11 +338,15 @@ export const deliveryJobResponseSchema = z.object({
       includeInternalNotes: z.boolean().default(false).optional(),
       performances: z.array(
         z.object({
+          callTime: z.string().default("").optional(),
           details: z.string().default(""),
+          doorsOpenTime: z.string().default("").optional(),
           id: z.uuid(),
           isTicketingEnabled: z.boolean(),
           location: z.string(),
+          publicDetails: z.string().default("").optional(),
           publishOnWebsite: z.boolean(),
+          rsvpDeadlineDate: z.string().nullable().default(null).optional(),
           startsAt: z.iso.datetime(),
           ticketSlug: z.string().nullable().optional(),
           title: z.string(),

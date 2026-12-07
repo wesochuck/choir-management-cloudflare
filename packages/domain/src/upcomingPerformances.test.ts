@@ -110,13 +110,15 @@ describe("upcomingPerformances domain logic", () => {
     ]);
   });
 
-  it("formats bulleted blocks with timezone-aware date/time, venue/location fallback, and ticket links", () => {
+  it("formats heading + bulleted blocks with timezone-aware date/time, doors open, Google Maps location links, and ticket links", () => {
     const formatted = formatUpcomingPerformancesList(
       [
         makeEvent({
+          doorsOpenTime: "20:30",
           id: "perf-1",
           isTicketingEnabled: true,
           location: "Legacy Hall",
+          publicDetails: "Join us for our spring repertoire.\nReception follows.",
           startsAt: "2027-05-02T01:00:00.000Z",
           ticketSlug: "spring-concert",
           title: "Spring\nConcert",
@@ -151,9 +153,9 @@ describe("upcomingPerformances domain logic", () => {
 
     expect(formatted).toBe(
       [
-        "- **Spring Concert**\n  - **Date and time:** Saturday, May 1, 2027 at 9:00 PM\n  - **Location:** Community Hall, 12 Main St\n  - **Tickets:** [Buy tickets](https://alpha.example.test/tickets/spring-concert)",
-        "- **Summer Showcase**\n  - **Date and time:** Tuesday, June 1, 2027 at 9:00 PM\n  - **Location:** Downtown Stage",
-        "- **TBD Venue Concert**\n  - **Date and time:** Thursday, July 1, 2027 at 9:00 PM\n  - **Location:** TBD\n  - **Tickets:** [Buy tickets](https://alpha.example.test/tickets/perf-3)",
+        "### Spring Concert\n- **Date and time:** Saturday, May 1, 2027 at 9:00 PM\n- **Doors open:** 8:30 PM\n- **Location:** Community Hall, 12 Main St ([Google Maps](https://www.google.com/maps/search/?api=1&query=Community%20Hall%2C%2012%20Main%20St))\n- **Tickets:** [Buy tickets](https://alpha.example.test/tickets/spring-concert)\n- **Details:** Join us for our spring repertoire. Reception follows.",
+        "### Summer Showcase\n- **Date and time:** Tuesday, June 1, 2027 at 9:00 PM\n- **Location:** Downtown Stage ([Google Maps](https://www.google.com/maps/search/?api=1&query=Downtown%20Stage))",
+        "### TBD Venue Concert\n- **Date and time:** Thursday, July 1, 2027 at 9:00 PM\n- **Location:** TBD\n- **Tickets:** [Buy tickets](https://alpha.example.test/tickets/perf-3)",
       ].join("\n\n"),
     );
   });
@@ -197,21 +199,27 @@ describe("upcomingPerformances domain logic", () => {
     );
   });
 
-  it("includes sanitized internal notes only when includeInternalNotes is enabled and details are non-empty", () => {
+  it("includes call time, RSVP deadline, and sanitized internal notes only when includeInternalNotes is enabled, and public details only for external audiences", () => {
     const items = [
       makeEvent({
-        details: "  Call time 6:00 PM.\n  Wear concert black.\r\nBring black folder.  ",
+        callTime: "18:00",
+        details: "  Wear concert black.\nBring black folder.  ",
+        doorsOpenTime: "20:30",
         id: "perf-notes",
         isTicketingEnabled: true,
         location: "Main Hall",
+        publicDetails: "An evening of choral classics.",
+        rsvpDeadlineDate: "2027-04-20",
         startsAt: "2027-05-02T01:00:00.000Z",
         ticketSlug: "spring-concert",
         title: "Spring Concert",
       }),
       makeEvent({
+        callTime: "",
         details: "   \n  ",
         id: "perf-blank",
         location: "Side Chapel",
+        rsvpDeadlineDate: "2027-05-15",
         startsAt: "2027-06-02T01:00:00.000Z",
         title: "Blank Notes Concert",
       }),
@@ -219,6 +227,7 @@ describe("upcomingPerformances domain logic", () => {
         details: undefined,
         id: "perf-none",
         location: "Courtyard",
+        rsvpDeadlineDate: null,
         startsAt: "2027-07-02T01:00:00.000Z",
         title: "No Notes Concert",
       }),
@@ -227,29 +236,38 @@ describe("upcomingPerformances domain logic", () => {
     const withNotes = formatUpcomingPerformancesList(items, {
       canonicalOrigin: "https://alpha.example.test",
       includeInternalNotes: true,
+      nowMs: Date.parse("2027-04-25T15:00:00.000Z"),
       timezone: "America/New_York",
     });
     expect(withNotes).toBe(
       [
-        "- **Spring Concert**\n  - **Date and time:** Saturday, May 1, 2027 at 9:00 PM\n  - **Location:** Main Hall\n  - **Tickets:** [Buy tickets](https://alpha.example.test/tickets/spring-concert)\n  - **Notes:** Call time 6:00 PM. Wear concert black. Bring black folder.",
-        "- **Blank Notes Concert**\n  - **Date and time:** Tuesday, June 1, 2027 at 9:00 PM\n  - **Location:** Side Chapel",
-        "- **No Notes Concert**\n  - **Date and time:** Thursday, July 1, 2027 at 9:00 PM\n  - **Location:** Courtyard",
+        "### Spring Concert\n- **Date and time:** Saturday, May 1, 2027 at 9:00 PM\n- **Call time:** 6:00 PM\n- **Doors open:** 8:30 PM\n- **Location:** Main Hall ([Google Maps](https://www.google.com/maps/search/?api=1&query=Main%20Hall))\n- **RSVP deadline:** Tuesday, April 20, 2027 (closed)\n- **Tickets:** [Buy tickets](https://alpha.example.test/tickets/spring-concert)\n- **Notes:** Wear concert black. Bring black folder.",
+        "### Blank Notes Concert\n- **Date and time:** Tuesday, June 1, 2027 at 9:00 PM\n- **Location:** Side Chapel ([Google Maps](https://www.google.com/maps/search/?api=1&query=Side%20Chapel))\n- **RSVP deadline:** Saturday, May 15, 2027",
+        "### No Notes Concert\n- **Date and time:** Thursday, July 1, 2027 at 9:00 PM\n- **Location:** Courtyard ([Google Maps](https://www.google.com/maps/search/?api=1&query=Courtyard))",
       ].join("\n\n"),
     );
 
     const defaultOmitted = formatUpcomingPerformancesList(items, {
       canonicalOrigin: "https://alpha.example.test",
+      nowMs: Date.parse("2027-04-25T15:00:00.000Z"),
       timezone: "America/New_York",
     });
-    expect(defaultOmitted).not.toContain("Call time 6:00 PM.");
+    expect(defaultOmitted).not.toContain("**Call time:**");
+    expect(defaultOmitted).not.toContain("**RSVP deadline:**");
+    expect(defaultOmitted).not.toContain("Wear concert black.");
     expect(defaultOmitted).not.toContain("**Notes:**");
+    expect(defaultOmitted).toContain("- **Doors open:** 8:30 PM");
+    expect(defaultOmitted).toContain("- **Details:** An evening of choral classics.");
 
     const explicitlyDisabled = formatUpcomingPerformancesList(items, {
       canonicalOrigin: "https://alpha.example.test",
       includeInternalNotes: false,
       timezone: "America/New_York",
     });
-    expect(explicitlyDisabled).not.toContain("Call time 6:00 PM.");
+    expect(explicitlyDisabled).not.toContain("**Call time:**");
+    expect(explicitlyDisabled).not.toContain("**RSVP deadline:**");
+    expect(explicitlyDisabled).not.toContain("Wear concert black.");
     expect(explicitlyDisabled).not.toContain("**Notes:**");
+    expect(explicitlyDisabled).toContain("- **Details:** An evening of choral classics.");
   });
 });

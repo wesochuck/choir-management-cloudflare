@@ -194,6 +194,7 @@ function renderUpcomingPerformancesContent(
   const formattedList = formatUpcomingPerformancesList(upcomingContext.performances, {
     canonicalOrigin: ticketOrigin,
     includeInternalNotes: upcomingContext.includeInternalNotes ?? false,
+    nowMs: Date.now(),
     timezone: upcomingContext.timezone,
   });
   return replaceUpcomingPerformancesPlaceholder(content, formattedList, bodyLimit);

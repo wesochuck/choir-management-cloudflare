@@ -127,11 +127,15 @@ export function queryUpcomingPerformancesForCommunication(
     : "AND (e.publish_on_website = 1 OR e.is_ticketing_enabled = 1)";
   const rows = storage.sql
     .exec<{
+      readonly callTime: string;
       readonly details: string;
+      readonly doorsOpenTime: string;
       readonly id: string;
       readonly isTicketingEnabled: number;
       readonly location: string;
+      readonly publicDetails: string;
       readonly publishOnWebsite: number;
+      readonly rsvpDeadlineDate: string | null;
       readonly startsAt: string;
       readonly ticketSlug: string | null;
       readonly title: string;
@@ -139,7 +143,11 @@ export function queryUpcomingPerformancesForCommunication(
       readonly venueName: string;
     }>(
       `SELECT e.id, e.title, e.starts_at AS startsAt, e.location,
+         COALESCE(e.call_time, '') AS callTime,
+         COALESCE(e.doors_open_time, '') AS doorsOpenTime,
          COALESCE(e.details, '') AS details,
+         COALESCE(e.public_details, '') AS publicDetails,
+         e.rsvp_deadline_date AS rsvpDeadlineDate,
          e.publish_on_website AS publishOnWebsite,
          e.is_ticketing_enabled AS isTicketingEnabled,
          COALESCE(v.name, '') AS venueName,
@@ -160,13 +168,17 @@ export function queryUpcomingPerformancesForCommunication(
 
   const performances = filterUpcomingPerformances(
     rows.map((row): UpcomingPerformanceListItem => ({
+      callTime: includeUnpublished ? row.callTime : "",
       details: includeUnpublished ? row.details : "",
+      doorsOpenTime: row.doorsOpenTime,
       id: row.id,
       isArchived: false,
       isCanceled: false,
       isTicketingEnabled: row.isTicketingEnabled === 1,
       location: row.location,
+      publicDetails: row.publicDetails,
       publishOnWebsite: row.publishOnWebsite === 1,
+      rsvpDeadlineDate: includeUnpublished ? row.rsvpDeadlineDate : null,
       startsAt: row.startsAt,
       ticketSlug: row.ticketSlug,
       title: row.title,

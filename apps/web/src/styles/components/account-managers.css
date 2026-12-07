@@ -79,7 +79,7 @@
    * into narrow columns. */
   @media (max-width: 64rem) {
     .dues-records-header {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       grid-template-areas:
         "toolbar"
         "description";
@@ -88,7 +88,7 @@
     }
 
     .dues-records-toolbar {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .dues-records-header > .seasons-manager-description {

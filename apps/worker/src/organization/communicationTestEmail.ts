@@ -187,6 +187,7 @@ function finalizeTestEmailContent(input: {
     formatUpcomingPerformancesList(input.upcomingContext.performances, {
       canonicalOrigin: input.canonicalOrigin,
       includeInternalNotes: input.upcomingContext.includeInternalNotes,
+      nowMs: Date.now(),
       timezone: input.upcomingContext.timezone,
     }),
     input.bodyLimit,

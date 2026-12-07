@@ -1055,6 +1055,63 @@ test.describe("public donation checkout", () => {
     const secondTop = mobileTops[1] ?? 0;
     expect(Math.abs(firstTop - secondTop)).toBeLessThanOrEqual(2);
   });
+
+  test("keeps donation filter date inputs aligned with search and select fields on mobile @webkit-smoke", async ({
+    page,
+  }) => {
+    await mockHealth(page, { baseHostname: "localhost" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/admin/donations");
+
+    const filters = page.locator(".donation-dashboard__filters");
+    await expect(filters).toBeVisible();
+
+    const geometry = await filters.evaluate((container) => {
+      const containerRect = container.getBoundingClientRect();
+      const controls = Array.from(container.querySelectorAll<HTMLElement>("input, select")).map(
+        (el) => {
+          const rect = el.getBoundingClientRect();
+          const style = window.getComputedStyle(el);
+          return {
+            appearance: style.appearance,
+            borderRadius: style.borderRadius,
+            boxSizing: style.boxSizing,
+            height: rect.height,
+            left: rect.left,
+            right: rect.right,
+            tag: el.tagName,
+            type: el.getAttribute("type"),
+            width: rect.width,
+          };
+        },
+      );
+      return {
+        containerLeft: containerRect.left,
+        containerRight: containerRect.right,
+        controls,
+      };
+    });
+
+    expect(geometry.controls).toHaveLength(6);
+    const widths = geometry.controls.map((control) => control.width);
+    const heights = geometry.controls.map((control) => control.height);
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1);
+
+    for (const control of geometry.controls) {
+      expect(control.left).toBeGreaterThanOrEqual(geometry.containerLeft - 0.5);
+      expect(control.right).toBeLessThanOrEqual(geometry.containerRight + 0.5);
+    }
+
+    const searchControl = geometry.controls.find((control) => control.type === "search");
+    const dateControls = geometry.controls.filter((control) => control.type === "date");
+    expect(dateControls).toHaveLength(2);
+    for (const dateControl of dateControls) {
+      expect(dateControl.appearance).toBe("none");
+      expect(dateControl.boxSizing).toBe("border-box");
+      expect(dateControl.borderRadius).toBe(searchControl?.borderRadius);
+    }
+  });
 });
 
 test("reviews late gifts for a later publication and configures the next publication", async ({

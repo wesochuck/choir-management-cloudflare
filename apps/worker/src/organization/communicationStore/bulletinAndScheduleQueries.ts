@@ -79,6 +79,7 @@ function renderBulletinContentWithLinks(
         formatUpcomingPerformancesList(upcoming.performances, {
           allowRelativeLinks: true,
           includeInternalNotes: includeUnpublished,
+          nowMs: Date.now(),
           timezone: upcoming.timezone,
         }),
       );

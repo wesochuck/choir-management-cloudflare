@@ -1072,11 +1072,11 @@
     }
 
     .ticket-dashboard__filters {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .ticket-confirmation-settings__grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 

@@ -65,6 +65,7 @@ const venue: OrganizationVenue = {
 };
 
 const internalPerformance = makeEvent({
+  callTime: "17:45",
   details: "Enter through the north gym doors.",
   id: "22222222-2222-4222-8222-222222222222",
   location: "Local School",
@@ -74,9 +75,12 @@ const internalPerformance = makeEvent({
 });
 
 const publishedPerformance = makeEvent({
+  callTime: "18:00",
   details: "Backstage warm-up starts at 6:15 PM.",
+  doorsOpenTime: "18:30",
   id: "33333333-3333-4333-8333-333333333333",
   isTicketingEnabled: true,
+  publicDetails: "Celebrate the season finale with us.",
   publishOnWebsite: true,
   startsAt: futureIsoDate({ days: 20 }),
   ticketSlug: "season-finale",
@@ -174,8 +178,13 @@ describe("Upcoming performances placeholder in MessageComposer", () => {
     );
     const preview = screen.getByLabelText("Live formatted message preview");
     expect(preview).toHaveTextContent("Internal Outreach Concert");
+    expect(preview).toHaveTextContent("Call time: 5:45 PM");
     expect(preview).toHaveTextContent("Local School");
     expect(preview).toHaveTextContent("Enter through the north gym doors.");
+    expect(within(preview).getByRole("link", { name: "Google Maps" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("google.com/maps/search/"),
+    );
     expect(screen.getByRole("button", { name: "Review & send" })).toBeEnabled();
 
     // Adding Contacts excludes unpublished performance and triggers blocking conflict banner
@@ -209,8 +218,15 @@ describe("Upcoming performances placeholder in MessageComposer", () => {
     const preview = screen.getByLabelText("Live formatted message preview");
     expect(preview).not.toHaveTextContent("Internal Outreach Concert");
     expect(preview).toHaveTextContent("Season Finale");
+    expect(preview).toHaveTextContent("Doors open: 6:30 PM");
     expect(preview).toHaveTextContent("Grand Hall, 500 Concert Blvd");
+    expect(preview).toHaveTextContent("Details: Celebrate the season finale with us.");
+    expect(preview).not.toHaveTextContent("Call time:");
     expect(preview).not.toHaveTextContent("Backstage warm-up starts at 6:15 PM.");
+    expect(within(preview).getByRole("link", { name: "Google Maps" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("google.com/maps/search/"),
+    );
     expect(within(preview).getByRole("link", { name: "Buy tickets" })).toHaveAttribute(
       "href",
       "/tickets/season-finale",

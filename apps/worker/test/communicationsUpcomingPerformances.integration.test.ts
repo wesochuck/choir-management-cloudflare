@@ -109,15 +109,15 @@ async function createPerformance(
 ) {
   const response = await write(host, "/api/organization/events", cookie, {
     advancePriceCents: overrides.isTicketingEnabled ? 2000 : 0,
-    callTime: "",
+    callTime: "18:00",
     dayOfPriceCents: overrides.isTicketingEnabled ? 2500 : 0,
     details: "Internal performance notes",
-    doorsOpenTime: "",
+    doorsOpenTime: "18:30",
     durationMinutes: 90,
     isTicketingEnabled: overrides.isTicketingEnabled ?? false,
     location: "",
     parentPerformanceId: null,
-    publicDetails: "",
+    publicDetails: "Public concert program description",
     publicGraphicFileId: null,
     publishOnWebsite: overrides.publishOnWebsite ?? false,
     rsvpDeadlineDate: futureDateString({ days: 3 }),
@@ -367,9 +367,14 @@ describe("Upcoming performances communication placeholder", () => {
     expect(membersDelivered.text).toContain("Alpha Internal Assembly");
     expect(membersDelivered.text).toContain("Alpha Free Showcase");
     expect(membersDelivered.text).toContain("Alpha Ticketed Gala");
+    expect(membersDelivered.text).toContain("Call time: 6:00 PM");
+    expect(membersDelivered.text).toContain("Doors open: 6:30 PM");
+    expect(membersDelivered.text).toContain("RSVP deadline:");
     expect(membersDelivered.text).toContain("Alpha Symphony Hall, 100 Music Way");
+    expect(membersDelivered.text).toContain("https://www.google.com/maps/search/?api=1&query=");
     expect(membersDelivered.text).toContain(`https://alpha.localhost/tickets/${ticketPathSegment}`);
     expect(membersDelivered.text).toContain("Internal performance notes");
+    expect(membersDelivered.text).not.toContain("Public concert program description");
     expect(membersDelivered.text).not.toContain("Alpha Canceled Concert");
     expect(membersDelivered.text).not.toContain("Alpha Past Concert");
     expect(membersDelivered.text).not.toContain("Alpha Dress Rehearsal");
@@ -388,6 +393,10 @@ describe("Upcoming performances communication placeholder", () => {
     expect(mixedDeliveredToContact.text).not.toContain("Alpha Internal Assembly");
     expect(mixedDeliveredToContact.text).toContain("Alpha Free Showcase");
     expect(mixedDeliveredToContact.text).toContain("Alpha Ticketed Gala");
+    expect(mixedDeliveredToContact.text).toContain("Doors open: 6:30 PM");
+    expect(mixedDeliveredToContact.text).toContain("Details: Public concert program description");
+    expect(mixedDeliveredToContact.text).not.toContain("Call time:");
+    expect(mixedDeliveredToContact.text).not.toContain("RSVP deadline:");
     expect(mixedDeliveredToContact.text).not.toContain("Internal performance notes");
 
     // 3. Verify member bulletins resolve {{UPCOMING_PERFORMANCES}} cleanly too

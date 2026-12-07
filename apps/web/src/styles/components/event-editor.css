@@ -632,17 +632,21 @@
     }
   }
 
-  /* Ensure datetime-local and time inputs have sufficient space and do not clip native controls */
+  /* Ensure date, datetime-local, and time inputs match neighboring controls without clipping */
+  .dialog--event-editor input[type="date"],
   .dialog--event-editor input[type="datetime-local"],
   .dialog--event-editor input[type="time"],
+  .event-editor-panel input[type="date"],
   .event-editor-panel input[type="datetime-local"],
   .event-editor-panel input[type="time"] {
-    min-height: 2.75rem;
+    height: var(--control-height);
+    min-height: var(--control-height);
     min-width: 0;
+    max-width: 100%;
     width: 100%;
     box-sizing: border-box;
     font-size: var(--font-size-base);
-    line-height: var(--line-height-normal);
+    line-height: var(--line-height-tight);
   }
 
   .dialog--event-editor input[type="datetime-local"]::-webkit-calendar-picker-indicator,

@@ -204,7 +204,7 @@ export const communicationPlaceholderDefinitions: readonly CommunicationPlacehol
     channels: ["Email"],
     contexts: ["standard"],
     description:
-      "A chronological list of upcoming performances with title, date and time, venue or location, and a ticket link when ticketing is enabled. Shows published performances when external recipients are included, and all active upcoming performances (including internal notes) for Members-only.",
+      "A chronological list of upcoming performances with title, date and time, doors open time, venue or location with a Google Maps link, and a ticket link when ticketing is enabled. Shows published performances (with public descriptions) when external recipients are included, and all active upcoming performances (with call time, RSVP deadline, and internal notes) for Members-only.",
     label: "Upcoming performances",
     tag: UPCOMING_PERFORMANCES_PLACEHOLDER,
   },

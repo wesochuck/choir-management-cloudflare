@@ -529,7 +529,7 @@
 
   @media (max-width: 48rem) {
     .platform-email-suppressions__filters {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .platform-email-suppressions__filter-actions {
@@ -626,7 +626,16 @@
   .platform-reconciliation-controls__input-row input {
     width: auto;
     min-width: 12rem;
+    max-width: 100%;
     flex: 0 1 16rem;
+  }
+
+  @media (max-width: 40rem) {
+    .platform-reconciliation-controls__input-row input {
+      width: 100%;
+      min-width: 0;
+      flex: 1 1 100%;
+    }
   }
 
   .platform-reconciliation-metrics {

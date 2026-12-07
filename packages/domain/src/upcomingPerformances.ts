@@ -1,5 +1,11 @@
-import { DEFAULT_COMMUNICATION_RENDER_BODY_LIMIT, replaceBoundedPattern } from "./communications";
+import { formatClockTime12Hour } from "./calendarTime";
+import {
+  DEFAULT_COMMUNICATION_RENDER_BODY_LIMIT,
+  formatCommunicationEventLocation,
+  replaceBoundedPattern,
+} from "./communications";
 import { eventWebsiteVisibility } from "./eventWebsiteVisibility";
+import { rsvpDeadlineFromDate } from "./statusAutomation";
 import { ticketSalesPath } from "./ticketLinks";
 
 export const UPCOMING_PERFORMANCES_PLACEHOLDER = "{{UPCOMING_PERFORMANCES}}";
@@ -9,13 +15,17 @@ const upcomingPerformancesPlaceholderPattern = /\{\{UPCOMING_PERFORMANCES\}\}/i;
 const upcomingPerformancesReplacementPattern = /\{\{UPCOMING_PERFORMANCES\}\}/gi;
 
 export interface UpcomingPerformanceListItem {
+  readonly callTime?: string | undefined;
   readonly details?: string | undefined;
+  readonly doorsOpenTime?: string | undefined;
   readonly id: string;
   readonly isArchived?: boolean | undefined;
   readonly isCanceled?: boolean | undefined;
   readonly isTicketingEnabled: boolean;
   readonly location: string;
+  readonly publicDetails?: string | undefined;
   readonly publishOnWebsite: boolean;
+  readonly rsvpDeadlineDate?: string | null | undefined;
   readonly startsAt: string;
   readonly ticketSlug?: string | null | undefined;
   readonly title: string;
@@ -61,26 +71,29 @@ function sanitizeSingleLine(value: string): string {
   return value.replace(/[\t ]*[\r\n]+[\t ]*/g, " ").trim();
 }
 
-function formatPerformanceLocation(event: UpcomingPerformanceListItem): string {
-  const venueName = sanitizeSingleLine(event.venueName ?? "");
-  const venueAddress = sanitizeSingleLine(event.venueAddress ?? "");
-  const rawLocation = sanitizeSingleLine(event.location);
+const RSVP_DEADLINE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-  if (venueName.length > 0) {
-    const secondary =
-      venueAddress.length > 0 && venueAddress !== venueName
-        ? venueAddress
-        : rawLocation.length > 0 && rawLocation !== venueName
-          ? rawLocation
-          : "";
-    return secondary.length > 0 ? `${venueName}, ${secondary}` : venueName;
+function formatUpcomingRsvpDeadline(
+  deadlineDate: string | null | undefined,
+  timezone: string,
+  nowMs: number | undefined,
+): string {
+  const trimmed = deadlineDate?.trim() ?? "";
+  if (!RSVP_DEADLINE_DATE_PATTERN.test(trimmed)) return "";
+  const parsed = new Date(`${trimmed}T12:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return "";
+  const formatted = new Intl.DateTimeFormat("en-US", {
+    dateStyle: "full",
+    timeZone: "UTC",
+  }).format(parsed);
+  if (nowMs !== undefined) {
+    const deadline = rsvpDeadlineFromDate(trimmed, timezone);
+    const deadlineMs = deadline ? Date.parse(deadline.deadlineAt) : Number.NaN;
+    if (Number.isFinite(deadlineMs) && nowMs > deadlineMs) {
+      return `${formatted} (closed)`;
+    }
   }
-
-  if (rawLocation.length > 0 && venueAddress.length > 0 && rawLocation !== venueAddress) {
-    return `${rawLocation}, ${venueAddress}`;
-  }
-
-  return rawLocation || venueAddress;
+  return formatted;
 }
 
 function buildTicketLink(
@@ -129,6 +142,50 @@ export function filterUpcomingPerformances<T extends UpcomingPerformanceListItem
     });
 }
 
+function formatUpcomingPerformanceEntry(
+  event: UpcomingPerformanceListItem,
+  options: {
+    readonly allowRelativeLinks: boolean;
+    readonly canonicalOrigin: string | null | undefined;
+    readonly dateTimeFormatter: Intl.DateTimeFormat;
+    readonly includeInternalNotes: boolean;
+    readonly nowMs: number | undefined;
+    readonly timezone: string;
+  },
+): string {
+  const title = sanitizeSingleLine(event.title) || "Upcoming Performance";
+  const location = formatCommunicationEventLocation(
+    {
+      location: event.location,
+      venueAddress: event.venueAddress,
+      venueName: event.venueName,
+    },
+    { includeMapLink: true },
+  );
+  const ticketUrl = buildTicketLink(event, options.canonicalOrigin, options.allowRelativeLinks);
+  const fields: readonly (readonly [string, string])[] = [
+    ["Date and time", options.dateTimeFormatter.format(new Date(event.startsAt))],
+    ["Call time", options.includeInternalNotes ? formatClockTime12Hour(event.callTime ?? "") : ""],
+    ["Doors open", formatClockTime12Hour(event.doorsOpenTime ?? "")],
+    ["Location", location],
+    [
+      "RSVP deadline",
+      options.includeInternalNotes
+        ? formatUpcomingRsvpDeadline(event.rsvpDeadlineDate, options.timezone, options.nowMs)
+        : "",
+    ],
+    ["Tickets", ticketUrl ? `[Buy tickets](${ticketUrl})` : ""],
+    ["Notes", options.includeInternalNotes ? sanitizeSingleLine(event.details ?? "") : ""],
+    ["Details", options.includeInternalNotes ? "" : sanitizeSingleLine(event.publicDetails ?? "")],
+  ];
+
+  const lines = [`### ${title}`];
+  for (const [label, value] of fields) {
+    if (value.length > 0) lines.push(`- **${label}:** ${value}`);
+  }
+  return lines.join("\n");
+}
+
 export function formatUpcomingPerformancesList(
   performances: readonly UpcomingPerformanceListItem[],
   options: {
@@ -136,6 +193,7 @@ export function formatUpcomingPerformancesList(
     readonly canonicalOrigin?: string | null | undefined;
     readonly emptyFallback?: string | undefined;
     readonly includeInternalNotes?: boolean | undefined;
+    readonly nowMs?: number | undefined;
     readonly timezone: string;
   },
 ): string {
@@ -148,20 +206,16 @@ export function formatUpcomingPerformancesList(
     timeStyle: "short",
     timeZone: options.timezone,
   });
-  const allowRelativeLinks = options.allowRelativeLinks ?? false;
-  const includeInternalNotes = options.includeInternalNotes ?? false;
+  const entryOptions = {
+    allowRelativeLinks: options.allowRelativeLinks ?? false,
+    canonicalOrigin: options.canonicalOrigin,
+    dateTimeFormatter,
+    includeInternalNotes: options.includeInternalNotes ?? false,
+    nowMs: options.nowMs,
+    timezone: options.timezone,
+  };
 
   return performances
-    .map((event) => {
-      const title = sanitizeSingleLine(event.title) || "Upcoming Performance";
-      const dateTime = dateTimeFormatter.format(new Date(event.startsAt));
-      const location = formatPerformanceLocation(event);
-      const locationLine = location.length > 0 ? `\n  - **Location:** ${location}` : "";
-      const ticketUrl = buildTicketLink(event, options.canonicalOrigin, allowRelativeLinks);
-      const ticketsLine = ticketUrl ? `\n  - **Tickets:** [Buy tickets](${ticketUrl})` : "";
-      const notes = includeInternalNotes ? sanitizeSingleLine(event.details ?? "") : "";
-      const notesLine = notes.length > 0 ? `\n  - **Notes:** ${notes}` : "";
-      return `- **${title}**\n  - **Date and time:** ${dateTime}${locationLine}${ticketsLine}${notesLine}`;
-    })
+    .map((event) => formatUpcomingPerformanceEntry(event, entryOptions))
     .join("\n\n");
 }

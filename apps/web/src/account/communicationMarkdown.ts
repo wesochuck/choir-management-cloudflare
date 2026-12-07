@@ -172,22 +172,31 @@ function previewUpcomingPerformancesValue(
   options?: CommunicationPreviewOptions,
 ): string {
   if (!options?.events) {
-    return `- **Example Performance**\n  - **Date and time:** ${SAMPLE_COMMUNICATION_EVENT_DATE}\n  - **Location:** Main Hall, 12 Main Street\n  - **Tickets:** [Buy tickets](/tickets/example-performance)`;
+    const location = formatCommunicationEventLocation(
+      { venueAddress: "12 Main Street", venueName: "Main Hall" },
+      { includeMapLink: true },
+    );
+    return `### Example Performance\n- **Date and time:** ${SAMPLE_COMMUNICATION_EVENT_DATE}\n- **Location:** ${location}\n- **Tickets:** [Buy tickets](/tickets/example-performance)`;
   }
   const includeUnpublished = options.audience
     ? shouldIncludeUnpublishedUpcomingPerformances(options.audience.targetAudiences)
     : false;
+  const nowMs = options.nowMs ?? Date.now();
   const venueById = new Map((options.venues ?? []).map((venue) => [venue.id, venue]));
   const items: UpcomingPerformanceListItem[] = options.events.map((eventItem) => {
     const venue = eventItem.venueId ? venueById.get(eventItem.venueId) : undefined;
     return {
+      callTime: includeUnpublished ? eventItem.callTime : "",
       details: includeUnpublished ? eventItem.details : "",
+      doorsOpenTime: eventItem.doorsOpenTime,
       id: eventItem.id,
       isArchived: false,
       isCanceled: eventItem.isCanceled,
       isTicketingEnabled: eventItem.isTicketingEnabled,
       location: eventItem.location,
+      publicDetails: eventItem.publicDetails,
       publishOnWebsite: eventItem.publishOnWebsite,
+      rsvpDeadlineDate: includeUnpublished ? eventItem.rsvpDeadlineDate : null,
       startsAt: eventItem.startsAt,
       ticketSlug: eventItem.ticketSlug,
       title: eventItem.title,
@@ -198,11 +207,12 @@ function previewUpcomingPerformancesValue(
   });
   const upcoming = filterUpcomingPerformances(items, {
     includeUnpublished,
-    nowMs: options.nowMs ?? Date.now(),
+    nowMs,
   });
   return formatUpcomingPerformancesList(upcoming, {
     allowRelativeLinks: true,
     includeInternalNotes: includeUnpublished,
+    nowMs,
     timezone: timezone ?? "UTC",
   });
 }

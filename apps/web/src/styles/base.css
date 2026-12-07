@@ -62,6 +62,8 @@
     select,
     textarea
   ) {
+    min-width: 0;
+    max-width: 100%;
     min-height: var(--control-height);
     padding: var(--spacing-xs) var(--spacing-sm);
     border: 1px solid var(--color-border);
@@ -69,6 +71,35 @@
     background-color: var(--color-surface);
     color: var(--color-text);
     color-scheme: inherit;
+  }
+
+  /* Normalize native date and time inputs so iOS Safari does not render its
+   * taller UIKit pill chrome or add padding outside width: 100% and
+   * --control-height, causing fields to overflow narrow cards. */
+  :where(
+    input[type="date"],
+    input[type="time"],
+    input[type="datetime-local"],
+    input[type="month"],
+    input[type="week"]
+  ) {
+    appearance: none;
+    -webkit-appearance: none;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    text-align: left;
+  }
+
+  :where(
+    input[type="date"],
+    input[type="time"],
+    input[type="datetime-local"],
+    input[type="month"],
+    input[type="week"]
+  )::-webkit-date-and-time-value {
+    margin: 0;
+    text-align: left;
   }
 
   /* Native option menus do not reliably inherit the themed select colors,
