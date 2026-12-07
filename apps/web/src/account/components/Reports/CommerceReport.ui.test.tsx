@@ -132,6 +132,38 @@ describe("CommerceReport financial reconciliation and donations", () => {
     expect(within(getKpiCard("Net proceeds")).getByText("-$1.75")).toBeInTheDocument();
   });
 
+  it("keeps linked checkout donations out of ticket totals under both All and Tickets filters", () => {
+    const ticket = mockTicketOrder({
+      amountPaidCents: 7250,
+      donationAmountCents: 2000,
+      donationFeeCents: 100,
+      feeCents: 250,
+      processorFeeCents: 250,
+    });
+    const linkedDonation = mockDonation({
+      amountCents: 2000,
+      feeCents: 100,
+      processorFeeCents: 250,
+      ticketPurchaseId: ticket.id,
+    });
+
+    render(<CommerceReport donations={[linkedDonation]} state="ready" ticketOrders={[ticket]} />);
+
+    // All: $51.50 tickets + $21.00 donation = $72.50 gross, $2.50 customer fees
+    expect(within(getKpiCard("Gross charged")).getByText("$72.50")).toBeInTheDocument();
+    expect(within(getKpiCard("Customer fees")).getByText("$2.50")).toBeInTheDocument();
+
+    // Ticket sales only: $51.50 gross, $1.50 customer fees (excludes $20 donation + $1 donation fee)
+    fireEvent.click(screen.getByRole("button", { name: "Ticket sales" }));
+    expect(within(getKpiCard("Gross charged")).getByText("$51.50")).toBeInTheDocument();
+    expect(within(getKpiCard("Customer fees")).getByText("$1.50")).toBeInTheDocument();
+
+    // Donations only: $21.00 gross, $1.00 customer fees
+    fireEvent.click(screen.getByRole("button", { name: "Donations" }));
+    expect(within(getKpiCard("Gross charged")).getByText("$21.00")).toBeInTheDocument();
+    expect(within(getKpiCard("Customer fees")).getByText("$1.00")).toBeInTheDocument();
+  });
+
   it("exports Last Name adjacent to Donor / buyer with anonymous protection", () => {
     const downloadCsvSpy = vi
       .spyOn(reportHelpers, "downloadCsv")

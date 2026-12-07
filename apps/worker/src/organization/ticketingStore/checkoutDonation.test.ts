@@ -20,6 +20,7 @@ import {
   refundFakePurchase,
   refundStripeTicketPurchases,
 } from "./payments";
+import { discountCodeRows } from "./readModel";
 
 /** Commerce store functions take DurableObjectStorage; the test adapter serves the exercised sql/transactionSync surface. */
 function toDurableObjectStorage(
@@ -392,5 +393,51 @@ describe("ticket checkout add-on donations", () => {
         stripeEventId: "evt_already_refunded",
       }).response.status,
     ).toBe(404);
+  });
+
+  it("excludes checkout donations and donation fees from discount code ticket revenue", () => {
+    const { db, eventId, identity, storage } = setupTicketingContext({
+      advancePriceCents: 2_000,
+      passFeeToDonor: true,
+    });
+    const now = new Date().toISOString();
+    const compCodeId = crypto.randomUUID();
+    db.prepare(
+      `INSERT INTO discount_codes
+        (id, normalized_code, display_code, item_type, event_id, bundle_id, discount_type,
+         discount_value, redemption_limit, active, created_by, created_at, updated_at)
+       VALUES (?, 'COMP100', 'COMP100', 'performance', ?, NULL, 'percentage', 100, 10, 1, 'admin-1', ?, ?)`,
+    ).run(compCodeId, eventId, now, now);
+
+    const purchaseId = crypto.randomUUID();
+    const created = createFakeCheckout(
+      storage,
+      {
+        action: "create_fake_checkout",
+        checkout: {
+          buyerEmail: "comp-donor@example.test",
+          buyerName: "Morgan Comp",
+          checkoutRequestId: crypto.randomUUID(),
+          discountCode: "COMP100",
+          donation: { amountCents: 2_500, recognitionOptIn: false },
+          eventId,
+          marketingOptIn: false,
+          quantity: 2,
+        },
+        organizationId,
+        providerSessionId: `fake_session_${purchaseId}`,
+        purchaseId,
+      },
+      identity,
+    );
+    expect(created.status).toBe(201);
+
+    const rows = discountCodeRows(storage);
+    const compRow = rows.find((row) => row.id === compCodeId);
+    expect(compRow).toBeDefined();
+    expect(compRow?.redemptionCount).toBe(1);
+    expect(compRow?.originalRevenueCents).toBe(4_000);
+    expect(compRow?.discountAmountCents).toBe(4_000);
+    expect(compRow?.revenueCents).toBe(0);
   });
 });

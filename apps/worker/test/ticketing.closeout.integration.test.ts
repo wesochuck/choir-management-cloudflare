@@ -30,6 +30,8 @@ interface CloseoutPurchaseInput {
   readonly bundleId: string | null;
   readonly bundleTitle: string;
   readonly buyer: string;
+  readonly donationAmountCents?: number;
+  readonly donationFeeCents?: number;
   readonly email: string;
   readonly eventId: string;
   readonly eventStartsAt: string;
@@ -68,9 +70,10 @@ function insertCloseoutPurchase(
     `INSERT INTO ticket_purchases
       (id, checkout_request_id, event_id, event_title, event_starts_at, event_timezone,
        buyer_name, buyer_email, quantity, unit_price_cents, fee_cents, amount_paid_cents,
+       donation_amount_cents, donation_fee_cents,
        currency, provider_session_id, provider_payment_id, status, marketing_opt_in,
        created_at, updated_at, fulfilled_at, bundle_id, bundle_title)
-     VALUES (?, ?, ?, ?, ?, 'UTC', ?, ?, ?, ?, ?, ?, 'usd', ?, '', ?, 0, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, 'UTC', ?, ?, ?, ?, ?, ?, ?, ?, 'usd', ?, '', ?, 0, ?, ?, ?, ?, ?)`,
     purchase.id,
     crypto.randomUUID(),
     purchase.eventId,
@@ -82,6 +85,8 @@ function insertCloseoutPurchase(
     purchase.unitPriceCents,
     purchase.feeCents,
     purchase.amountPaidCents,
+    purchase.donationAmountCents ?? 0,
+    purchase.donationFeeCents ?? 0,
     crypto.randomUUID(),
     purchase.status,
     purchase.now,
@@ -459,5 +464,135 @@ describe("ticket closeout reports", () => {
       `https://organization.internal/internal/scheduling/ticket-closeout-job?organizationId=${ORGANIZATION_ID}&jobId=${secondJob.jobId}`,
     );
     expect(canceledResponse.status).toBe(404);
+  });
+
+  it("excludes checkout donations and donation fees from closeout ticket revenue and classifies comp tickets with donations as complimentary", async () => {
+    const stub = stores.get(stores.idFromName(ORGANIZATION_ID));
+    const now = new Date().toISOString();
+    const startsAt = new Date(Date.parse(now) - 13 * 60 * 60 * 1_000).toISOString();
+    const eventId = crypto.randomUUID();
+    const paidWithDonationId = crypto.randomUUID();
+    const compWithDonationId = crypto.randomUUID();
+    const refundedWithDonationId = crypto.randomUUID();
+    const bundleWithDonationId = crypto.randomUUID();
+
+    const jobId = await runInDurableObject<OrganizationStore, string>(stub, (_instance, state) => {
+      insertCloseoutEvent(state.storage, eventId, "Holiday Concert", startsAt, now);
+      // Paid single-event: $40 tickets + $1.50 ticket fee + $25 donation + $0.75 donation fee = $67.25
+      insertCloseoutPurchase(state.storage, {
+        amountPaidCents: 6_725,
+        bundleId: null,
+        bundleTitle: "",
+        buyer: "Paid Donor",
+        donationAmountCents: 2_500,
+        donationFeeCents: 75,
+        email: "paid-donor@example.test",
+        eventId,
+        eventStartsAt: startsAt,
+        eventTitle: "Holiday Concert",
+        feeCents: 225,
+        id: paidWithDonationId,
+        now,
+        quantity: 2,
+        status: "paid",
+        unitPriceCents: 2_000,
+      });
+      // Comp single-event + checkout donation: $0 tickets + $15 donation + $0.75 donation fee = $15.75
+      insertCloseoutPurchase(state.storage, {
+        amountPaidCents: 1_575,
+        bundleId: null,
+        bundleTitle: "",
+        buyer: "Comp Donor",
+        donationAmountCents: 1_500,
+        donationFeeCents: 75,
+        email: "comp-donor@example.test",
+        eventId,
+        eventStartsAt: startsAt,
+        eventTitle: "Holiday Concert",
+        feeCents: 75,
+        id: compWithDonationId,
+        now,
+        quantity: 3,
+        status: "paid",
+        unitPriceCents: 0,
+      });
+      // Refunded single-event + donation: $20 ticket + $0.90 ticket fee + $10 donation + $0.30 donation fee = $31.20
+      insertCloseoutPurchase(state.storage, {
+        amountPaidCents: 3_120,
+        bundleId: null,
+        bundleTitle: "",
+        buyer: "Refund Donor",
+        donationAmountCents: 1_000,
+        donationFeeCents: 30,
+        email: "refund-donor@example.test",
+        eventId,
+        eventStartsAt: startsAt,
+        eventTitle: "Holiday Concert",
+        feeCents: 120,
+        id: refundedWithDonationId,
+        now,
+        quantity: 1,
+        status: "refunded",
+        unitPriceCents: 2_000,
+      });
+      // Season pass + donation: $60 pass + $2.00 pass fee + $30 donation + $0.90 donation fee = $92.90
+      insertCloseoutPurchase(state.storage, {
+        amountPaidCents: 9_290,
+        bundleId: "season-pass-donation",
+        bundleTitle: "Season Pass",
+        buyer: "Bundle Donor",
+        donationAmountCents: 3_000,
+        donationFeeCents: 90,
+        email: "bundle-donor@example.test",
+        eventId,
+        eventStartsAt: startsAt,
+        eventTitle: "Holiday Concert",
+        feeCents: 290,
+        id: bundleWithDonationId,
+        now,
+        quantity: 2,
+        status: "paid",
+        unitPriceCents: 3_000,
+      });
+      state.storage.sql.exec(
+        "INSERT INTO ticket_bundle_allocations (purchase_id, event_id, quantity) VALUES (?, ?, ?)",
+        bundleWithDonationId,
+        eventId,
+        2,
+      );
+
+      insertCloseoutScan(state.storage, paidWithDonationId, eventId, "valid", now);
+      insertCloseoutScan(state.storage, compWithDonationId, eventId, "valid", now);
+      insertCloseoutScan(state.storage, bundleWithDonationId, eventId, "valid", now);
+
+      createTicketCloseoutJobs(state.storage, ORGANIZATION_ID, new Date(now));
+      return readCloseoutJobId(state.storage, eventId);
+    });
+
+    const response = await stub.fetch(
+      `https://organization.internal/internal/scheduling/ticket-closeout-job?organizationId=${ORGANIZATION_ID}&jobId=${jobId}`,
+    );
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      admissions: {
+        complimentaryAdmissions: 3,
+        seasonPassAdmissions: 2,
+        singleEventAdmissions: 2,
+        totalAdmissions: 7,
+      },
+      financials: {
+        netProceedsCents: 10_350,
+        refundsCents: 2_090,
+        seasonPassProceedsCents: 6_200,
+        singleEventPaymentsCents: 6_240,
+      },
+      scans: {
+        complimentaryAdmissions: 3,
+        recordsAvailable: true,
+        seasonPassAdmissions: 2,
+        singleEventAdmissions: 2,
+        totalAdmissions: 7,
+      },
+    });
   });
 });

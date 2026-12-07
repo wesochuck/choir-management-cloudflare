@@ -265,7 +265,7 @@ export function discountCodeRows(storage: DurableObjectStorage): DiscountCodeRow
           FROM discount_code_redemptions r JOIN ticket_purchases p ON p.id = r.purchase_id
           WHERE r.discount_code_id = c.id AND r.status = 'confirmed' AND p.status = 'paid'), 0)
           AS discountAmountCents,
-        COALESCE((SELECT SUM(p.amount_paid_cents)
+        COALESCE((SELECT SUM(MAX(0, p.amount_paid_cents - COALESCE(p.donation_amount_cents, 0) - COALESCE(p.donation_fee_cents, 0)))
           FROM discount_code_redemptions r JOIN ticket_purchases p ON p.id = r.purchase_id
           WHERE r.discount_code_id = c.id AND r.status = 'confirmed' AND p.status = 'paid'), 0)
           AS revenueCents

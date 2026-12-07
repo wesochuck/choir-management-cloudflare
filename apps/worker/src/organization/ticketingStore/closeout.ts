@@ -38,6 +38,11 @@ function notFound(): Response {
   return Response.json({ code: "ticket_closeout_job_not_found" }, { status: 404 });
 }
 
+function ticketOnlyPaymentCentsSql(alias = ""): string {
+  const prefix = alias ? `${alias}.` : "";
+  return `MAX(0, ${prefix}amount_paid_cents - COALESCE(${prefix}donation_amount_cents, 0) - COALESCE(${prefix}donation_fee_cents, 0))`;
+}
+
 export function readTicketCloseoutJobFromStore(
   storage: DurableObjectStorage,
   organizationId: string | null,
@@ -86,18 +91,21 @@ export function readTicketCloseoutJobFromStore(
     .at(0);
   if (!event) return notFound();
 
+  const ticketPaymentSql = ticketOnlyPaymentCentsSql();
+  const aliasedTicketPaymentSql = ticketOnlyPaymentCentsSql("p");
+
   const singleEvent = storage.sql
     .exec<TicketCloseoutSingleEventTotals>(
       `SELECT
          COALESCE(SUM(CASE WHEN status = 'paid'
-                           AND amount_paid_cents > 0 THEN quantity ELSE 0 END), 0)
+                           AND ${ticketPaymentSql} > 0 THEN quantity ELSE 0 END), 0)
            AS ticketAdmissions,
-         COALESCE(SUM(CASE WHEN status = 'paid' AND amount_paid_cents = 0
+         COALESCE(SUM(CASE WHEN status = 'paid' AND ${ticketPaymentSql} = 0
                            THEN quantity ELSE 0 END), 0) AS complimentaryAdmissions,
          COALESCE(SUM(CASE WHEN status IN ('paid', 'refunded')
-                           THEN amount_paid_cents ELSE 0 END), 0) AS paymentCents,
+                           THEN ${ticketPaymentSql} ELSE 0 END), 0) AS paymentCents,
          COALESCE(SUM(CASE WHEN status = 'refunded'
-                           THEN amount_paid_cents ELSE 0 END), 0) AS refundCents
+                           THEN ${ticketPaymentSql} ELSE 0 END), 0) AS refundCents
        FROM ticket_purchases
        WHERE event_id = ? AND bundle_id IS NULL
          AND status IN ('paid', 'refunded')`,
@@ -111,9 +119,9 @@ export function readTicketCloseoutJobFromStore(
          COALESCE(SUM(CASE WHEN p.status = 'paid' THEN a.quantity ELSE 0 END), 0)
            AS passAdmissions,
          COALESCE(SUM(CASE WHEN p.event_id = ? AND p.status IN ('paid', 'refunded')
-                           THEN p.amount_paid_cents ELSE 0 END), 0) AS paymentCents,
+                           THEN ${aliasedTicketPaymentSql} ELSE 0 END), 0) AS paymentCents,
          COALESCE(SUM(CASE WHEN p.event_id = ? AND p.status = 'refunded'
-                           THEN p.amount_paid_cents ELSE 0 END), 0) AS refundCents
+                           THEN ${aliasedTicketPaymentSql} ELSE 0 END), 0) AS refundCents
        FROM ticket_bundle_allocations a
        JOIN ticket_purchases p ON p.id = a.purchase_id
        WHERE a.event_id = ? AND p.bundle_id IS NOT NULL
@@ -138,9 +146,9 @@ export function readTicketCloseoutJobFromStore(
          WHERE event_id = ? AND result = 'valid'
        )
        SELECT
-         COALESCE(SUM(CASE WHEN p.bundle_id IS NULL AND p.amount_paid_cents > 0
+         COALESCE(SUM(CASE WHEN p.bundle_id IS NULL AND ${aliasedTicketPaymentSql} > 0
                            THEN p.quantity ELSE 0 END), 0) AS ticketAdmissions,
-         COALESCE(SUM(CASE WHEN p.bundle_id IS NULL AND p.amount_paid_cents = 0
+         COALESCE(SUM(CASE WHEN p.bundle_id IS NULL AND ${aliasedTicketPaymentSql} = 0
                            THEN p.quantity ELSE 0 END), 0) AS complimentaryAdmissions,
          COALESCE(SUM(CASE WHEN p.bundle_id IS NOT NULL
                            THEN COALESCE(a.quantity, p.quantity) ELSE 0 END), 0)
