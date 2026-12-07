@@ -411,16 +411,12 @@ describe("Upcoming performances communication placeholder", () => {
       membersDelivered.text,
     );
     expect(playerTokenMatch?.[1]).toBeTruthy();
+    const encodedPayload = decodeURIComponent(playerTokenMatch?.[1] ?? "").split(".")[0] ?? "";
+    const base64Payload = encodedPayload.replace(/-/g, "+").replace(/_/g, "/");
+    const parsedPayload: unknown = JSON.parse(atob(base64Payload));
     const decodedPayload = z
       .object({ expiresAt: z.number(), issuedAt: z.number() })
-      .parse(
-        JSON.parse(
-          Buffer.from(
-            decodeURIComponent(playerTokenMatch?.[1] ?? "").split(".")[0] ?? "",
-            "base64url",
-          ).toString("utf8"),
-        ),
-      );
+      .parse(parsedPayload);
     expect(decodedPayload.expiresAt - decodedPayload.issuedAt).toBe(45 * 24 * 60 * 60);
     expect(membersDelivered.text).toContain("(No login required.)");
     expect(membersDelivered.text).toContain("Set list: 1. Messiah; Intermission; 2. Hallelujah");

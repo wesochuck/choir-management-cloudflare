@@ -499,6 +499,17 @@ export function listCommunicationRecipientsFromStore(
   });
 }
 
+function readPracticePlayerLinkLifetimeDays(storage: DurableObjectStorage): number {
+  return (
+    storage.sql
+      .exec<{ readonly lifetimeDays: number }>(
+        "SELECT practice_player_link_lifetime_days AS lifetimeDays FROM organization_metadata LIMIT 1",
+      )
+      .toArray()
+      .at(0)?.lifetimeDays ?? 180
+  );
+}
+
 export function readCommunicationJobFromStore(
   storage: DurableObjectStorage,
   organizationId: string | null,
@@ -636,13 +647,7 @@ export function readCommunicationJobFromStore(
   const automation: unknown = automationRow?.automationJson
     ? JSON.parse(automationRow.automationJson)
     : null;
-  const practicePlayerLinkLifetimeDays =
-    storage.sql
-      .exec<{ readonly lifetimeDays: number }>(
-        "SELECT practice_player_link_lifetime_days AS lifetimeDays FROM organization_metadata LIMIT 1",
-      )
-      .toArray()
-      .at(0)?.lifetimeDays ?? 180;
+  const practicePlayerLinkLifetimeDays = readPracticePlayerLinkLifetimeDays(storage);
   return Response.json({
     automation: automation === null ? null : communicationAutomationSchema.parse(automation),
     contentMarkdown: message.contentMarkdown,
