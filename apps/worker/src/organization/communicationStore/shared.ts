@@ -109,6 +109,19 @@ function parseSetListItems(
   }
 }
 
+function toUpcomingSetList(
+  value: string | null,
+): readonly { readonly title: string; readonly type?: string }[] {
+  const items: { readonly title: string; readonly type?: string }[] = [];
+  for (const item of parseSetListItems(value)) {
+    const title = typeof item.title === "string" ? item.title.trim() : "";
+    if (!title) continue;
+    const type = typeof item.type === "string" ? item.type : undefined;
+    items.push(type ? { title, type } : { title });
+  }
+  return items;
+}
+
 export function queryUpcomingPerformancesForCommunication(
   storage: DurableObjectStorage,
   includeUnpublished: boolean,
@@ -125,17 +138,32 @@ export function queryUpcomingPerformancesForCommunication(
   const visibilityFilter = includeUnpublished
     ? ""
     : "AND (e.publish_on_website = 1 OR e.is_ticketing_enabled = 1)";
+  const practiceSelect = includeUnpublished
+    ? `e.set_list_json AS setListJson,
+         e.set_list_approved AS setListApproved,
+         CASE WHEN e.set_list_approved = 1 AND EXISTS (
+           SELECT 1 FROM json_each(e.set_list_json) setItem
+           JOIN music_pieces piece ON piece.id = json_extract(setItem.value, '$.pieceId')
+             OR piece.parent_id = json_extract(setItem.value, '$.pieceId')
+           WHERE EXISTS (SELECT 1 FROM json_each(piece.track_file_ids_json))
+         ) THEN 1 ELSE 0 END AS hasPracticeTracks`
+    : `NULL AS setListJson,
+         0 AS setListApproved,
+         0 AS hasPracticeTracks`;
   const rows = storage.sql
     .exec<{
       readonly callTime: string;
       readonly details: string;
       readonly doorsOpenTime: string;
+      readonly hasPracticeTracks: number;
       readonly id: string;
       readonly isTicketingEnabled: number;
       readonly location: string;
       readonly publicDetails: string;
       readonly publishOnWebsite: number;
       readonly rsvpDeadlineDate: string | null;
+      readonly setListApproved: number;
+      readonly setListJson: string | null;
       readonly startsAt: string;
       readonly ticketSlug: string | null;
       readonly title: string;
@@ -152,6 +180,7 @@ export function queryUpcomingPerformancesForCommunication(
          e.is_ticketing_enabled AS isTicketingEnabled,
          COALESCE(v.name, '') AS venueName,
          COALESCE(v.address, '') AS venueAddress,
+         ${practiceSelect},
          (SELECT slug FROM ticket_url_names WHERE kind = 'performance' AND resource_id = e.id) AS ticketSlug
        FROM events e
        LEFT JOIN venues v ON v.id = e.venue_id
@@ -171,6 +200,7 @@ export function queryUpcomingPerformancesForCommunication(
       callTime: includeUnpublished ? row.callTime : "",
       details: includeUnpublished ? row.details : "",
       doorsOpenTime: row.doorsOpenTime,
+      hasPracticeTracks: includeUnpublished && row.hasPracticeTracks === 1,
       id: row.id,
       isArchived: false,
       isCanceled: false,
@@ -179,6 +209,9 @@ export function queryUpcomingPerformancesForCommunication(
       publicDetails: row.publicDetails,
       publishOnWebsite: row.publishOnWebsite === 1,
       rsvpDeadlineDate: includeUnpublished ? row.rsvpDeadlineDate : null,
+      setList:
+        includeUnpublished && row.setListApproved === 1 ? toUpcomingSetList(row.setListJson) : [],
+      setListApproved: includeUnpublished && row.setListApproved === 1,
       startsAt: row.startsAt,
       ticketSlug: row.ticketSlug,
       title: row.title,

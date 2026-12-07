@@ -185,10 +185,17 @@ function previewUpcomingPerformancesValue(
   const venueById = new Map((options.venues ?? []).map((venue) => [venue.id, venue]));
   const items: UpcomingPerformanceListItem[] = options.events.map((eventItem) => {
     const venue = eventItem.venueId ? venueById.get(eventItem.venueId) : undefined;
+    const approvedSetList = includeUnpublished && eventItem.setListApproved;
+    const hasPracticeTracks =
+      approvedSetList &&
+      eventItem.setList.some(
+        (item) => item.type !== "intermission" && item.title.trim().length > 0,
+      );
     return {
       callTime: includeUnpublished ? eventItem.callTime : "",
       details: includeUnpublished ? eventItem.details : "",
       doorsOpenTime: eventItem.doorsOpenTime,
+      hasPracticeTracks,
       id: eventItem.id,
       isArchived: false,
       isCanceled: eventItem.isCanceled,
@@ -197,6 +204,8 @@ function previewUpcomingPerformancesValue(
       publicDetails: eventItem.publicDetails,
       publishOnWebsite: eventItem.publishOnWebsite,
       rsvpDeadlineDate: includeUnpublished ? eventItem.rsvpDeadlineDate : null,
+      setList: approvedSetList ? eventItem.setList : [],
+      setListApproved: approvedSetList,
       startsAt: eventItem.startsAt,
       ticketSlug: eventItem.ticketSlug,
       title: eventItem.title,

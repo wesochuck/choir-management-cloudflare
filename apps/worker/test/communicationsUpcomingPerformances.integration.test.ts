@@ -247,7 +247,7 @@ describe("Upcoming performances communication placeholder", () => {
     });
 
     // Alpha performances: internal + published (non-ticketed & ticketed) + canceled + past
-    await createPerformance("alpha.localhost", cookie, {
+    const internalAssembly = await createPerformance("alpha.localhost", cookie, {
       publishOnWebsite: false,
       startsAt: futureIsoDate({ days: 5 }),
       title: "Alpha Internal Assembly",
@@ -260,7 +260,7 @@ describe("Upcoming performances communication placeholder", () => {
       title: "Alpha Ticketed Gala",
       venueId: alphaVenue.id,
     });
-    await createPerformance("alpha.localhost", cookie, {
+    const freeShowcase = await createPerformance("alpha.localhost", cookie, {
       isTicketingEnabled: false,
       publishOnWebsite: true,
       startsAt: futureIsoDate({ days: 12 }),
@@ -282,9 +282,37 @@ describe("Upcoming performances communication placeholder", () => {
     );
     expect(cancelResponse.status).toBe(200);
 
-    // Seed a past performance and an upcoming rehearsal directly
+    // Seed a past performance, an upcoming rehearsal, a music piece with a learning track,
+    // and approved/unapproved set lists directly
     await runInDurableObject<OrganizationStore, undefined>(alphaStub, (_instance, state) => {
       const now = new Date().toISOString();
+      const pieceWithTrackId = crypto.randomUUID();
+      state.storage.sql.exec(
+        `INSERT INTO music_pieces (id, title, track_file_ids_json, created_at, updated_at)
+         VALUES (?, 'Messiah', '["track-file-1"]', ?, ?)`,
+        pieceWithTrackId,
+        now,
+        now,
+      );
+      state.storage.sql.exec(
+        `UPDATE events SET set_list_json = ?, set_list_approved = 1 WHERE id = ?`,
+        JSON.stringify([
+          { pieceId: pieceWithTrackId, title: "Messiah" },
+          { title: "Intermission", type: "intermission" },
+          { title: "Hallelujah" },
+        ]),
+        ticketedPerformance.id,
+      );
+      state.storage.sql.exec(
+        `UPDATE events SET set_list_json = ?, set_list_approved = 1 WHERE id = ?`,
+        JSON.stringify([{ title: "A Cappella Opener" }]),
+        freeShowcase.id,
+      );
+      state.storage.sql.exec(
+        `UPDATE events SET set_list_json = ?, set_list_approved = 0 WHERE id = ?`,
+        JSON.stringify([{ pieceId: pieceWithTrackId, title: "Unapproved Draft Piece" }]),
+        internalAssembly.id,
+      );
       state.storage.sql.exec(
         `INSERT INTO events (id, title, type, starts_at, venue_id, publish_on_website, created_at, updated_at)
          VALUES (?, 'Alpha Past Concert', 'Performance', ?, ?, 1, ?, ?)`,
@@ -373,6 +401,14 @@ describe("Upcoming performances communication placeholder", () => {
     expect(membersDelivered.text).toContain("Alpha Symphony Hall, 100 Music Way");
     expect(membersDelivered.text).toContain("https://www.google.com/maps/search/?api=1&query=");
     expect(membersDelivered.text).toContain(`https://alpha.localhost/tickets/${ticketPathSegment}`);
+    expect(membersDelivered.text).toContain(
+      "Practice player: Open practice player: https://alpha.localhost/player?token=",
+    );
+    expect(membersDelivered.text).toContain("(No login required.)");
+    expect(membersDelivered.text).toContain("Set list: 1. Messiah; Intermission; 2. Hallelujah");
+    expect(membersDelivered.text).toContain("Set list: 1. A Cappella Opener");
+    expect(membersDelivered.text).not.toContain("Unapproved Draft Piece");
+    expect(membersDelivered.text.match(/Practice player:/g)).toHaveLength(1);
     expect(membersDelivered.text).toContain("Internal performance notes");
     expect(membersDelivered.text).not.toContain("Public concert program description");
     expect(membersDelivered.text).not.toContain("Alpha Canceled Concert");
@@ -397,6 +433,9 @@ describe("Upcoming performances communication placeholder", () => {
     expect(mixedDeliveredToContact.text).toContain("Details: Public concert program description");
     expect(mixedDeliveredToContact.text).not.toContain("Call time:");
     expect(mixedDeliveredToContact.text).not.toContain("RSVP deadline:");
+    expect(mixedDeliveredToContact.text).not.toContain("Practice player:");
+    expect(mixedDeliveredToContact.text).not.toContain("Set list:");
+    expect(mixedDeliveredToContact.text).not.toContain("Messiah");
     expect(mixedDeliveredToContact.text).not.toContain("Internal performance notes");
 
     // 3. Verify member bulletins resolve {{UPCOMING_PERFORMANCES}} cleanly too
@@ -424,6 +463,13 @@ describe("Upcoming performances communication placeholder", () => {
     expect(memberBulletin.contentMarkdown).toContain(
       `[Buy tickets](/tickets/${ticketPathSegment})`,
     );
+    expect(memberBulletin.contentMarkdown).toContain(
+      `[Open practice player](/practice?eventId=${ticketedPerformance.id})`,
+    );
+    expect(memberBulletin.contentMarkdown).toContain(
+      "- **Set list:** 1. Messiah; *Intermission*; 2. Hallelujah",
+    );
+    expect(memberBulletin.contentMarkdown).not.toContain("Unapproved Draft Piece");
   });
 
   it("blocks invalid send requests when no matching upcoming performances exist, and falls back gracefully if canceled before delivery", async () => {

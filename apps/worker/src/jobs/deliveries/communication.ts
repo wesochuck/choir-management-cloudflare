@@ -12,6 +12,7 @@ import {
   type CommunicationRenderLimits,
 } from "@choir/domain";
 import { deliverOrganizationCommunication } from "../../communications/provider";
+import { issuePlayerToken } from "../../organization/organizationPlayerLinks";
 import { readOrganizationTicketWillCallCsv } from "../../organization/organizationTicketing";
 import { readOrganizationDonationCsv } from "../../organization/organizationDonations";
 import { recordCommunicationDeliveryResults } from "../../organization/organizationCommunications";
@@ -157,10 +158,12 @@ async function renderDeliveryContent(
     bodyLimit,
   );
   return renderUpcomingPerformancesContent(
+    env,
+    job.organizationId,
     contentWithPollLinks,
     deliveryJob.upcomingPerformancesContext,
+    delivery,
     canonicalOrigin,
-    delivery.unsubscribeUrl,
     bodyLimit,
   );
 }
@@ -175,26 +178,48 @@ function safeOriginFromUrl(url: string | null): string | null {
   }
 }
 
-function renderUpcomingPerformancesContent(
+async function renderUpcomingPerformancesContent(
+  env: JobConsumerEnv,
+  organizationId: string,
   content: string,
   upcomingContext: Awaited<
     ReturnType<ReturnType<typeof organizationStoreStub>["claimCommunicationDeliveryBatch"]>
   >["upcomingPerformancesContext"],
+  delivery: {
+    readonly profileId: string;
+    readonly unsubscribeUrl: string | null;
+  },
   canonicalOrigin: string | null,
-  unsubscribeUrl: string | null,
   bodyLimit = DEFAULT_COMMUNICATION_RENDER_BODY_LIMIT,
-): string {
+): Promise<string> {
   if (!usesUpcomingPerformancesPlaceholder(content) || !upcomingContext) {
     if (content.length > bodyLimit) {
       throw new CommunicationRenderLimitError("body", bodyLimit);
     }
     return content;
   }
-  const ticketOrigin = canonicalOrigin ?? safeOriginFromUrl(unsubscribeUrl);
+  const includeInternalNotes = upcomingContext.includeInternalNotes ?? false;
+  const ticketOrigin = canonicalOrigin ?? safeOriginFromUrl(delivery.unsubscribeUrl);
+  let practiceLinksByEventId: Map<string, string> | undefined;
+  if (includeInternalNotes && delivery.profileId) {
+    const practiceEvents = upcomingContext.performances.filter((event) => event.hasPracticeTracks);
+    if (practiceEvents.length > 0) {
+      const origin = await deliveryOrigin(env, organizationId, delivery, canonicalOrigin);
+      const entries = await Promise.all(
+        practiceEvents.map(async (event) => {
+          const token = await issuePlayerToken(env, organizationId, event.id, delivery.profileId);
+          return [event.id, `${origin}/player?token=${encodeURIComponent(token)}`] as const;
+        }),
+      );
+      practiceLinksByEventId = new Map(entries);
+    }
+  }
   const formattedList = formatUpcomingPerformancesList(upcomingContext.performances, {
     canonicalOrigin: ticketOrigin,
-    includeInternalNotes: upcomingContext.includeInternalNotes ?? false,
+    includeInternalNotes,
     nowMs: Date.now(),
+    practiceLinkNoLoginNotice: true,
+    practiceLinksByEventId,
     timezone: upcomingContext.timezone,
   });
   return replaceUpcomingPerformancesPlaceholder(content, formattedList, bodyLimit);

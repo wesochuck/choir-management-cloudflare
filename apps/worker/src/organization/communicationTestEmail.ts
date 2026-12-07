@@ -182,12 +182,21 @@ function finalizeTestEmailContent(input: {
     input.bodyLimit,
   );
   if (!input.upcomingContext) return contentWithEventTicketLink;
+  const practiceLinksByEventId = input.upcomingContext.includeInternalNotes
+    ? new Map(
+        input.upcomingContext.performances
+          .filter((event) => event.hasPracticeTracks)
+          .map((event) => [event.id, `${input.canonicalOrigin}/player?sample=1`] as const),
+      )
+    : undefined;
   return replaceUpcomingPerformancesPlaceholder(
     contentWithEventTicketLink,
     formatUpcomingPerformancesList(input.upcomingContext.performances, {
       canonicalOrigin: input.canonicalOrigin,
       includeInternalNotes: input.upcomingContext.includeInternalNotes,
       nowMs: Date.now(),
+      practiceLinkNoLoginNotice: true,
+      practiceLinksByEventId,
       timezone: input.upcomingContext.timezone,
     }),
     input.bodyLimit,

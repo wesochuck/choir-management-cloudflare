@@ -14,10 +14,16 @@ export const UPCOMING_PERFORMANCES_EMPTY_FALLBACK = "No upcoming performances sc
 const upcomingPerformancesPlaceholderPattern = /\{\{UPCOMING_PERFORMANCES\}\}/i;
 const upcomingPerformancesReplacementPattern = /\{\{UPCOMING_PERFORMANCES\}\}/gi;
 
+export interface UpcomingPerformanceSetListItem {
+  readonly title?: string | null | undefined;
+  readonly type?: string | null | undefined;
+}
+
 export interface UpcomingPerformanceListItem {
   readonly callTime?: string | undefined;
   readonly details?: string | undefined;
   readonly doorsOpenTime?: string | undefined;
+  readonly hasPracticeTracks?: boolean | undefined;
   readonly id: string;
   readonly isArchived?: boolean | undefined;
   readonly isCanceled?: boolean | undefined;
@@ -26,6 +32,8 @@ export interface UpcomingPerformanceListItem {
   readonly publicDetails?: string | undefined;
   readonly publishOnWebsite: boolean;
   readonly rsvpDeadlineDate?: string | null | undefined;
+  readonly setList?: readonly UpcomingPerformanceSetListItem[] | undefined;
+  readonly setListApproved?: boolean | undefined;
   readonly startsAt: string;
   readonly ticketSlug?: string | null | undefined;
   readonly title: string;
@@ -142,6 +150,43 @@ export function filterUpcomingPerformances<T extends UpcomingPerformanceListItem
     });
 }
 
+function formatInlineSetList(event: UpcomingPerformanceListItem): string {
+  if (event.setListApproved !== true) return "";
+  let songNumber = 0;
+  const parts: string[] = [];
+  for (const item of event.setList ?? []) {
+    const title = typeof item.title === "string" ? sanitizeSingleLine(item.title) : "";
+    if (!title) continue;
+    if (item.type === "intermission") {
+      parts.push(`*${title}*`);
+    } else {
+      songNumber += 1;
+      parts.push(`${String(songNumber)}. ${title}`);
+    }
+  }
+  return parts.join("; ");
+}
+
+function buildPracticeLink(
+  event: UpcomingPerformanceListItem,
+  options: {
+    readonly allowRelativeLinks: boolean;
+    readonly practiceLinkNoLoginNotice: boolean;
+    readonly practiceLinksByEventId: ReadonlyMap<string, string> | undefined;
+  },
+): string {
+  if (event.hasPracticeTracks !== true) return "";
+  const explicitUrl = options.practiceLinksByEventId?.get(event.id)?.trim();
+  if (explicitUrl) {
+    const suffix = options.practiceLinkNoLoginNotice ? " (No login required.)" : "";
+    return `[Open practice player](${explicitUrl})${suffix}`;
+  }
+  if (options.allowRelativeLinks) {
+    return `[Open practice player](/practice?eventId=${encodeURIComponent(event.id)})`;
+  }
+  return "";
+}
+
 function formatUpcomingPerformanceEntry(
   event: UpcomingPerformanceListItem,
   options: {
@@ -150,6 +195,8 @@ function formatUpcomingPerformanceEntry(
     readonly dateTimeFormatter: Intl.DateTimeFormat;
     readonly includeInternalNotes: boolean;
     readonly nowMs: number | undefined;
+    readonly practiceLinkNoLoginNotice: boolean;
+    readonly practiceLinksByEventId: ReadonlyMap<string, string> | undefined;
     readonly timezone: string;
   },
 ): string {
@@ -163,6 +210,8 @@ function formatUpcomingPerformanceEntry(
     { includeMapLink: true },
   );
   const ticketUrl = buildTicketLink(event, options.canonicalOrigin, options.allowRelativeLinks);
+  const practiceLink = options.includeInternalNotes ? buildPracticeLink(event, options) : "";
+  const inlineSetList = options.includeInternalNotes ? formatInlineSetList(event) : "";
   const fields: readonly (readonly [string, string])[] = [
     ["Date and time", options.dateTimeFormatter.format(new Date(event.startsAt))],
     ["Call time", options.includeInternalNotes ? formatClockTime12Hour(event.callTime ?? "") : ""],
@@ -175,6 +224,8 @@ function formatUpcomingPerformanceEntry(
         : "",
     ],
     ["Tickets", ticketUrl ? `[Buy tickets](${ticketUrl})` : ""],
+    ["Practice player", practiceLink],
+    ["Set list", inlineSetList],
     ["Notes", options.includeInternalNotes ? sanitizeSingleLine(event.details ?? "") : ""],
     ["Details", options.includeInternalNotes ? "" : sanitizeSingleLine(event.publicDetails ?? "")],
   ];
@@ -194,6 +245,8 @@ export function formatUpcomingPerformancesList(
     readonly emptyFallback?: string | undefined;
     readonly includeInternalNotes?: boolean | undefined;
     readonly nowMs?: number | undefined;
+    readonly practiceLinkNoLoginNotice?: boolean | undefined;
+    readonly practiceLinksByEventId?: ReadonlyMap<string, string> | undefined;
     readonly timezone: string;
   },
 ): string {
@@ -212,6 +265,8 @@ export function formatUpcomingPerformancesList(
     dateTimeFormatter,
     includeInternalNotes: options.includeInternalNotes ?? false,
     nowMs: options.nowMs,
+    practiceLinkNoLoginNotice: options.practiceLinkNoLoginNotice ?? false,
+    practiceLinksByEventId: options.practiceLinksByEventId,
     timezone: options.timezone,
   };
 

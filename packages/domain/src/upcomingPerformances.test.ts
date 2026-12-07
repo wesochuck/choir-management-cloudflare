@@ -270,4 +270,86 @@ describe("upcomingPerformances domain logic", () => {
     expect(explicitlyDisabled).not.toContain("**Notes:**");
     expect(explicitlyDisabled).toContain("- **Details:** An evening of choral classics.");
   });
+
+  it("includes practice player links and inline approved set lists only for internal (Members-only) audiences", () => {
+    const items = [
+      makeEvent({
+        hasPracticeTracks: true,
+        id: "perf-tracks",
+        location: "Main Hall",
+        setList: [
+          { title: "  Messiah  ", type: "piece" },
+          { title: "Intermission", type: "intermission" },
+          { title: "Hallelujah\nChorus" },
+          { title: "   " },
+        ],
+        setListApproved: true,
+        startsAt: "2027-05-02T01:00:00.000Z",
+        title: "Spring Concert",
+      }),
+      makeEvent({
+        hasPracticeTracks: false,
+        id: "perf-setlist-only",
+        location: "Chapel",
+        setList: [{ title: "Ave Verum Corpus" }],
+        setListApproved: true,
+        startsAt: "2027-06-02T01:00:00.000Z",
+        title: "Chapel Recital",
+      }),
+      makeEvent({
+        hasPracticeTracks: false,
+        id: "perf-unapproved",
+        location: "Courtyard",
+        setList: [{ title: "Secret Encore" }],
+        setListApproved: false,
+        startsAt: "2027-07-02T01:00:00.000Z",
+        title: "Unapproved Concert",
+      }),
+    ];
+
+    const emailMembers = formatUpcomingPerformancesList(items, {
+      canonicalOrigin: "https://alpha.example.test",
+      includeInternalNotes: true,
+      practiceLinkNoLoginNotice: true,
+      practiceLinksByEventId: new Map([
+        ["perf-tracks", "https://alpha.example.test/player?token=signed-tok"],
+      ]),
+      timezone: "America/New_York",
+    });
+    expect(emailMembers).toContain(
+      "- **Practice player:** [Open practice player](https://alpha.example.test/player?token=signed-tok) (No login required.)",
+    );
+    expect(emailMembers).toContain(
+      "- **Set list:** 1. Messiah; *Intermission*; 2. Hallelujah Chorus",
+    );
+    expect(emailMembers).toContain("- **Set list:** 1. Ave Verum Corpus");
+    expect(emailMembers).not.toContain("Secret Encore");
+    // Only one Practice player link (for perf-tracks, not perf-setlist-only)
+    expect(emailMembers.match(/\*\*Practice player:\*\*/g)).toHaveLength(1);
+
+    const bulletinMembers = formatUpcomingPerformancesList(items, {
+      allowRelativeLinks: true,
+      includeInternalNotes: true,
+      timezone: "America/New_York",
+    });
+    expect(bulletinMembers).toContain(
+      "- **Practice player:** [Open practice player](/practice?eventId=perf-tracks)",
+    );
+    expect(bulletinMembers).not.toContain("No login required.");
+
+    const externalAudience = formatUpcomingPerformancesList(items, {
+      allowRelativeLinks: true,
+      canonicalOrigin: "https://alpha.example.test",
+      includeInternalNotes: false,
+      practiceLinkNoLoginNotice: true,
+      practiceLinksByEventId: new Map([
+        ["perf-tracks", "https://alpha.example.test/player?token=signed-tok"],
+      ]),
+      timezone: "America/New_York",
+    });
+    expect(externalAudience).not.toContain("**Practice player:**");
+    expect(externalAudience).not.toContain("**Set list:**");
+    expect(externalAudience).not.toContain("Messiah");
+    expect(externalAudience).not.toContain("/player?token=");
+  });
 });

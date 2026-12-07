@@ -341,12 +341,23 @@ export const deliveryJobResponseSchema = z.object({
           callTime: z.string().default("").optional(),
           details: z.string().default(""),
           doorsOpenTime: z.string().default("").optional(),
+          hasPracticeTracks: z.boolean().default(false).optional(),
           id: z.uuid(),
           isTicketingEnabled: z.boolean(),
           location: z.string(),
           publicDetails: z.string().default("").optional(),
           publishOnWebsite: z.boolean(),
           rsvpDeadlineDate: z.string().nullable().default(null).optional(),
+          setList: z
+            .array(
+              z.object({
+                title: z.string(),
+                type: z.string().optional(),
+              }),
+            )
+            .default([])
+            .optional(),
+          setListApproved: z.boolean().default(false).optional(),
           startsAt: z.iso.datetime(),
           ticketSlug: z.string().nullable().optional(),
           title: z.string(),

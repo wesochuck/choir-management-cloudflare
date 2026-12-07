@@ -273,6 +273,8 @@ describe("renderCommunicationMarkdownPreview", () => {
         isTicketingEnabled: false,
         location: "Community Center",
         publishOnWebsite: false,
+        setList: [{ title: "Draft Opener" }],
+        setListApproved: false,
         ticketSlug: null,
         title: "Internal School Concert",
         startsAt: futureIsoDate({ days: 5 }),
@@ -285,6 +287,12 @@ describe("renderCommunicationMarkdownPreview", () => {
         doorsOpenTime: "18:30",
         publicDetails: "Our annual winter gala concert.",
         rsvpDeadlineDate: "2026-12-01",
+        setList: [
+          { title: "Messiah" },
+          { title: "Intermission", type: "intermission" },
+          { title: "Hallelujah" },
+        ],
+        setListApproved: true,
       },
       {
         ...baseEvent,
@@ -321,6 +329,11 @@ describe("renderCommunicationMarkdownPreview", () => {
     expect(membersHtml).toContain("https://www.google.com/maps/search/?api=1&amp;query=");
     expect(membersHtml).toContain("Concert black attire with red folders.");
     expect(membersHtml).toContain('href="/tickets/winter-gala"');
+    expect(membersHtml).toContain('href="/practice?eventId=22222222-2222-4222-8222-222222222222"');
+    expect(membersHtml).toContain(
+      "<strong>Set list:</strong> 1. Messiah; <em>Intermission</em>; 2. Hallelujah",
+    );
+    expect(membersHtml).not.toContain("Draft Opener");
     expect(membersHtml).not.toContain("Canceled Concert");
     expect(membersHtml).not.toContain("Past Concert");
     expect(membersHtml.indexOf("Internal School Concert")).toBeLessThan(
@@ -342,6 +355,9 @@ describe("renderCommunicationMarkdownPreview", () => {
     expect(contactsHtml).toContain("<strong>Details:</strong> Our annual winter gala concert.");
     expect(contactsHtml).not.toContain("<strong>Call time:</strong>");
     expect(contactsHtml).not.toContain("<strong>RSVP deadline:</strong>");
+    expect(contactsHtml).not.toContain("<strong>Practice player:</strong>");
+    expect(contactsHtml).not.toContain("<strong>Set list:</strong>");
+    expect(contactsHtml).not.toContain("Messiah");
     expect(contactsHtml).not.toContain("Concert black attire with red folders.");
     expect(contactsHtml).not.toContain("Arrive 30 minutes early via the side entrance.");
 
