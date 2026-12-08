@@ -166,7 +166,16 @@ export function useAttendanceFiltering({
     [rows, savingIds],
   );
 
-  return { counts, groupedRows, markableRows };
+  const pendingMarkableRows = useMemo(
+    () =>
+      rows.filter(
+        (row) =>
+          row.rsvp === "Yes" && row.attendance === "Pending" && !savingIds.has(row.profileId),
+      ),
+    [rows, savingIds],
+  );
+
+  return { counts, groupedRows, markableRows, pendingMarkableRows };
 }
 
 export function useAttendanceMutations({
@@ -325,19 +334,10 @@ export function useAttendanceMutations({
     }
   }
 
-  function changeAttendance(profileId: string) {
-    const row = rows.find((candidate) => candidate.profileId === profileId);
-    if (!row || savingIds.has(profileId) || bulkBusy || rescueBusy) return;
-    // A declined rehearsal's automatic absence would immediately replace Pending again.
-    // Offer the existing confirmed check-in flow directly instead.
-    const next =
-      includeDeclinedAbsences && row.rsvp === "No" && row.attendance === "Absent"
-        ? "Present"
-        : nextAttendance[row.attendance];
-    if (next === "Present" && row.rsvp !== "Yes") {
-      setRescueCandidate(row);
-      return;
-    }
+  function recordAttendanceTransition(
+    row: OrganizationAttendanceRow,
+    next: OrganizationAttendanceStatus,
+  ) {
     const priorAttendance = row.attendance;
     const actionSequence = ++actionSequenceRef.current;
     const currentGeneration = eventContext.generation;
@@ -365,6 +365,29 @@ export function useAttendanceMutations({
     });
   }
 
+  function changeAttendance(profileId: string) {
+    const row = rows.find((candidate) => candidate.profileId === profileId);
+    if (!row || savingIds.has(profileId) || bulkBusy || rescueBusy) return;
+    // A declined rehearsal's automatic absence would immediately replace Pending again.
+    // Offer the existing confirmed check-in flow directly instead.
+    const next =
+      includeDeclinedAbsences && row.rsvp === "No" && row.attendance === "Absent"
+        ? "Present"
+        : nextAttendance[row.attendance];
+    if (next === "Present" && row.rsvp !== "Yes") {
+      setRescueCandidate(row);
+      return;
+    }
+    recordAttendanceTransition(row, next);
+  }
+
+  function markAbsent(profileId: string) {
+    const row = rows.find((candidate) => candidate.profileId === profileId);
+    if (!row || savingIds.has(profileId) || bulkBusy || rescueBusy) return;
+    if (row.rsvp !== "Yes" || row.attendance === "Absent") return;
+    recordAttendanceTransition(row, "Absent");
+  }
+
   async function confirmUnexpectedAttendance() {
     const candidate = rescueCandidate;
     if (!candidate || rescueBusy) return;
@@ -388,12 +411,14 @@ export function useAttendanceMutations({
     }
   }
 
-  async function saveRemainingPresent({
+  async function saveRemainingAttendance({
     targetEventId,
     markableRows,
+    nextAttendance: targetAttendance,
   }: {
     readonly targetEventId: string;
     readonly markableRows: readonly OrganizationAttendanceRow[];
+    readonly nextAttendance: "Present" | "Absent";
   }) {
     setBulkBusy(true);
     setMessage(null);
@@ -409,7 +434,7 @@ export function useAttendanceMutations({
     for (const row of markableRows) {
       const previous = currentById.get(row.profileId) ?? row;
       previousRows.set(row.profileId, previous);
-      optimisticRows.set(row.profileId, { ...previous, attendance: "Present" });
+      optimisticRows.set(row.profileId, { ...previous, attendance: targetAttendance });
     }
 
     const rowGenerations = new Map<string, number>();
@@ -435,7 +460,7 @@ export function useAttendanceMutations({
       const saved = await updateOrganizationEventAttendance(
         targetEventId,
         markableRows.map((row) => ({
-          attendance: "Present" as const,
+          attendance: targetAttendance,
           profileId: row.profileId,
         })),
       );
@@ -511,7 +536,7 @@ export function useAttendanceMutations({
     onSettled: refreshAfterLastSave,
   });
   const bulkMutation = useMutation({
-    mutationFn: saveRemainingPresent,
+    mutationFn: saveRemainingAttendance,
     mutationKey,
     onMutate: cancelAttendanceRefresh,
     onSettled: refreshAfterLastSave,
@@ -519,7 +544,20 @@ export function useAttendanceMutations({
 
   async function markRemainingPresent(markableRows: readonly OrganizationAttendanceRow[]) {
     if (!eventId || markableRows.length === 0 || bulkBusy || bulkMutation.isPending) return;
-    await bulkMutation.mutateAsync({ targetEventId: eventId, markableRows });
+    await bulkMutation.mutateAsync({
+      markableRows,
+      nextAttendance: "Present",
+      targetEventId: eventId,
+    });
+  }
+
+  async function markRemainingAbsent(pendingRows: readonly OrganizationAttendanceRow[]) {
+    if (!eventId || pendingRows.length === 0 || bulkBusy || bulkMutation.isPending) return;
+    await bulkMutation.mutateAsync({
+      markableRows: pendingRows,
+      nextAttendance: "Absent",
+      targetEventId: eventId,
+    });
   }
 
   async function undoLatest(): Promise<boolean> {
@@ -598,6 +636,8 @@ export function useAttendanceMutations({
     confirmUnexpectedAttendance,
     latestUndoEntry: undoEntries[undoEntries.length - 1] ?? null,
     liveAnnouncement,
+    markAbsent,
+    markRemainingAbsent,
     markRemainingPresent,
     message,
     rescueBusy,

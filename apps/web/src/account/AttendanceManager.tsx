@@ -1,13 +1,10 @@
 import { OrganizationTimezoneBoundary } from "./components/OrganizationTimezoneStatus";
-import type {
-  OrganizationAttendanceRow,
-  OrganizationAttendanceStatus,
-  OrganizationEvent,
-} from "@choir/contracts";
+import type { OrganizationAttendanceRow, OrganizationEvent } from "@choir/contracts";
 import { Dialog, DialogClose, Tabs, TabsContent, TabsList, TabsTrigger } from "@choir/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AttendanceAutomationSettings } from "./AttendanceAutomationSettings";
+import { AttendanceRow } from "./components/AttendanceManager/AttendanceRow";
 import {
   type AttendanceFilter,
   type AttendanceGroup,
@@ -21,12 +18,6 @@ import {
   undoMessageText,
 } from "./components/AttendanceManager/undoHistory";
 import { useOrganizationTerminology } from "./organizationTerminologyContext";
-
-function attendanceLabel(status: OrganizationAttendanceStatus): string {
-  if (status === "Present") return "Present";
-  if (status === "Absent") return "Absent";
-  return "Tap to check in";
-}
 
 function displayEventDate(value: string, timezone?: string): string {
   return new Intl.DateTimeFormat(undefined, {
@@ -45,6 +36,9 @@ interface AttendanceGroupProps {
   readonly bulkBusy: boolean;
   readonly group: AttendanceGroup;
   readonly onChange: (profileId: string) => void;
+  readonly onMarkAbsent: (profileId: string) => void;
+  readonly onOpenSwipeChange: (profileId: string | null) => void;
+  readonly openSwipeProfileId: string | null;
   readonly partLabel: string;
   readonly savingIds: ReadonlySet<string>;
 }
@@ -53,6 +47,9 @@ function AttendanceGroupComponent({
   bulkBusy,
   group,
   onChange,
+  onMarkAbsent,
+  onOpenSwipeChange,
+  openSwipeProfileId,
   partLabel,
   savingIds,
 }: AttendanceGroupProps) {
@@ -60,49 +57,95 @@ function AttendanceGroupComponent({
   return (
     <div className="attendance-group" key={group.key}>
       <h3>{name}</h3>
-      {rows.map((row) => {
-        const isSaving = savingIds.has(row.profileId) || bulkBusy;
-        return (
-          <div
-            className={`attendance-row attendance-row--${row.attendance.toLowerCase()}`}
-            key={row.profileId}
-          >
-            <button
-              aria-label={`${row.displayName}: ${attendanceLabel(row.attendance)}. Tap to change.`}
-              className="attendance-row__toggle"
-              data-profile-id={row.profileId}
-              disabled={isSaving}
-              onClick={() => {
-                onChange(row.profileId);
-              }}
-              type="button"
-            >
-              <span className="attendance-row__indicator" aria-hidden="true">
-                {row.attendance === "Present" ? "✓" : row.attendance === "Absent" ? "×" : ""}
-              </span>
-              <span className="attendance-row__identity">
-                <strong>{row.displayName}</strong>
-                <span>
-                  {row.voicePart || `${partLabel} not set`}
-                  <span className="attendance-row__inline-status">
-                    {" "}
-                    · {attendanceLabel(row.attendance)}
-                  </span>
-                </span>
-              </span>
-              <span className="attendance-row__compact-status">{row.attendance}</span>
-              {row.rsvp !== "Yes" ? (
-                <span
-                  className={`attendance-row__rsvp attendance-row__rsvp--${row.rsvp.toLowerCase()}`}
-                >
-                  {row.rsvp === "No" ? "Declined" : "Not currently RSVP'd"}
-                </span>
-              ) : null}
-            </button>
-          </div>
-        );
-      })}
+      {rows.map((row) => (
+        <AttendanceRow
+          isOpen={openSwipeProfileId === row.profileId}
+          isSaving={savingIds.has(row.profileId) || bulkBusy}
+          key={row.profileId}
+          onChange={onChange}
+          onMarkAbsent={onMarkAbsent}
+          onOpenChange={onOpenSwipeChange}
+          partLabel={partLabel}
+          row={row}
+        />
+      ))}
     </div>
+  );
+}
+
+interface BulkAttendanceDialogProps {
+  readonly busy: boolean;
+  readonly markableCount: number;
+  readonly onClose: () => void;
+  readonly onMarkRemainingAbsent: () => void;
+  readonly onMarkRemainingPresent: () => void;
+  readonly open: boolean;
+  readonly pendingCount: number;
+  readonly performerLabel: string;
+  readonly performerLabelPlural: string;
+}
+
+function BulkAttendanceDialog({
+  busy,
+  markableCount,
+  onClose,
+  onMarkRemainingAbsent,
+  onMarkRemainingPresent,
+  open,
+  pendingCount,
+  performerLabel,
+  performerLabelPlural,
+}: BulkAttendanceDialogProps) {
+  const pendingNoun =
+    pendingCount === 1 ? performerLabel.toLowerCase() : performerLabelPlural.toLowerCase();
+  const markableNoun =
+    markableCount === 1 ? performerLabel.toLowerCase() : performerLabelPlural.toLowerCase();
+
+  return (
+    <Dialog
+      description="Choose how to update remaining expected attendees. This action cannot be undone from the Undo bar."
+      footer={
+        <>
+          <DialogClose asChild>
+            <button className="button button--secondary" disabled={busy} type="button">
+              Cancel
+            </button>
+          </DialogClose>
+          <button
+            className="button button--danger"
+            disabled={busy || pendingCount === 0}
+            onClick={onMarkRemainingAbsent}
+            type="button"
+          >
+            Mark remaining absent
+          </button>
+          <button
+            className="button button--primary"
+            disabled={busy || markableCount === 0}
+            onClick={onMarkRemainingPresent}
+            type="button"
+          >
+            Mark remaining present
+          </button>
+        </>
+      }
+      onClose={onClose}
+      open={open}
+      title="Mark remaining attendance"
+    >
+      <div className="form-stack">
+        <p className="notice notice--warning" role="alert">
+          {pendingCount > 0 ? (
+            <>
+              <strong>Mark remaining absent</strong> will mark {String(pendingCount)} {pendingNoun}{" "}
+              who RSVP&apos;d Yes and are still unmarked as Absent.{" "}
+            </>
+          ) : null}
+          <strong>Mark remaining present</strong> will mark {String(markableCount)} {markableNoun}{" "}
+          who RSVP&apos;d Yes and are not currently Present as Present.
+        </p>
+      </div>
+    </Dialog>
   );
 }
 
@@ -285,6 +328,7 @@ export function AttendanceManager({
   const [activeTab, setActiveTab] = useState<"attendance" | "automation">(initialTab);
   const [filter, setFilter] = useState<AttendanceFilter>("Pending");
   const [query, setQuery] = useState("");
+  const [openSwipeProfileId, setOpenSwipeProfileId] = useState<string | null>(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sync active tab when initialTab prop updates
@@ -312,6 +356,8 @@ export function AttendanceManager({
     confirmUnexpectedAttendance,
     latestUndoEntry,
     liveAnnouncement,
+    markAbsent,
+    markRemainingAbsent,
     markRemainingPresent,
     message,
     rescueBusy,
@@ -327,8 +373,19 @@ export function AttendanceManager({
 
   const undoButtonRef = useRef<HTMLButtonElement | null>(null);
 
+  const handleChangeAttendance = (profileId: string) => {
+    setOpenSwipeProfileId(null);
+    changeAttendance(profileId);
+  };
+
+  const handleMarkAbsent = (profileId: string) => {
+    setOpenSwipeProfileId(null);
+    markAbsent(profileId);
+  };
+
   const handleUndo = () => {
     if (!latestUndoEntry) return;
+    setOpenSwipeProfileId(null);
     const hadFocus =
       undoButtonRef.current !== null && document.activeElement === undoButtonRef.current;
     const wasLastEntry = undoEntries.length === 1;
@@ -351,7 +408,7 @@ export function AttendanceManager({
     });
   };
 
-  const { counts, groupedRows, markableRows } = useAttendanceFiltering({
+  const { counts, groupedRows, markableRows, pendingMarkableRows } = useAttendanceFiltering({
     filter,
     includeDeclinedAbsences,
     query,
@@ -359,6 +416,8 @@ export function AttendanceManager({
     rows,
     savingIds,
   });
+
+  const canBulkMark = markableRows.length > 0 || pendingMarkableRows.length > 0;
 
   const venueNameById = useMemo(
     () => new Map(venues.map((venue) => [venue.id, venue.name])),
@@ -426,8 +485,14 @@ export function AttendanceManager({
                 eventId={eventId}
                 eventLocationLabel={eventLocationLabel}
                 events={events}
-                onQueryChange={setQuery}
-                onSelectEvent={setSelectedEventId}
+                onQueryChange={(nextQuery) => {
+                  setOpenSwipeProfileId(null);
+                  setQuery(nextQuery);
+                }}
+                onSelectEvent={(nextEventId) => {
+                  setOpenSwipeProfileId(null);
+                  setSelectedEventId(nextEventId);
+                }}
                 partLabel={partLabel}
                 performerLabel={performerLabel}
                 query={query}
@@ -455,6 +520,7 @@ export function AttendanceManager({
                       }
                       key={value}
                       onClick={() => {
+                        setOpenSwipeProfileId(null);
                         setFilter(value);
                       }}
                       type="button"
@@ -473,17 +539,18 @@ export function AttendanceManager({
                   ))}
                 </div>
                 <button
-                  aria-label="Mark remaining present"
-                  title="Mark remaining present"
+                  aria-label="Mark remaining attendance"
+                  title="Mark remaining attendance"
                   className="button button--primary attendance-manager__bulk"
-                  disabled={bulkBusy || markableRows.length === 0}
+                  disabled={bulkBusy || !canBulkMark}
                   onClick={() => {
+                    setOpenSwipeProfileId(null);
                     setBulkConfirmOpen(true);
                   }}
                   type="button"
                 >
                   <span className="attendance-manager__bulk-label">
-                    {bulkBusy ? "Saving…" : "Mark remaining present"}
+                    {bulkBusy ? "Saving…" : "Mark remaining…"}
                   </span>
                   <span aria-hidden="true" className="attendance-manager__bulk-icon">
                     ✓+
@@ -528,7 +595,10 @@ export function AttendanceManager({
                   bulkBusy={bulkBusy}
                   group={group}
                   key={group.key}
-                  onChange={changeAttendance}
+                  onChange={handleChangeAttendance}
+                  onMarkAbsent={handleMarkAbsent}
+                  onOpenSwipeChange={setOpenSwipeProfileId}
+                  openSwipeProfileId={openSwipeProfileId}
                   partLabel={partLabel}
                   savingIds={savingIds}
                 />
@@ -547,7 +617,10 @@ export function AttendanceManager({
                   bulkBusy={bulkBusy}
                   group={group}
                   key={`not-rsvped-${group.key}`}
-                  onChange={changeAttendance}
+                  onChange={handleChangeAttendance}
+                  onMarkAbsent={handleMarkAbsent}
+                  onOpenSwipeChange={setOpenSwipeProfileId}
+                  openSwipeProfileId={openSwipeProfileId}
                   partLabel={partLabel}
                   savingIds={savingIds}
                 />
@@ -563,45 +636,25 @@ export function AttendanceManager({
                 void confirmUnexpectedAttendance();
               }}
             />
-            <Dialog
-              description="This action may be difficult to undo."
+            <BulkAttendanceDialog
+              busy={bulkBusy}
+              markableCount={markableRows.length}
               onClose={() => {
                 if (!bulkBusy) setBulkConfirmOpen(false);
               }}
+              onMarkRemainingAbsent={() => {
+                setBulkConfirmOpen(false);
+                void markRemainingAbsent(pendingMarkableRows);
+              }}
+              onMarkRemainingPresent={() => {
+                setBulkConfirmOpen(false);
+                void markRemainingPresent(markableRows);
+              }}
               open={bulkConfirmOpen}
-              title="Mark remaining present?"
-            >
-              <div className="form-stack">
-                <p className="notice notice--warning" role="alert">
-                  This will mark {String(markableRows.length)}{" "}
-                  {markableRows.length === 1
-                    ? performerLabel.toLowerCase()
-                    : performerLabelPlural.toLowerCase()}{" "}
-                  who RSVP&apos;d Yes and are not currently Present as Present.
-                </p>
-                <div className="dialog__actions">
-                  <button
-                    className="button button--secondary"
-                    onClick={() => {
-                      setBulkConfirmOpen(false);
-                    }}
-                    type="button"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    className="button button--danger"
-                    onClick={() => {
-                      setBulkConfirmOpen(false);
-                      void markRemainingPresent(markableRows);
-                    }}
-                    type="button"
-                  >
-                    Mark remaining present
-                  </button>
-                </div>
-              </div>
-            </Dialog>
+              pendingCount={pendingMarkableRows.length}
+              performerLabel={performerLabel}
+              performerLabelPlural={performerLabelPlural}
+            />
           </OrganizationTimezoneBoundary>
         </TabsContent>
 

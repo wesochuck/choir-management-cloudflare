@@ -69,7 +69,7 @@ test("keeps the list compact before check-in and does not obscure rows across un
   const initialOffset = await getRowOffsetFromHeader();
 
   // Tap row to change status
-  const toggleButton = firstRow.getByRole("button");
+  const toggleButton = firstRow.locator(".attendance-row__toggle");
   await toggleButton.click();
 
   const undoButton = undoSlot.getByRole("button", { name: /^Undo/ });
@@ -132,7 +132,7 @@ test("allows undoing a performer who disappeared from the default Unmarked filte
   await expect(firstRow).toBeVisible();
 
   // Mark the performer
-  await firstRow.getByRole("button").click();
+  await firstRow.locator(".attendance-row__toggle").click();
 
   // Performer disappears from Unmarked list
   await expect(page.getByText(/No (performers|singers) match this filter\./i)).toBeVisible();
@@ -290,7 +290,7 @@ for (const theme of ["light", "dark"] as const) {
     const event = page.getByLabel("Event", { exact: true });
     const search = page.getByRole("searchbox");
     const filters = page.getByRole("group", { name: "Attendance filter" });
-    const bulk = page.getByRole("button", { name: "Mark remaining present", exact: true });
+    const bulk = page.getByRole("button", { name: "Mark remaining attendance", exact: true });
     await expect(page.locator(".attendance-row")).toHaveCount(30);
     for (const width of [320, 375, 390, 430]) {
       await page.setViewportSize({ width, height: 844 });
@@ -345,3 +345,61 @@ for (const theme of ["light", "dark"] as const) {
     api.assertNoUnexpectedRequests();
   });
 }
+
+test("marks a performer absent directly from Unmarked via reveal handle and bulk marks remaining absent", async ({
+  page,
+}) => {
+  const api = await installOrganizationApi(page, { role: "administrator", strict: true });
+  api.attendanceRows.set(
+    new Map([
+      [
+        "10000000-0000-4000-8000-000000000001",
+        buildAttendanceRow({
+          attendance: "Pending",
+          displayName: "Elena Vance",
+          profileId: "10000000-0000-4000-8000-000000000001",
+          voicePart: "Soprano",
+        }),
+      ],
+      [
+        "10000000-0000-4000-8000-000000000002",
+        buildAttendanceRow({
+          attendance: "Pending",
+          displayName: "Noah Alvarez",
+          profileId: "10000000-0000-4000-8000-000000000002",
+          voicePart: "Bass",
+        }),
+      ],
+    ]),
+  );
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin/attendance");
+
+  // Reveal Elena's Absent action via the accessible handle and confirm
+  await page.getByRole("button", { name: "Reveal absent option for Elena Vance" }).click();
+  await page.getByRole("button", { name: "Mark Elena Vance absent" }).click();
+
+  await expect(page.locator(".attendance-row")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /^Undo/ })).toBeVisible();
+
+  // Undo restores Elena to Unmarked
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(page.locator(".attendance-row")).toHaveCount(2);
+
+  // Check Elena in as Present, leaving only Noah unmarked
+  await page.getByRole("button", { name: /Elena Vance: Tap to check in/ }).click();
+  await expect(page.locator(".attendance-row")).toHaveCount(1);
+
+  // Bulk mark remaining unmarked performers absent (only Noah, leaving Elena Present)
+  await page.getByRole("button", { name: "Mark remaining attendance", exact: true }).click();
+  await page.getByRole("button", { name: "Mark remaining absent", exact: true }).click();
+
+  await expect(page.locator(".attendance-row")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Present 1/ }).click();
+  await expect(page.locator(".attendance-row")).toHaveCount(1);
+  await page.getByRole("button", { name: /^Absent 1/ }).click();
+  await expect(page.locator(".attendance-row")).toHaveCount(1);
+
+  api.assertNoUnexpectedRequests();
+});

@@ -236,18 +236,18 @@ test("enrolls, verifies, and safely manages an Organization MFA policy", async (
   await expect(attendancePage.locator(".attendance-manager__sync")).toContainText(
     "Live updates every 5 seconds",
   );
-  const markRemainingPresent = attendancePage.getByRole("button", {
-    name: "Mark remaining present",
+  const markRemainingAttendance = attendancePage.getByRole("button", {
+    name: "Mark remaining attendance",
     exact: true,
   });
-  await expect(markRemainingPresent).toBeEnabled();
-  await markRemainingPresent.click();
-  const attendanceConfirmation = page.getByRole("dialog", { name: "Mark remaining present?" });
+  await expect(markRemainingAttendance).toBeEnabled();
+  await markRemainingAttendance.click();
+  const attendanceConfirmation = page.getByRole("dialog", { name: "Mark remaining attendance" });
   await expect(attendanceConfirmation).toBeVisible();
-  await expect(attendanceConfirmation).toContainText("This will mark 1 performer");
+  await expect(attendanceConfirmation).toContainText("will mark 1 performer");
   await attendanceConfirmation.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(attendanceConfirmation).toBeHidden();
-  await markRemainingPresent.click();
+  await markRemainingAttendance.click();
   await attendanceConfirmation
     .getByRole("button", { name: "Mark remaining present", exact: true })
     .click();

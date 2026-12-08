@@ -358,14 +358,12 @@ describe("AttendanceManager section grouping and sorting UI", () => {
     const allFilterButton = screen.getByRole("button", { name: "All 4" });
     await user.click(allFilterButton);
 
-    const bulkButton = screen.getByRole("button", { name: "Mark remaining present" });
+    const bulkButton = screen.getByRole("button", { name: "Mark remaining attendance" });
     await user.click(bulkButton);
 
     // In dialog
-    const dialogConfirm = screen.getAllByRole("button", { name: "Mark remaining present" });
-    const lastConfirm = dialogConfirm[dialogConfirm.length - 1];
-    if (!lastConfirm) throw new Error("Expected confirm button");
-    await user.click(lastConfirm);
+    const confirmPresent = screen.getByRole("button", { name: "Mark remaining present" });
+    await user.click(confirmPresent);
 
     await waitFor(() => {
       expect(
@@ -374,6 +372,98 @@ describe("AttendanceManager section grouping and sorting UI", () => {
       expect(
         screen.getByRole("button", { name: /Bob Iverson: Tap to check in/ }),
       ).toBeInTheDocument();
+    });
+  });
+
+  it("reveals and confirms Absent directly from Unmarked via the row handle, and supports Undo", async () => {
+    const user = userEvent.setup();
+    const bobAbsentRows: OrganizationAttendanceRow[] = mockRows.map((row) =>
+      row.profileId === "p-3"
+        ? { ...row, attendance: "Absent", updatedAt: "2026-10-16T18:01:00Z" }
+        : row,
+    );
+    const bobPendingRows: OrganizationAttendanceRow[] = mockRows.map((row) =>
+      row.profileId === "p-3"
+        ? { ...row, attendance: "Pending", updatedAt: "2026-10-16T18:02:00Z" }
+        : row,
+    );
+    vi.mocked(api.updateOrganizationEventAttendance)
+      .mockResolvedValueOnce(bobAbsentRows)
+      .mockResolvedValueOnce(bobPendingRows);
+
+    renderComponent();
+
+    await waitFor(() => {
+      expect(screen.getByText("Bob Iverson")).toBeInTheDocument();
+    });
+
+    // Reveal the Absent tray via the accessible handle button
+    const revealHandle = screen.getByRole("button", {
+      name: "Reveal absent option for Bob Iverson",
+    });
+    await user.click(revealHandle);
+
+    // Tapping the main row while the tray is open closes the tray without marking Present
+    const rowToggle = screen.getByRole("button", { name: /Bob Iverson: Tap to check in/ });
+    await user.click(rowToggle);
+    expect(api.updateOrganizationEventAttendance).not.toHaveBeenCalled();
+
+    // Re-open and confirm Absent
+    await user.click(screen.getByRole("button", { name: "Reveal absent option for Bob Iverson" }));
+    const absentButton = screen.getByRole("button", { name: "Mark Bob Iverson absent" });
+    await user.click(absentButton);
+
+    await waitFor(() => {
+      expect(api.updateOrganizationEventAttendance).toHaveBeenCalledWith(mockEvent.id, [
+        { attendance: "Absent", profileId: "p-3" },
+      ]);
+    });
+
+    // Undo restores Bob Iverson back to Pending
+    vi.mocked(api.listOrganizationEventAttendance).mockResolvedValue(bobPendingRows);
+    const undoButton = await screen.findByRole("button", {
+      name: /Undo.*Bob Iverson/i,
+    });
+    await user.click(undoButton);
+
+    await waitFor(() => {
+      expect(api.updateOrganizationEventAttendance).toHaveBeenLastCalledWith(mockEvent.id, [
+        {
+          attendance: "Pending",
+          expectedUpdatedAt: "2026-10-16T18:01:00Z",
+          profileId: "p-3",
+        },
+      ]);
+    });
+  });
+
+  it("marks only remaining unmarked expected performers absent via the bulk dialog", async () => {
+    const user = userEvent.setup();
+    const mixedRows: OrganizationAttendanceRow[] = mockRows.map((row, index) => ({
+      ...row,
+      attendance: index === 0 ? "Present" : index === 3 ? "Absent" : "Pending",
+    }));
+    vi.mocked(api.listOrganizationEventAttendance).mockResolvedValue(mixedRows);
+    vi.mocked(api.updateOrganizationEventAttendance).mockResolvedValue(
+      mixedRows.map((row) =>
+        row.attendance === "Pending" ? { ...row, attendance: "Absent" } : row,
+      ),
+    );
+
+    renderComponent();
+
+    await waitFor(() => {
+      expect(screen.getByText("Bob Iverson")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Mark remaining attendance" }));
+    await user.click(screen.getByRole("button", { name: "Mark remaining absent" }));
+
+    await waitFor(() => {
+      expect(api.updateOrganizationEventAttendance).toHaveBeenCalledWith(mockEvent.id, [
+        { attendance: "Absent", profileId: "p-2" },
+        { attendance: "Absent", profileId: "p-3" },
+      ]);
     });
   });
 

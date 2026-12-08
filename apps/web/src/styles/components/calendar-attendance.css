@@ -308,6 +308,8 @@
   }
 
   .attendance-row {
+    position: relative;
+    overflow: hidden;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
@@ -318,8 +320,72 @@
     border-bottom: none;
   }
 
+  .attendance-row__absent-tray {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: 6rem;
+    display: flex;
+    align-items: stretch;
+    z-index: 0;
+  }
+
+  .attendance-row__absent-action {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.125rem;
+    padding: var(--spacing-xs);
+    border: 0;
+    background: var(--color-danger);
+    color: var(--color-danger-foreground);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-bold);
+    cursor: pointer;
+  }
+
+  .attendance-row__absent-action:hover {
+    filter: brightness(0.92);
+  }
+
+  .attendance-row__absent-action:focus-visible {
+    outline: 2px solid var(--color-text);
+    outline-offset: -3px;
+  }
+
+  .attendance-row__absent-action:disabled {
+    cursor: wait;
+    opacity: 0.65;
+  }
+
+  .attendance-row__surface {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    min-width: 0;
+    align-items: stretch;
+    background: var(--color-surface-raised);
+    touch-action: pan-y;
+    transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    will-change: transform;
+  }
+
+  .attendance-row__surface--dragging {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .attendance-row__surface {
+      transition: none;
+    }
+  }
+
   .attendance-row__toggle {
     display: flex;
+    flex: 1 1 auto;
     min-width: 0;
     min-height: var(--attendance-row-min-height);
     align-items: center;
@@ -332,12 +398,48 @@
     text-align: left;
   }
 
+  .attendance-row--swipeable .attendance-row__toggle {
+    padding-inline-end: var(--spacing-xs);
+  }
+
   .attendance-row__toggle:hover,
   .attendance-row__toggle:focus-visible {
     background: color-mix(in srgb, var(--color-primary) 10%, transparent);
   }
 
   .attendance-row__toggle:disabled {
+    cursor: wait;
+    opacity: 0.65;
+  }
+
+  .attendance-row__swipe-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 2.75rem;
+    min-width: 2.75rem;
+    min-height: var(--attendance-row-min-height);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-lg);
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .attendance-row__swipe-handle:hover,
+  .attendance-row__swipe-handle:focus-visible {
+    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+    color: var(--color-text);
+  }
+
+  .attendance-row__swipe-handle:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
+  }
+
+  .attendance-row__swipe-handle:disabled {
     cursor: wait;
     opacity: 0.65;
   }
