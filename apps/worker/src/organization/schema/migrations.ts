@@ -22,6 +22,7 @@ import {
   refreshUnmodifiedEventReminderCommunicationTemplates,
   refreshUnmodifiedSystemCommunicationTemplates,
   seedAuditionSystemCommunicationTemplates,
+  seedDonationThankYouSystemCommunicationTemplate,
   seedPlayerSystemCommunicationTemplates,
   seedRsvpSystemCommunicationTemplates,
   seedScheduledEventSystemCommunicationTemplates,
@@ -2755,6 +2756,14 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
     statements: [
       "ALTER TABLE events ADD COLUMN exempt_from_donations_processing INTEGER NOT NULL DEFAULT 0 CHECK (exempt_from_donations_processing IN (0, 1))",
       "ALTER TABLE events ADD COLUMN exempt_from_rsvp_processing INTEGER NOT NULL DEFAULT 0 CHECK (exempt_from_rsvp_processing IN (0, 1))",
+    ],
+  },
+  {
+    version: 160,
+    apply: seedDonationThankYouSystemCommunicationTemplate,
+    statements: [
+      "ALTER TABLE donations ADD COLUMN thank_you_method TEXT CHECK (thank_you_method IS NULL OR thank_you_method IN ('email', 'manual'))",
+      "ALTER TABLE donations ADD COLUMN thank_you_notification_id TEXT REFERENCES payment_notifications(id)",
     ],
   },
 ] as const;

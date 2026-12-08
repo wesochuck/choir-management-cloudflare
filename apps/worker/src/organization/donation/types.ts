@@ -136,6 +136,12 @@ export interface DonationRow {
   readonly selectedLevelName: string | null;
   readonly sponsorName: string;
   readonly status: "expired" | "paid" | "pending" | "refunded";
+  readonly thankYouEmailFailureDetail?: string | null;
+  readonly thankYouEmailProviderReason?: string | null;
+  readonly thankYouEmailProviderStatus?: string | null;
+  readonly thankYouEmailStatus?: string | null;
+  readonly thankYouMethod?: string | null;
+  readonly thankYouNotificationId?: string | null;
   readonly thankYouSentAt: string | null;
   readonly ticketPurchaseId?: string | null;
   readonly tributeName: string;
@@ -170,6 +176,12 @@ export const donationSelect = `SELECT d.id,
   COALESCE(d.payment_method, 'stripe') AS paymentMethod,
   COALESCE(d.payment_reference, '') AS paymentReference,
   d.thank_you_sent_at AS thankYouSentAt,
+  d.thank_you_method AS thankYouMethod,
+  d.thank_you_notification_id AS thankYouNotificationId,
+  ty.status AS thankYouEmailStatus,
+  ty.provider_status AS thankYouEmailProviderStatus,
+  ty.failure_detail AS thankYouEmailFailureDetail,
+  ty.provider_reason AS thankYouEmailProviderReason,
   d.ticket_purchase_id AS ticketPurchaseId,
   d.tribute_type AS tributeType, d.tribute_name AS tributeName,
   d.tribute_notify_email AS tributeNotifyEmail, d.anonymous,
@@ -209,4 +221,5 @@ export const donationSelect = `SELECT d.id,
   d.created_at AS createdAt, d.updated_at AS updatedAt
   FROM donations d
   LEFT JOIN donation_expirations de ON de.donation_id = d.id
-  LEFT JOIN private_files pf ON pf.id = d.artwork_file_id`;
+  LEFT JOIN private_files pf ON pf.id = d.artwork_file_id
+  LEFT JOIN payment_notifications ty ON ty.id = d.thank_you_notification_id`;

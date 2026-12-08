@@ -495,5 +495,6 @@ export {
 } from "./upcomingPerformances";
 export * from "./donationPublications";
 export * from "./donationRecognition";
+export * from "./donationThankYou";
 export * from "./checkoutReminders";
 export * from "./checkoutReminderTemplates";

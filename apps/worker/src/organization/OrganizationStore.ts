@@ -52,6 +52,11 @@ import {
   reviewDonationPublications,
 } from "./donationPublicationStore";
 import {
+  previewDonationThankYouEmailInStore,
+  sendBulkDonationThankYouEmailsInStore,
+  sendDonationThankYouEmailInStore,
+} from "./donationStore";
+import {
   closeDonationPublication,
   combineRecognitionListings,
   listRecognitionListings,
@@ -466,6 +471,25 @@ export class OrganizationStore extends DurableObject {
   }
   markRecognitionListingsIncluded(input: Parameters<typeof markRecognitionListingsIncluded>[1]) {
     return markRecognitionListingsIncluded(this.ctx.storage, input);
+  }
+  previewDonationThankYouEmail(input: Parameters<typeof previewDonationThankYouEmailInStore>[1]) {
+    return previewDonationThankYouEmailInStore(this.ctx.storage, input);
+  }
+  async sendDonationThankYouEmail(input: Parameters<typeof sendDonationThankYouEmailInStore>[1]) {
+    const result = sendDonationThankYouEmailInStore(this.ctx.storage, input);
+    if (result.queued) {
+      await wakeOrganizationAlarm(this.ctx.storage);
+    }
+    return result.response;
+  }
+  async sendBulkDonationThankYouEmails(
+    input: Parameters<typeof sendBulkDonationThankYouEmailsInStore>[1],
+  ) {
+    const result = sendBulkDonationThankYouEmailsInStore(this.ctx.storage, input);
+    if (result.queuedCount > 0) {
+      await wakeOrganizationAlarm(this.ctx.storage);
+    }
+    return result.response;
   }
 
   // Phase 2 marketing contacts: strongly typed Durable Object RPC methods.

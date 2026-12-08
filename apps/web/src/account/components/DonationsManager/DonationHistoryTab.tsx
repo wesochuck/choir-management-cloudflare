@@ -1,12 +1,16 @@
 import {
-  timestampedExportFilename,
+  canSendDonationThankYouEmail,
   canSetDonationThankYouStatus,
   datePartInTimeZone,
+  hasDonationThankYouEmailProblem,
+  timestampedExportFilename,
 } from "@choir/domain";
 import type { DonationRecord } from "@choir/contracts";
 import { DataTable, type DataTableColumn } from "@choir/ui";
 import { useCallback, useMemo, useState } from "react";
 
+import { BulkThankYouEmailDialog } from "./BulkThankYouEmailDialog";
+import { SendThankYouEmailDialog } from "./SendThankYouEmailDialog";
 import {
   EMPTY_DONATIONS,
   canRefundDonation,
@@ -45,16 +49,24 @@ function matchesDonationSearch(donation: (typeof EMPTY_DONATIONS)[number], query
   );
 }
 
+type ThankYouFilter = "all" | "pending" | "sent" | "emailed" | "manual";
+
 function canMarkThankYouSent(donation: Pick<DonationRecord, "status">): boolean {
   return canSetDonationThankYouStatus(donation.status, true);
 }
 
 function matchesThankYouFilter(
-  donation: Pick<DonationRecord, "status" | "thankYouSentAt">,
-  filter: "all" | "pending" | "sent",
+  donation: Pick<DonationRecord, "status" | "thankYouMethod" | "thankYouSentAt">,
+  filter: ThankYouFilter,
 ): boolean {
   if (filter === "all") return true;
   if (filter === "sent") return Boolean(donation.thankYouSentAt);
+  if (filter === "emailed") {
+    return Boolean(donation.thankYouSentAt) && donation.thankYouMethod === "email";
+  }
+  if (filter === "manual") {
+    return Boolean(donation.thankYouSentAt) && donation.thankYouMethod !== "email";
+  }
   return canMarkThankYouSent(donation) && !donation.thankYouSentAt;
 }
 
@@ -63,6 +75,48 @@ function thankYouState(
 ): "not-applicable" | "pending" | "sent" {
   if (donation.thankYouSentAt) return "sent";
   return canMarkThankYouSent(donation) ? "pending" : "not-applicable";
+}
+
+function thankYouEmailBadge(donation: DonationRecord): {
+  readonly className: string;
+  readonly label: string;
+  readonly title?: string | undefined;
+} {
+  const dateLabel = donation.thankYouSentAt
+    ? new Date(donation.thankYouSentAt).toLocaleDateString()
+    : "";
+  if (hasDonationThankYouEmailProblem(donation)) {
+    const provider = donation.thankYouEmailProviderStatus;
+    const statusLabel =
+      provider === "bounced"
+        ? "Email bounced"
+        : provider === "complained"
+          ? "Spam complaint"
+          : donation.thankYouEmailStatus === "suppressed"
+            ? "Email suppressed"
+            : "Email failed";
+    return {
+      className: "badge badge--danger",
+      label: statusLabel,
+      title: donation.thankYouEmailFailureDetail ?? undefined,
+    };
+  }
+  if (donation.thankYouEmailProviderStatus === "delivered") {
+    return {
+      className: "badge badge--success",
+      label: `Delivered ${dateLabel}`,
+    };
+  }
+  if (donation.thankYouEmailStatus === "queued" || donation.thankYouEmailStatus === "processing") {
+    return {
+      className: "badge badge--muted",
+      label: "Email queued",
+    };
+  }
+  return {
+    className: "badge badge--success",
+    label: `Emailed ${dateLabel}`,
+  };
 }
 
 function matchesPaymentSourceFilter(
@@ -89,26 +143,237 @@ function matchesArtworkFilter(
   return donation.artworkStatus === "received";
 }
 
+function EmailedThankYouStatusCell({
+  busy,
+  canEmail,
+  donation,
+  onSelectEmail,
+  onToggleThankYou,
+  toggling,
+}: {
+  readonly busy: boolean;
+  readonly canEmail: boolean;
+  readonly donation: DonationRecord;
+  readonly onSelectEmail: (donation: DonationRecord) => void;
+  readonly onToggleThankYou: (donationId: string, sent: boolean) => Promise<void>;
+  readonly toggling: boolean;
+}) {
+  const badge = thankYouEmailBadge(donation);
+  const hasProblem = hasDonationThankYouEmailProblem(donation);
+  const canResend =
+    canEmail &&
+    donation.thankYouEmailStatus !== "queued" &&
+    donation.thankYouEmailStatus !== "processing";
+  return (
+    <div className="thank-you-status-cell">
+      <span className={badge.className} title={badge.title}>
+        {badge.label}
+      </span>
+      {canEmail && hasProblem ? (
+        <>
+          <button
+            className="text-button"
+            disabled={busy}
+            onClick={() => {
+              onSelectEmail(donation);
+            }}
+            type="button"
+          >
+            Retry email
+          </button>
+          <button
+            className="text-button"
+            disabled={busy || toggling}
+            onClick={() => void onToggleThankYou(donation.id, true)}
+            type="button"
+          >
+            Mark manual
+          </button>
+        </>
+      ) : (
+        <>
+          {canResend ? (
+            <button
+              className="text-button"
+              disabled={busy}
+              onClick={() => {
+                onSelectEmail(donation);
+              }}
+              type="button"
+            >
+              Resend
+            </button>
+          ) : null}
+          <button
+            className="text-button"
+            disabled={busy || toggling}
+            onClick={() => void onToggleThankYou(donation.id, false)}
+            type="button"
+          >
+            Undo
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ThankYouStatusCell({
+  busy,
+  canEmail,
+  donation,
+  onSelectEmail,
+  onToggleThankYou,
+  toggling,
+}: {
+  readonly busy: boolean;
+  readonly canEmail: boolean;
+  readonly donation: DonationRecord;
+  readonly onSelectEmail: (donation: DonationRecord) => void;
+  readonly onToggleThankYou: (donationId: string, sent: boolean) => Promise<void>;
+  readonly toggling: boolean;
+}) {
+  const status = thankYouState(donation);
+  if (status === "not-applicable") {
+    return (
+      <div className="thank-you-status-cell">
+        <span className="badge badge--muted">Not applicable</span>
+      </div>
+    );
+  }
+  if (status === "pending") {
+    const missingEmail = donation.status === "paid" && donation.buyerEmail.trim().length === 0;
+    return (
+      <div className="thank-you-status-cell">
+        <span className="badge badge--muted">Pending</span>
+        {canEmail ? (
+          <button
+            className="text-button"
+            disabled={busy}
+            onClick={() => {
+              onSelectEmail(donation);
+            }}
+            type="button"
+          >
+            Send email
+          </button>
+        ) : missingEmail ? (
+          <span className="field-help">No email</span>
+        ) : null}
+        <button
+          className="text-button"
+          disabled={busy || toggling}
+          onClick={() => void onToggleThankYou(donation.id, true)}
+          type="button"
+        >
+          Mark sent
+        </button>
+      </div>
+    );
+  }
+  if (donation.thankYouMethod === "email") {
+    return (
+      <EmailedThankYouStatusCell
+        busy={busy}
+        canEmail={canEmail}
+        donation={donation}
+        onSelectEmail={onSelectEmail}
+        onToggleThankYou={onToggleThankYou}
+        toggling={toggling}
+      />
+    );
+  }
+  const sentAt = donation.thankYouSentAt;
+  return (
+    <div className="thank-you-status-cell">
+      <span className="badge badge--success">
+        Sent {sentAt ? new Date(sentAt).toLocaleDateString() : ""}
+      </span>
+      {canEmail ? (
+        <button
+          className="text-button"
+          disabled={busy}
+          onClick={() => {
+            onSelectEmail(donation);
+          }}
+          type="button"
+        >
+          Send email
+        </button>
+      ) : null}
+      <button
+        className="text-button"
+        disabled={busy || toggling}
+        onClick={() => void onToggleThankYou(donation.id, false)}
+        type="button"
+      >
+        Undo
+      </button>
+    </div>
+  );
+}
+
+function thankYouFilterFromValue(value: string): ThankYouFilter | null {
+  if (
+    value === "all" ||
+    value === "pending" ||
+    value === "sent" ||
+    value === "emailed" ||
+    value === "manual"
+  ) {
+    return value;
+  }
+  return null;
+}
+
+function emptyDonationsMessage(
+  totalCount: number,
+  matchingCount: number,
+  filteredCount: number,
+): string {
+  if (totalCount === 0) return "No donations recorded yet.";
+  if (matchingCount > 0 && filteredCount === 0) {
+    return "All donations matching these filters are refunded.";
+  }
+  return "No donations match these filters.";
+}
+
 export function DonationHistoryTab({
   busy,
   donationState,
   onOpenManualModal,
+  onOpenPageSettings,
   onRefresh,
+  onSendBulkThankYouEmails,
+  onSendThankYouEmail,
   refreshing,
   refund,
   refundId,
   setRefundId,
+  taxAcknowledgmentEnabled = false,
   timezone,
   updateThankYou,
 }: {
   readonly busy: boolean;
   readonly donationState: DonationState;
   readonly onOpenManualModal: () => void;
+  readonly onOpenPageSettings?: (() => void) | undefined;
   readonly onRefresh: () => Promise<void>;
+  readonly onSendBulkThankYouEmails?:
+    ((donationIds: readonly string[]) => Promise<void>) | undefined;
+  readonly onSendThankYouEmail?:
+    | ((payload: {
+        readonly contentMarkdown?: string | undefined;
+        readonly donationId: string;
+        readonly personalNote: string;
+        readonly subject?: string | undefined;
+      }) => Promise<void>)
+    | undefined;
   readonly refreshing: boolean;
   readonly refund: (id: string) => Promise<void>;
   readonly refundId: string | null;
   readonly setRefundId: (id: string | null) => void;
+  readonly taxAcknowledgmentEnabled?: boolean | undefined;
   readonly timezone: string;
   readonly updateThankYou: (donationId: string, sent: boolean) => Promise<void>;
 }) {
@@ -116,7 +381,7 @@ export function DonationHistoryTab({
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [showRefunded, setShowRefunded] = useState(false);
-  const [thankYouFilter, setThankYouFilter] = useState<"all" | "pending" | "sent">("all");
+  const [thankYouFilter, setThankYouFilter] = useState<ThankYouFilter>("all");
   const [paymentSourceFilter, setPaymentSourceFilter] = useState<"all" | "online" | "manual">(
     "all",
   );
@@ -124,6 +389,8 @@ export function DonationHistoryTab({
   const [selectedArtworkDonation, setSelectedArtworkDonation] = useState<DonationRecord | null>(
     null,
   );
+  const [selectedEmailDonation, setSelectedEmailDonation] = useState<DonationRecord | null>(null);
+  const [bulkEmailOpen, setBulkEmailOpen] = useState(false);
   const [togglingThankYouId, setTogglingThankYouId] = useState<string | null>(null);
 
   const donations = donationState.status === "ready" ? donationState.donations : EMPTY_DONATIONS;
@@ -165,6 +432,23 @@ export function DonationHistoryTab({
         ? matchingDonations
         : matchingDonations.filter((donation) => donation.status !== "refunded"),
     [matchingDonations, showRefunded],
+  );
+  const eligiblePendingEmailDonations = useMemo(
+    () =>
+      filteredDonations.filter(
+        (donation) => !donation.thankYouSentAt && canSendDonationThankYouEmail(donation),
+      ),
+    [filteredDonations],
+  );
+  const missingEmailPendingCount = useMemo(
+    () =>
+      filteredDonations.filter(
+        (donation) =>
+          donation.status === "paid" &&
+          !donation.thankYouSentAt &&
+          donation.buyerEmail.trim().length === 0,
+      ).length,
+    [filteredDonations],
   );
 
   const handleToggleThankYou = useCallback(
@@ -244,45 +528,19 @@ export function DonationHistoryTab({
         sortValue: (donation) => donationStatusDisplay(donation).label,
       },
       {
-        header: "Thank-you letter",
+        header: "Thank-you",
         id: "thankYou",
         mobileLabel: "Thank-you",
-        render: (donation) => {
-          const status = thankYouState(donation);
-          return (
-            <div className="thank-you-status-cell">
-              {status === "sent" && donation.thankYouSentAt ? (
-                <>
-                  <span className="badge badge--success">
-                    Sent {new Date(donation.thankYouSentAt).toLocaleDateString()}
-                  </span>
-                  <button
-                    className="text-button"
-                    disabled={busy || togglingThankYouId === donation.id}
-                    onClick={() => void handleToggleThankYou(donation.id, false)}
-                    type="button"
-                  >
-                    Undo
-                  </button>
-                </>
-              ) : status === "pending" ? (
-                <>
-                  <span className="badge badge--muted">Pending</span>
-                  <button
-                    className="text-button"
-                    disabled={busy || togglingThankYouId === donation.id}
-                    onClick={() => void handleToggleThankYou(donation.id, true)}
-                    type="button"
-                  >
-                    Mark sent
-                  </button>
-                </>
-              ) : (
-                <span className="badge badge--muted">Not applicable</span>
-              )}
-            </div>
-          );
-        },
+        render: (donation) => (
+          <ThankYouStatusCell
+            busy={busy}
+            canEmail={Boolean(onSendThankYouEmail) && canSendDonationThankYouEmail(donation)}
+            donation={donation}
+            onSelectEmail={setSelectedEmailDonation}
+            onToggleThankYou={handleToggleThankYou}
+            toggling={togglingThankYouId === donation.id}
+          />
+        ),
         sortValue: (donation) => {
           const status = thankYouState(donation);
           return status === "sent" ? `sent:${donation.thankYouSentAt ?? ""}` : status;
@@ -358,7 +616,15 @@ export function DonationHistoryTab({
         ),
       },
     ],
-    [busy, handleToggleThankYou, refund, refundId, setRefundId, togglingThankYouId],
+    [
+      busy,
+      handleToggleThankYou,
+      onSendThankYouEmail,
+      refund,
+      refundId,
+      setRefundId,
+      togglingThankYouId,
+    ],
   );
 
   if (donationState.status === "loading") return <p>Loading donations…</p>;
@@ -395,9 +661,23 @@ export function DonationHistoryTab({
         <legend>Donations register</legend>
         <div className="ticket-dashboard__section-heading">
           <div>
-            <p>Search donation history, track thank-you letters, and record gifts.</p>
+            <p>Search donation history, send thank-you emails, and record offline gifts.</p>
           </div>
           <div className="form-actions">
+            {onSendBulkThankYouEmails ? (
+              <button
+                className="button button--secondary"
+                disabled={busy || eligiblePendingEmailDonations.length === 0}
+                onClick={() => {
+                  setBulkEmailOpen(true);
+                }}
+                type="button"
+              >
+                {eligiblePendingEmailDonations.length > 0
+                  ? `Email pending (${String(eligiblePendingEmailDonations.length)})`
+                  : "Email pending"}
+              </button>
+            ) : null}
             <button
               className="button button--secondary"
               disabled={busy || refreshing}
@@ -463,19 +743,19 @@ export function DonationHistoryTab({
             />
           </label>
           <label className="field">
-            Thank you letter
+            Thank-you status
             <select
               onChange={(event) => {
-                const val = event.target.value;
-                if (val === "all" || val === "pending" || val === "sent") {
-                  setThankYouFilter(val);
-                }
+                const next = thankYouFilterFromValue(event.target.value);
+                if (next) setThankYouFilter(next);
               }}
               value={thankYouFilter}
             >
               <option value="all">All</option>
               <option value="pending">Thank you pending</option>
-              <option value="sent">Thank you sent</option>
+              <option value="sent">Thank you sent (any)</option>
+              <option value="emailed">Thank you emailed</option>
+              <option value="manual">Thank you marked manual</option>
             </select>
           </label>
           <label className="field">
@@ -523,13 +803,11 @@ export function DonationHistoryTab({
         </label>
         <DataTable
           columns={donationColumns}
-          emptyMessage={
-            donations.length === 0
-              ? "No donations recorded yet."
-              : matchingDonations.length > 0 && filteredDonations.length === 0
-                ? "All donations matching these filters are refunded."
-                : "No donations match these filters."
-          }
+          emptyMessage={emptyDonationsMessage(
+            donations.length,
+            matchingDonations.length,
+            filteredDonations.length,
+          )}
           initialSort={{ columnId: "date", direction: "desc" }}
           keySelector={(donation) => donation.id}
           rows={filteredDonations}
@@ -544,6 +822,34 @@ export function DonationHistoryTab({
         }}
         open={Boolean(selectedArtworkDonation)}
       />
+
+      {onSendThankYouEmail ? (
+        <SendThankYouEmailDialog
+          busy={busy}
+          donation={selectedEmailDonation}
+          onClose={() => {
+            setSelectedEmailDonation(null);
+          }}
+          onOpenPageSettings={onOpenPageSettings}
+          onSend={onSendThankYouEmail}
+          open={Boolean(selectedEmailDonation)}
+        />
+      ) : null}
+
+      {onSendBulkThankYouEmails ? (
+        <BulkThankYouEmailDialog
+          busy={busy}
+          eligibleDonations={eligiblePendingEmailDonations}
+          missingEmailCount={missingEmailPendingCount}
+          onClose={() => {
+            setBulkEmailOpen(false);
+          }}
+          onOpenPageSettings={onOpenPageSettings}
+          onSendBulk={onSendBulkThankYouEmails}
+          open={bulkEmailOpen}
+          taxAcknowledgmentEnabled={taxAcknowledgmentEnabled}
+        />
+      ) : null}
     </div>
   );
 }

@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  defaultDonationTaxAcknowledgmentStatement,
   donationCheckoutRequestSchema,
   donationRecordSchema,
   donationSettingsSchema,
+  donationTaxAcknowledgmentSettingsSchema,
+  donationThankYouBulkSendRequestSchema,
+  donationThankYouEmailSendRequestSchema,
+  donationThankYouPreviewRequestSchema,
   manualDonationCreateRequestSchema,
+  publicDonationReceiptResponseSchema,
 } from "./donations";
 
 describe("Donation tribute contracts", () => {
@@ -169,5 +175,125 @@ describe("Donation settings", () => {
     });
 
     expect(result.success).toBe(false);
+  });
+
+  it("parses nonprofit tax acknowledgment settings with safe defaults", () => {
+    const parsed = donationTaxAcknowledgmentSettingsSchema.parse({});
+    expect(parsed).toEqual({
+      enabled: false,
+      legalName: "",
+      statement: defaultDonationTaxAcknowledgmentStatement,
+      taxId: "",
+    });
+
+    const configured = donationSettingsSchema.parse({
+      buttonText: "Support our Music",
+      description: "Your gift supports our program.",
+      levels: [],
+      taxAcknowledgment: {
+        enabled: true,
+        legalName: "Cascade Chorale Inc.",
+        statement: "501(c)(3) tax-deductible receipt.",
+        taxId: "12-3456789",
+      },
+    });
+    expect(configured.taxAcknowledgment).toEqual({
+      enabled: true,
+      legalName: "Cascade Chorale Inc.",
+      statement: "501(c)(3) tax-deductible receipt.",
+      taxId: "12-3456789",
+    });
+  });
+});
+
+describe("Donation thank-you email contracts", () => {
+  const donationId = "33333333-3333-4333-8333-333333333333";
+  const notificationId = "44444444-4444-4444-8444-444444444444";
+
+  it("requires a donor email when sending a thank-you email for a manual donation", () => {
+    expect(
+      manualDonationCreateRequestSchema.safeParse({
+        amountCents: 5_000,
+        anonymous: false,
+        buyerEmail: "",
+        buyerName: "Cash Donor",
+        sendThankYouEmail: true,
+      }).success,
+    ).toBe(false);
+
+    const valid = manualDonationCreateRequestSchema.parse({
+      amountCents: 5_000,
+      anonymous: false,
+      buyerEmail: "donor@example.com",
+      buyerName: "Check Donor",
+      sendThankYouEmail: true,
+    });
+    expect(valid.sendThankYouEmail).toBe(true);
+  });
+
+  it("accepts preview, single-send, and bulk-send payloads and enforces bounds", () => {
+    expect(donationThankYouPreviewRequestSchema.parse({ donationId })).toEqual({
+      donationId,
+      personalNote: "",
+    });
+    expect(
+      donationThankYouEmailSendRequestSchema.parse({
+        contentMarkdown: "Thank you so much!",
+        donationId,
+        subject: "Thank you!",
+      }),
+    ).toMatchObject({
+      contentMarkdown: "Thank you so much!",
+      donationId,
+      personalNote: "",
+      subject: "Thank you!",
+    });
+    expect(donationThankYouBulkSendRequestSchema.safeParse({ donationIds: [] }).success).toBe(
+      false,
+    );
+    expect(
+      donationThankYouBulkSendRequestSchema.safeParse({ donationIds: [donationId] }).success,
+    ).toBe(true);
+  });
+
+  it("strips staff thank-you email delivery state from public signed receipts", () => {
+    const parsedRecord = donationRecordSchema.parse({
+      amountCents: 10_000,
+      anonymous: false,
+      buyerEmail: "donor@example.com",
+      buyerName: "Jane Donor",
+      createdAt: "2026-09-22T12:00:00.000Z",
+      expiredAt: null,
+      feeCents: 0,
+      id: donationId,
+      marketingConsent: false,
+      patronId: null,
+      paymentMethod: "stripe",
+      paymentReference: "",
+      refundRequested: false,
+      status: "paid",
+      thankYouEmailFailureDetail: "Temporary bounce",
+      thankYouEmailProviderStatus: "bounced",
+      thankYouEmailStatus: "sent",
+      thankYouMethod: "email",
+      thankYouNotificationId: notificationId,
+      thankYouSentAt: "2026-09-23T12:00:00.000Z",
+      tributeName: "",
+      tributeNotifyEmail: "",
+      tributeType: "none",
+      updatedAt: "2026-09-23T12:00:00.000Z",
+    });
+    expect(parsedRecord.thankYouMethod).toBe("email");
+    expect(parsedRecord.thankYouEmailProviderStatus).toBe("bounced");
+
+    const publicReceipt = publicDonationReceiptResponseSchema.parse({
+      ...parsedRecord,
+      requestId: notificationId,
+    });
+    expect(publicReceipt).not.toHaveProperty("thankYouMethod");
+    expect(publicReceipt).not.toHaveProperty("thankYouEmailStatus");
+    expect(publicReceipt).not.toHaveProperty("thankYouEmailProviderStatus");
+    expect(publicReceipt).not.toHaveProperty("thankYouEmailFailureDetail");
+    expect(publicReceipt).not.toHaveProperty("thankYouNotificationId");
   });
 });

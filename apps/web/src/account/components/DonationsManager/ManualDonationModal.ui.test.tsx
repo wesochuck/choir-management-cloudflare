@@ -162,4 +162,35 @@ describe("ManualDonationModal interaction", () => {
     expect(anonymousCheckbox).toBeChecked();
     expect(thankYouCheckbox).toBeChecked();
   });
+
+  it("enables sending a thank-you email only when a donor email is entered and submits sendThankYouEmail=true", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const onSave = vi.fn((): Promise<void> => Promise.resolve());
+    render(
+      <ManualDonationModal busy={false} onClose={onClose} onSave={onSave} open suggestions={[]} />,
+    );
+
+    const emailThankYouCheckbox = screen.getByLabelText(/Send a thank-you email now/);
+    expect(emailThankYouCheckbox).toBeDisabled();
+
+    await user.type(screen.getByLabelText("Amount (USD)"), "75");
+    await user.type(screen.getByLabelText("Donor name"), "Clara Donor");
+    await user.type(screen.getByLabelText(/^Donor email/), "clara@example.test");
+
+    expect(emailThankYouCheckbox).toBeEnabled();
+    await user.click(emailThankYouCheckbox);
+    expect(emailThankYouCheckbox).toBeChecked();
+
+    await user.click(screen.getByRole("button", { name: "Record donation" }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amountCents: 7500,
+        buyerEmail: "clara@example.test",
+        buyerName: "Clara Donor",
+        sendThankYouEmail: true,
+        thankYouSent: false,
+      }),
+    );
+  });
 });

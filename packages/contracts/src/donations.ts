@@ -80,12 +80,23 @@ export const checkoutDonationSettingsSchema = z.object({
     .default([500, 1_000, 2_500, 5_000]),
 });
 
+export const defaultDonationTaxAcknowledgmentStatement =
+  "No goods or services were provided in exchange for this contribution. Please retain this acknowledgment for your tax records.";
+
+export const donationTaxAcknowledgmentSettingsSchema = z.object({
+  enabled: z.boolean().default(false),
+  legalName: z.string().trim().max(200).default(""),
+  statement: z.string().trim().max(2_000).default(defaultDonationTaxAcknowledgmentStatement),
+  taxId: z.string().trim().max(64).default(""),
+});
+
 export const donationSettingsSchema = z.object({
   publication: donationPublicationSchema.nullable().optional(),
   buttonText: z.string().trim().min(1).max(200),
   checkoutDonation: checkoutDonationSettingsSchema.optional(),
   description: z.string().trim().max(2_000),
   levels: z.array(donationLevelSchema).max(20),
+  taxAcknowledgment: donationTaxAcknowledgmentSettingsSchema.optional(),
   thankYouMessage: z.string().trim().min(1).max(2_000).default(defaultDonationThankYouMessage),
 });
 
@@ -165,7 +176,7 @@ export const donationCheckoutRequestSchema = z.object({
   turnstileToken: z.string().optional(),
 });
 
-export const manualDonationCreateRequestSchema = z.object({
+export const manualDonationCreateRequestObjectSchema = z.object({
   publicationId: z.uuid().nullable().optional(),
   amountCents: z.number().int().positive().max(10_000_000),
   anonymous: z.boolean().default(false),
@@ -179,6 +190,7 @@ export const manualDonationCreateRequestSchema = z.object({
   receivedAt: z.iso.datetime().optional(),
   recognitionDisplayName: z.string().trim().max(200).optional(),
   recognitionOptIn: z.boolean().optional(),
+  sendThankYouEmail: z.boolean().optional(),
   sponsorName: z.string().trim().max(200).optional(),
   thankYouSent: z.boolean().default(false),
   tributeName: z.string().trim().max(500).default(""),
@@ -186,9 +198,73 @@ export const manualDonationCreateRequestSchema = z.object({
   tributeType: donationTributeInputSchema.default("none"),
 });
 
+export const manualDonationCreateRequestSchema =
+  manualDonationCreateRequestObjectSchema.superRefine((donation, context) => {
+    if (donation.sendThankYouEmail && donation.buyerEmail.trim().length === 0) {
+      context.addIssue({
+        code: "custom",
+        message: "A donor email address is required to send a thank-you email.",
+        path: ["buyerEmail"],
+      });
+    }
+  });
+
 export const donationThankYouUpdateRequestSchema = z.object({
   donationId: z.uuid(),
   thankYouSent: z.boolean(),
+});
+
+export const donationThankYouMethodSchema = z.enum(["email", "manual"]);
+
+export const donationThankYouEmailStatusSchema = z.enum([
+  "queued",
+  "processing",
+  "sent",
+  "failed",
+  "suppressed",
+]);
+
+export const donationThankYouEmailProviderStatusSchema = z.enum([
+  "accepted",
+  "delivered",
+  "deferred",
+  "bounced",
+  "failed",
+  "rejected",
+  "complained",
+]);
+
+export const donationThankYouPreviewRequestSchema = z.object({
+  donationId: z.uuid(),
+  personalNote: z.string().trim().max(5_000).default(""),
+});
+
+export const donationThankYouPreviewResponseSchema = z.object({
+  contentMarkdown: z.string().max(100_000),
+  recipientEmail: z.string().max(320),
+  recipientName: z.string().max(200),
+  requestId: requestIdSchema,
+  subject: z.string().max(300),
+  taxAcknowledgmentConfigured: z.boolean(),
+  templateId: z.uuid(),
+});
+
+export const donationThankYouEmailSendRequestSchema = z.object({
+  contentMarkdown: z.string().trim().min(1).max(100_000).optional(),
+  donationId: z.uuid(),
+  personalNote: z.string().trim().max(5_000).default(""),
+  subject: z.string().trim().min(1).max(300).optional(),
+});
+
+export const donationThankYouBulkSkipReasonSchema = z.enum([
+  "not_found",
+  "not_paid",
+  "missing_email",
+  "already_sent",
+]);
+
+export const donationThankYouBulkSendRequestSchema = z.object({
+  donationIds: z.array(z.uuid()).min(1).max(200),
 });
 
 export const donationRefundRequestSchema = z.object({
@@ -231,6 +307,11 @@ export const donationRecordSchema = z.object({
   selectedLevelName: z.string().nullable().default(null),
   sponsorName: z.string().nullable().default(null),
   status: donationStatusSchema,
+  thankYouEmailFailureDetail: z.string().max(2_000).nullable().optional(),
+  thankYouEmailProviderStatus: donationThankYouEmailProviderStatusSchema.nullable().optional(),
+  thankYouEmailStatus: donationThankYouEmailStatusSchema.nullable().optional(),
+  thankYouMethod: donationThankYouMethodSchema.nullable().optional(),
+  thankYouNotificationId: z.uuid().nullable().optional(),
   thankYouSentAt: z.iso.datetime().nullable().default(null),
   ticketPurchaseId: z.uuid().nullable().optional(),
   tributeName: z.string().max(500),
@@ -249,12 +330,30 @@ export const donationRecordsResponseSchema = z.object({
   requestId: requestIdSchema,
 });
 
-// Publication review decisions are staff-only; signed donor links expose original expectations.
+export const donationThankYouBulkSendResponseSchema = z.object({
+  donations: z.array(donationRecordSchema).max(200),
+  queuedCount: z.number().int().nonnegative(),
+  requestId: requestIdSchema,
+  skipped: z.array(
+    z.object({
+      donationId: z.uuid(),
+      reason: donationThankYouBulkSkipReasonSchema,
+    }),
+  ),
+});
+
+// Publication review decisions and staff thank-you email delivery state are staff-only;
+// signed donor links expose original expectations.
 const publicDonationRecordSchema = donationRecordSchema.omit({
   includedPublicationId: true,
   includedPublicationName: true,
   inclusionRevision: true,
   includedArtworkFileId: true,
+  thankYouEmailFailureDetail: true,
+  thankYouEmailProviderStatus: true,
+  thankYouEmailStatus: true,
+  thankYouMethod: true,
+  thankYouNotificationId: true,
 });
 export const publicDonationReceiptResponseSchema = publicDonationRecordSchema.extend({
   requestId: requestIdSchema,
@@ -327,6 +426,9 @@ export type DonationTributeType = z.infer<typeof donationTributeTypeSchema>;
 export type DonationTributeInput = z.infer<typeof donationTributeInputSchema>;
 export type DonationLevel = z.infer<typeof donationLevelSchema>;
 export type CheckoutDonationSettings = z.infer<typeof checkoutDonationSettingsSchema>;
+export type DonationTaxAcknowledgmentSettings = z.infer<
+  typeof donationTaxAcknowledgmentSettingsSchema
+>;
 // Keep the new setting optional at call sites so older settings objects remain source-compatible.
 // Parsing through donationSettingsSchema always supplies the safe default.
 export type DonationSettings = z.input<typeof donationSettingsSchema> & {
@@ -335,8 +437,23 @@ export type DonationSettings = z.input<typeof donationSettingsSchema> & {
 export type TransactionFeeSettings = z.infer<typeof transactionFeeSettingsSchema>;
 export type TicketConfirmationSettings = z.infer<typeof ticketConfirmationSettingsSchema>;
 export type DonationCheckoutRequest = z.infer<typeof donationCheckoutRequestSchema>;
-export type ManualDonationCreateRequest = z.infer<typeof manualDonationCreateRequestSchema>;
+export type ManualDonationCreateRequest = z.input<typeof manualDonationCreateRequestSchema>;
 export type DonationThankYouUpdateRequest = z.infer<typeof donationThankYouUpdateRequestSchema>;
+export type DonationThankYouMethod = z.infer<typeof donationThankYouMethodSchema>;
+export type DonationThankYouEmailStatus = z.infer<typeof donationThankYouEmailStatusSchema>;
+export type DonationThankYouEmailProviderStatus = z.infer<
+  typeof donationThankYouEmailProviderStatusSchema
+>;
+export type DonationThankYouPreviewRequest = z.input<typeof donationThankYouPreviewRequestSchema>;
+export type DonationThankYouPreviewResponse = z.infer<typeof donationThankYouPreviewResponseSchema>;
+export type DonationThankYouEmailSendRequest = z.input<
+  typeof donationThankYouEmailSendRequestSchema
+>;
+export type DonationThankYouBulkSkipReason = z.infer<typeof donationThankYouBulkSkipReasonSchema>;
+export type DonationThankYouBulkSendRequest = z.infer<typeof donationThankYouBulkSendRequestSchema>;
+export type DonationThankYouBulkSendResponse = z.infer<
+  typeof donationThankYouBulkSendResponseSchema
+>;
 export type DonationRecord = z.infer<typeof donationRecordSchema>;
 export type DonationRefundRequest = z.infer<typeof donationRefundRequestSchema>;
 export type DonationResponse = z.infer<typeof donationResponseSchema>;

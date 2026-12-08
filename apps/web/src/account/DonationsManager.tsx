@@ -16,6 +16,8 @@ import {
   getOrganizationPaymentSettings,
   queryKeys,
   refundOrganizationDonation,
+  sendBulkOrganizationDonationThankYouEmails,
+  sendOrganizationDonationThankYouEmail,
   updateOrganizationDonationSettings,
   updateOrganizationDonationThankYou,
 } from "../api";
@@ -109,6 +111,14 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
     setPortalButtonText,
     setPortalDescription,
     setPortalThankYouMessage,
+    setTaxAcknowledgmentEnabled,
+    setTaxAcknowledgmentLegalName,
+    setTaxAcknowledgmentStatement,
+    setTaxAcknowledgmentTaxId,
+    taxAcknowledgmentEnabled,
+    taxAcknowledgmentLegalName,
+    taxAcknowledgmentStatement,
+    taxAcknowledgmentTaxId,
   } = useDonationPortalCopy({
     busy,
     onSaveSettings: saveSettings,
@@ -179,7 +189,11 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
       await queryClient.invalidateQueries({
         queryKey: ["organization", "donations", "recognition"],
       });
-      setMessage("Manual donation recorded.");
+      setMessage(
+        payload.sendThankYouEmail
+          ? "Manual donation recorded and thank-you email queued."
+          : "Manual donation recorded.",
+      );
     } finally {
       setBusy(false);
     }
@@ -195,11 +209,59 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
         (current: readonly DonationRecord[] | undefined) =>
           (current ?? []).map((d) => (d.id === updated.id ? updated : d)),
       );
-      setMessage(
-        thankYouSent ? "Thank-you letter marked as sent." : "Thank-you letter marked as pending.",
-      );
+      setMessage(thankYouSent ? "Thank-you marked as sent." : "Thank-you marked as pending.");
     } catch {
-      setMessage("The thank-you letter status could not be updated.");
+      setMessage("The thank-you status could not be updated.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSendThankYouEmail(payload: {
+    readonly contentMarkdown?: string | undefined;
+    readonly donationId: string;
+    readonly personalNote: string;
+    readonly subject?: string | undefined;
+  }): Promise<void> {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const updated = await sendOrganizationDonationThankYouEmail(payload);
+      queryClient.setQueryData(
+        queryKeys.organization.donations,
+        (current: readonly DonationRecord[] | undefined) =>
+          (current ?? []).map((d) => (d.id === updated.id ? updated : d)),
+      );
+      setMessage(`Thank-you email queued for ${updated.buyerName}.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSendBulkThankYouEmails(donationIds: readonly string[]): Promise<void> {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await sendBulkOrganizationDonationThankYouEmails({
+        donationIds: [...donationIds],
+      });
+      if (result.donations.length > 0) {
+        const updatedById = new Map(result.donations.map((d) => [d.id, d]));
+        queryClient.setQueryData(
+          queryKeys.organization.donations,
+          (current: readonly DonationRecord[] | undefined) =>
+            (current ?? []).map((d) => updatedById.get(d.id) ?? d),
+        );
+      }
+      if (result.queuedCount === 0) {
+        setMessage("No eligible pending donations were queued.");
+      } else {
+        const skippedNote =
+          result.skipped.length > 0 ? ` (${String(result.skipped.length)} skipped)` : "";
+        setMessage(
+          `Queued ${String(result.queuedCount)} thank-you ${result.queuedCount === 1 ? "email" : "emails"}${skippedNote}.`,
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -276,11 +338,17 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
             onOpenManualModal={() => {
               setManualModalOpen(true);
             }}
+            onOpenPageSettings={() => {
+              setTab("pageSettings");
+            }}
             onRefresh={handleRefreshDonations}
+            onSendBulkThankYouEmails={handleSendBulkThankYouEmails}
+            onSendThankYouEmail={handleSendThankYouEmail}
             refreshing={refreshing}
             refund={refund}
             refundId={refundId}
             setRefundId={setRefundId}
+            taxAcknowledgmentEnabled={Boolean(settings?.taxAcknowledgment?.enabled)}
             timezone={timezone}
             updateThankYou={handleUpdateThankYou}
           />
@@ -344,7 +412,15 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
             setPortalButtonText={setPortalButtonText}
             setPortalDescription={setPortalDescription}
             setPortalThankYouMessage={setPortalThankYouMessage}
+            setTaxAcknowledgmentEnabled={setTaxAcknowledgmentEnabled}
+            setTaxAcknowledgmentLegalName={setTaxAcknowledgmentLegalName}
+            setTaxAcknowledgmentStatement={setTaxAcknowledgmentStatement}
+            setTaxAcknowledgmentTaxId={setTaxAcknowledgmentTaxId}
             settingsState={settingsState}
+            taxAcknowledgmentEnabled={taxAcknowledgmentEnabled}
+            taxAcknowledgmentLegalName={taxAcknowledgmentLegalName}
+            taxAcknowledgmentStatement={taxAcknowledgmentStatement}
+            taxAcknowledgmentTaxId={taxAcknowledgmentTaxId}
           />
         </TabsContent>
       </Tabs>

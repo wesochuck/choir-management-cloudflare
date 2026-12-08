@@ -1,4 +1,4 @@
-import { checkoutReminderTemplates } from "@choir/domain";
+import { checkoutReminderTemplates, donationThankYouTemplate } from "@choir/domain";
 import { ticketMessageTemplates } from "../ticketMessageTemplates";
 import { paymentMessageTemplates } from "../paymentMessageTemplates";
 
@@ -204,6 +204,7 @@ const systemCommunicationTemplateDefaults: readonly SystemCommunicationTemplateD
   ...paymentMessageTemplates,
   ...checkoutReminderTemplates,
   ...ticketMessageTemplates,
+  donationThankYouTemplate,
 ];
 
 export function getSystemCommunicationTemplateDefault(
@@ -401,4 +402,20 @@ export function seedCheckoutReminderTemplates(sql: SqlStorage): void {
       now,
     );
   }
+}
+
+export function seedDonationThankYouSystemCommunicationTemplate(sql: SqlStorage): void {
+  const now = new Date().toISOString();
+  sql.exec(
+    `INSERT OR IGNORE INTO communication_templates
+      (id, title, channel, subject, content_markdown, is_system, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
+    donationThankYouTemplate.id,
+    donationThankYouTemplate.title,
+    donationThankYouTemplate.channel,
+    donationThankYouTemplate.subject,
+    donationThankYouTemplate.contentMarkdown,
+    now,
+    now,
+  );
 }

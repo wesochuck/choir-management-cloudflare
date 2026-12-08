@@ -96,4 +96,48 @@ describe("DonationPageSettingsTab", () => {
 
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
+
+  it("renders nonprofit tax acknowledgment settings and link to the Donation Thank-You template", () => {
+    const setTaxEnabled = vi.fn();
+    const setTaxId = vi.fn();
+    render(
+      <DonationPageSettingsTab
+        busy={false}
+        portalButtonText={settings.buttonText}
+        portalDescription={settings.description}
+        portalThankYouMessage={settings.thankYouMessage ?? ""}
+        savePortalSettings={(event) => {
+          event.preventDefault();
+          return Promise.resolve();
+        }}
+        setPortalButtonText={vi.fn()}
+        setPortalDescription={vi.fn()}
+        setPortalThankYouMessage={vi.fn()}
+        setTaxAcknowledgmentEnabled={setTaxEnabled}
+        setTaxAcknowledgmentLegalName={vi.fn()}
+        setTaxAcknowledgmentStatement={vi.fn()}
+        setTaxAcknowledgmentTaxId={setTaxId}
+        settingsState={{ settings, status: "ready" }}
+        taxAcknowledgmentEnabled={false}
+        taxAcknowledgmentLegalName=""
+        taxAcknowledgmentStatement="No goods or services were provided."
+        taxAcknowledgmentTaxId=""
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "Edit thank-you email template" })).toHaveAttribute(
+      "href",
+      "/admin/communications?tab=templates&templateId=5f0ca4a5-7e4c-4e1a-9a1c-000000000021",
+    );
+
+    fireEvent.click(
+      screen.getByLabelText("Include nonprofit tax-deductible acknowledgment in thank-you emails"),
+    );
+    expect(setTaxEnabled).toHaveBeenCalledWith(true);
+
+    fireEvent.change(screen.getByLabelText("Tax ID / EIN (optional)"), {
+      target: { value: "91-1234567" },
+    });
+    expect(setTaxId).toHaveBeenCalledWith("91-1234567");
+  });
 });

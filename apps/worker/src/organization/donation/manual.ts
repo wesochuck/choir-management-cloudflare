@@ -22,6 +22,7 @@ import { resolveOrCreateContactForCommerce } from "../commerceContacts";
 import { storedDonationSettings } from "../donationSettingsStore";
 import { findOrCreatePatron, upsertPatronAfterDonation } from "./patrons";
 import { donationById, donationResult } from "./queries";
+import { queueManualDonationThankYouEmailInTransaction } from "./thankYouEmail";
 import type { createManualDonationOperationSchema } from "./types";
 
 function resolveManualArtwork(
@@ -67,6 +68,22 @@ function resolveSponsorName(
   return buyerName;
 }
 
+function resolveManualThankYouState(
+  donation: z.infer<typeof createManualDonationOperationSchema>["donation"],
+  buyerEmail: string,
+  now: string,
+): {
+  readonly shouldEmailThankYou: boolean;
+  readonly thankYouMethod: "manual" | null;
+  readonly thankYouSentAt: string | null;
+} {
+  const shouldEmailThankYou = Boolean(donation.sendThankYouEmail && buyerEmail.length > 0);
+  if (shouldEmailThankYou || !donation.thankYouSent) {
+    return { shouldEmailThankYou, thankYouMethod: null, thankYouSentAt: null };
+  }
+  return { shouldEmailThankYou: false, thankYouMethod: "manual", thankYouSentAt: now };
+}
+
 export function createManualDonation(
   storage: DurableObjectStorage,
   operation: z.infer<typeof createManualDonationOperationSchema>,
@@ -74,8 +91,12 @@ export function createManualDonation(
   const donation = operation.donation;
   const occurredAt = donation.receivedAt ?? new Date().toISOString();
   const now = new Date().toISOString();
-  const thankYouSentAt = donation.thankYouSent ? now : null;
   const buyerEmail = donation.buyerEmail.trim().toLowerCase();
+  const { shouldEmailThankYou, thankYouMethod, thankYouSentAt } = resolveManualThankYouState(
+    donation,
+    buyerEmail,
+    now,
+  );
 
   const settings = storedDonationSettings(storage);
   const selection = manualPublication(storage, donation.publicationId);
@@ -131,7 +152,7 @@ export function createManualDonation(
     storage.sql.exec(
       `INSERT INTO donations (
         id, checkout_request_id, status, amount_cents, fee_cents,
-        payment_method, payment_reference, thank_you_sent_at,
+        payment_method, payment_reference, thank_you_sent_at, thank_you_method,
         tribute_type, tribute_name, tribute_notify_email,
         anonymous, recognition_opt_in, recognition_display_name, marketing_consent, buyer_name, buyer_email,
         patron_id, provider_session_id, provider_payment_id,
@@ -139,13 +160,14 @@ export function createManualDonation(
         selected_level_id, selected_level_name, includes_program_ad,
         sponsor_name, artwork_file_id, artwork_status,
         artwork_instructions, artwork_uploaded_at
-      ) VALUES (?, ?, 'paid', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, 'paid', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       operation.donationId,
       checkoutRequestId,
       donation.amountCents,
       donation.paymentMethod,
       donation.paymentReference,
       thankYouSentAt,
+      thankYouMethod,
       donation.tributeType,
       donation.tributeName,
       donation.tributeNotifyEmail,
@@ -177,6 +199,13 @@ export function createManualDonation(
       artworkUploadedAt ?? now,
     );
     enqueuePaidGiftForRecognition(storage, operation.donationId, occurredAt);
+    const thankYouEmailQueued = shouldEmailThankYou
+      ? queueManualDonationThankYouEmailInTransaction(storage, {
+          donationId: operation.donationId,
+          occurredAt: now,
+          requestId: operation.requestId,
+        })
+      : false;
     storage.sql.exec(
       `INSERT INTO audit_events
         (id, actor_type, actor_id, action, target_type, target_id, request_id, change_summary, occurred_at)
@@ -189,6 +218,7 @@ export function createManualDonation(
         amountCents: donation.amountCents,
         buyerName: donation.buyerName,
         paymentMethod: donation.paymentMethod,
+        thankYouEmailQueued,
       }),
       now,
     );

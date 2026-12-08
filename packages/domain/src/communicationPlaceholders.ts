@@ -8,7 +8,14 @@ export type CommunicationAudienceTarget = "Members" | "Contacts" | "Ticket Buyer
 export type CommunicationChannel = "Both" | "Email" | "SMS";
 
 export type CommunicationPlaceholderContext =
-  "standard" | "poll" | "ticket" | "bundle" | "attendance" | "audition" | "checkout";
+  | "standard"
+  | "poll"
+  | "ticket"
+  | "bundle"
+  | "attendance"
+  | "audition"
+  | "checkout"
+  | "donation_thank_you";
 
 export type CommunicationPlaceholderCategory =
   | "Recipient"
@@ -88,19 +95,80 @@ const pollPlaceholderPattern = /\{\{POLL_LINK:[0-9a-f-]{36}\}\}/i;
 const rsvpLinksPlaceholderPattern = /\{\{RSVP_LINKS\}\}|\{rsvpLinks\}/gi;
 
 export const communicationPlaceholderDefinitions: readonly CommunicationPlaceholderDefinition[] = [
-  ...["checkoutSummary", "returnUrl", "donationAmount", "donationLevel"].map(
-    (key): CommunicationPlaceholderDefinition => ({
-      category: "Order",
-      contexts: ["checkout"],
-      channels: ["Email"],
-      description: "Available in incomplete checkout reminder templates.",
-      label: key,
-      tag: `{${key}}`,
-    }),
-  ),
+  ...["checkoutSummary", "returnUrl"].map((key): CommunicationPlaceholderDefinition => ({
+    category: "Order",
+    contexts: ["checkout"],
+    channels: ["Email"],
+    description: "Available in incomplete checkout reminder templates.",
+    label: key,
+    tag: `{${key}}`,
+  })),
+  ...["donationAmount", "donationLevel"].map((key): CommunicationPlaceholderDefinition => ({
+    category: "Order",
+    contexts: ["checkout", "donation_thank_you"],
+    channels: ["Email"],
+    description: "Available in donation thank-you and checkout reminder templates.",
+    label: key,
+    tag: `{${key}}`,
+  })),
+  ...[
+    { key: "donationDate", label: "Donation date", description: "The formatted date of the gift." },
+    {
+      key: "paymentMethod",
+      label: "Payment method",
+      description: "How the donation was received.",
+    },
+    {
+      key: "tributeDetails",
+      label: "Tribute details",
+      description: "Tribute text when the gift was made in honor or memory of someone.",
+    },
+    {
+      key: "donationDetails",
+      label: "Additional gift details",
+      description: "Optional bullet lines for giving level, sponsor recognition, and tribute.",
+    },
+    {
+      key: "personalNote",
+      label: "Personal note",
+      description: "Optional custom note added by staff when sending a thank-you email.",
+    },
+    {
+      key: "taxAcknowledgment",
+      label: "Tax acknowledgment block",
+      description:
+        "Rendered nonprofit tax-deductible acknowledgment section when enabled in Donation Page settings.",
+    },
+    {
+      key: "organizationEin",
+      label: "Organization EIN",
+      description: "Configured nonprofit Tax ID (EIN) when tax acknowledgment is enabled.",
+    },
+    {
+      key: "taxAcknowledgmentStatement",
+      label: "Tax acknowledgment statement",
+      description:
+        "Configured nonprofit tax-deductible statement when tax acknowledgment is enabled.",
+    },
+  ].map(({ description, key, label }): CommunicationPlaceholderDefinition => ({
+    category: "Order",
+    channels: ["Email"],
+    contexts: ["donation_thank_you"],
+    description,
+    label,
+    tag: `{${key}}`,
+  })),
   {
     category: "Recipient",
-    contexts: ["standard", "poll", "ticket", "bundle", "attendance", "audition"],
+    contexts: [
+      "standard",
+      "poll",
+      "ticket",
+      "bundle",
+      "attendance",
+      "audition",
+      "donation_thank_you",
+    ],
     description: "The name of the person receiving this message.",
     label: "Recipient name",
     tag: "{recipientName}",
@@ -111,7 +179,7 @@ export const communicationPlaceholderDefinitions: readonly CommunicationPlacehol
   },
   {
     category: "Organization",
-    contexts: ["standard"],
+    contexts: ["standard", "donation_thank_you"],
     description:
       "Renders the organization logo in email messages, falling back to styled organization name.",
     label: "Organization logo",
@@ -119,7 +187,7 @@ export const communicationPlaceholderDefinitions: readonly CommunicationPlacehol
   },
   {
     category: "Organization",
-    contexts: ["standard"],
+    contexts: ["standard", "donation_thank_you"],
     description: "The organization name.",
     label: "Organization name",
     tag: "{organizationName}",

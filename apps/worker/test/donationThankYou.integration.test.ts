@@ -1,4 +1,9 @@
-import { donationRecordSchema, donationResponseSchema } from "@choir/contracts";
+import {
+  donationRecordSchema,
+  donationResponseSchema,
+  donationThankYouBulkSendResponseSchema,
+  donationThankYouPreviewResponseSchema,
+} from "@choir/contracts";
 import {
   organizationRequest,
   readEmailOneTimeCode,
@@ -247,5 +252,152 @@ describe("Organization donation thank-you status", () => {
         .one(),
     );
     expect(donationState).toEqual({ status: "refunded", thankYouSentAt: sentAt });
+  });
+
+  it("previews, sends single and bulk thank-you emails with tax acknowledgment, and rejects unauthenticated callers", async () => {
+    // Unauthenticated requests are rejected
+    const unauthPreview = await exports.default.fetch(
+      new Request("https://alpha.localhost/api/organization/donations/thank-you/preview", {
+        body: JSON.stringify({ donationId: crypto.randomUUID(), personalNote: "" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(unauthPreview.status).toBe(401);
+
+    const cookie = await signIn();
+
+    // Configure nonprofit tax acknowledgment settings
+    const settingsResponse = await exports.default.fetch(
+      api("alpha.localhost", "/api/organization/donation-settings", cookie, {
+        body: JSON.stringify({
+          buttonText: "Support our Music",
+          description: "Support our choir.",
+          levels: [],
+          taxAcknowledgment: {
+            enabled: true,
+            legalName: "Organization Alpha Chorale Inc.",
+            statement: "501(c)(3) nonprofit — no goods or services were provided.",
+            taxId: "91-5554321",
+          },
+          thankYouMessage: "Thank you!",
+        }),
+        headers: { "content-type": "application/json" },
+        method: "PUT",
+      }),
+    );
+    expect(settingsResponse.status).toBe(200);
+
+    // Create two manual donations with email and one without email
+    const firstRes = await writeJson(
+      exports.default,
+      "alpha.localhost",
+      "/api/organization/donations/manual",
+      cookie,
+      {
+        amountCents: 10_000,
+        anonymous: false,
+        buyerEmail: "alice@example.test",
+        buyerName: "Alice Donor",
+        paymentMethod: "check",
+        paymentReference: "Check #201",
+      },
+    );
+    expect(firstRes.status).toBe(201);
+    const first = donationResponseSchema.parse(await firstRes.json()).donation;
+
+    const secondRes = await writeJson(
+      exports.default,
+      "alpha.localhost",
+      "/api/organization/donations/manual",
+      cookie,
+      {
+        amountCents: 5_000,
+        anonymous: false,
+        buyerEmail: "bob@example.test",
+        buyerName: "Bob Donor",
+        paymentMethod: "cash",
+      },
+    );
+    expect(secondRes.status).toBe(201);
+    const second = donationResponseSchema.parse(await secondRes.json()).donation;
+
+    const noEmailRes = await writeJson(
+      exports.default,
+      "alpha.localhost",
+      "/api/organization/donations/manual",
+      cookie,
+      {
+        amountCents: 2_500,
+        anonymous: false,
+        buyerEmail: "",
+        buyerName: "Walk-In Donor",
+        paymentMethod: "cash",
+      },
+    );
+    expect(noEmailRes.status).toBe(201);
+    const noEmail = donationResponseSchema.parse(await noEmailRes.json()).donation;
+
+    // Preview single thank-you email with personal note
+    const previewRes = await writeJson(
+      exports.default,
+      "alpha.localhost",
+      "/api/organization/donations/thank-you/preview",
+      cookie,
+      {
+        donationId: first.id,
+        personalNote: "So glad to see you at our concert!",
+      },
+    );
+    expect(previewRes.status).toBe(200);
+    const preview = donationThankYouPreviewResponseSchema.parse(await previewRes.json());
+    expect(preview.taxAcknowledgmentConfigured).toBe(true);
+    expect(preview.contentMarkdown).toContain("Organization Alpha Chorale Inc.");
+    expect(preview.contentMarkdown).toContain("91-5554321");
+    expect(preview.contentMarkdown).toContain("So glad to see you at our concert!");
+
+    // Missing email fails preview cleanly
+    const missingEmailPreview = await writeJson(
+      exports.default,
+      "alpha.localhost",
+      "/api/organization/donations/thank-you/preview",
+      cookie,
+      { donationId: noEmail.id, personalNote: "" },
+    );
+    expect(missingEmailPreview.status).toBe(400);
+
+    // Send single thank-you email
+    const singleSendRes = await writeJson(
+      exports.default,
+      "alpha.localhost",
+      "/api/organization/donations/thank-you/email",
+      cookie,
+      {
+        donationId: first.id,
+        personalNote: "So glad to see you at our concert!",
+      },
+    );
+    expect(singleSendRes.status).toBe(200);
+    const singleSent = donationResponseSchema.parse(await singleSendRes.json()).donation;
+    expect(singleSent.thankYouMethod).toBe("email");
+    expect(singleSent.thankYouEmailStatus).toBe("queued");
+    expect(singleSent.thankYouSentAt).not.toBeNull();
+
+    // Bulk send across all three donations: queues second, skips first (already_sent) and noEmail (missing_email)
+    const bulkRes = await writeJson(
+      exports.default,
+      "alpha.localhost",
+      "/api/organization/donations/thank-you/bulk-email",
+      cookie,
+      { donationIds: [first.id, second.id, noEmail.id] },
+    );
+    expect(bulkRes.status).toBe(200);
+    const bulk = donationThankYouBulkSendResponseSchema.parse(await bulkRes.json());
+    expect(bulk.queuedCount).toBe(1);
+    expect(bulk.donations.map((d) => d.id)).toEqual([second.id]);
+    expect(bulk.skipped).toEqual([
+      { donationId: first.id, reason: "already_sent" },
+      { donationId: noEmail.id, reason: "missing_email" },
+    ]);
   });
 });

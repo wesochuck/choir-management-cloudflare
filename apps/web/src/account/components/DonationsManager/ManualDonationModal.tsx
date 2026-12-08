@@ -45,6 +45,7 @@ export function ManualDonationModal({
   const [tributeNotifyEmail, setTributeNotifyEmail] = useState("");
   const [anonymous, setAnonymous] = useState(false);
   const [recognitionOptIn, setRecognitionOptIn] = useState(false);
+  const [sendThankYouEmail, setSendThankYouEmail] = useState(false);
   const [thankYouSent, setThankYouSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,6 +74,7 @@ export function ManualDonationModal({
     setTributeNotifyEmail("");
     setAnonymous(false);
     setRecognitionOptIn(false);
+    setSendThankYouEmail(false);
     setThankYouSent(false);
     setError(null);
   }
@@ -90,11 +92,13 @@ export function ManualDonationModal({
       return;
     }
 
+    const trimmedEmail = donorEmail.trim();
+    const shouldSendEmail = sendThankYouEmail && trimmedEmail.length > 0;
     const payload: ManualDonationCreateRequest = {
       publicationId: publicationId === "current" ? currentPublicationId : publicationId || null,
       amountCents,
       anonymous,
-      buyerEmail: donorEmail.trim(),
+      buyerEmail: trimmedEmail,
       buyerName: donorName.trim(),
       marketingConsent: false,
       paymentMethod,
@@ -103,7 +107,8 @@ export function ManualDonationModal({
         ? (zonedLocalDateTimeToUtc(`${receivedDate}T12:00`, timezone) ?? undefined)
         : undefined,
       recognitionOptIn: !anonymous && recognitionOptIn,
-      thankYouSent,
+      sendThankYouEmail: shouldSendEmail,
+      thankYouSent: !shouldSendEmail && thankYouSent,
       tributeName: tributeType !== "none" ? tributeName.trim() : "",
       tributeNotifyEmail: tributeType !== "none" ? tributeNotifyEmail.trim() : "",
       tributeType,
@@ -381,10 +386,31 @@ export function ManualDonationModal({
 
         <label className="choice-field">
           <input
-            checked={thankYouSent}
-            disabled={busy}
+            checked={sendThankYouEmail && donorEmail.trim().length > 0}
+            disabled={busy || donorEmail.trim().length === 0}
             onChange={(event) => {
-              setThankYouSent(event.target.checked);
+              const checked = event.target.checked;
+              setSendThankYouEmail(checked);
+              if (checked) setThankYouSent(false);
+            }}
+            type="checkbox"
+          />
+          <span className="choice-field__content">
+            Send a thank-you email now using the Donation Thank-You template
+            {donorEmail.trim().length === 0 ? (
+              <small>Enter a donor email address above to enable email delivery.</small>
+            ) : null}
+          </span>
+        </label>
+
+        <label className="choice-field">
+          <input
+            checked={thankYouSent}
+            disabled={busy || (sendThankYouEmail && donorEmail.trim().length > 0)}
+            onChange={(event) => {
+              const checked = event.target.checked;
+              setThankYouSent(checked);
+              if (checked) setSendThankYouEmail(false);
             }}
             type="checkbox"
           />

@@ -219,7 +219,7 @@ describe("DonationHistoryTab DataTable", () => {
       "Payment method",
       "Tribute",
       "Status",
-      "Thank-you letter",
+      "Thank-you",
       "Date",
     ]) {
       expect(within(table).getByRole("button", { name: `Sort by ${header}` })).toBeInTheDocument();
@@ -282,7 +282,7 @@ describe("DonationHistoryTab DataTable", () => {
       Donor: ["Alma Archer", "Bea Baker", "Zoe Zodiac"],
       "Payment method": ["Alma Archer", "Bea Baker", "Zoe Zodiac"],
       Status: ["Alma Archer", "Zoe Zodiac", "Bea Baker"],
-      "Thank-you letter": ["Bea Baker", "Alma Archer", "Zoe Zodiac"],
+      "Thank-you": ["Bea Baker", "Alma Archer", "Zoe Zodiac"],
       Tribute: ["Zoe Zodiac", "Bea Baker", "Alma Archer"],
     };
 
@@ -315,11 +315,11 @@ describe("DonationHistoryTab DataTable", () => {
     expect(screen.getByText("2 shown")).toBeInTheDocument();
     expect(donorNames(table)).toEqual(["Zoe Zodiac", "Bea Baker"]);
 
-    await user.selectOptions(screen.getByLabelText("Thank you letter"), "sent");
+    await user.selectOptions(screen.getByLabelText("Thank-you status"), "sent");
     expect(screen.getByText("1 shown")).toBeInTheDocument();
     expect(donorNames(table)).toEqual(["Zoe Zodiac"]);
 
-    await user.selectOptions(screen.getByLabelText("Thank you letter"), "all");
+    await user.selectOptions(screen.getByLabelText("Thank-you status"), "all");
     fireEvent.change(screen.getByLabelText("From date"), { target: { value: "" } });
     fireEvent.change(screen.getByLabelText("To date"), { target: { value: "" } });
     await user.selectOptions(screen.getByLabelText("Payment source"), "manual");
@@ -502,15 +502,15 @@ describe("DonationHistoryTab DataTable", () => {
     expect(within(refundedSentRow).getByText(/Sent .*2026/)).toBeInTheDocument();
     expect(within(refundedSentRow).getByRole("button", { name: "Undo" })).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText("Thank you letter"), "sent");
+    await user.selectOptions(screen.getByLabelText("Thank-you status"), "sent");
     expect(screen.getByText("2 shown")).toBeInTheDocument();
     expect(donorNames(table)).toEqual(["Paid Sent Donor", "Refunded Sent Donor"]);
 
-    await user.selectOptions(screen.getByLabelText("Thank you letter"), "pending");
+    await user.selectOptions(screen.getByLabelText("Thank-you status"), "pending");
     expect(screen.getByText("1 shown")).toBeInTheDocument();
     expect(donorNames(table)).toEqual(["Paid Pending Donor"]);
 
-    await user.selectOptions(screen.getByLabelText("Thank you letter"), "all");
+    await user.selectOptions(screen.getByLabelText("Thank-you status"), "all");
     const cards = document.querySelector(".data-table-cards");
     expect(cards).not.toBeNull();
     if (!(cards instanceof HTMLElement)) return;
@@ -603,5 +603,113 @@ describe("DonationHistoryTab DataTable", () => {
         (card) => card.textContent,
       ),
     ).toEqual(summary);
+  });
+
+  it("surfaces emailed thank-you delivery states, filters emailed vs manual, and runs bulk send", async () => {
+    const user = userEvent.setup();
+    const onSendBulk = vi.fn(() => Promise.resolve());
+    const onSendEmail = vi.fn(() => Promise.resolve());
+
+    const donations: readonly DonationRecord[] = [
+      makeDonation({
+        buyerEmail: "pending@example.org",
+        buyerName: "Pending With Email",
+        createdAt: "2026-05-05T12:00:00.000Z",
+        id: "00000000-0000-4000-8000-000000000011",
+        status: "paid",
+        thankYouSentAt: null,
+      }),
+      makeDonation({
+        buyerEmail: "",
+        buyerName: "Pending No Email",
+        createdAt: "2026-05-04T12:00:00.000Z",
+        id: "00000000-0000-4000-8000-000000000012",
+        paymentMethod: "cash",
+        status: "paid",
+        thankYouSentAt: null,
+      }),
+      makeDonation({
+        buyerEmail: "delivered@example.org",
+        buyerName: "Delivered Donor",
+        createdAt: "2026-05-03T12:00:00.000Z",
+        id: "00000000-0000-4000-8000-000000000013",
+        status: "paid",
+        thankYouEmailProviderStatus: "delivered",
+        thankYouEmailStatus: "sent",
+        thankYouMethod: "email",
+        thankYouSentAt: "2026-05-03T15:00:00.000Z",
+      }),
+      makeDonation({
+        buyerEmail: "bounced@example.org",
+        buyerName: "Bounced Donor",
+        createdAt: "2026-05-02T12:00:00.000Z",
+        id: "00000000-0000-4000-8000-000000000014",
+        status: "paid",
+        thankYouEmailFailureDetail: "Mailbox does not exist",
+        thankYouEmailProviderStatus: "bounced",
+        thankYouEmailStatus: "sent",
+        thankYouMethod: "email",
+        thankYouSentAt: "2026-05-02T15:00:00.000Z",
+      }),
+      makeDonation({
+        buyerEmail: "manual@example.org",
+        buyerName: "Manual Card Donor",
+        createdAt: "2026-05-01T12:00:00.000Z",
+        id: "00000000-0000-4000-8000-000000000015",
+        status: "paid",
+        thankYouMethod: "manual",
+        thankYouSentAt: "2026-05-01T15:00:00.000Z",
+      }),
+    ];
+
+    render(
+      <DonationHistoryTab
+        busy={false}
+        donationState={{ donations, status: "ready" }}
+        onOpenManualModal={vi.fn()}
+        onRefresh={vi.fn(() => Promise.resolve())}
+        onSendBulkThankYouEmails={onSendBulk}
+        onSendThankYouEmail={onSendEmail}
+        refreshing={false}
+        refund={vi.fn(() => Promise.resolve())}
+        refundId={null}
+        setRefundId={vi.fn()}
+        timezone="UTC"
+        updateThankYou={vi.fn(() => Promise.resolve())}
+      />,
+    );
+
+    const table = getDonationTable();
+    expect(
+      within(rowForDonor(table, "Pending With Email")).getByRole("button", { name: "Send email" }),
+    ).toBeInTheDocument();
+    expect(
+      within(rowForDonor(table, "Pending No Email")).getByText("No email"),
+    ).toBeInTheDocument();
+    expect(
+      within(rowForDonor(table, "Delivered Donor")).getByText(/^Delivered .*2026/),
+    ).toBeInTheDocument();
+    expect(
+      within(rowForDonor(table, "Bounced Donor")).getByText("Email bounced"),
+    ).toBeInTheDocument();
+    expect(
+      within(rowForDonor(table, "Bounced Donor")).getByRole("button", { name: "Retry email" }),
+    ).toBeInTheDocument();
+
+    // Filter emailed vs manual
+    await user.selectOptions(screen.getByLabelText("Thank-you status"), "emailed");
+    expect(donorNames(table)).toEqual(["Delivered Donor", "Bounced Donor"]);
+
+    await user.selectOptions(screen.getByLabelText("Thank-you status"), "manual");
+    expect(donorNames(table)).toEqual(["Manual Card Donor"]);
+
+    await user.selectOptions(screen.getByLabelText("Thank-you status"), "all");
+
+    // Bulk email pending button shows only the 1 eligible donor with email
+    await user.click(screen.getByRole("button", { name: "Email pending (1)" }));
+    const dialog = await screen.findByRole("dialog", { name: "Email pending donation thank-yous" });
+    expect(within(dialog).getByText(/1 pending donation has no email address/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Send 1 thank-you email" }));
+    expect(onSendBulk).toHaveBeenCalledWith(["00000000-0000-4000-8000-000000000011"]);
   });
 });

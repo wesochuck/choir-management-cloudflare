@@ -17,6 +17,7 @@ export * from "./checkout";
 export * from "./manual";
 export * from "./stripeLifecycle";
 export * from "./mutations";
+export * from "./thankYouEmail";
 
 export async function manageDonationsInStore(
   storage: DurableObjectStorage,

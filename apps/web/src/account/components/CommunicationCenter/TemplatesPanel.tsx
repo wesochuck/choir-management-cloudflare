@@ -1,4 +1,9 @@
-import { isCheckoutReminderTemplate, usesUpcomingPerformancesPlaceholder } from "@choir/domain";
+import {
+  donationThankYouPlaceholderTags,
+  isCheckoutReminderTemplate,
+  isDonationThankYouTemplate,
+  usesUpcomingPerformancesPlaceholder,
+} from "@choir/domain";
 import { CheckoutReminderTemplatePreview } from "./CheckoutReminderTemplatePreview";
 import type { CommunicationChannel, CommunicationTemplate } from "@choir/contracts";
 import { Dialog, DialogClose, useConfirmation } from "@choir/ui";
@@ -335,6 +340,13 @@ function EditTemplateDialogContent({
           subject={editingSubject}
           content={editingContent}
         />
+      ) : null}
+      {isDonationThankYouTemplate(editingTemplate.id) ? (
+        <p className="field-help">
+          Supported donation thank-you placeholders: {donationThankYouPlaceholderTags.join(", ")}.
+          Configure nonprofit tax acknowledgment details (EIN and IRS statement) in{" "}
+          <a href="/admin/donations">Donations → Page settings</a>.
+        </p>
       ) : null}
       <TemplatePlaceholderGuidance issues={editingTemplateIssues} />
       <SystemTemplateResetAction disabled={busy} onReset={onReset} template={editingTemplate} />

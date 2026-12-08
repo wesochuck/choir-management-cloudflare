@@ -468,6 +468,100 @@ const populatedUpgrades = [
       });
     },
   },
+  {
+    version: 160,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      const now = "2026-12-01T12:00:00.000Z";
+      sql.exec(
+        `INSERT INTO donations
+          (id, checkout_request_id, status, amount_cents, fee_cents,
+           payment_method, payment_reference, thank_you_sent_at,
+           tribute_type, tribute_name, tribute_notify_email,
+           anonymous, marketing_consent, buyer_name, buyer_email,
+           provider_session_id, provider_payment_id, created_at, updated_at)
+         VALUES
+          ('11111111-1111-4111-8111-111111111101', '11111111-1111-4111-8111-111111111201',
+           'paid', 5000, 0, 'check', 'Check #1', ?, 'none', '', '', 0, 0,
+           'Legacy Thanked', 'legacy@example.test', 'manual_1', '', ?, ?),
+          ('11111111-1111-4111-8111-111111111102', '11111111-1111-4111-8111-111111111202',
+           'paid', 7500, 0, 'stripe', '', NULL, 'none', '', '', 0, 0,
+           'Pending Donor', 'pending@example.test', 'cs_2', 'pi_2', ?, ?)`,
+        now,
+        now,
+        now,
+        now,
+        now,
+      );
+
+      upgrade();
+
+      const template = sql
+        .exec<{ readonly id: string; readonly title: string; readonly isSystem: number }>(
+          `SELECT id, title, is_system AS isSystem
+           FROM communication_templates
+           WHERE id = '5f0ca4a5-7e4c-4e1a-9a1c-000000000021'`,
+        )
+        .one();
+      expect(template).toEqual({
+        id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000021",
+        isSystem: 1,
+        title: "Donation Thank-You",
+      });
+
+      const legacyRow = sql
+        .exec<{
+          readonly thankYouMethod: string | null;
+          readonly thankYouNotificationId: string | null;
+          readonly thankYouSentAt: string | null;
+        }>(
+          `SELECT thank_you_method AS thankYouMethod,
+                  thank_you_notification_id AS thankYouNotificationId,
+                  thank_you_sent_at AS thankYouSentAt
+           FROM donations WHERE id = '11111111-1111-4111-8111-111111111101'`,
+        )
+        .one();
+      expect(legacyRow).toEqual({
+        thankYouMethod: null,
+        thankYouNotificationId: null,
+        thankYouSentAt: now,
+      });
+
+      const notificationId = "22222222-2222-4222-8222-222222222201";
+      sql.exec(
+        `INSERT INTO payment_notifications
+          (id, payment_type, resource_id, dedupe_key, destination, recipient_name,
+           subject, content_markdown, status, scheduled_for, created_at, updated_at)
+         VALUES (?, 'donation', '11111111-1111-4111-8111-111111111102',
+           'donation-thank-you:v160-test', 'pending@example.test', 'Pending Donor',
+           'Thank you', 'Body', 'queued', ?, ?, ?)`,
+        notificationId,
+        now,
+        now,
+        now,
+      );
+      sql.exec(
+        `UPDATE donations
+         SET thank_you_sent_at = ?, thank_you_method = 'email', thank_you_notification_id = ?
+         WHERE id = '11111111-1111-4111-8111-111111111102'`,
+        now,
+        notificationId,
+      );
+      const emailedRow = sql
+        .exec<{
+          readonly thankYouMethod: string | null;
+          readonly thankYouNotificationId: string | null;
+        }>(
+          `SELECT thank_you_method AS thankYouMethod,
+                  thank_you_notification_id AS thankYouNotificationId
+           FROM donations WHERE id = '11111111-1111-4111-8111-111111111102'`,
+        )
+        .one();
+      expect(emailedRow).toEqual({
+        thankYouMethod: "email",
+        thankYouNotificationId: notificationId,
+      });
+    },
+  },
 ];
 
 afterEach(async () => {

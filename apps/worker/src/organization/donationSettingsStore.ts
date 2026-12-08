@@ -3,8 +3,10 @@ import type { DurableObjectStorage } from "@cloudflare/workers-types";
 import {
   checkoutDonationSettingsSchema,
   donationSettingsSchema,
+  donationTaxAcknowledgmentSettingsSchema,
   type CheckoutDonationSettings,
   type DonationSettings,
+  type DonationTaxAcknowledgmentSettings,
 } from "@choir/contracts";
 
 interface DonationSettingsActor {
@@ -14,6 +16,9 @@ interface DonationSettingsActor {
 
 export const defaultCheckoutDonationSettings: CheckoutDonationSettings =
   checkoutDonationSettingsSchema.parse({});
+
+export const defaultDonationTaxAcknowledgmentSettings: DonationTaxAcknowledgmentSettings =
+  donationTaxAcknowledgmentSettingsSchema.parse({});
 
 const defaultDonationSettings: DonationSettings = {
   buttonText: "Support our Music",
@@ -31,6 +36,7 @@ const defaultDonationSettings: DonationSettings = {
       label: "Benefactor",
     },
   ],
+  taxAcknowledgment: defaultDonationTaxAcknowledgmentSettings,
   thankYouMessage:
     "Your support helps us continue our programs and share our music with the community.",
 };
@@ -51,6 +57,8 @@ export function storedDonationSettings(storage: DurableObjectStorage): DonationS
           checkoutDonation: parsed.data.checkoutDonation ?? defaultCheckoutDonationSettings,
           levels: [...parsed.data.levels].sort((a, b) => a.amountCents - b.amountCents),
           publication: currentDonationPublication(storage),
+          taxAcknowledgment:
+            parsed.data.taxAcknowledgment ?? defaultDonationTaxAcknowledgmentSettings,
         };
     }
   } catch {
@@ -95,6 +103,7 @@ export function updateDonationSettingsInStore(
     ...settings,
     checkoutDonation: settings.checkoutDonation ?? defaultCheckoutDonationSettings,
     levels: [...settings.levels].sort((a, b) => a.amountCents - b.amountCents),
+    taxAcknowledgment: settings.taxAcknowledgment ?? defaultDonationTaxAcknowledgmentSettings,
   };
   storage.transactionSync(() => {
     storage.sql.exec(
@@ -115,6 +124,7 @@ export function updateDonationSettingsInStore(
       JSON.stringify({
         checkoutDonationEnabled: sortedSettings.checkoutDonation?.enabled ?? false,
         levelCount: sortedSettings.levels.length,
+        taxAcknowledgmentEnabled: sortedSettings.taxAcknowledgment?.enabled ?? false,
       }),
       now,
     );

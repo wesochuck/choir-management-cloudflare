@@ -20,10 +20,17 @@ import {
   donationResponseSchema,
   donationSettingsResponseSchema,
   donationSponsorLinkResponseSchema,
+  donationThankYouBulkSendResponseSchema,
+  donationThankYouPreviewResponseSchema,
   patronRecordsResponseSchema,
   type DonationRecord,
   type DonationSettings,
   type DonationSponsorLinkResponse,
+  type DonationThankYouBulkSendRequest,
+  type DonationThankYouBulkSendResponse,
+  type DonationThankYouEmailSendRequest,
+  type DonationThankYouPreviewRequest,
+  type DonationThankYouPreviewResponse,
   type DonationThankYouUpdateRequest,
   type ManualDonationCreateRequest,
   type PatronRecord,
@@ -79,6 +86,48 @@ export async function updateOrganizationDonationThankYou(
     },
   );
   return result.donation;
+}
+
+export async function previewOrganizationDonationThankYouEmail(
+  payload: DonationThankYouPreviewRequest,
+  signal?: AbortSignal,
+): Promise<DonationThankYouPreviewResponse> {
+  return requestJson(
+    "/api/organization/donations/thank-you/preview",
+    donationThankYouPreviewResponseSchema,
+    {
+      body: JSON.stringify(payload),
+      method: "POST",
+      signal: signal ?? null,
+    },
+  );
+}
+
+export async function sendOrganizationDonationThankYouEmail(
+  payload: DonationThankYouEmailSendRequest,
+): Promise<DonationRecord> {
+  const result = await requestJson(
+    "/api/organization/donations/thank-you/email",
+    donationResponseSchema,
+    {
+      body: JSON.stringify(payload),
+      method: "POST",
+    },
+  );
+  return result.donation;
+}
+
+export async function sendBulkOrganizationDonationThankYouEmails(
+  payload: DonationThankYouBulkSendRequest,
+): Promise<DonationThankYouBulkSendResponse> {
+  return requestJson(
+    "/api/organization/donations/thank-you/bulk-email",
+    donationThankYouBulkSendResponseSchema,
+    {
+      body: JSON.stringify(payload),
+      method: "POST",
+    },
+  );
 }
 
 export async function getOrganizationDonationSettings(

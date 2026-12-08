@@ -157,10 +157,31 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
         ],
       },
       {
+        id: "donation-thank-you-emails",
+        heading: "Send donation thank-you emails",
+        body: [
+          "To configure nonprofit tax acknowledgment wording (optional legal name, Tax ID / EIN, and 501(c)(3) statement), open **Donations → Page settings**, enable **Include nonprofit tax-deductible acknowledgment in thank-you emails**, enter your organization's details, and save. You can customize the reusable **Donation Thank-You** email template in **Communications → Templates** (separate from the automatic **Donation Payment Receipt** sent immediately after online payment).",
+          "From **Donations → Donation History**, select **Send email** on any paid donation with a donor email address to preview the email, optionally add a personal note or customize the full subject and message, and queue delivery. Select **Email pending** to batch-send thank-you emails to all filtered pending paid donations with an email address on file.",
+          "When recording an offline check, cash, or bank transfer gift in **Record donation**, enter the donor's email address and select **Send a thank-you email now** to queue the thank-you immediately. For donors without an email address or when you send a physical card, use **Mark sent** to track manual acknowledgments.",
+          "Delivery status appears directly in the **Thank-you** column (**Email queued**, **Emailed**, **Delivered**, or an error badge if a delivery fails, bounces, or is suppressed). Use **Retry email** or **Resend** if you need to email again, or **Mark manual** / **Undo** to adjust the record.",
+        ],
+        actionLinks: [
+          { label: "Open Donations", target: { kind: "feature", featureId: "donations" } },
+          {
+            label: "Edit Thank-You Template",
+            target: {
+              kind: "feature",
+              featureId: "communications",
+              query: "tab=templates",
+            },
+          },
+        ],
+      },
+      {
         id: "tickets-donations-seasons",
         heading: "Ticketing, Donations & Season Dues",
         body: [
-          "Manage ticket tiers, discount codes, will-call lists, and door QR scanning in Ticketing. Record offline checks or cash as Manual Donations, track Thank-You Letter Status, and manage [[Donation Recognition Publication]] deadlines in Donations. Define your Active Season and dues obligations in Seasons & Dues.",
+          "Manage ticket tiers, discount codes, will-call lists, and door QR scanning in Ticketing. Record offline checks or cash as Manual Donations, send emailed thank-yous or track manual acknowledgments, and manage [[Donation Recognition Publication]] deadlines in Donations. Define your Active Season and dues obligations in Seasons & Dues.",
         ],
         actionLinks: [
           { label: "Ticketing", target: { kind: "feature", featureId: "ticketing" } },

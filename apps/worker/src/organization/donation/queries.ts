@@ -1,5 +1,11 @@
 import { publicationContext, createPublicationContextReader } from "../donationPublicationStore";
-import { donationPaymentMethodSchema, donationTributeTypeSchema } from "@choir/contracts";
+import {
+  donationPaymentMethodSchema,
+  donationThankYouEmailProviderStatusSchema,
+  donationThankYouEmailStatusSchema,
+  donationThankYouMethodSchema,
+  donationTributeTypeSchema,
+} from "@choir/contracts";
 import { z } from "zod";
 
 import type { createFakeCheckoutOperationSchema } from "./types";
@@ -56,6 +62,35 @@ function artworkFields(row: DonationRow) {
   };
 }
 
+function thankYouDeliveryFields(row: DonationRow) {
+  const methodParsed = donationThankYouMethodSchema.safeParse(row.thankYouMethod);
+  const thankYouMethod = methodParsed.success
+    ? methodParsed.data
+    : row.thankYouSentAt
+      ? ("manual" as const)
+      : null;
+  const emailStatusParsed = donationThankYouEmailStatusSchema.safeParse(row.thankYouEmailStatus);
+  const providerStatusParsed = donationThankYouEmailProviderStatusSchema.safeParse(
+    row.thankYouEmailProviderStatus,
+  );
+  const trimmedFailure = row.thankYouEmailFailureDetail?.trim();
+  const trimmedReason = row.thankYouEmailProviderReason?.trim();
+  const failureDetail =
+    trimmedFailure && trimmedFailure.length > 0
+      ? trimmedFailure
+      : trimmedReason && trimmedReason.length > 0
+        ? trimmedReason
+        : null;
+  return {
+    thankYouEmailFailureDetail: failureDetail,
+    thankYouEmailProviderStatus: providerStatusParsed.success ? providerStatusParsed.data : null,
+    thankYouEmailStatus: emailStatusParsed.success ? emailStatusParsed.data : null,
+    thankYouMethod,
+    thankYouNotificationId: row.thankYouNotificationId ?? null,
+    thankYouSentAt: row.thankYouSentAt,
+  };
+}
+
 export function donationResult(row: DonationRow, context = publicationContext(row)) {
   const tributeTypeParsed = donationTributeTypeSchema.safeParse(row.tributeType);
   const tributeType = tributeTypeParsed.success ? tributeTypeParsed.data : "none";
@@ -64,6 +99,7 @@ export function donationResult(row: DonationRow, context = publicationContext(ro
   return {
     ...publicationFields(row, context),
     ...artworkFields(row),
+    ...thankYouDeliveryFields(row),
     amountCents: row.amountCents,
     anonymous: row.anonymous === 1,
     buyerEmail: row.buyerEmail,
@@ -89,7 +125,6 @@ export function donationResult(row: DonationRow, context = publicationContext(ro
     selectedLevelName: row.selectedLevelName ?? null,
     sponsorName: row.sponsorName || null,
     status: row.status,
-    thankYouSentAt: row.thankYouSentAt,
     ticketPurchaseId: row.ticketPurchaseId ?? null,
     tributeName: row.tributeName,
     tributeNotifyEmail: row.tributeNotifyEmail,

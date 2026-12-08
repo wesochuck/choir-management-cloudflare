@@ -279,6 +279,14 @@ const DEFAULT_CHECKOUT_DONATION = {
   suggestedAmountsCents: [500, 1_000, 2_500, 5_000] as readonly number[],
 };
 
+const DEFAULT_TAX_ACKNOWLEDGMENT = {
+  enabled: false,
+  legalName: "",
+  statement:
+    "No goods or services were provided in exchange for this contribution. Please retain this acknowledgment for your tax records.",
+  taxId: "",
+};
+
 function formatPresetDollars(amountsCents: readonly number[]): string {
   return amountsCents
     .map((cents) => (cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2)))
@@ -309,11 +317,16 @@ interface DonationPortalCopyDraft {
   checkoutDonationHeading: string;
   checkoutDonationPresets: string;
   description: string;
+  taxAcknowledgmentEnabled: boolean;
+  taxAcknowledgmentLegalName: string;
+  taxAcknowledgmentStatement: string;
+  taxAcknowledgmentTaxId: string;
   thankYouMessage: string;
 }
 
 function buildPortalCopyDraft(settings: DonationSettings): DonationPortalCopyDraft {
   const cd = settings.checkoutDonation ?? DEFAULT_CHECKOUT_DONATION;
+  const tax = settings.taxAcknowledgment ?? DEFAULT_TAX_ACKNOWLEDGMENT;
   return {
     buttonText: settings.buttonText,
     checkoutDonationDescription: cd.description ?? DEFAULT_CHECKOUT_DONATION.description,
@@ -323,6 +336,10 @@ function buildPortalCopyDraft(settings: DonationSettings): DonationPortalCopyDra
       cd.suggestedAmountsCents ?? DEFAULT_CHECKOUT_DONATION.suggestedAmountsCents,
     ),
     description: settings.description,
+    taxAcknowledgmentEnabled: tax.enabled ?? false,
+    taxAcknowledgmentLegalName: tax.legalName ?? "",
+    taxAcknowledgmentStatement: tax.statement ?? DEFAULT_TAX_ACKNOWLEDGMENT.statement,
+    taxAcknowledgmentTaxId: tax.taxId ?? "",
     thankYouMessage: settings.thankYouMessage ?? DEFAULT_DONATION_THANK_YOU_MESSAGE,
   };
 }
@@ -335,6 +352,10 @@ function normalizePortalCopyDraft(val: DonationPortalCopyDraft): DonationPortalC
     checkoutDonationHeading: val.checkoutDonationHeading.trim(),
     checkoutDonationPresets: val.checkoutDonationPresets.trim(),
     description: val.description.trim(),
+    taxAcknowledgmentEnabled: val.taxAcknowledgmentEnabled,
+    taxAcknowledgmentLegalName: val.taxAcknowledgmentLegalName.trim(),
+    taxAcknowledgmentStatement: val.taxAcknowledgmentStatement.trim(),
+    taxAcknowledgmentTaxId: val.taxAcknowledgmentTaxId.trim(),
     thankYouMessage: val.thankYouMessage.trim(),
   };
 }
@@ -346,6 +367,10 @@ const EMPTY_PORTAL_COPY_DRAFT: DonationPortalCopyDraft = {
   checkoutDonationHeading: DEFAULT_CHECKOUT_DONATION.heading,
   checkoutDonationPresets: formatPresetDollars(DEFAULT_CHECKOUT_DONATION.suggestedAmountsCents),
   description: "",
+  taxAcknowledgmentEnabled: false,
+  taxAcknowledgmentLegalName: "",
+  taxAcknowledgmentStatement: DEFAULT_TAX_ACKNOWLEDGMENT.statement,
+  taxAcknowledgmentTaxId: "",
   thankYouMessage: DEFAULT_DONATION_THANK_YOU_MESSAGE,
 };
 
@@ -395,6 +420,13 @@ export function useDonationPortalCopy({
           suggestedAmountsCents: parsedPresets,
         },
         description: currentDraft.description.trim(),
+        taxAcknowledgment: {
+          enabled: currentDraft.taxAcknowledgmentEnabled,
+          legalName: currentDraft.taxAcknowledgmentLegalName.trim(),
+          statement:
+            currentDraft.taxAcknowledgmentStatement.trim() || DEFAULT_TAX_ACKNOWLEDGMENT.statement,
+          taxId: currentDraft.taxAcknowledgmentTaxId.trim(),
+        },
         thankYouMessage: currentDraft.thankYouMessage.trim(),
       };
       await onSaveSettings(updated);
@@ -441,5 +473,21 @@ export function useDonationPortalCopy({
     setPortalThankYouMessage: (message: string) => {
       updateField("thankYouMessage", message);
     },
+    setTaxAcknowledgmentEnabled: (value: boolean) => {
+      updateField("taxAcknowledgmentEnabled", value);
+    },
+    setTaxAcknowledgmentLegalName: (value: string) => {
+      updateField("taxAcknowledgmentLegalName", value);
+    },
+    setTaxAcknowledgmentStatement: (value: string) => {
+      updateField("taxAcknowledgmentStatement", value);
+    },
+    setTaxAcknowledgmentTaxId: (value: string) => {
+      updateField("taxAcknowledgmentTaxId", value);
+    },
+    taxAcknowledgmentEnabled: resolved.taxAcknowledgmentEnabled,
+    taxAcknowledgmentLegalName: resolved.taxAcknowledgmentLegalName,
+    taxAcknowledgmentStatement: resolved.taxAcknowledgmentStatement,
+    taxAcknowledgmentTaxId: resolved.taxAcknowledgmentTaxId,
   };
 }

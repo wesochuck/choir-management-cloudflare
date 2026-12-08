@@ -2,6 +2,11 @@ import { expect, type Page } from "@playwright/test";
 import {
   communicationReachResponseSchema,
   donationResponseSchema,
+  donationThankYouBulkSendRequestSchema,
+  donationThankYouBulkSendResponseSchema,
+  donationThankYouEmailSendRequestSchema,
+  donationThankYouPreviewRequestSchema,
+  donationThankYouPreviewResponseSchema,
   donationThankYouUpdateRequestSchema,
   manualDonationCreateRequestSchema,
   organizationAttendanceBulkRequestSchema,
@@ -699,11 +704,122 @@ export async function installOrganizationApi(
       buyerName: parsed.data.buyerName,
       paymentMethod: parsed.data.paymentMethod,
       paymentReference: parsed.data.paymentReference,
-      thankYouSentAt: parsed.data.thankYouSent ? "2026-07-23T15:00:00.000Z" : null,
+      thankYouEmailStatus: parsed.data.sendThankYouEmail ? "queued" : null,
+      thankYouMethod: parsed.data.sendThankYouEmail
+        ? "email"
+        : parsed.data.thankYouSent
+          ? "manual"
+          : null,
+      thankYouSentAt:
+        parsed.data.sendThankYouEmail || parsed.data.thankYouSent
+          ? "2026-07-23T15:00:00.000Z"
+          : null,
     });
     donations.set([created, ...donations.get()]);
     const response = donationResponseSchema.parse({ donation: created, requestId });
     await fulfillJson(route, response, 201);
+  });
+  await page.route("**/api/organization/donations/thank-you/preview", async (route) => {
+    const parsed = donationThankYouPreviewRequestSchema.safeParse(route.request().postDataJSON());
+    if (!parsed.success) {
+      await fulfillJson(
+        route,
+        { code: "validation_failed", message: "Invalid thank-you preview request.", requestId },
+        400,
+      );
+      return;
+    }
+    const target = donations.get().find((donation) => donation.id === parsed.data.donationId);
+    if (!target) {
+      await fulfillJson(
+        route,
+        { code: "donation_not_found", message: "Donation not found.", requestId },
+        404,
+      );
+      return;
+    }
+    const response = donationThankYouPreviewResponseSchema.parse({
+      contentMarkdown: `Hi ${target.buyerName},\n\nThank you for your generous gift.${parsed.data.personalNote ? `\n\n${parsed.data.personalNote}` : ""}`,
+      recipientEmail: target.buyerEmail,
+      recipientName: target.buyerName,
+      requestId,
+      subject: "Thank you for supporting Cascade Chorale",
+      taxAcknowledgmentConfigured: false,
+      templateId: "5f0ca4a5-7e4c-4e1a-9a1c-000000000021",
+    });
+    await fulfillJson(route, response);
+  });
+  await page.route("**/api/organization/donations/thank-you/email", async (route) => {
+    const parsed = donationThankYouEmailSendRequestSchema.safeParse(route.request().postDataJSON());
+    if (!parsed.success) {
+      await fulfillJson(
+        route,
+        { code: "validation_failed", message: "Invalid thank-you email request.", requestId },
+        400,
+      );
+      return;
+    }
+    const updated = donations.get().map((donation) =>
+      donation.id === parsed.data.donationId
+        ? buildDonation({
+            ...donation,
+            thankYouEmailStatus: "queued",
+            thankYouMethod: "email",
+            thankYouSentAt: "2026-07-23T15:00:00.000Z",
+          })
+        : donation,
+    );
+    donations.set(updated);
+    const current = updated.find((donation) => donation.id === parsed.data.donationId);
+    if (!current) {
+      await fulfillJson(
+        route,
+        { code: "donation_not_found", message: "Donation not found.", requestId },
+        404,
+      );
+      return;
+    }
+    const response = donationResponseSchema.parse({ donation: current, requestId });
+    await fulfillJson(route, response);
+  });
+  await page.route("**/api/organization/donations/thank-you/bulk-email", async (route) => {
+    const parsed = donationThankYouBulkSendRequestSchema.safeParse(route.request().postDataJSON());
+    if (!parsed.success) {
+      await fulfillJson(
+        route,
+        { code: "validation_failed", message: "Invalid bulk thank-you request.", requestId },
+        400,
+      );
+      return;
+    }
+    const idSet = new Set(parsed.data.donationIds);
+    const queued: DonationRecord[] = [];
+    const updated = donations.get().map((donation) => {
+      if (
+        idSet.has(donation.id) &&
+        donation.status === "paid" &&
+        donation.buyerEmail &&
+        !donation.thankYouSentAt
+      ) {
+        const next = buildDonation({
+          ...donation,
+          thankYouEmailStatus: "queued",
+          thankYouMethod: "email",
+          thankYouSentAt: "2026-07-23T15:00:00.000Z",
+        });
+        queued.push(next);
+        return next;
+      }
+      return donation;
+    });
+    donations.set(updated);
+    const response = donationThankYouBulkSendResponseSchema.parse({
+      donations: queued,
+      queuedCount: queued.length,
+      requestId,
+      skipped: [],
+    });
+    await fulfillJson(route, response);
   });
   await page.route("**/api/organization/donations/thank-you", async (route) => {
     const parsed = donationThankYouUpdateRequestSchema.safeParse(route.request().postDataJSON());

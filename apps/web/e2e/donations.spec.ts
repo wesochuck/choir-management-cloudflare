@@ -339,15 +339,15 @@ test("filters donations by thank-you status and payment source", async ({ page }
   await expect(visibleRegister.getByText("Dana Donor")).toBeVisible();
   await expect(visibleRegister.getByText("Marcus Meadows")).toBeVisible();
 
-  await historyPanel.getByLabel("Thank you letter").selectOption({ label: "Thank you pending" });
+  await historyPanel.getByLabel("Thank-you status").selectOption({ label: "Thank you pending" });
   await expect(visibleRegister.getByText("Dana Donor")).toBeVisible();
   await expect(visibleRegister.getByText("Marcus Meadows")).toBeHidden();
 
-  await historyPanel.getByLabel("Thank you letter").selectOption({ label: "Thank you sent" });
+  await historyPanel.getByLabel("Thank-you status").selectOption({ label: "Thank you sent (any)" });
   await expect(visibleRegister.getByText("Dana Donor")).toBeHidden();
   await expect(visibleRegister.getByText("Marcus Meadows")).toBeVisible();
 
-  await historyPanel.getByLabel("Thank you letter").selectOption({ label: "All" });
+  await historyPanel.getByLabel("Thank-you status").selectOption({ label: "All" });
   await historyPanel.getByLabel("Payment source").selectOption({ label: "Online (Stripe)" });
   await expect(visibleRegister.getByText("Dana Donor")).toBeVisible();
   await expect(visibleRegister.getByText("Marcus Meadows")).toBeHidden();
@@ -479,9 +479,62 @@ test("toggles thank-you letter status", async ({ page }) => {
   await thankYouRequestPromise;
 
   expect(thankYouPayload).toEqual({ donationId: stripeDonationId, thankYouSent: true });
-  await expect(page.getByRole("status")).toHaveText("Thank-you letter marked as sent.");
+  await expect(page.getByRole("status")).toHaveText("Thank-you marked as sent.");
   await expect(danaRow.getByRole("button", { name: "Undo" })).toBeVisible();
   await expect(danaRow.getByText(/^Sent/)).toBeVisible();
+});
+
+test("sends a donation thank-you email from Donation History", async ({ page }) => {
+  await page.route("**/api/organization/donations/thank-you/preview", async (route) => {
+    await route.fulfill({
+      body: JSON.stringify({
+        contentMarkdown: "Hi Dana Donor,\n\nThank you for your generous gift.",
+        recipientEmail: "dana.donor@example.test",
+        recipientName: "Dana Donor",
+        requestId,
+        subject: "Thank you for supporting Organization Alpha",
+        taxAcknowledgmentConfigured: false,
+        templateId: "5f0ca4a5-7e4c-4e1a-9a1c-000000000021",
+      }),
+      contentType: "application/json",
+      status: 200,
+    });
+  });
+  await page.route("**/api/organization/donations/thank-you/email", async (route) => {
+    await route.fulfill({
+      body: JSON.stringify({
+        donation: {
+          ...donation({
+            buyerEmail: "dana.donor@example.test",
+            buyerName: "Dana Donor",
+            id: stripeDonationId,
+            paymentMethod: "stripe",
+            paymentReference: "",
+            thankYouSentAt: "2026-08-22T12:00:00.000Z",
+          }),
+          thankYouEmailStatus: "queued",
+          thankYouMethod: "email",
+        },
+        requestId,
+      }),
+      contentType: "application/json",
+      status: 200,
+    });
+  });
+
+  await page.goto("/admin/donations");
+  const visibleRegister = page.locator(".data-table:visible, .data-table-cards:visible");
+  const danaRow = visibleRegister.locator("tr, .data-table-card").filter({ hasText: "Dana Donor" });
+
+  await danaRow.getByRole("button", { name: "Send email" }).click();
+  const dialog = page.getByRole("dialog", { name: "Send donation thank-you email" });
+  await expect(dialog.getByText(/Thank you for your generous gift/)).toBeVisible();
+
+  await dialog.getByLabel("Personal note (optional)").fill("Thank you for coming to our concert!");
+  await dialog.getByRole("button", { name: "Send thank-you email" }).click();
+
+  await expect(page.getByRole("status")).toHaveText("Thank-you email queued for Dana Donor.");
+  await expect(danaRow.getByText("Email queued")).toBeVisible();
 });
 
 test("suggests known patrons, buyers, and members while typing", async ({ page }) => {

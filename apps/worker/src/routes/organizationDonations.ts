@@ -11,6 +11,9 @@ import {
 import { organizationStoreStub } from "../organization/rpc/client";
 import {
   donationAttachArtworkRequestSchema,
+  donationThankYouBulkSendRequestSchema,
+  donationThankYouEmailSendRequestSchema,
+  donationThankYouPreviewRequestSchema,
   donationThankYouUpdateRequestSchema,
   manualDonationCreateRequestSchema,
   type ProblemDetails,
@@ -466,6 +469,106 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     }
   });
 
+  router.post("/api/organization/donations/thank-you/preview", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    const parsed = donationThankYouPreviewRequestSchema.safeParse(
+      await context.req.json().catch(() => null),
+    );
+    if (!parsed.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "Invalid thank-you email preview request.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    return thankYouEmailResponse(
+      organizationStoreStub(context.env, authorization.organizationId).previewDonationThankYouEmail(
+        {
+          organizationId: authorization.organizationId,
+          payload: parsed.data,
+          requestId: context.get("requestId"),
+        },
+      ),
+      context.get("requestId"),
+    );
+  });
+
+  router.post("/api/organization/donations/thank-you/email", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    const parsed = donationThankYouEmailSendRequestSchema.safeParse(
+      await context.req.json().catch(() => null),
+    );
+    if (!parsed.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "Invalid thank-you email send request.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    return thankYouEmailResponse(
+      organizationStoreStub(context.env, authorization.organizationId).sendDonationThankYouEmail({
+        actorUserId: authorization.userId,
+        organizationId: authorization.organizationId,
+        payload: parsed.data,
+        requestId: context.get("requestId"),
+      }),
+      context.get("requestId"),
+    );
+  });
+
+  router.post("/api/organization/donations/thank-you/bulk-email", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    const parsed = donationThankYouBulkSendRequestSchema.safeParse(
+      await context.req.json().catch(() => null),
+    );
+    if (!parsed.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "Select between 1 and 200 donations to send thank-you emails.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    return thankYouEmailResponse(
+      organizationStoreStub(
+        context.env,
+        authorization.organizationId,
+      ).sendBulkDonationThankYouEmails({
+        actorUserId: authorization.userId,
+        organizationId: authorization.organizationId,
+        payload: parsed.data,
+        requestId: context.get("requestId"),
+      }),
+      context.get("requestId"),
+    );
+  });
+
   router.post("/api/organization/donations/:donationId/sponsor-link", async (context) => {
     const authorization = await authorizeCalendarRoute(context, true);
     if (!authorization.ok) {
@@ -611,6 +714,27 @@ async function publicationResponse(pending: Promise<Response>, requestId: string
       message: messages[code] ?? "The publication operation could not be completed.",
       requestId,
     },
+    { status: response.status },
+  );
+}
+
+async function thankYouEmailResponse(pending: Promise<Response>, requestId: string) {
+  const response = await pending;
+  if (response.ok) return response;
+  const parsed = z.object({ code: z.string() }).safeParse(await response.json().catch(() => null));
+  const code = parsed.success ? parsed.data.code : "thank_you_email_failed";
+  const messages: Readonly<Record<string, string>> = {
+    donation_not_found: "Donation not found.",
+    donation_not_paid: "Thank-you emails can only be sent for paid donations.",
+    donor_email_missing: "This donor does not have an email address on file.",
+    organization_identity_conflict: "The Organization could not be verified.",
+  };
+  return Response.json(
+    {
+      code,
+      message: messages[code] ?? "The donation thank-you email could not be processed.",
+      requestId,
+    } satisfies ProblemDetails,
     { status: response.status },
   );
 }

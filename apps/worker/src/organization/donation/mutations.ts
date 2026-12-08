@@ -75,10 +75,14 @@ export function updateDonationThankYou(
     return Response.json({ code: "refunded_donation_thank_you_not_allowed" }, { status: 409 });
   const now = new Date().toISOString();
   const thankYouSentAt = operation.thankYouSent ? now : null;
+  const thankYouMethod = operation.thankYouSent ? "manual" : null;
   storage.transactionSync(() => {
     storage.sql.exec(
-      "UPDATE donations SET thank_you_sent_at = ?, updated_at = ? WHERE id = ?",
+      `UPDATE donations
+       SET thank_you_sent_at = ?, thank_you_method = ?, thank_you_notification_id = NULL, updated_at = ?
+       WHERE id = ?`,
       thankYouSentAt,
+      thankYouMethod,
       now,
       operation.donationId,
     );
@@ -90,7 +94,7 @@ export function updateDonationThankYou(
       operation.actorUserId,
       operation.donationId,
       operation.requestId,
-      JSON.stringify({ thankYouSent: operation.thankYouSent, thankYouSentAt }),
+      JSON.stringify({ thankYouMethod, thankYouSent: operation.thankYouSent, thankYouSentAt }),
       now,
     );
   });
