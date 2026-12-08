@@ -47,6 +47,8 @@ export const organizationEventFieldsSchema = z.object({
     .union([z.literal(""), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)])
     .default(""),
   durationMinutes: z.number().int().positive().max(1_440).nullable().default(null),
+  exemptFromDonationsProcessing: z.boolean().default(false),
+  exemptFromRsvpProcessing: z.boolean().default(false),
   isTicketingEnabled: z.boolean().default(false),
   location: z.string().trim().max(2_000).default(""),
   otherEventAudience: otherEventAudienceSchema
@@ -82,10 +84,46 @@ export const organizationEventFieldsSchema = z.object({
   rsvpDeadlineDate: z.iso.date().nullable().default(null),
 });
 
+function validatePerformanceExemptions(
+  event: z.infer<typeof organizationEventFieldsSchema>,
+  context: z.RefinementCtx,
+): void {
+  if (event.type !== "Performance" && event.exemptFromDonationsProcessing) {
+    context.addIssue({
+      code: "custom",
+      message: "Only Performances can be marked exempt from donations processing.",
+      path: ["exemptFromDonationsProcessing"],
+    });
+  }
+  if (event.type !== "Performance" && event.exemptFromRsvpProcessing) {
+    context.addIssue({
+      code: "custom",
+      message: "Only Performances can be marked exempt from RSVP processing.",
+      path: ["exemptFromRsvpProcessing"],
+    });
+  }
+  if (event.exemptFromRsvpProcessing && event.rsvpDeadlineDate !== null) {
+    context.addIssue({
+      code: "custom",
+      message: "Performances exempt from RSVP processing do not use an RSVP deadline.",
+      path: ["rsvpDeadlineDate"],
+    });
+  }
+  if (event.exemptFromRsvpProcessing && event.rsvpFollowUpMode === "enabled") {
+    context.addIssue({
+      code: "custom",
+      message:
+        "Automated RSVP follow-up cannot be enabled when the Performance is exempt from RSVP processing.",
+      path: ["rsvpFollowUpMode"],
+    });
+  }
+}
+
 function validateRehearsalAndPerformanceFields(
   event: z.infer<typeof organizationEventFieldsSchema>,
   context: z.RefinementCtx,
 ): void {
+  validatePerformanceExemptions(event, context);
   if (event.type !== "Rehearsal" && event.parentPerformanceId !== null) {
     context.addIssue({
       code: "custom",
@@ -114,7 +152,11 @@ function validateRehearsalAndPerformanceFields(
       path: ["rsvpFollowUpLeadHours"],
     });
   }
-  if (event.type === "Performance" && event.rsvpDeadlineDate === null) {
+  if (
+    event.type === "Performance" &&
+    !event.exemptFromRsvpProcessing &&
+    event.rsvpDeadlineDate === null
+  ) {
     context.addIssue({
       code: "custom",
       message: "A member RSVP deadline is required for a Performance.",

@@ -219,7 +219,7 @@ function createRsvpFollowUpJobs(
        WHERE is_archived = 0 AND is_canceled = 0
          AND starts_at > ?
          AND (
-           type = 'Performance'
+           (type = 'Performance' AND exempt_from_rsvp_processing = 0)
            OR (type = 'Other' AND other_event_rsvp_mode = 'response_requested' AND rsvp_follow_up_mode = 'enabled')
          )
        ORDER BY starts_at, id LIMIT 500`,
@@ -524,6 +524,7 @@ function createDonorListReminderJobs(
       `SELECT e.id AS eventId, e.starts_at AS eventStartsAt
        FROM events e
        WHERE e.type = 'Performance' AND e.is_archived = 0 AND e.is_canceled = 0
+         AND e.exempt_from_donations_processing = 0
          AND e.starts_at > ? AND e.starts_at <= ?
          AND NOT EXISTS (
            SELECT 1 FROM scheduled_job_outbox o

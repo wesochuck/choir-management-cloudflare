@@ -201,6 +201,7 @@ interface EventSummaryRow {
   readonly callTime: string;
   readonly details: string;
   readonly durationMinutes: number | null;
+  readonly exemptFromRsvpProcessing: number;
   readonly id: string;
   readonly location: string;
   readonly parentPerformanceId: string | null;
@@ -217,6 +218,7 @@ function readEventSummary(storage: DurableObjectStorage, eventId: string): Event
       .exec<EventSummaryRow>(
         `SELECT e.id, e.title, e.type, e.starts_at AS startsAt,
          e.duration_minutes AS durationMinutes, e.call_time AS callTime,
+         e.exempt_from_rsvp_processing AS exemptFromRsvpProcessing,
          e.location, e.details, e.parent_performance_id AS parentPerformanceId,
          COALESCE(v.name, '') AS venueName, COALESCE(v.address, '') AS venueAddress
        FROM events e
@@ -270,14 +272,18 @@ function readEventCommunicationJobFromStore(
   // Rehearsal honors the rehearsal preference even though its roster
   // eligibility is inherited from the parent Performance.
   const recipients =
-    event.type === "Other"
-      ? readOtherEventRecipients(storage, eventId, kind)
-      : readRsvpYesRecipients(
-          storage,
-          eventId,
-          rsvp,
-          kind === "event_reminder" ? eventReminderPreferenceKind(event.type) : null,
-        );
+    kind === "rsvp_follow_up" &&
+    event.type === "Performance" &&
+    event.exemptFromRsvpProcessing === 1
+      ? []
+      : event.type === "Other"
+        ? readOtherEventRecipients(storage, eventId, kind)
+        : readRsvpYesRecipients(
+            storage,
+            eventId,
+            rsvp,
+            kind === "event_reminder" ? eventReminderPreferenceKind(event.type) : null,
+          );
   return Response.json({
     event: {
       callTime: event.callTime,

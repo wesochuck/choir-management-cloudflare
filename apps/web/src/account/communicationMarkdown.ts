@@ -305,6 +305,32 @@ export function communicationPreviewValues(
   };
 }
 
+function replacePreviewScalarTag(
+  message: string,
+  tag: string,
+  replacement: string,
+  indentListContinuations: boolean,
+): string {
+  const normalized = replacement.replace(/\r\n?/g, "\n");
+  if (!indentListContinuations || !normalized.includes("\n")) {
+    return message.split(tag).join(normalized);
+  }
+  const indented = normalized
+    .split("\n")
+    .map((line, index) => {
+      if (index === 0) return line;
+      const trimmed = line.trim();
+      return trimmed.length > 0 ? `  ${trimmed}` : "";
+    })
+    .join("\n");
+  const escapedTag = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return message.replace(new RegExp(escapedTag, "g"), (_match, offset: number) => {
+    const lineStart = message.lastIndexOf("\n", offset) + 1;
+    const linePrefix = message.slice(lineStart, offset);
+    return /^[ \t]*[-*][ \t]+/.test(linePrefix) ? indented : normalized;
+  });
+}
+
 export function populateCommunicationPreview(
   value: string,
   replacements: Readonly<Record<string, string>>,
@@ -314,10 +340,68 @@ export function populateCommunicationPreview(
       return replaceUpcomingPerformancesPlaceholder(message, replacement);
     }
     const scalarTag = /^\{([^{}]+)\}$/.exec(tag)?.[1];
-    return (scalarTag ? message.split(`{{${scalarTag}}}`).join(replacement) : message)
-      .split(tag)
-      .join(replacement);
+    const isEventDetails = scalarTag === "eventInternalDetails" || scalarTag === "eventDetails";
+    const withDoubleBraces = scalarTag
+      ? replacePreviewScalarTag(message, `{{${scalarTag}}}`, replacement, isEventDetails)
+      : message;
+    return replacePreviewScalarTag(withDoubleBraces, tag, replacement, isEventDetails);
   }, value);
+}
+
+function isIndentedPreviewListContinuation(line: string | undefined): boolean {
+  if (line === undefined || !/^ {2,}\S/.test(line)) return false;
+  const trimmed = line.trim();
+  return !trimmed.startsWith("- ") && !trimmed.startsWith("* ");
+}
+
+function appendToLastPreviewListItem(blocks: string[], fragment: string): boolean {
+  const lastIndex = blocks.length - 1;
+  const last = blocks[lastIndex];
+  if (!last?.endsWith("</li>")) return false;
+  blocks[lastIndex] = `${last.slice(0, -5)}${fragment}</li>`;
+  return true;
+}
+
+function renderPreviewBlock(trimmed: string): string {
+  if (trimmed.startsWith("### ")) return `<h5>${renderInline(trimmed.slice(4))}</h5>`;
+  if (trimmed.startsWith("## ")) return `<h4>${renderInline(trimmed.slice(3))}</h4>`;
+  if (trimmed.startsWith("# ")) return `<h3>${renderInline(trimmed.slice(2))}</h3>`;
+  return trimmed ? `<p>${renderInline(trimmed)}</p>` : "<br />";
+}
+
+function renderPreviewLines(markdown: string): string {
+  const lines = protectMarkdownEscapes(markdown.replace(/\r\n?/g, "\n")).split("\n");
+  const blocks: string[] = [];
+  let inList = false;
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? "";
+    const trimmed = line.trim();
+    if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+      inList = true;
+      blocks.push(`<li>${renderInline(trimmed.slice(2))}</li>`);
+      continue;
+    }
+    if (
+      inList &&
+      isIndentedPreviewListContinuation(line) &&
+      appendToLastPreviewListItem(blocks, `<br />${renderInline(trimmed)}`)
+    ) {
+      continue;
+    }
+    if (
+      inList &&
+      trimmed === "" &&
+      isIndentedPreviewListContinuation(lines[index + 1]) &&
+      appendToLastPreviewListItem(blocks, "<br />")
+    ) {
+      continue;
+    }
+    inList = false;
+    blocks.push(renderPreviewBlock(trimmed));
+  }
+
+  return blocks.join("").replace(/(<li>.*?<\/li>)+/g, (list) => `<ul>${list}</ul>`);
 }
 
 export function renderCommunicationMarkdownPreview(
@@ -342,20 +426,7 @@ export function renderCommunicationMarkdownPreview(
   const source = hasLogo
     ? value.replace(/\{\{organizationLogo\}\}|\{organizationLogo\}/g, logoMarker)
     : value;
-  const rendered = protectMarkdownEscapes(populateCommunicationPreview(source, replacements))
-    .split("\n")
-    .map((line) => {
-      const trimmed = line.trim();
-      if (trimmed.startsWith("### ")) return `<h5>${renderInline(trimmed.slice(4))}</h5>`;
-      if (trimmed.startsWith("## ")) return `<h4>${renderInline(trimmed.slice(3))}</h4>`;
-      if (trimmed.startsWith("# ")) return `<h3>${renderInline(trimmed.slice(2))}</h3>`;
-      if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
-        return `<li>${renderInline(trimmed.slice(2))}</li>`;
-      }
-      return trimmed ? `<p>${renderInline(trimmed)}</p>` : "<br />";
-    })
-    .join("")
-    .replace(/(<li>.*?<\/li>)+/g, (list) => `<ul>${list}</ul>`);
+  const rendered = renderPreviewLines(populateCommunicationPreview(source, replacements));
   const finalHtml = hasLogo ? rendered.replaceAll(logoMarker, logoHtml) : rendered;
   return restoreMarkdownEscapedHtml(finalHtml);
 }

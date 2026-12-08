@@ -77,6 +77,8 @@ function mockEvent(
     details: "",
     doorsOpenTime: "",
     durationMinutes: null,
+    exemptFromDonationsProcessing: false,
+    exemptFromRsvpProcessing: false,
     id,
     isCanceled: false,
     isTicketingEnabled: false,

@@ -42,6 +42,7 @@ export interface StoredPendingRsvpRow {
 
 export interface StoredEventRow {
   readonly durationMinutes: number | null;
+  readonly exemptFromRsvpProcessing?: boolean | number;
   readonly isCanceled?: boolean | number;
   readonly startsAt: string;
   readonly type: "Performance" | "Rehearsal" | "Other";

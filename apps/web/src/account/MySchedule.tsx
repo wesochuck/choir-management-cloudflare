@@ -245,6 +245,13 @@ function ScheduleEventDeadline({
   if (event.type !== "Performance") {
     return null;
   }
+  if (event.exemptFromRsvpProcessing) {
+    return (
+      <p className="schedule-card__deadline">
+        Optional performance · RSVP is optional and remains open until the event starts.
+      </p>
+    );
+  }
   const deadlineText = displayRsvpDeadline(event, timezone);
   if (!deadlineText) {
     return null;

@@ -106,6 +106,8 @@ export interface EventRow {
   readonly dayOfPriceCents: number;
   readonly doorsOpenTime: string;
   readonly durationMinutes: number | null;
+  readonly exemptFromDonationsProcessing: number;
+  readonly exemptFromRsvpProcessing: number;
   readonly id: string;
   readonly isCanceled: number;
   readonly isTicketingEnabled: number;
@@ -148,6 +150,7 @@ export interface MemberEventRow {
   readonly directAttendance: "Absent" | "Pending" | "Present" | null;
   readonly directRsvp: "No" | "Pending" | "Yes" | null;
   readonly durationMinutes: number | null;
+  readonly exemptFromRsvpProcessing: number;
   readonly id: string;
   readonly isCanceled: number;
   readonly location: string;

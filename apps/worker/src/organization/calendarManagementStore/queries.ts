@@ -61,6 +61,8 @@ export function listOrganizationEventsFromStore(
          publish_on_website AS publishOnWebsite,
          rsvp_follow_up_lead_hours AS rsvpFollowUpLeadHours,
          rsvp_follow_up_mode AS rsvpFollowUpMode, rsvp_deadline_date AS rsvpDeadlineDate,
+         exempt_from_donations_processing AS exemptFromDonationsProcessing,
+         exempt_from_rsvp_processing AS exemptFromRsvpProcessing,
          set_list_json AS setListJson, set_list_approved AS setListApproved,
          set_list_default_transition_seconds AS setListDefaultTransitionSeconds,
          other_event_rsvp_mode AS otherEventRsvpMode,
@@ -80,6 +82,8 @@ export function listOrganizationEventsFromStore(
       dayOfPriceCents: event.dayOfPriceCents,
       doorsOpenTime: event.doorsOpenTime,
       durationMinutes: event.durationMinutes,
+      exemptFromDonationsProcessing: event.exemptFromDonationsProcessing === 1,
+      exemptFromRsvpProcessing: event.exemptFromRsvpProcessing === 1,
       id: event.id,
       ticketSlug: readTicketSlug(storage.sql, "performance", event.id),
       isCanceled: event.isCanceled === 1,
@@ -194,6 +198,7 @@ interface EventProfileRsvpRow {
   readonly details: string;
   readonly displayName: string;
   readonly durationMinutes: number | null;
+  readonly exemptFromRsvpProcessing: number;
   readonly id: string;
   readonly isCanceled: number;
   readonly location: string;
@@ -225,6 +230,7 @@ export function readProfileEventRsvpFromStore(
       `SELECT e.id, e.title, e.type, e.starts_at AS startsAt,
          e.duration_minutes AS durationMinutes, e.call_time AS callTime,
          e.is_canceled AS isCanceled, e.location, e.details,
+         e.exempt_from_rsvp_processing AS exemptFromRsvpProcessing,
          COALESCE(e.rsvp_deadline_date, '') AS rsvpDeadlineDate,
          COALESCE(v.name, '') AS venueName, COALESCE(v.address, '') AS venueAddress,
          COALESCE(r.attendance, 'Pending') AS attendance,
@@ -255,6 +261,7 @@ export function readProfileEventRsvpFromStore(
   const rsvpDeadline = decorateEventWithRsvpDeadline(
     {
       durationMinutes: row.durationMinutes,
+      exemptFromRsvpProcessing: row.exemptFromRsvpProcessing,
       isCanceled: row.isCanceled,
       rsvpDeadlineDate: row.rsvpDeadlineDate === "" ? null : row.rsvpDeadlineDate,
       startsAt: row.startsAt,

@@ -16,6 +16,7 @@ type BulkRsvpOperation = Extract<ManagementRequest, { readonly action: "bulk_set
 interface StoredRsvpEvent {
   readonly [column: string]: SqlStorageValue;
   readonly durationMinutes: number | null;
+  readonly exemptFromRsvpProcessing: number;
   readonly isCanceled: number;
   readonly startsAt: string;
   readonly type: "Performance" | "Rehearsal" | "Other";
@@ -120,7 +121,7 @@ function validateRsvpOperation(
   }
   const event = storage.sql
     .exec<StoredRsvpEvent>(
-      "SELECT type, starts_at AS startsAt, duration_minutes AS durationMinutes, is_canceled AS isCanceled, rsvp_deadline_date AS rsvpDeadlineDate, other_event_rsvp_mode AS otherEventRsvpMode FROM events WHERE id = ? AND is_archived = 0 LIMIT 1",
+      "SELECT type, starts_at AS startsAt, duration_minutes AS durationMinutes, exempt_from_rsvp_processing AS exemptFromRsvpProcessing, is_canceled AS isCanceled, rsvp_deadline_date AS rsvpDeadlineDate, other_event_rsvp_mode AS otherEventRsvpMode FROM events WHERE id = ? AND is_archived = 0 LIMIT 1",
       rsvpOperation.eventId,
     )
     .toArray()

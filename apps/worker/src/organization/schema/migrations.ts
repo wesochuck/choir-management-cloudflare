@@ -2750,6 +2750,13 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
        WHERE ticket_purchase_id IS NOT NULL`,
     ],
   },
+  {
+    version: 159,
+    statements: [
+      "ALTER TABLE events ADD COLUMN exempt_from_donations_processing INTEGER NOT NULL DEFAULT 0 CHECK (exempt_from_donations_processing IN (0, 1))",
+      "ALTER TABLE events ADD COLUMN exempt_from_rsvp_processing INTEGER NOT NULL DEFAULT 0 CHECK (exempt_from_rsvp_processing IN (0, 1))",
+    ],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

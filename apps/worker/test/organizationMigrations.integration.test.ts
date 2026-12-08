@@ -416,6 +416,58 @@ const populatedUpgrades = [
       expect(indexExists).toBe(1);
     },
   },
+  {
+    version: 159,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      const now = "2026-12-01T12:00:00.000Z";
+      sql.exec(
+        `INSERT INTO events
+          (id, title, type, starts_at, location, advance_price_cents, day_of_price_cents,
+           is_ticketing_enabled, publish_on_website, is_archived, is_canceled, created_at, updated_at)
+         VALUES ('event-v158', 'Holiday Concert', 'Performance', '2026-12-20T03:00:00.000Z',
+           'Main Hall', 2000, 2500, 0, 1, 0, 0, ?, ?)`,
+        now,
+        now,
+      );
+
+      upgrade();
+
+      const legacyEvent = sql
+        .exec<{
+          readonly exemptFromDonationsProcessing: number;
+          readonly exemptFromRsvpProcessing: number;
+        }>(
+          `SELECT exempt_from_donations_processing AS exemptFromDonationsProcessing,
+                  exempt_from_rsvp_processing AS exemptFromRsvpProcessing
+           FROM events WHERE id = 'event-v158'`,
+        )
+        .one();
+      expect(legacyEvent).toEqual({
+        exemptFromDonationsProcessing: 0,
+        exemptFromRsvpProcessing: 0,
+      });
+
+      sql.exec(
+        `UPDATE events
+         SET exempt_from_donations_processing = 1, exempt_from_rsvp_processing = 1
+         WHERE id = 'event-v158'`,
+      );
+      const updatedEvent = sql
+        .exec<{
+          readonly exemptFromDonationsProcessing: number;
+          readonly exemptFromRsvpProcessing: number;
+        }>(
+          `SELECT exempt_from_donations_processing AS exemptFromDonationsProcessing,
+                  exempt_from_rsvp_processing AS exemptFromRsvpProcessing
+           FROM events WHERE id = 'event-v158'`,
+        )
+        .one();
+      expect(updatedEvent).toEqual({
+        exemptFromDonationsProcessing: 1,
+        exemptFromRsvpProcessing: 1,
+      });
+    },
+  },
 ];
 
 afterEach(async () => {

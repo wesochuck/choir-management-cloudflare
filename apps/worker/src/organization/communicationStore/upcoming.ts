@@ -25,6 +25,7 @@ interface UpcomingEvent {
   readonly startsAt: string;
   readonly reminderSentAt: string | null;
   readonly rsvpDeadlineDate: string | null;
+  readonly exemptFromRsvpProcessing: number;
   readonly rsvpFollowUpMode: "disabled" | "enabled" | "inherit";
   readonly rsvpFollowUpLeadHours: number | null;
 }
@@ -102,7 +103,8 @@ export function upcomingCommunications(
   const configuration = readRosterAutomationConfiguration(storage);
   const horizon = now.getTime() + previewDays * 86400000;
   const eventColumns = `id, title, type, starts_at AS startsAt, reminder_sent_at AS reminderSentAt,
-    rsvp_deadline_date AS rsvpDeadlineDate, rsvp_follow_up_mode AS rsvpFollowUpMode,
+    rsvp_deadline_date AS rsvpDeadlineDate, exempt_from_rsvp_processing AS exemptFromRsvpProcessing,
+    rsvp_follow_up_mode AS rsvpFollowUpMode,
     rsvp_follow_up_lead_hours AS rsvpFollowUpLeadHours`;
   const events = storage.sql
     .exec<UpcomingEvent>(
@@ -111,6 +113,7 @@ export function upcomingCommunications(
      UNION
      SELECT ${eventColumns} FROM events INDEXED BY idx_events_active_rsvp_deadline
      WHERE type = 'Performance' AND is_archived = 0 AND is_canceled = 0
+       AND exempt_from_rsvp_processing = 0
        AND rsvp_deadline_date IS NOT NULL AND rsvp_deadline_date >= ? AND rsvp_deadline_date <= ?
        AND starts_at > ?`,
       new Date(now.getTime() - ATTENDANCE_REPORT_LOOKBACK_MS).toISOString(),
@@ -192,6 +195,7 @@ export function upcomingCommunications(
             `SELECT e.id AS eventId
              FROM events e
              WHERE e.type = 'Performance' AND e.is_archived = 0 AND e.is_canceled = 0
+               AND e.exempt_from_donations_processing = 0
                AND e.starts_at > ? AND e.starts_at <= ?
              ORDER BY e.starts_at, e.id
              LIMIT 200`,

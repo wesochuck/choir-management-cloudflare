@@ -213,6 +213,7 @@ export const singerEventSchema = z.object({
   details: z.string().max(100_000),
   directRsvp: z.enum(["Yes", "No", "Pending"]),
   durationMinutes: z.number().int().positive().nullable(),
+  exemptFromRsvpProcessing: z.boolean().default(false).optional(),
   id: z.uuid(),
   inheritedFromParent: z.boolean(),
   location: z.string().max(2_000),

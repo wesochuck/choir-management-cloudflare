@@ -85,6 +85,8 @@ export function eventRequestFrom(event: OrganizationEvent): OrganizationEventReq
     details: event.details,
     doorsOpenTime: event.doorsOpenTime,
     durationMinutes: event.durationMinutes,
+    exemptFromDonationsProcessing: event.exemptFromDonationsProcessing,
+    exemptFromRsvpProcessing: event.exemptFromRsvpProcessing,
     isTicketingEnabled: event.isTicketingEnabled,
     location: event.location,
     parentPerformanceId: event.parentPerformanceId,

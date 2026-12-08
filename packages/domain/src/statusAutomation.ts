@@ -16,6 +16,7 @@ export interface StatusAutomationConfiguration {
 export interface PerformanceAutomationRecord {
   readonly attendance: AttendanceStatus;
   readonly durationMinutes: number | null;
+  readonly exemptFromRsvpProcessing?: boolean;
   readonly id: string;
   readonly isArchived: boolean;
   readonly isCanceled: boolean;
@@ -212,6 +213,7 @@ export function evaluateProfileStatus(input: {
         (performance) =>
           !performance.isArchived &&
           !performance.isCanceled &&
+          !performance.exemptFromRsvpProcessing &&
           new Date(performance.startsAt).getTime() > input.now.getTime() &&
           performance.rsvp === "Yes",
       )
@@ -235,6 +237,7 @@ export function evaluateProfileStatus(input: {
       (performance) =>
         !performance.isArchived &&
         !performance.isCanceled &&
+        !performance.exemptFromRsvpProcessing &&
         performanceHasEnded(performance, input.now, input.timezone),
     )
     .sort(

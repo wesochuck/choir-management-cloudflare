@@ -222,9 +222,23 @@ function renderBlockquote(lines: readonly string[]): string {
   return renderEmailHighlight(innerHtml);
 }
 
+function isIndentedListContinuation(line: string | undefined): boolean {
+  if (line === undefined || !/^ {2,}\S/.test(line)) return false;
+  const trimmed = line.trim();
+  return !trimmed.startsWith("- ") && !trimmed.startsWith("* ");
+}
+
+function appendToLastListItem(output: string[], fragment: string): boolean {
+  const lastIndex = output.length - 1;
+  const last = output[lastIndex];
+  if (!last?.endsWith("</li>")) return false;
+  output[lastIndex] = `${last.slice(0, -5)}${fragment}</li>`;
+  return true;
+}
+
 /** Render the deliberately small Markdown subset exposed by the message editor. */
 export function renderCommunicationMarkdown(value: string): string {
-  const lines = protectMarkdownEscapes(value).split("\n");
+  const lines = protectMarkdownEscapes(value.replace(/\r\n?/g, "\n")).split("\n");
   const output: string[] = [];
   let inList = false;
   let inBlockquote = false;
@@ -245,7 +259,8 @@ export function renderCommunicationMarkdown(value: string): string {
     }
   };
 
-  for (const line of lines) {
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? "";
     const trimmed = line.trim();
     const listItem = trimmed.startsWith("- ") || trimmed.startsWith("* ");
     const blockquoteItem = trimmed.startsWith(">");
@@ -260,6 +275,18 @@ export function renderCommunicationMarkdown(value: string): string {
       }
       output.push(`<li style="margin:0 0 8px;">${renderMarkdownInline(trimmed.slice(2))}</li>`);
       continue;
+    }
+
+    if (inList && isIndentedListContinuation(line)) {
+      if (appendToLastListItem(output, `<br />${renderMarkdownInline(trimmed)}`)) {
+        continue;
+      }
+    }
+
+    if (inList && trimmed === "" && isIndentedListContinuation(lines[index + 1])) {
+      if (appendToLastListItem(output, "<br />")) {
+        continue;
+      }
     }
 
     flushList();
@@ -281,7 +308,7 @@ export function renderCommunicationMarkdown(value: string): string {
 }
 
 export function renderCommunicationText(value: string): string {
-  const normalized = protectMarkdownEscapes(value)
+  const normalized = protectMarkdownEscapes(value.replace(/\r\n?/g, "\n"))
     .replace(/^#{1,3}\s+/gm, "")
     .replace(/^\s*\*\s+/gm, "- ")
     .replace(/^[ \t]*>[ \t]?/gm, "");

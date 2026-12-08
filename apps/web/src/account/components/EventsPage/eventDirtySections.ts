@@ -7,6 +7,8 @@ const FIELD_SECTIONS = {
   type: "basics",
   parentPerformanceId: "basics",
   details: "basics",
+  exemptFromDonationsProcessing: "basics",
+  exemptFromRsvpProcessing: "basics",
   setList: "basics",
   setListApproved: "basics",
   setListDefaultTransitionSeconds: "basics",

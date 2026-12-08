@@ -154,6 +154,7 @@ function followUps(
     SELECT e.id,e.title,e.starts_at AS startsAt,
       json_extract(?, '$."' || e.rsvp_deadline_date || '"') - (CASE WHEN e.rsvp_follow_up_mode='enabled' THEN e.rsvp_follow_up_lead_hours ELSE ? END)*3600000 AS dueAt
     FROM events e INDEXED BY idx_events_active_rsvp_deadline WHERE ${active} AND e.type='Performance'
+      AND e.exempt_from_rsvp_processing=0
       AND e.rsvp_deadline_date IS NOT NULL AND e.rsvp_deadline_date >= ? AND e.rsvp_deadline_date <= ? AND e.starts_at > ?
       AND (e.rsvp_follow_up_mode='enabled' OR (e.rsvp_follow_up_mode='inherit' AND ?=1)) AND ${unbooked}
     ) SELECT * FROM candidates WHERE dueAt > ? AND dueAt <= ? ORDER BY dueAt,id LIMIT ?`,

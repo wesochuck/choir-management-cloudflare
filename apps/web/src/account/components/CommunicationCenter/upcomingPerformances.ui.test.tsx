@@ -29,6 +29,8 @@ function makeEvent(
     details: "",
     doorsOpenTime: "",
     durationMinutes: 90,
+    exemptFromDonationsProcessing: false,
+    exemptFromRsvpProcessing: false,
     isCanceled: false,
     isTicketingEnabled: false,
     location: "",

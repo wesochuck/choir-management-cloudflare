@@ -24,6 +24,8 @@ function mockEvent(
     details: "",
     doorsOpenTime: "",
     durationMinutes: 120,
+    exemptFromDonationsProcessing: false,
+    exemptFromRsvpProcessing: false,
     id,
     isCanceled: options.isCanceled ?? false,
     isTicketingEnabled: false,

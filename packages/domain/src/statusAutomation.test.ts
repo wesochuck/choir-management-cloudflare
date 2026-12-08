@@ -400,4 +400,73 @@ describe("status automation guard rails", () => {
     expect(isEmergencyRsvpCancelOpen({ ...base, eventType: "Rehearsal" })).toBe(false);
     expect(isEmergencyRsvpCancelOpen({ ...base, eventType: "Other" })).toBe(false);
   });
+
+  it("ignores RSVP-exempt performances for missed-performance penalties and recovery", () => {
+    const configuration = {
+      statusAutomationEnabled: true,
+      statusAutomationMissThreshold: 2,
+      statusAutomationRecoveryEnabled: true,
+    };
+    const now = new Date("2026-06-01T12:00:00.000Z");
+
+    const activeEvaluation = evaluateProfileStatus({
+      configuration,
+      now,
+      performances: [
+        {
+          attendance: "Absent",
+          durationMinutes: 120,
+          exemptFromRsvpProcessing: false,
+          id: "perf-1",
+          isArchived: false,
+          isCanceled: false,
+          rsvp: "No",
+          startsAt: "2026-05-01T19:00:00.000Z",
+        },
+        {
+          attendance: "Absent",
+          durationMinutes: 120,
+          exemptFromRsvpProcessing: true,
+          id: "perf-exempt",
+          isArchived: false,
+          isCanceled: false,
+          rsvp: "No",
+          startsAt: "2026-05-15T19:00:00.000Z",
+        },
+      ],
+      profile: {
+        currentStatus: "Active",
+        isManual: false,
+        isPerformer: true,
+      },
+      timezone: "America/New_York",
+    });
+    expect(activeEvaluation.nextStatus).toBe("Active");
+    expect(activeEvaluation.triggerType).toBe("none");
+
+    const inactiveEvaluation = evaluateProfileStatus({
+      configuration,
+      now,
+      performances: [
+        {
+          attendance: "Pending",
+          durationMinutes: 120,
+          exemptFromRsvpProcessing: true,
+          id: "perf-future-exempt",
+          isArchived: false,
+          isCanceled: false,
+          rsvp: "Yes",
+          startsAt: "2026-07-01T19:00:00.000Z",
+        },
+      ],
+      profile: {
+        currentStatus: "Inactive",
+        isManual: false,
+        isPerformer: true,
+      },
+      timezone: "America/New_York",
+    });
+    expect(inactiveEvaluation.nextStatus).toBe("Inactive");
+    expect(inactiveEvaluation.triggerType).toBe("none");
+  });
 });

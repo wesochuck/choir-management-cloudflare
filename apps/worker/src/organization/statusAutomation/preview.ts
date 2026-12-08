@@ -103,6 +103,7 @@ export function countRsvpExpirations(
        LEFT JOIN event_rosters r ON r.event_id = e.id AND r.profile_id = p.id
        WHERE COALESCE(r.rsvp, 'Pending') = 'Pending'
          AND e.type = 'Performance' AND e.is_archived = 0 AND e.is_canceled = 0
+         AND e.exempt_from_rsvp_processing = 0
        ORDER BY e.starts_at, e.id, p.id LIMIT 100000`,
     )
     .toArray();

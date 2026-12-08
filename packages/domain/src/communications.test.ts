@@ -409,4 +409,21 @@ describe("Organization communications", () => {
     expect(formatCommunicationCalendarDate("2026-02-30")).toBe("2026-02-30");
     expect(formatCommunicationCalendarDate("Not recorded")).toBe("Not recorded");
   });
+
+  it("preserves line breaks in eventInternalDetails for standalone blocks and bullet items", () => {
+    const details = "Call time is 6:00 PM.\r\nWear concert black.\r\n\r\nEnter via east door.";
+    expect(
+      renderCommunicationTemplate("### Event details\n\n{eventInternalDetails}", "Ada Alto", {
+        eventInternalDetails: details,
+      }),
+    ).toBe(
+      "### Event details\n\nCall time is 6:00 PM.\nWear concert black.\n\nEnter via east door.",
+    );
+
+    expect(
+      renderCommunicationTemplate("- **Notes:** {eventInternalDetails}", "Ada Alto", {
+        eventInternalDetails: details,
+      }),
+    ).toBe("- **Notes:** Call time is 6:00 PM.\n  Wear concert black.\n\n  Enter via east door.");
+  });
 });

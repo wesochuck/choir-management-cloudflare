@@ -333,4 +333,68 @@ describe("attendance warning response compatibility", () => {
       ).toBe(true);
     });
   });
+
+  describe("Performance processing exemptions", () => {
+    const validPerformance = {
+      startsAt: "2027-06-20T19:00:00Z",
+      title: "Optional Summer Sing",
+      type: "Performance" as const,
+      venueId: "33333333-3333-4333-8333-333333333333",
+    };
+
+    it("defaults both exemption flags to false", () => {
+      const parsed = organizationEventFieldsSchema.parse({
+        ...validPerformance,
+        rsvpDeadlineDate: "2027-06-13",
+      });
+      expect(parsed.exemptFromDonationsProcessing).toBe(false);
+      expect(parsed.exemptFromRsvpProcessing).toBe(false);
+    });
+
+    it("allows a Performance exempt from RSVP processing without an RSVP deadline", () => {
+      const parsed = organizationEventRequestSchema.parse({
+        ...validPerformance,
+        exemptFromDonationsProcessing: true,
+        exemptFromRsvpProcessing: true,
+        rsvpDeadlineDate: null,
+      });
+      expect(parsed.exemptFromDonationsProcessing).toBe(true);
+      expect(parsed.exemptFromRsvpProcessing).toBe(true);
+      expect(parsed.rsvpDeadlineDate).toBeNull();
+    });
+
+    it("rejects RSVP deadline or enabled RSVP follow-up on an RSVP-exempt Performance", () => {
+      const withDeadline = organizationEventRequestSchema.safeParse({
+        ...validPerformance,
+        exemptFromRsvpProcessing: true,
+        rsvpDeadlineDate: "2027-06-13",
+      });
+      expect(withDeadline.success).toBe(false);
+
+      const withFollowUp = organizationEventRequestSchema.safeParse({
+        ...validPerformance,
+        exemptFromRsvpProcessing: true,
+        rsvpDeadlineDate: null,
+        rsvpFollowUpLeadHours: 24,
+        rsvpFollowUpMode: "enabled",
+      });
+      expect(withFollowUp.success).toBe(false);
+    });
+
+    it("rejects processing exemptions on Rehearsal and Other events", () => {
+      const rehearsalExempt = organizationEventRequestSchema.safeParse({
+        ...validPerformance,
+        exemptFromDonationsProcessing: true,
+        type: "Rehearsal",
+      });
+      expect(rehearsalExempt.success).toBe(false);
+
+      const otherExempt = organizationEventRequestSchema.safeParse({
+        ...validPerformance,
+        exemptFromRsvpProcessing: true,
+        type: "Other",
+      });
+      expect(otherExempt.success).toBe(false);
+    });
+  });
 });

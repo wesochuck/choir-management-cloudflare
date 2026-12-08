@@ -146,4 +146,36 @@ describe("event section validation", () => {
     expect(dirty.basics).toBe(true);
     expect(dirty.schedule).toBe(false);
   });
+
+  it("treats RSVP section as optional and skips deadline requirement when Performance is RSVP-exempt", () => {
+    const exemptPerformance: OrganizationEventRequest = {
+      ...emptyEvent,
+      exemptFromDonationsProcessing: true,
+      exemptFromRsvpProcessing: true,
+      rsvpDeadlineDate: null,
+      title: "Optional Holiday Caroling",
+      type: "Performance",
+      venueId,
+    };
+
+    expect(isSectionRequired("rsvp", "Performance", true)).toBe(false);
+    expect(isSectionRequired("rsvp", "Performance", false)).toBe(true);
+
+    const errors = computeSectionErrors({
+      event: exemptPerformance,
+      eventStart: "2026-12-15T19:00",
+      graphicError: null,
+      state: readyState,
+    });
+    expect(errors.rsvp).toEqual([]);
+    expect(errors.basics).toEqual([]);
+
+    const dirty = eventDirtySections(exemptPerformance, {
+      ...exemptPerformance,
+      exemptFromDonationsProcessing: false,
+      exemptFromRsvpProcessing: false,
+    });
+    expect(dirty.basics).toBe(true);
+    expect(dirty.rsvp).toBe(false);
+  });
 });

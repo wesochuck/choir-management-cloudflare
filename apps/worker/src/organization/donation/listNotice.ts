@@ -64,6 +64,7 @@ export function readDonorListNoticeFromStore(
        LEFT JOIN venues v ON v.id = e.venue_id
        WHERE e.id = ? AND e.starts_at = ? AND e.type = 'Performance'
          AND e.is_archived = 0 AND e.is_canceled = 0
+         AND e.exempt_from_donations_processing = 0
          AND EXISTS (SELECT 1 FROM donations LIMIT 1)
        LIMIT 1`,
       parsedEventId.data,

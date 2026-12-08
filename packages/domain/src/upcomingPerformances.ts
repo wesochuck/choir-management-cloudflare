@@ -79,6 +79,19 @@ function sanitizeSingleLine(value: string): string {
   return value.replace(/[\t ]*[\r\n]+[\t ]*/g, " ").trim();
 }
 
+function sanitizeMultilineListValue(value: string): string {
+  const normalized = value.replace(/\r\n?/g, "\n").trim();
+  if (normalized.length === 0) return "";
+  const collapsed = normalized.replace(/\n{3,}/g, "\n\n");
+  const lines = collapsed.split("\n").map((line) => line.trim());
+  return lines
+    .map((line, index) => {
+      if (index === 0) return line;
+      return line.length > 0 ? `  ${line}` : "";
+    })
+    .join("\n");
+}
+
 const RSVP_DEADLINE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 function formatUpcomingRsvpDeadline(
@@ -226,7 +239,7 @@ function formatUpcomingPerformanceEntry(
     ["Tickets", ticketUrl ? `[Buy tickets](${ticketUrl})` : ""],
     ["Practice player", practiceLink],
     ["Set list", inlineSetList],
-    ["Notes", options.includeInternalNotes ? sanitizeSingleLine(event.details ?? "") : ""],
+    ["Notes", options.includeInternalNotes ? sanitizeMultilineListValue(event.details ?? "") : ""],
     ["Details", options.includeInternalNotes ? "" : sanitizeSingleLine(event.publicDetails ?? "")],
   ];
 

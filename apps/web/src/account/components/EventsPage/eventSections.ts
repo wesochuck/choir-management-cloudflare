@@ -125,6 +125,17 @@ function scheduleErrors(
 
 function rsvpPerformanceErrors(event: OrganizationEventRequest): string[] {
   const errors: string[] = [];
+  if (event.exemptFromRsvpProcessing) {
+    if (event.rsvpDeadlineDate !== null && event.rsvpDeadlineDate !== "") {
+      errors.push("Performances exempt from RSVP processing do not use an RSVP deadline.");
+    }
+    if (event.rsvpFollowUpMode === "enabled") {
+      errors.push(
+        "Automated RSVP follow-up cannot be enabled when the Performance is exempt from RSVP processing.",
+      );
+    }
+    return errors;
+  }
   if (event.rsvpDeadlineDate === null || event.rsvpDeadlineDate === "") {
     errors.push("A member RSVP deadline is required for a Performance.");
   }
@@ -266,10 +277,11 @@ export function totalErrorCount(errors: SectionErrors): number {
 export function isSectionRequired(
   section: EventEditorSection,
   type: OrganizationEventRequest["type"],
+  exemptFromRsvpProcessing = false,
 ): boolean {
   if (section === "basics") return true;
   if (section === "schedule") return true;
-  if (section === "rsvp") return type === "Performance";
+  if (section === "rsvp") return type === "Performance" && !exemptFromRsvpProcessing;
   return false;
 }
 
@@ -317,9 +329,13 @@ function firstInvalidScheduleFieldId(event: OrganizationEventRequest): string {
 function firstInvalidRsvpFieldId(event: OrganizationEventRequest): string {
   if (
     event.type === "Performance" &&
+    !event.exemptFromRsvpProcessing &&
     (event.rsvpDeadlineDate === null || event.rsvpDeadlineDate === "")
   ) {
     return "events-page-rsvp-deadline";
+  }
+  if (event.type === "Performance" && event.exemptFromRsvpProcessing) {
+    return "event-editor-rsvp-exempt-notice";
   }
   if (event.type === "Other") return "events-page-other-rsvp-mode";
   return event.rsvpFollowUpMode === "enabled"
@@ -340,7 +356,7 @@ export function getTbdVenueForEvent(
 
 export function firstFieldIdForSection(
   section: EventEditorSection,
-  event: Pick<OrganizationEventRequest, "type">,
+  event: Pick<OrganizationEventRequest, "exemptFromRsvpProcessing" | "type">,
 ): string {
   switch (section) {
     case "basics":
@@ -348,9 +364,12 @@ export function firstFieldIdForSection(
     case "schedule":
       return "events-page-start";
     case "rsvp":
-      return event.type === "Performance"
-        ? "events-page-rsvp-deadline"
-        : "events-page-other-rsvp-mode";
+      if (event.type === "Performance") {
+        return event.exemptFromRsvpProcessing
+          ? "event-editor-rsvp-exempt-notice"
+          : "events-page-rsvp-deadline";
+      }
+      return "events-page-other-rsvp-mode";
     case "tickets":
       return "events-page-enable-ticketing";
     case "public":
@@ -364,9 +383,13 @@ export function areRequiredFieldsComplete(
   sectionErrors: SectionErrors,
   visibleSections: readonly EventEditorSection[],
   type: OrganizationEventRequest["type"],
+  exemptFromRsvpProcessing = false,
 ): boolean {
   for (const section of visibleSections) {
-    if (isSectionRequired(section, type) && sectionErrors[section].length > 0) {
+    if (
+      isSectionRequired(section, type, exemptFromRsvpProcessing) &&
+      sectionErrors[section].length > 0
+    ) {
       return false;
     }
   }
@@ -390,11 +413,20 @@ export function resolveEventPrimaryAction(options: {
   readonly activeSection: EventEditorSection;
   readonly busy: boolean;
   readonly editingId: string | null;
+  readonly exemptFromRsvpProcessing?: boolean | undefined;
   readonly sectionErrors: SectionErrors;
   readonly type: OrganizationEventRequest["type"];
   readonly visibleSections: readonly EventEditorSection[];
 }): EventPrimaryAction {
-  const { activeSection, busy, editingId, sectionErrors, type, visibleSections } = options;
+  const {
+    activeSection,
+    busy,
+    editingId,
+    exemptFromRsvpProcessing = false,
+    sectionErrors,
+    type,
+    visibleSections,
+  } = options;
 
   if (busy) {
     return {
@@ -414,7 +446,12 @@ export function resolveEventPrimaryAction(options: {
     };
   }
 
-  const allComplete = areRequiredFieldsComplete(sectionErrors, visibleSections, type);
+  const allComplete = areRequiredFieldsComplete(
+    sectionErrors,
+    visibleSections,
+    type,
+    exemptFromRsvpProcessing,
+  );
   if (allComplete) {
     return {
       accessibleLabel: "Create event",

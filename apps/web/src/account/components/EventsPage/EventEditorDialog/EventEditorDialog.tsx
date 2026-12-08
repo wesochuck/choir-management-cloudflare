@@ -266,7 +266,10 @@ export function EventEditorDialog({
     }
     if (initialSection === "rsvp" && activeSection === "rsvp" && !rsvpFocusAppliedRef.current) {
       if (event.type !== "Performance" && event.type !== "Other") return;
-      const targetId = firstFieldIdForSection("rsvp", { type: event.type });
+      const targetId = firstFieldIdForSection("rsvp", {
+        exemptFromRsvpProcessing: event.exemptFromRsvpProcessing,
+        type: event.type,
+      });
       const focusTimer = window.setTimeout(() => {
         rsvpFocusAppliedRef.current = true;
         const targetElement = document.getElementById(targetId);
@@ -300,7 +303,7 @@ export function EventEditorDialog({
     return () => {
       window.clearTimeout(focusTimer);
     };
-  }, [activeSection, dialogOpen, event.type, initialSection]);
+  }, [activeSection, dialogOpen, event.exemptFromRsvpProcessing, event.type, initialSection]);
 
   function focusInvalidControl(section: EventEditorSection): void {
     const fieldId = firstInvalidFieldId(section, event);
@@ -458,6 +461,8 @@ export function EventEditorDialog({
       if (nextType === "Rehearsal") {
         return {
           ...current,
+          exemptFromDonationsProcessing: false,
+          exemptFromRsvpProcessing: false,
           isTicketingEnabled: false,
           rsvpDeadlineDate: null,
           rsvpFollowUpLeadHours: null,
@@ -468,6 +473,8 @@ export function EventEditorDialog({
       if (nextType === "Other") {
         return {
           ...current,
+          exemptFromDonationsProcessing: false,
+          exemptFromRsvpProcessing: false,
           isTicketingEnabled: false,
           parentPerformanceId: null,
           publicGraphicFileId: null,
@@ -503,11 +510,20 @@ export function EventEditorDialog({
         activeSection,
         busy,
         editingId,
+        exemptFromRsvpProcessing: event.exemptFromRsvpProcessing,
         sectionErrors,
         type: event.type,
         visibleSections,
       }),
-    [activeSection, busy, editingId, event.type, sectionErrors, visibleSections],
+    [
+      activeSection,
+      busy,
+      editingId,
+      event.exemptFromRsvpProcessing,
+      event.type,
+      sectionErrors,
+      visibleSections,
+    ],
   );
 
   const showErrorBadges = attemptedSave || attemptedAdvance || dirty;
@@ -602,7 +618,11 @@ export function EventEditorDialog({
                 <TabsList aria-label="Event sections" className="event-editor__rail-tablist">
                   {visibleSections.map((section, index) => {
                     const meta = EVENT_EDITOR_SECTION_META[section];
-                    const required = isSectionRequired(section, event.type);
+                    const required = isSectionRequired(
+                      section,
+                      event.type,
+                      event.exemptFromRsvpProcessing,
+                    );
                     const count = sectionCounts[section];
                     const badge = sectionBadgeLabel(showErrorBadges ? count : 0, required);
                     const isActive = activeSection === section;

@@ -1,7 +1,17 @@
 import type { OrganizationEvent } from "@choir/contracts";
 
 export function RsvpDeadlineNotice({ event }: { readonly event: OrganizationEvent | null }) {
-  if (event?.type !== "Performance" || !event.rsvpDeadlineDate) return null;
+  if (event?.type !== "Performance") return null;
+  if (event.exemptFromRsvpProcessing) {
+    return (
+      <p className="rsvp-manager__deadline-notice notice notice--info">
+        This Performance is exempt from RSVP processing. Performers can still optionally RSVP until
+        it starts, with no deadline, automated follow-ups, RSVP expiration, or attendance-status
+        penalty.
+      </p>
+    );
+  }
+  if (!event.rsvpDeadlineDate) return null;
   return (
     <p
       className={`rsvp-manager__deadline-notice ${

@@ -348,6 +348,17 @@ function stripEmptyEventDetailsSection(template: string): string {
   return replaced.replace(/\n{3,}/g, "\n\n").trim();
 }
 
+function formatInlineListReplacement(value: string): string {
+  const lines = value.split("\n");
+  return lines
+    .map((line, index) => {
+      if (index === 0) return line;
+      const trimmed = line.trim();
+      return trimmed.length > 0 ? `  ${trimmed}` : "";
+    })
+    .join("\n");
+}
+
 export function renderCommunicationTemplate(
   template: string,
   recipientName: string,
@@ -369,7 +380,10 @@ export function renderCommunicationTemplate(
   );
   let eventInternalDetailsValue = "";
   if (hasEventInternalDetails) {
-    eventInternalDetailsValue = values.eventInternalDetails ?? values.eventDetails ?? "";
+    eventInternalDetailsValue = (values.eventInternalDetails ?? values.eventDetails ?? "").replace(
+      /\r\n?/g,
+      "\n",
+    );
     for (const key of communicationEventInternalDetailsPlaceholderKeys) {
       replacements[key] = eventInternalDetailsValue;
     }
@@ -383,7 +397,21 @@ export function renderCommunicationTemplate(
     /\{\{([^{}]+)\}\}|\{([^{}]+)\}/g,
     (match) => {
       const name = match[1] ?? match[2];
-      return name === undefined ? match[0] : (replacements[name] ?? match[0]);
+      if (name === undefined) return match[0];
+      const replacement = replacements[name];
+      if (replacement === undefined) return match[0];
+      if (
+        field === "body" &&
+        (name === "eventInternalDetails" || name === "eventDetails") &&
+        replacement.includes("\n")
+      ) {
+        const lineStart = sourceTemplate.lastIndexOf("\n", match.index) + 1;
+        const linePrefix = sourceTemplate.slice(lineStart, match.index);
+        if (/^[ \t]*[-*][ \t]+/.test(linePrefix)) {
+          return formatInlineListReplacement(replacement);
+        }
+      }
+      return replacement;
     },
     { field, limit },
   );

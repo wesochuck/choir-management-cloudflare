@@ -5,7 +5,7 @@ import type {
 } from "@choir/contracts";
 import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { SetStateAction } from "react";
+import { useState, type SetStateAction } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQueryClient as render } from "../../../shared/queryTestUtils";
 import { EventEditorDialog } from "./dialogs";
@@ -1181,5 +1181,55 @@ describe("EventEditorDialog RSVP section deep-link and returnTo navigation", () 
     expect(screen.queryByRole("button", { name: "Back to RSVPs" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save event" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+  });
+
+  it("toggles Performance processing exemptions independently and makes RSVP section optional", async () => {
+    function StatefulDialog() {
+      const [event, setEvent] = useState<OrganizationEventRequest>({
+        ...emptyEvent,
+        rsvpDeadlineDate: "2028-11-24",
+        title: "Optional Caroling Gig",
+        type: "Performance",
+        venueId: venueHall.id,
+      });
+      return (
+        <EventEditorDialog
+          busy={false}
+          dialogOpen={true}
+          editingId={null}
+          error={null}
+          event={event}
+          eventStart="2028-12-01T19:00"
+          graphicFile={null}
+          onClose={vi.fn()}
+          onSubmit={vi.fn()}
+          setEvent={setEvent}
+          setEventStart={vi.fn()}
+          setGraphicFile={vi.fn()}
+          state={stateWithVenues([venueHall])}
+        />
+      );
+    }
+
+    render(<StatefulDialog />);
+
+    const rsvpExemptCheckbox = screen.getByLabelText("Exempt from RSVP processing");
+    const donationsExemptCheckbox = screen.getByLabelText("Exempt from donations processing");
+    expect(rsvpExemptCheckbox).not.toBeChecked();
+    expect(donationsExemptCheckbox).not.toBeChecked();
+
+    fireEvent.click(rsvpExemptCheckbox);
+    fireEvent.click(donationsExemptCheckbox);
+    expect(rsvpExemptCheckbox).toBeChecked();
+    expect(donationsExemptCheckbox).toBeChecked();
+
+    // Switching to the RSVPs & reminders tab shows the optional exempt notice instead of a deadline input.
+    fireEvent.click(screen.getByRole("tab", { name: /RSVPs & reminders/i }));
+    expect(await screen.findByText(/Exempt from RSVP processing:/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Member RSVP deadline/i)).not.toBeInTheDocument();
+
+    // Restoring standard RSVP processing brings back the deadline field.
+    fireEvent.click(screen.getByRole("button", { name: "Restore standard RSVP processing" }));
+    expect(await screen.findByLabelText(/Member RSVP deadline/i)).toBeInTheDocument();
   });
 });

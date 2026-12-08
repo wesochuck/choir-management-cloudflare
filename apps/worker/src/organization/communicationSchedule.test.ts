@@ -65,6 +65,12 @@ describe("communication RSVP schedule", () => {
       rsvpFollowUpSchedule({ ...event, rsvpDeadlineDate: null }, configuration, "UTC"),
     ).toBeNull();
     expect(
+      rsvpFollowUpSchedule({ ...event, exemptFromRsvpProcessing: true }, configuration, "UTC"),
+    ).toBeNull();
+    expect(
+      rsvpFollowUpSchedule({ ...event, exemptFromRsvpProcessing: 1 }, configuration, "UTC"),
+    ).toBeNull();
+    expect(
       rsvpFollowUpSchedule(event, { ...configuration, rsvpExpiryEnabled: false }, "UTC"),
     ).toBeNull();
     const override = rsvpFollowUpSchedule(

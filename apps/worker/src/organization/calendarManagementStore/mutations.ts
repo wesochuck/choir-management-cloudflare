@@ -114,6 +114,124 @@ function eventReferenceError(
     : null;
 }
 
+function insertEventRow(
+  storage: DurableObjectStorage,
+  event: EventOperation["event"],
+  occurredAt: string,
+): void {
+  storage.sql.exec(
+    `INSERT INTO events
+      (id, title, type, starts_at, duration_minutes, call_time, location, venue_id,
+       parent_performance_id, details, public_details, public_graphic_file_id,
+       publish_on_website, rsvp_follow_up_lead_hours, rsvp_follow_up_mode,
+       rsvp_deadline_date, exempt_from_donations_processing, exempt_from_rsvp_processing,
+       advance_price_cents, day_of_price_cents, doors_open_time,
+       is_ticketing_enabled, ticket_capacity, set_list_json, set_list_approved,
+       set_list_default_transition_seconds,
+       other_event_rsvp_mode, other_event_staffing_goal, other_event_audience_json,
+       is_archived, is_canceled, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)`,
+    event.id,
+    event.title,
+    event.type,
+    event.startsAt,
+    event.durationMinutes,
+    event.callTime,
+    event.location,
+    event.venueId,
+    event.parentPerformanceId,
+    event.details,
+    event.publicDetails,
+    event.publicGraphicFileId,
+    event.publishOnWebsite ? 1 : 0,
+    event.rsvpFollowUpLeadHours,
+    event.rsvpFollowUpMode,
+    event.rsvpDeadlineDate,
+    event.exemptFromDonationsProcessing ? 1 : 0,
+    event.exemptFromRsvpProcessing ? 1 : 0,
+    event.advancePriceCents,
+    event.dayOfPriceCents,
+    event.doorsOpenTime,
+    event.isTicketingEnabled ? 1 : 0,
+    event.ticketCapacity,
+    JSON.stringify(event.setList),
+    event.setListApproved ? 1 : 0,
+    event.setListDefaultTransitionSeconds,
+    event.otherEventRsvpMode,
+    event.otherEventStaffingGoal,
+    JSON.stringify(event.otherEventAudience),
+    occurredAt,
+    occurredAt,
+  );
+}
+
+function updateEventRow(
+  storage: DurableObjectStorage,
+  event: EventOperation["event"],
+  occurredAt: string,
+): void {
+  const existingEvent = storage.sql
+    .exec<{ readonly startsAt: string }>(
+      "SELECT starts_at AS startsAt FROM events WHERE id = ? LIMIT 1",
+      event.id,
+    )
+    .toArray()
+    .at(0);
+  if (existingEvent && existingEvent.startsAt !== event.startsAt) {
+    storage.sql.exec(
+      `UPDATE ticket_notifications
+       SET status = 'suppressed', failure_detail = 'Performance rescheduled', updated_at = ?
+       WHERE event_id = ? AND kind = 'reminder' AND status = 'queued'`,
+      occurredAt,
+      event.id,
+    );
+  }
+  storage.sql.exec(
+    `UPDATE events SET title = ?, type = ?, starts_at = ?, duration_minutes = ?,
+       call_time = ?, location = ?, venue_id = ?, parent_performance_id = ?, details = ?,
+       public_details = ?, public_graphic_file_id = ?, publish_on_website = ?,
+       rsvp_follow_up_lead_hours = ?, rsvp_follow_up_mode = ?,
+       rsvp_deadline_date = ?, exempt_from_donations_processing = ?,
+       exempt_from_rsvp_processing = ?,
+       advance_price_cents = ?, day_of_price_cents = ?, doors_open_time = ?,
+       is_ticketing_enabled = ?, ticket_capacity = ?, set_list_json = ?,
+       set_list_approved = ?, set_list_default_transition_seconds = ?,
+       other_event_rsvp_mode = ?, other_event_staffing_goal = ?, other_event_audience_json = ?,
+       updated_at = ?
+     WHERE id = ?`,
+    event.title,
+    event.type,
+    event.startsAt,
+    event.durationMinutes,
+    event.callTime,
+    event.location,
+    event.venueId,
+    event.parentPerformanceId,
+    event.details,
+    event.publicDetails,
+    event.publicGraphicFileId,
+    event.publishOnWebsite ? 1 : 0,
+    event.rsvpFollowUpLeadHours,
+    event.rsvpFollowUpMode,
+    event.rsvpDeadlineDate,
+    event.exemptFromDonationsProcessing ? 1 : 0,
+    event.exemptFromRsvpProcessing ? 1 : 0,
+    event.advancePriceCents,
+    event.dayOfPriceCents,
+    event.doorsOpenTime,
+    event.isTicketingEnabled ? 1 : 0,
+    event.ticketCapacity,
+    JSON.stringify(event.setList),
+    event.setListApproved ? 1 : 0,
+    event.setListDefaultTransitionSeconds,
+    event.otherEventRsvpMode,
+    event.otherEventStaffingGoal,
+    JSON.stringify(event.otherEventAudience),
+    occurredAt,
+    event.id,
+  );
+}
+
 export function writeEvent(
   storage: DurableObjectStorage,
   operation: EventOperation,
@@ -129,106 +247,9 @@ export function writeEvent(
     if (event.type === "Performance")
       ensureTicketSlug(storage.sql, "performance", event.id, event.title);
     if (operation.action === "create_event") {
-      storage.sql.exec(
-        `INSERT INTO events
-          (id, title, type, starts_at, duration_minutes, call_time, location, venue_id,
-           parent_performance_id, details, public_details, public_graphic_file_id,
-           publish_on_website, rsvp_follow_up_lead_hours, rsvp_follow_up_mode,
-           rsvp_deadline_date,
-           advance_price_cents, day_of_price_cents, doors_open_time,
-           is_ticketing_enabled, ticket_capacity, set_list_json, set_list_approved,
-           set_list_default_transition_seconds,
-           other_event_rsvp_mode, other_event_staffing_goal, other_event_audience_json,
-           is_archived, is_canceled, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)`,
-        event.id,
-        event.title,
-        event.type,
-        event.startsAt,
-        event.durationMinutes,
-        event.callTime,
-        event.location,
-        event.venueId,
-        event.parentPerformanceId,
-        event.details,
-        event.publicDetails,
-        event.publicGraphicFileId,
-        event.publishOnWebsite ? 1 : 0,
-        event.rsvpFollowUpLeadHours,
-        event.rsvpFollowUpMode,
-        event.rsvpDeadlineDate,
-        event.advancePriceCents,
-        event.dayOfPriceCents,
-        event.doorsOpenTime,
-        event.isTicketingEnabled ? 1 : 0,
-        event.ticketCapacity,
-        JSON.stringify(event.setList),
-        event.setListApproved ? 1 : 0,
-        event.setListDefaultTransitionSeconds,
-        event.otherEventRsvpMode,
-        event.otherEventStaffingGoal,
-        JSON.stringify(event.otherEventAudience),
-        occurredAt,
-        occurredAt,
-      );
+      insertEventRow(storage, event, occurredAt);
     } else {
-      const existingEvent = storage.sql
-        .exec<{ readonly startsAt: string }>(
-          "SELECT starts_at AS startsAt FROM events WHERE id = ? LIMIT 1",
-          event.id,
-        )
-        .toArray()
-        .at(0);
-      if (existingEvent && existingEvent.startsAt !== event.startsAt) {
-        storage.sql.exec(
-          `UPDATE ticket_notifications
-           SET status = 'suppressed', failure_detail = 'Performance rescheduled', updated_at = ?
-           WHERE event_id = ? AND kind = 'reminder' AND status = 'queued'`,
-          occurredAt,
-          event.id,
-        );
-      }
-      storage.sql.exec(
-        `UPDATE events SET title = ?, type = ?, starts_at = ?, duration_minutes = ?,
-           call_time = ?, location = ?, venue_id = ?, parent_performance_id = ?, details = ?,
-           public_details = ?, public_graphic_file_id = ?, publish_on_website = ?,
-           rsvp_follow_up_lead_hours = ?, rsvp_follow_up_mode = ?,
-           rsvp_deadline_date = ?,
-           advance_price_cents = ?, day_of_price_cents = ?, doors_open_time = ?,
-           is_ticketing_enabled = ?, ticket_capacity = ?, set_list_json = ?,
-           set_list_approved = ?, set_list_default_transition_seconds = ?,
-           other_event_rsvp_mode = ?, other_event_staffing_goal = ?, other_event_audience_json = ?,
-           updated_at = ?
-         WHERE id = ?`,
-        event.title,
-        event.type,
-        event.startsAt,
-        event.durationMinutes,
-        event.callTime,
-        event.location,
-        event.venueId,
-        event.parentPerformanceId,
-        event.details,
-        event.publicDetails,
-        event.publicGraphicFileId,
-        event.publishOnWebsite ? 1 : 0,
-        event.rsvpFollowUpLeadHours,
-        event.rsvpFollowUpMode,
-        event.rsvpDeadlineDate,
-        event.advancePriceCents,
-        event.dayOfPriceCents,
-        event.doorsOpenTime,
-        event.isTicketingEnabled ? 1 : 0,
-        event.ticketCapacity,
-        JSON.stringify(event.setList),
-        event.setListApproved ? 1 : 0,
-        event.setListDefaultTransitionSeconds,
-        event.otherEventRsvpMode,
-        event.otherEventStaffingGoal,
-        JSON.stringify(event.otherEventAudience),
-        occurredAt,
-        event.id,
-      );
+      updateEventRow(storage, event, occurredAt);
     }
     insertAudit(
       storage,
@@ -237,6 +258,8 @@ export function writeEvent(
       "event",
       event.id,
       {
+        exemptFromDonationsProcessing: event.exemptFromDonationsProcessing,
+        exemptFromRsvpProcessing: event.exemptFromRsvpProcessing,
         isTicketingEnabled: event.isTicketingEnabled,
         publishOnWebsite: event.publishOnWebsite,
         rsvpDeadlineDate: event.rsvpDeadlineDate,

@@ -93,8 +93,13 @@ export function EventList({
         render: (candidate) => (
           <div>
             {displayEventDate(candidate.startsAt, timezone)}
-            {candidate.type === "Performance" && displayRsvpDeadline(candidate, timezone) ? (
+            {candidate.type === "Performance" && candidate.exemptFromRsvpProcessing ? (
+              <small className="table-secondary">RSVP processing exempt</small>
+            ) : candidate.type === "Performance" && displayRsvpDeadline(candidate, timezone) ? (
               <small className="table-secondary">{displayRsvpDeadline(candidate, timezone)}</small>
+            ) : null}
+            {candidate.type === "Performance" && candidate.exemptFromDonationsProcessing ? (
+              <small className="table-secondary">Donations processing exempt</small>
             ) : null}
           </div>
         ),

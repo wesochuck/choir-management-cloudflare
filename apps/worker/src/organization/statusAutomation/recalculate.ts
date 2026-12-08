@@ -177,6 +177,7 @@ export function runRosterAutomations(
           `SELECT id, starts_at AS startsAt, rsvp_deadline_date AS rsvpDeadlineDate
            FROM events
            WHERE type = 'Performance' AND is_archived = 0 AND is_canceled = 0
+             AND exempt_from_rsvp_processing = 0
              AND rsvp_deadline_date IS NOT NULL AND rsvp_deadline_date != ''
              AND starts_at > ?
            ORDER BY starts_at, id`,

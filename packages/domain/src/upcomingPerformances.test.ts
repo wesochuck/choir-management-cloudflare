@@ -241,7 +241,7 @@ describe("upcomingPerformances domain logic", () => {
     });
     expect(withNotes).toBe(
       [
-        "### Spring Concert\n- **Date and time:** Saturday, May 1, 2027 at 9:00 PM\n- **Call time:** 6:00 PM\n- **Doors open:** 8:30 PM\n- **Location:** Main Hall ([Google Maps](https://www.google.com/maps/search/?api=1&query=Main%20Hall))\n- **RSVP deadline:** Tuesday, April 20, 2027 (closed)\n- **Tickets:** [Buy tickets](https://alpha.example.test/tickets/spring-concert)\n- **Notes:** Wear concert black. Bring black folder.",
+        "### Spring Concert\n- **Date and time:** Saturday, May 1, 2027 at 9:00 PM\n- **Call time:** 6:00 PM\n- **Doors open:** 8:30 PM\n- **Location:** Main Hall ([Google Maps](https://www.google.com/maps/search/?api=1&query=Main%20Hall))\n- **RSVP deadline:** Tuesday, April 20, 2027 (closed)\n- **Tickets:** [Buy tickets](https://alpha.example.test/tickets/spring-concert)\n- **Notes:** Wear concert black.\n  Bring black folder.",
         "### Blank Notes Concert\n- **Date and time:** Tuesday, June 1, 2027 at 9:00 PM\n- **Location:** Side Chapel ([Google Maps](https://www.google.com/maps/search/?api=1&query=Side%20Chapel))\n- **RSVP deadline:** Saturday, May 15, 2027",
         "### No Notes Concert\n- **Date and time:** Thursday, July 1, 2027 at 9:00 PM\n- **Location:** Courtyard ([Google Maps](https://www.google.com/maps/search/?api=1&query=Courtyard))",
       ].join("\n\n"),
@@ -351,5 +351,23 @@ describe("upcomingPerformances domain logic", () => {
     expect(externalAudience).not.toContain("**Set list:**");
     expect(externalAudience).not.toContain("Messiah");
     expect(externalAudience).not.toContain("/player?token=");
+  });
+
+  it("preserves single and paragraph line breaks in internal notes", () => {
+    const item = makeEvent({
+      details: "Arrive at 6:00 PM\r\nWear concert black\r\n\r\nPark in the east lot.",
+      id: "perf-multiline",
+      location: "Main Hall",
+      startsAt: "2027-05-02T01:00:00.000Z",
+      title: "Spring Concert",
+    });
+
+    const formatted = formatUpcomingPerformancesList([item], {
+      includeInternalNotes: true,
+      timezone: "America/New_York",
+    });
+    expect(formatted).toContain(
+      "- **Notes:** Arrive at 6:00 PM\n  Wear concert black\n\n  Park in the east lot.",
+    );
   });
 });

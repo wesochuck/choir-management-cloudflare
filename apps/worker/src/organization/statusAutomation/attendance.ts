@@ -57,6 +57,7 @@ function readEndedPerformances(
       .exec<RawActiveEventRow>(
         `SELECT ${activeEventColumns} FROM events
        WHERE type = 'Performance' AND is_archived = 0 AND is_canceled = 0
+         AND exempt_from_rsvp_processing = 0
          AND starts_at <= ?
          ${cursor ? "AND (starts_at < ? OR (starts_at = ? AND id < ?))" : ""}
        ORDER BY starts_at DESC, id DESC LIMIT 100`,
@@ -93,6 +94,7 @@ function readFutureRecoveryPerformance(
        FROM event_rosters r JOIN events e ON e.id = r.event_id
        WHERE r.profile_id = ? AND r.rsvp = 'Yes'
          AND e.type = 'Performance' AND e.is_archived = 0 AND e.is_canceled = 0
+         AND e.exempt_from_rsvp_processing = 0
          AND e.starts_at > ?
        ORDER BY e.starts_at, e.id LIMIT 1`,
       profile.id,
@@ -127,6 +129,7 @@ export function readPerformances(
     for (const event of storage.sql.exec<RawActiveEventRow>(
       `SELECT ${activeEventColumns} FROM events
        WHERE type = 'Performance' AND is_archived = 0 AND is_canceled = 0
+         AND exempt_from_rsvp_processing = 0
        ORDER BY starts_at DESC, id DESC LIMIT 10`,
     ))
       events.set(event.id, event);
@@ -380,8 +383,10 @@ export function decorateEventWithRsvpDeadline(
   readonly rsvpSelfServiceOpen: boolean;
 } {
   const isCanceled = isEventCanceled(event.isCanceled);
+  const isRsvpExempt =
+    event.exemptFromRsvpProcessing === true || event.exemptFromRsvpProcessing === 1;
   const deadline =
-    event.type === "Performance" && !isCanceled
+    event.type === "Performance" && !isCanceled && !isRsvpExempt
       ? rsvpDeadlineFromDate(event.rsvpDeadlineDate ?? "", timezone)
       : null;
   const startsAt = new Date(event.startsAt);

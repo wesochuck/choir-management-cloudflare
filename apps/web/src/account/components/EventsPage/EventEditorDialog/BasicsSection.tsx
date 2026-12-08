@@ -123,6 +123,59 @@ export function BasicsSection({
           value={event.details}
         />
       </div>
+      {event.type === "Performance" ? (
+        <fieldset>
+          <legend>Processing exemptions</legend>
+          <div className="field">
+            <label className="checkbox-row" htmlFor="events-page-exempt-rsvp">
+              <input
+                checked={event.exemptFromRsvpProcessing}
+                id="events-page-exempt-rsvp"
+                onChange={(change) => {
+                  const checked = change.target.checked;
+                  setEvent((current) => ({
+                    ...current,
+                    exemptFromRsvpProcessing: checked,
+                    ...(checked
+                      ? {
+                          rsvpDeadlineDate: null,
+                          rsvpFollowUpLeadHours: null,
+                          rsvpFollowUpMode: "inherit" as const,
+                        }
+                      : {}),
+                  }));
+                }}
+                type="checkbox"
+              />
+              Exempt from RSVP processing
+            </label>
+            <p className="field-help">
+              Optional performance: no RSVP deadline, no automated RSVP follow-up emails, no
+              Pending-to-No expiration, and missing it will not affect member status automation.
+              Performers can still optionally RSVP until the event starts.
+            </p>
+          </div>
+          <div className="field">
+            <label className="checkbox-row" htmlFor="events-page-exempt-donations">
+              <input
+                checked={event.exemptFromDonationsProcessing}
+                id="events-page-exempt-donations"
+                onChange={(change) => {
+                  setEvent((current) => ({
+                    ...current,
+                    exemptFromDonationsProcessing: change.target.checked,
+                  }));
+                }}
+                type="checkbox"
+              />
+              Exempt from donations processing
+            </label>
+            <p className="field-help">
+              Skip automated pre-performance donor list reminders for this Performance.
+            </p>
+          </div>
+        </fieldset>
+      ) : null}
     </TabsContent>
   );
 }

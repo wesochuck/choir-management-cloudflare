@@ -61,6 +61,7 @@ export function donorListDueAt(startsAt: string): number {
 
 export function rsvpFollowUpSchedule(
   event: {
+    readonly exemptFromRsvpProcessing?: boolean | number;
     readonly rsvpFollowUpMode: "disabled" | "enabled" | "inherit";
     readonly rsvpFollowUpLeadHours: number | null;
     readonly rsvpDeadlineDate: string | null;
@@ -70,7 +71,14 @@ export function rsvpFollowUpSchedule(
   configuration: OrganizationRosterConfiguration,
   timezone: string,
 ): { readonly deadlineAt: number; readonly dueAt: number } | null {
-  if (!configuration.rsvpExpiryEnabled || event.rsvpFollowUpMode === "disabled") return null;
+  if (
+    !configuration.rsvpExpiryEnabled ||
+    event.rsvpFollowUpMode === "disabled" ||
+    event.exemptFromRsvpProcessing === true ||
+    event.exemptFromRsvpProcessing === 1
+  ) {
+    return null;
+  }
   const enabled =
     event.rsvpFollowUpMode === "enabled"
       ? event.rsvpFollowUpLeadHours !== null

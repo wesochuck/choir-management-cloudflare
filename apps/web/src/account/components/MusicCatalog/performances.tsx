@@ -106,6 +106,8 @@ export function MusicPiecePerformances({
         details: "Quick added from music library historic performance links.",
         doorsOpenTime: "",
         durationMinutes: null,
+        exemptFromDonationsProcessing: false,
+        exemptFromRsvpProcessing: false,
         isTicketingEnabled: false,
         rsvpDeadlineDate:
           calculateRsvpDeadline({ startsAt, type: "Performance" }, 7, timezone)?.deadlineDate ??

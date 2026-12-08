@@ -127,7 +127,8 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
         id: "scheduling-events",
         heading: "Scheduling Performances, Rehearsals & Venues",
         body: [
-          "Create reusable Venues first, then schedule Performances and linked Rehearsals. Every Performance requires an explicit [[RSVP Deadline]] evaluated in your Organization Timezone.",
+          "Create reusable Venues first, then schedule Performances and linked Rehearsals. Standard Performances require an explicit [[RSVP Deadline]] evaluated in your Organization Timezone.",
+          "For optional Performances, open **Basics → Processing exemptions** in the event editor to independently enable **Exempt from RSVP processing** (removes the RSVP deadline requirement, skips automated pending-RSVP follow-ups and Pending-to-No expiration, and prevents misses from affecting member status automation while still letting {performers} optionally RSVP until start) or **Exempt from donations processing** (skips automated pre-performance donor list reminders).",
         ],
         actionLinks: [
           { label: "Manage Events", target: { kind: "feature", featureId: "events" } },

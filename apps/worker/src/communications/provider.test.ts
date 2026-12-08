@@ -387,4 +387,16 @@ describe("Organization communication provider", () => {
       to: "singer@example.test",
     });
   });
+
+  it("renders indented multi-line bullet continuations as line breaks inside the list item", () => {
+    const markdown =
+      "### Spring Concert\n- **Location:** Main Hall\n- **Notes:** Arrive at 6:00 PM\n  Wear concert black\n\n  Park in the east lot.";
+    const html = renderCommunicationMarkdown(markdown);
+    expect(html).toContain(
+      '<strong style="color:#17181d;font-weight:700;">Notes:</strong> Arrive at 6:00 PM<br />Wear concert black<br /><br />Park in the east lot.</li></ul>',
+    );
+    expect(renderCommunicationText(markdown)).toBe(
+      "Spring Concert\n- Location: Main Hall\n- Notes: Arrive at 6:00 PM\n  Wear concert black\n\n  Park in the east lot.",
+    );
+  });
 });

@@ -480,6 +480,125 @@ function OtherEventReminderEmailFieldset({
   );
 }
 
+function PerformanceRsvpExemptNotice({
+  setEvent,
+}: {
+  readonly setEvent: Dispatch<SetStateAction<OrganizationEventRequest>>;
+}) {
+  return (
+    <div className="flex flex-col gap-xs" id="event-editor-rsvp-exempt-notice" tabIndex={-1}>
+      <p className="notice notice--info" role="status">
+        <strong>Exempt from RSVP processing:</strong> Performers can still optionally RSVP Yes or No
+        until this Performance starts, with no required deadline, no automated RSVP follow-up
+        emails, no automatic Pending-to-No expiration, and no missed-performance status penalty.
+      </p>
+      <div>
+        <button
+          className="button button--secondary button--small"
+          onClick={() => {
+            setEvent((current) => ({
+              ...current,
+              exemptFromRsvpProcessing: false,
+            }));
+          }}
+          type="button"
+        >
+          Restore standard RSVP processing
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PerformanceRsvpFollowUpFieldset({
+  event,
+  followUpEnabled,
+  followUpLeadHours,
+  setEvent,
+  state,
+}: {
+  readonly event: OrganizationEventRequest;
+  readonly followUpEnabled: boolean;
+  readonly followUpLeadHours: number | null;
+  readonly setEvent: Dispatch<SetStateAction<OrganizationEventRequest>>;
+  readonly state: EventsState;
+}) {
+  return (
+    <fieldset>
+      <legend>Automated pending RSVP email</legend>
+      <p className="field-help">
+        This email is not launched by saving the event. When enabled, the background scheduler
+        automatically queues one message{" "}
+        {followUpLeadHours ? `${String(followUpLeadHours)} hours` : "at the configured lead time"}{" "}
+        before the RSVP deadline, only for active Performers who have not replied. Use Request RSVPs
+        below to send an earlier request after reviewing the email.
+      </p>
+      <label className="field" htmlFor="events-page-rsvp-follow-up-mode">
+        Event setting
+        <select
+          id="events-page-rsvp-follow-up-mode"
+          onChange={(change) => {
+            const mode = readRsvpFollowUpMode(change.target.value);
+            setEvent((current) => ({
+              ...current,
+              rsvpFollowUpLeadHours:
+                mode === "enabled" ? (current.rsvpFollowUpLeadHours ?? 48) : null,
+              rsvpFollowUpMode: mode,
+            }));
+          }}
+          value={event.rsvpFollowUpMode}
+        >
+          <option value="inherit">
+            Use Organization default (
+            {state.status === "ready" && state.rsvpFollowUpEnabled ? "enabled" : "disabled"})
+          </option>
+          <option value="enabled">Enable for this Performance</option>
+          <option value="disabled">Disable for this Performance</option>
+        </select>
+      </label>
+      {event.rsvpFollowUpMode === "enabled" ? (
+        <label className="field" htmlFor="events-page-rsvp-follow-up-hours">
+          Hours before deadline *
+          <NumberInput
+            id="events-page-rsvp-follow-up-hours"
+            max={720}
+            min={1}
+            onChange={(change) => {
+              setEvent((current) => ({
+                ...current,
+                rsvpFollowUpLeadHours: Math.max(1, Math.min(720, Number(change.target.value) || 1)),
+              }));
+            }}
+            value={event.rsvpFollowUpLeadHours ?? 48}
+          />
+        </label>
+      ) : null}
+      <p className={followUpEnabled ? "notice notice--info" : "notice notice--warning"}>
+        <strong>{followUpEnabled ? "Automatic delivery:" : "Automatic delivery is off:"}</strong>{" "}
+        {followUpEnabled
+          ? "After the next scheduler pass, this send will appear in Communications → Upcoming sends."
+          : "Enable this Performance or the Organization default to schedule the follow-up."}
+      </p>
+      <div className="button-row">
+        <a
+          className="button button--secondary button--small"
+          href="/admin/communications?tab=templates"
+        >
+          Edit RSVP email template
+        </a>
+        {followUpEnabled ? (
+          <a
+            className="button button--secondary button--small"
+            href="/admin/communications?tab=upcoming"
+          >
+            View upcoming sends
+          </a>
+        ) : null}
+      </div>
+    </fieldset>
+  );
+}
+
 function PerformanceRsvpPanel({
   editingId,
   event,
@@ -502,114 +621,58 @@ function PerformanceRsvpPanel({
       <div className="event-editor-panel__header">
         <div className="event-editor-panel__title-row">
           <h3 className="event-editor-panel__title">RSVPs &amp; reminders</h3>
-          <span className="event-editor__badge event-editor__badge--required">
-            Required section
+          <span
+            className={`event-editor__badge ${
+              event.exemptFromRsvpProcessing
+                ? "event-editor__badge--optional"
+                : "event-editor__badge--required"
+            }`}
+          >
+            {event.exemptFromRsvpProcessing ? "Optional section" : "Required section"}
           </span>
         </div>
         <p className="event-editor-panel__description">
           Deadline and automated follow-up for Performances.
         </p>
       </div>
-      <div className="field">
-        <label htmlFor="events-page-rsvp-deadline">Member RSVP deadline *</label>
-        <input
-          id="events-page-rsvp-deadline"
-          onChange={(change) => {
-            setEvent((current) => ({
-              ...current,
-              rsvpDeadlineDate: change.target.value || null,
-            }));
-          }}
-          required
-          type="date"
-          value={event.rsvpDeadlineDate ?? ""}
-        />
-      </div>
-      <EventRsvpDeadlineNotice
-        deadlineDate={event.rsvpDeadlineDate}
-        eventType={event.type}
-        state={state}
-      />
-      {sectionErrors.rsvp.length > 0 && showErrorBadges ? (
-        <p className="notice notice--error" role="alert">
-          {sectionErrors.rsvp[0]}
-        </p>
-      ) : null}
-      <fieldset>
-        <legend>Automated pending RSVP email</legend>
-        <p className="field-help">
-          This email is not launched by saving the event. When enabled, the background scheduler
-          automatically queues one message{" "}
-          {followUpLeadHours ? `${String(followUpLeadHours)} hours` : "at the configured lead time"}{" "}
-          before the RSVP deadline, only for active Performers who have not replied. Use Request
-          RSVPs below to send an earlier request after reviewing the email.
-        </p>
-        <label className="field" htmlFor="events-page-rsvp-follow-up-mode">
-          Event setting
-          <select
-            id="events-page-rsvp-follow-up-mode"
-            onChange={(change) => {
-              const mode = readRsvpFollowUpMode(change.target.value);
-              setEvent((current) => ({
-                ...current,
-                rsvpFollowUpLeadHours:
-                  mode === "enabled" ? (current.rsvpFollowUpLeadHours ?? 48) : null,
-                rsvpFollowUpMode: mode,
-              }));
-            }}
-            value={event.rsvpFollowUpMode}
-          >
-            <option value="inherit">
-              Use Organization default (
-              {state.status === "ready" && state.rsvpFollowUpEnabled ? "enabled" : "disabled"})
-            </option>
-            <option value="enabled">Enable for this Performance</option>
-            <option value="disabled">Disable for this Performance</option>
-          </select>
-        </label>
-        {event.rsvpFollowUpMode === "enabled" ? (
-          <label className="field" htmlFor="events-page-rsvp-follow-up-hours">
-            Hours before deadline *
-            <NumberInput
-              id="events-page-rsvp-follow-up-hours"
-              max={720}
-              min={1}
+      {event.exemptFromRsvpProcessing ? (
+        <PerformanceRsvpExemptNotice setEvent={setEvent} />
+      ) : (
+        <>
+          <div className="field">
+            <label htmlFor="events-page-rsvp-deadline">Member RSVP deadline *</label>
+            <input
+              id="events-page-rsvp-deadline"
               onChange={(change) => {
                 setEvent((current) => ({
                   ...current,
-                  rsvpFollowUpLeadHours: Math.max(
-                    1,
-                    Math.min(720, Number(change.target.value) || 1),
-                  ),
+                  rsvpDeadlineDate: change.target.value || null,
                 }));
               }}
-              value={event.rsvpFollowUpLeadHours ?? 48}
+              required
+              type="date"
+              value={event.rsvpDeadlineDate ?? ""}
             />
-          </label>
-        ) : null}
-        <p className={followUpEnabled ? "notice notice--info" : "notice notice--warning"}>
-          <strong>{followUpEnabled ? "Automatic delivery:" : "Automatic delivery is off:"}</strong>{" "}
-          {followUpEnabled
-            ? "After the next scheduler pass, this send will appear in Communications → Upcoming sends."
-            : "Enable this Performance or the Organization default to schedule the follow-up."}
-        </p>
-        <div className="button-row">
-          <a
-            className="button button--secondary button--small"
-            href="/admin/communications?tab=templates"
-          >
-            Edit RSVP email template
-          </a>
-          {followUpEnabled ? (
-            <a
-              className="button button--secondary button--small"
-              href="/admin/communications?tab=upcoming"
-            >
-              View upcoming sends
-            </a>
+          </div>
+          <EventRsvpDeadlineNotice
+            deadlineDate={event.rsvpDeadlineDate}
+            eventType={event.type}
+            state={state}
+          />
+          {sectionErrors.rsvp.length > 0 && showErrorBadges ? (
+            <p className="notice notice--error" role="alert">
+              {sectionErrors.rsvp[0]}
+            </p>
           ) : null}
-        </div>
-      </fieldset>
+          <PerformanceRsvpFollowUpFieldset
+            event={event}
+            followUpEnabled={followUpEnabled}
+            followUpLeadHours={followUpLeadHours}
+            setEvent={setEvent}
+            state={state}
+          />
+        </>
+      )}
       <EventRsvpSummary
         editingId={editingId}
         eventType={event.type}

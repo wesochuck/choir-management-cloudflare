@@ -212,6 +212,8 @@ export function useMusicBulk({
           details: "",
           doorsOpenTime: "",
           durationMinutes: null,
+          exemptFromDonationsProcessing: false,
+          exemptFromRsvpProcessing: false,
           isTicketingEnabled: false,
           location: "",
           parentPerformanceId: null,

@@ -400,6 +400,8 @@ export function buildOrganizationEvent(
     details: "Black folders",
     doorsOpenTime: "17:30",
     durationMinutes: 150,
+    exemptFromDonationsProcessing: false,
+    exemptFromRsvpProcessing: false,
     id: fixtureIds.concertEventId,
     isCanceled: false,
     isTicketingEnabled: true,

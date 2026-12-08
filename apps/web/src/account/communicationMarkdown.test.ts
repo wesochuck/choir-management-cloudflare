@@ -185,6 +185,8 @@ describe("renderCommunicationMarkdownPreview", () => {
       details: "",
       doorsOpenTime: "",
       durationMinutes: 90,
+      exemptFromDonationsProcessing: false,
+      exemptFromRsvpProcessing: false,
       id: "88888888-8888-4888-8888-888888888888",
       isCanceled: false,
       isTicketingEnabled: false,
@@ -240,6 +242,8 @@ describe("renderCommunicationMarkdownPreview", () => {
       details: "",
       doorsOpenTime: "",
       durationMinutes: 90,
+      exemptFromDonationsProcessing: false,
+      exemptFromRsvpProcessing: false,
       id: "22222222-2222-4222-8222-222222222222",
       isCanceled: false,
       isTicketingEnabled: true,
@@ -383,6 +387,8 @@ describe("renderCommunicationMarkdownPreview", () => {
       details: "",
       doorsOpenTime: "",
       durationMinutes: 90,
+      exemptFromDonationsProcessing: false,
+      exemptFromRsvpProcessing: false,
       id: "66666666-6666-4666-8666-666666666666",
       isCanceled: false,
       isTicketingEnabled: false,
@@ -479,6 +485,8 @@ describe("renderCommunicationMarkdownPreview", () => {
       details: "",
       doorsOpenTime: "",
       durationMinutes: 90,
+      exemptFromDonationsProcessing: false,
+      exemptFromRsvpProcessing: false,
       id: "66666666-6666-4666-8666-666666666666",
       isCanceled: false,
       isTicketingEnabled: false,
@@ -526,6 +534,25 @@ describe("renderCommunicationMarkdownPreview", () => {
     expect(html).toContain("First United Methodist Church - Sanctuary Main Floor, 100 Main St");
     expect(html).toContain(
       '<a href="https://www.google.com/maps/search/?api=1&amp;query=First%20United%20Methodist%20Church%20-%20Sanctuary%20Main%20Floor%2C%20100%20Main%20St" target="_blank" rel="noopener noreferrer">Google Maps</a>',
+    );
+  });
+
+  it("preserves line breaks in eventInternalDetails in standalone and list previews", () => {
+    const htmlList = renderCommunicationMarkdownPreview("- **Notes:** {eventInternalDetails}", {
+      "{eventInternalDetails}": "Arrive at 6:00 PM\nWear concert black\n\nPark in the east lot.",
+    });
+    expect(htmlList).toBe(
+      "<ul><li><strong>Notes:</strong> Arrive at 6:00 PM<br />Wear concert black<br /><br />Park in the east lot.</li></ul>",
+    );
+
+    const htmlStandalone = renderCommunicationMarkdownPreview(
+      "### Event details\n\n{eventInternalDetails}",
+      {
+        "{eventInternalDetails}": "Arrive at 6:00 PM\nWear concert black",
+      },
+    );
+    expect(htmlStandalone).toBe(
+      "<h5>Event details</h5><br /><p>Arrive at 6:00 PM</p><p>Wear concert black</p>",
     );
   });
 });
