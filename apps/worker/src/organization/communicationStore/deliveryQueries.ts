@@ -24,6 +24,10 @@ import {
   type DeliveryRow,
 } from "./contracts";
 import {
+  COMMUNICATION_MESSAGE_EVENT_ID_SQL,
+  createDeliverySubjectResolver,
+} from "./renderedSubject";
+import {
   eventCommunicationContext,
   identityMatches,
   parseDeliverySubject,
@@ -36,6 +40,7 @@ interface ProfileDeliveryRow {
   readonly attempts: number;
   readonly channel: "email" | "sms";
   readonly destination: string;
+  readonly eventId: string | null;
   readonly failureDetail: string;
   readonly lastAttemptAt: string | null;
   readonly messageId: string;
@@ -44,6 +49,7 @@ interface ProfileDeliveryRow {
   readonly providerStatus:
     "accepted" | "bounced" | "complained" | "deferred" | "delivered" | "failed" | "rejected" | null;
   readonly recipientName: string;
+  readonly renderedSubject: string | null;
   readonly status: "failed" | "processing" | "queued" | "sent" | "suppressed";
   readonly subject: string | null;
   readonly updatedAt: string;
@@ -58,9 +64,12 @@ export function listProfileDeliveriesFromStore(
   }
   const profileId = z.uuid().safeParse(input.profileId);
   if (!profileId.success) return Response.json({ code: "profile_not_found" }, { status: 404 });
+  const resolveSubject = createDeliverySubjectResolver(storage);
   const rows = storage.sql
     .exec<ProfileDeliveryRow>(
-      `SELECT d.id, d.message_id AS messageId, m.subject, d.recipient_name AS recipientName,
+      `SELECT d.id, d.message_id AS messageId, m.subject, d.rendered_subject AS renderedSubject,
+         ${COMMUNICATION_MESSAGE_EVENT_ID_SQL} AS eventId,
+         d.recipient_name AS recipientName,
          d.channel, d.destination, d.status, d.attempts,
          d.failure_detail AS failureDetail, d.last_attempt_at AS lastAttemptAt,
          d.provider_status AS providerStatus, d.provider_event_at AS providerEventAt,
@@ -73,21 +82,29 @@ export function listProfileDeliveriesFromStore(
       profileId.data,
     )
     .toArray()
-    .map((row) => ({
-      attempts: row.attempts,
-      channel: row.channel,
-      destination: row.destination,
-      failureDetail: row.failureDetail,
-      lastAttemptAt: row.lastAttemptAt ?? row.updatedAt,
-      messageId: row.messageId,
-      providerEventAt: row.providerEventAt,
-      providerReason: row.providerReason,
-      providerStatus: row.providerStatus,
-      recipientName: row.recipientName,
-      status: row.status,
-      subject: row.subject ?? "(no subject)",
-      updatedAt: row.updatedAt,
-    }));
+    .map((row) => {
+      const resolvedSubject = resolveSubject({
+        eventId: row.eventId,
+        recipientName: row.recipientName,
+        renderedSubject: row.renderedSubject,
+        subject: row.subject,
+      });
+      return {
+        attempts: row.attempts,
+        channel: row.channel,
+        destination: row.destination,
+        failureDetail: row.failureDetail,
+        lastAttemptAt: row.lastAttemptAt ?? row.updatedAt,
+        messageId: row.messageId,
+        providerEventAt: row.providerEventAt,
+        providerReason: row.providerReason,
+        providerStatus: row.providerStatus,
+        recipientName: row.recipientName,
+        status: row.status,
+        subject: resolvedSubject.length > 0 ? resolvedSubject : "(no subject)",
+        updatedAt: row.updatedAt,
+      };
+    });
   return Response.json({ deliveries: rows });
 }
 

@@ -133,6 +133,7 @@ interface MemberBulletinQueryResult {
   readonly contentMarkdown: string;
   readonly id: string;
   readonly recipientName: string;
+  readonly renderedSubject: string | null;
   readonly sentAt: string;
   readonly subject: string;
 }
@@ -153,6 +154,7 @@ export function listMemberBulletinsFromStore(
     .exec<MemberBulletinQueryResult>(
       `SELECT m.id, m.subject, m.content_markdown AS contentMarkdown,
          m.audience_json AS audienceJson, m.sent_at AS sentAt,
+         MAX(d.rendered_subject) AS renderedSubject,
          COALESCE(NULLIF(d.recipient_name, ''), p.display_name, '') AS recipientName
        FROM communication_messages m
        LEFT JOIN profiles p ON p.id = ?
@@ -193,7 +195,11 @@ export function listMemberBulletinsFromStore(
       // Ignore malformed audienceJson
     }
     const context = eventCommunicationContext(storage, eventId);
-    const templatedSubject = renderBulletinSubject(raw, context);
+    const persistedSubject = raw.renderedSubject?.trim();
+    const templatedSubject =
+      persistedSubject && persistedSubject.length > 0
+        ? persistedSubject
+        : renderBulletinSubject(raw, context);
     const contentWithLinks = renderBulletinContentWithLinks(
       storage,
       raw,

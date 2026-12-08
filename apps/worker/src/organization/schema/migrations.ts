@@ -2766,6 +2766,10 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
       "ALTER TABLE donations ADD COLUMN thank_you_notification_id TEXT REFERENCES payment_notifications(id)",
     ],
   },
+  {
+    version: 161,
+    statements: ["ALTER TABLE communication_deliveries ADD COLUMN rendered_subject TEXT"],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

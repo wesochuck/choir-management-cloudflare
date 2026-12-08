@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  COMMUNICATION_MESSAGE_EVENT_ID_SQL,
+  createDeliverySubjectResolver,
+} from "./communicationStore/renderedSubject";
 import { primaryRosterContactSql } from "./organizationStore/rosterContact";
 
 const RECENT_REHEARSALS_WINDOW_DAYS = 180;
@@ -450,23 +454,29 @@ function readEmailDeliveryTimeline(
       readonly [column: string]: SqlStorageValue;
       readonly createdBy: string | null;
       readonly destination: string;
+      readonly eventId: string | null;
       readonly failureDetail: string;
       readonly id: string;
       readonly isAutomatic: number;
       readonly occurredAt: string;
       readonly providerReason: string;
       readonly providerStatus: string | null;
+      readonly recipientName: string;
+      readonly renderedSubject: string | null;
       readonly status: string;
       readonly subject: string | null;
     }>(
       `SELECT d.id,
         d.status,
         d.destination,
+        d.recipient_name AS recipientName,
+        d.rendered_subject AS renderedSubject,
         d.failure_detail AS failureDetail,
         d.provider_status AS providerStatus,
         d.provider_reason AS providerReason,
         COALESCE(d.provider_event_at, d.last_attempt_at, d.updated_at) AS occurredAt,
         m.subject,
+        ${COMMUNICATION_MESSAGE_EVENT_ID_SQL} AS eventId,
         m.created_by AS createdBy,
         CASE
           WHEN m.automation_json IS NOT NULL OR m.created_by = 'system:scheduler' THEN 1
@@ -483,14 +493,19 @@ function readEmailDeliveryTimeline(
     )
     .toArray();
 
+  const resolveSubject = createDeliverySubjectResolver(storage);
+
   return rows.flatMap((row) => {
     const occurredAt = normalizeIsoTimestamp(row.occurredAt);
     if (!occurredAt) return [];
     const { label, reason } = formatEmailDeliveryStatus(row);
-    const trimmedSubject = row.subject?.trim();
-    const title = (
-      trimmedSubject && trimmedSubject.length > 0 ? trimmedSubject : "(no subject)"
-    ).slice(0, 500);
+    const resolvedSubject = resolveSubject({
+      eventId: row.eventId,
+      recipientName: row.recipientName,
+      renderedSubject: row.renderedSubject,
+      subject: row.subject,
+    });
+    const title = (resolvedSubject.length > 0 ? resolvedSubject : "(no subject)").slice(0, 500);
     const baseDetail = row.destination ? `${label} to ${row.destination}` : label;
     const detail = (reason ? `${baseDetail} · ${reason}` : baseDetail).slice(0, 1_000);
     const automatic = row.isAutomatic === 1;

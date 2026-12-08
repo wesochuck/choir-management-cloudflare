@@ -454,7 +454,7 @@ export async function deliverCommunicationJob(
     await recordCommunicationDeliveryResults(env, {
       jobId: job.jobId,
       organizationId: job.organizationId,
-      results: [{ deliveryId: delivery.id, ...result }],
+      results: [{ deliveryId: delivery.id, ...result, renderedSubject }],
     });
   }
   await stub.finishCommunicationDeliveryBatch({

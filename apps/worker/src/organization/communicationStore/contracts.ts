@@ -203,6 +203,7 @@ export const deliveryResultOperationSchema = z.object({
         deliveryId: z.uuid(),
         failureDetail: z.string().max(4_000),
         providerMessageId: z.string().max(500).nullable(),
+        renderedSubject: z.string().max(1_000).nullable().optional(),
         status: z.enum(["failed", "sent", "suppressed"]),
       }),
     )

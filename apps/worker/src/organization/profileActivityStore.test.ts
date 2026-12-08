@@ -274,4 +274,83 @@ describe("readProfileActivityFromStore", () => {
       db.close();
     }
   });
+
+  it("renders email activity titles from persisted rendered_subject or resolves legacy placeholders", () => {
+    const { adapter, db } = createMigratedStore();
+    const storage = adapter.storage;
+    try {
+      const profileId = "22222222-2222-4222-8222-222222222201";
+      const contactId = "22222222-2222-4222-8222-222222222202";
+      const activeEventId = "22222222-2222-4222-8222-222222222203";
+      const archivedEventId = "22222222-2222-4222-8222-222222222204";
+
+      storage.sql.exec(
+        `INSERT INTO setup_state (organization_id, organization_name, completed_steps, current_step, created_at, updated_at)
+         VALUES (?, 'Lancaster Men''s Chorus', '[]', 'welcome', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')
+         ON CONFLICT(organization_id) DO UPDATE SET organization_name = excluded.organization_name`,
+        DEFAULT_CONTACT_TEST_ORG_ID,
+      );
+      storage.sql.exec(
+        `INSERT INTO profiles (id, display_name, global_status, receive_all_communications, created_at, updated_at)
+         VALUES (?, 'Debbie Henderly', 'Active', 1, '2026-10-22T09:48:00.000Z', '2026-10-22T09:48:00.000Z')`,
+        profileId,
+      );
+      storage.sql.exec(
+        `INSERT INTO contacts (id, profile_id, first_name, last_name, display_name, email, created_at, updated_at)
+         VALUES (?, ?, 'Debbie', 'Henderly', 'Debbie Henderly', 'debbie@example.test', '2026-10-22T09:48:00.000Z', '2026-10-22T09:48:00.000Z')`,
+        contactId,
+        profileId,
+      );
+      storage.sql.exec(
+        `INSERT INTO events (id, title, type, starts_at, duration_minutes, is_archived, is_canceled, created_at, updated_at)
+         VALUES
+           (?, 'Advent Window Lighting (Renamed)', 'Performance', '2026-12-06T23:00:00.000Z', 60, 0, 0, '2026-10-01T00:00:00.000Z', '2026-10-01T00:00:00.000Z'),
+           (?, 'Winterfest Tree Lighting', 'Performance', '2026-12-03T23:00:00.000Z', 60, 1, 0, '2026-10-01T00:00:00.000Z', '2026-10-01T00:00:00.000Z')`,
+        activeEventId,
+        archivedEventId,
+      );
+      storage.sql.exec(
+        `INSERT INTO communication_messages
+          (id, channel, status, subject, content_markdown, audience_json, reach_json, created_by, created_at, updated_at, sent_at)
+         VALUES
+           ('msg-rendered', 'Email', 'Sent', 'Performance details for: {eventTitle}', 'Body', ?, '{}', 'user-admin', '2026-12-06T22:25:00.000Z', '2026-12-06T22:27:00.000Z', '2026-12-06T22:27:00.000Z'),
+           ('msg-legacy', 'Email', 'Sent', 'Performance details for: {eventTitle} ({organizationName}) - {recipientName}', 'Body', ?, '{}', 'user-admin', '2026-12-04T22:45:00.000Z', '2026-12-04T22:48:00.000Z', '2026-12-04T22:48:00.000Z')`,
+        JSON.stringify({ eventId: activeEventId }),
+        JSON.stringify({ eventId: archivedEventId }),
+      );
+      storage.sql.exec(
+        `INSERT INTO communication_deliveries
+          (id, message_id, profile_id, recipient_name, channel, destination, status, attempts, provider_status, provider_event_at, last_attempt_at, rendered_subject, created_at, updated_at)
+         VALUES
+           ('del-rendered', 'msg-rendered', ?, 'Debbie Henderly', 'email', 'debbie@example.test', 'sent', 1, 'delivered', '2026-12-06T22:27:00.000Z', '2026-12-06T22:26:00.000Z', 'Performance details for: Advent Window Lighting', '2026-12-06T22:26:00.000Z', '2026-12-06T22:27:00.000Z'),
+           ('del-legacy', 'msg-legacy', ?, 'Debbie Henderly', 'email', 'debbie@example.test', 'sent', 1, 'delivered', '2026-12-04T22:48:00.000Z', '2026-12-04T22:47:00.000Z', NULL, '2026-12-04T22:47:00.000Z', '2026-12-04T22:48:00.000Z')`,
+        profileId,
+        profileId,
+      );
+
+      const result = readProfileActivityFromStore(storage, {
+        nowIso: "2026-12-08T00:00:00.000Z",
+        organizationId: DEFAULT_CONTACT_TEST_ORG_ID,
+        profileId,
+      });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+
+      const emailEntries = result.data.timeline.filter((item) => item.kind === "email_delivery");
+      expect(emailEntries.map((entry) => ({ id: entry.id, title: entry.title }))).toEqual([
+        {
+          id: "email:del-rendered",
+          title: "Performance details for: Advent Window Lighting",
+        },
+        {
+          id: "email:del-legacy",
+          title:
+            "Performance details for: Winterfest Tree Lighting (Lancaster Men's Chorus) - Debbie Henderly",
+        },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
 });

@@ -3,6 +3,7 @@ import {
   communicationMessageResponseSchema,
   communicationMessagesResponseSchema,
   communicationReachResponseSchema,
+  organizationProfileActivityResponseSchema,
 } from "@choir/contracts";
 import { env, exports } from "cloudflare:workers";
 import {
@@ -658,5 +659,122 @@ describe("Organization communications delivery, idempotency, and cancellation", 
     });
     expect(updatedPref.status).toBe("subscribed");
     expect(updatedPref.source).toBe("email_delivered");
+  });
+
+  it("persists rendered_subject on delivery and displays rendered subjects in profile activity and deliveries logs", async () => {
+    const cookie = await signIn();
+    const copyAllProfileId = await createProfile(cookie, {
+      displayName: "Debbie Henderly",
+      email: "debbie@example.test",
+      receiveAllCommunications: true,
+      voicePart: "",
+    });
+    const stub = stores.get(stores.idFromName("organization-alpha"));
+    const eventId = "33333333-3333-4333-8333-333333333301";
+    await runInDurableObject<OrganizationStore, null>(stub, (_instance, state) => {
+      const now = new Date().toISOString();
+      state.storage.sql.exec(
+        `INSERT INTO events
+          (id, title, type, starts_at, duration_minutes, is_archived, is_canceled, created_at, updated_at)
+         VALUES (?, 'Advent Window Lighting', 'Performance', ?, 60, 0, 0, ?, ?)`,
+        eventId,
+        futureIsoDate({ days: 14 }),
+        now,
+        now,
+      );
+      return null;
+    });
+
+    const sendResponse = await write(
+      "alpha.localhost",
+      "/api/organization/communications/send",
+      cookie,
+      {
+        audience: {
+          eventId,
+          globalStatuses: ["Active"],
+          profileIds: [],
+          rsvp: "All",
+          targetAudiences: ["Members"],
+          voiceParts: [],
+        },
+        channel: "Email",
+        contentMarkdown: "Hello {recipientName}, performance details for {eventTitle}.",
+        subject: "Performance details for: {eventTitle}",
+      },
+    );
+    expect(sendResponse.status).toBe(202);
+    const message = communicationMessageResponseSchema.parse(await sendResponse.json());
+
+    const job = await runInDurableObject<OrganizationStore, DeliveryJob>(
+      stub,
+      (_instance, state) => {
+        const row = state.storage.sql
+          .exec<{
+            readonly idempotencyKey: string;
+            readonly jobId: string;
+            readonly kind: DeliveryJob["kind"];
+          }>(
+            `SELECT job_id AS jobId, idempotency_key AS idempotencyKey, kind
+             FROM scheduled_job_outbox WHERE idempotency_key = ? LIMIT 1`,
+            `communication:${message.id}:initial`,
+          )
+          .one();
+        return {
+          attempt: 1,
+          idempotencyKey: row.idempotencyKey,
+          jobId: row.jobId,
+          kind: row.kind,
+          organizationId: "organization-alpha",
+          version: 1,
+        };
+      },
+    );
+    const batch = createMessageBatch("choir-management-jobs-local", [
+      { attempts: 1, body: job, id: "rendered-subject-job", timestamp: new Date() },
+    ]);
+    await processDeliveryBatch(batch, {
+      EXTERNAL_EFFECTS_MODE: "fake",
+      ORGANIZATION_FILES: organizationFiles,
+      ORGANIZATION_STORE: stores,
+      PRODUCT_BASE_DOMAIN: env.PRODUCT_BASE_DOMAIN,
+      SIGNED_LINK_SECRET: env.SIGNED_LINK_SECRET,
+    });
+
+    const storedSubject = await runInDurableObject<OrganizationStore, string | null>(
+      stub,
+      (_instance, state) =>
+        state.storage.sql
+          .exec<{ readonly renderedSubject: string | null }>(
+            `SELECT rendered_subject AS renderedSubject
+             FROM communication_deliveries
+             WHERE message_id = ? AND profile_id = ? LIMIT 1`,
+            message.id,
+            copyAllProfileId,
+          )
+          .one().renderedSubject,
+    );
+    expect(storedSubject).toBe("Performance details for: Advent Window Lighting");
+
+    const activityRes = await exports.default.fetch(
+      api("alpha.localhost", `/api/organization/profiles/${copyAllProfileId}/activity`, cookie),
+    );
+    expect(activityRes.status).toBe(200);
+    const activity = organizationProfileActivityResponseSchema.parse(await activityRes.json());
+    const emailEntry = activity.timeline.find((entry) => entry.kind === "email_delivery");
+    expect(emailEntry?.title).toBe("Performance details for: Advent Window Lighting");
+
+    const deliveriesRes = await exports.default.fetch(
+      api("alpha.localhost", `/api/organization/profiles/${copyAllProfileId}/deliveries`, cookie),
+    );
+    expect(deliveriesRes.status).toBe(200);
+    const deliveriesBody = z
+      .object({
+        deliveries: z.array(z.object({ messageId: z.string(), subject: z.string() })),
+      })
+      .parse(await deliveriesRes.json());
+    expect(deliveriesBody.deliveries.find((d) => d.messageId === message.id)?.subject).toBe(
+      "Performance details for: Advent Window Lighting",
+    );
   });
 });

@@ -562,6 +562,48 @@ const populatedUpgrades = [
       });
     },
   },
+  {
+    version: 161,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      const now = "2026-12-06T22:27:00.000Z";
+      sql.exec(
+        `INSERT INTO communication_messages
+          (id, channel, status, subject, content_markdown, audience_json, reach_json, created_by, created_at, updated_at, sent_at)
+         VALUES
+           ('11111111-1111-4111-8111-111111111610', 'Email', 'Sent', 'Performance details for: {eventTitle}', 'Body', '{}', '{}', 'user-admin', ?, ?, ?)`,
+        now,
+        now,
+        now,
+      );
+      sql.exec(
+        `INSERT INTO communication_deliveries
+          (id, message_id, profile_id, recipient_name, channel, destination, status, attempts, created_at, updated_at)
+         VALUES
+           ('11111111-1111-4111-8111-111111111611', '11111111-1111-4111-8111-111111111610', '11111111-1111-4111-8111-111111111612', 'Debbie Henderly', 'email', 'debbie@example.test', 'sent', 1, ?, ?)`,
+        now,
+        now,
+      );
+
+      upgrade();
+
+      const legacy = sql
+        .exec<{ readonly renderedSubject: string | null }>(
+          "SELECT rendered_subject AS renderedSubject FROM communication_deliveries WHERE id = '11111111-1111-4111-8111-111111111611'",
+        )
+        .one();
+      expect(legacy.renderedSubject).toBeNull();
+
+      sql.exec(
+        "UPDATE communication_deliveries SET rendered_subject = 'Performance details for: Advent Window Lighting' WHERE id = '11111111-1111-4111-8111-111111111611'",
+      );
+      const updated = sql
+        .exec<{ readonly renderedSubject: string | null }>(
+          "SELECT rendered_subject AS renderedSubject FROM communication_deliveries WHERE id = '11111111-1111-4111-8111-111111111611'",
+        )
+        .one();
+      expect(updated.renderedSubject).toBe("Performance details for: Advent Window Lighting");
+    },
+  },
 ];
 
 afterEach(async () => {

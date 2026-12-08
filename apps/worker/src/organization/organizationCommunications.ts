@@ -853,6 +853,7 @@ export async function recordCommunicationDeliveryResults(
       readonly deliveryId: string;
       readonly failureDetail: string;
       readonly providerMessageId: string | null;
+      readonly renderedSubject?: string | null;
       readonly status: "failed" | "sent" | "suppressed";
     }[];
   },

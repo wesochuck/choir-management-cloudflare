@@ -462,6 +462,7 @@ export function recordDeliveryResults(
              WHEN ? = 'sent' AND ? IS NOT NULL AND provider_status IS NULL THEN 'accepted'
              ELSE provider_status END,
            failure_detail = ?,
+           rendered_subject = COALESCE(?, rendered_subject),
            last_attempt_at = ?, updated_at = ?
          WHERE id = ? AND message_id = ? AND status IN ('queued', 'processing')
            AND (delivery_job_id = ? OR delivery_job_id IS NULL)`,
@@ -470,6 +471,7 @@ export function recordDeliveryResults(
         result.status,
         result.providerMessageId,
         result.failureDetail,
+        result.renderedSubject ?? null,
         now,
         now,
         result.deliveryId,
