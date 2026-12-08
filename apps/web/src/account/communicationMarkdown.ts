@@ -268,7 +268,17 @@ export function communicationPreviewValues(
     "{checkoutSummary}": "2 tickets for Example Performance",
     "{returnUrl}": "https://example.invalid/checkout/return",
     "{donationAmount}": "$50.00",
+    "{donationDate}": "December 7, 2026",
+    "{donationDetails}": "- **Giving level:** Supporter\n- **Tribute:** In honor of Alex Donor",
     "{donationLevel}": "Supporter",
+    "{organizationEin}": "12-3456789",
+    "{paymentMethod}": "Online (Stripe)",
+    "{personalNote}": "Thank you for joining us at the concert!",
+    "{taxAcknowledgment}":
+      "**Tax-deductible acknowledgment**\n\n- **Organization:** Example Choir\n- **Tax ID (EIN):** 12-3456789\n\nNo goods or services were provided in exchange for this contribution.",
+    "{taxAcknowledgmentStatement}":
+      "No goods or services were provided in exchange for this contribution.",
+    "{tributeDetails}": "In honor of Alex Donor",
     "{organizationName}": organizationName,
     "{organizationLogo}": organizationName,
     "{eventTitle}": eventTitle,
