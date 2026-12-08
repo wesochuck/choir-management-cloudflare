@@ -617,14 +617,29 @@ async function assertModuleSettingsLayout(page: Page, path: string, width: numbe
   }
 }
 
-async function assertBreakpointSpecificLayout(
-  page: Page,
-  path: string,
-  width: number,
-): Promise<void> {
-  await assertOrganizationSettingsLayout(page, path, width);
-  await assertModuleSettingsLayout(page, path, width);
-  if (path === "/admin/events" && width <= 768) {
+async function assertEventsLayout(page: Page, width: number): Promise<void> {
+  if (width > 640) {
+    const actionRows = await page
+      .locator(".data-table td.data-table__cell--actions > .table-actions")
+      .evaluateAll((containers) =>
+        containers.map((container) => {
+          const tops = [...container.querySelectorAll("a, button")].map((control) =>
+            Math.round(control.getBoundingClientRect().top),
+          );
+          const minTop = Math.min(...tops);
+          const maxTop = Math.max(...tops);
+          return { count: tops.length, spread: maxTop - minTop };
+        }),
+      );
+    expect(actionRows.length).toBeGreaterThan(0);
+    for (const row of actionRows) {
+      expect(row.count).toBeGreaterThan(0);
+      expect(row.spread, `Events table actions wrapped at ${String(width)}px`).toBeLessThanOrEqual(
+        2,
+      );
+    }
+  }
+  if (width <= 768) {
     const searchFieldSize = await page
       .locator(".event-manager-search .search-field")
       .evaluate((label) => ({
@@ -632,6 +647,18 @@ async function assertBreakpointSpecificLayout(
         labelHeight: label.getBoundingClientRect().height,
       }));
     expect(searchFieldSize.labelHeight).toBeLessThanOrEqual(searchFieldSize.inputHeight + 1);
+  }
+}
+
+async function assertBreakpointSpecificLayout(
+  page: Page,
+  path: string,
+  width: number,
+): Promise<void> {
+  await assertOrganizationSettingsLayout(page, path, width);
+  await assertModuleSettingsLayout(page, path, width);
+  if (path === "/admin/events") {
+    await assertEventsLayout(page, width);
   }
   if (path === "/admin/seasons") {
     await assertSeasonsLayout(page, width);

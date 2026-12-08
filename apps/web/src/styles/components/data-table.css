@@ -96,6 +96,10 @@
     margin-left: auto;
   }
 
+  .data-table td.data-table__cell--actions > .table-actions {
+    flex-wrap: nowrap;
+  }
+
   .data-table td.data-table__cell--actions .text-button {
     display: inline-flex;
     min-height: 2.3rem;
@@ -105,6 +109,13 @@
     border: 1px solid var(--color-primary);
     border-radius: var(--radius-control);
     text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .data-table td.data-table__cell--actions .table-actions__overflow,
+  .data-table-card__field--actions .table-actions__overflow {
+    min-width: 2.3rem;
+    padding-inline: var(--spacing-xs);
   }
 
   .data-table td.data-table__cell--actions .text-button--danger {
