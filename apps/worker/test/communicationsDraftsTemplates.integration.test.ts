@@ -136,6 +136,7 @@ describe("Organization communications drafts and templates", () => {
       "Bundle Ticket Confirmation",
       "Bundle Ticket Refund Confirmation",
       "Donation Payment Receipt",
+      "Donation Thank-You",
       "Dues Payment Notice",
       "Dues Payment Receipt",
       "Event RSVP Follow-up",
@@ -166,6 +167,7 @@ describe("Organization communications drafts and templates", () => {
       "Bundle Ticket Confirmation",
       "Bundle Ticket Refund Confirmation",
       "Donation Payment Receipt",
+      "Donation Thank-You",
       "Dues Payment Notice",
       "Dues Payment Receipt",
       "Event RSVP Follow-up",
@@ -185,7 +187,7 @@ describe("Organization communications drafts and templates", () => {
     const systemEmailTemplates = templates.templates.filter(
       ({ channel, isSystem }) => isSystem && channel === "Email",
     );
-    expect(systemEmailTemplates).toHaveLength(21);
+    expect(systemEmailTemplates).toHaveLength(22);
     for (const systemTemplate of systemEmailTemplates) {
       expect(systemTemplate.contentMarkdown, systemTemplate.title).toMatch(/^## |\n## /);
       expect(systemTemplate.subject, systemTemplate.title).not.toMatch(/^[A-Z\s!]+:/);
