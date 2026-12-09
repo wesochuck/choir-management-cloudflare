@@ -138,10 +138,10 @@ test("seat-shaped zoom tapers on both sides without moving rows or blocking seat
   await expect(page.getByRole("heading", { name: "Performance seating" })).toBeVisible();
   await setAppTheme(page, "light");
   const seat = page.locator('[data-seat-key="1-4"]');
+  await page.keyboard.press("Tab");
   await seat.scrollIntoViewIfNeeded();
   const normal = await seat.boundingBox();
   if (!normal) throw new Error("Missing seat bounds");
-  await page.keyboard.press("Tab");
   await seat.focus();
   await expect(seat).toHaveAttribute("data-magnified", "true");
   await expect(page.locator("[data-magnified-neighbor]")).toHaveCount(2);
