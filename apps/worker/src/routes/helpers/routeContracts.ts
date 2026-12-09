@@ -14,7 +14,10 @@ import { authorizePlatformAdministratorSession } from "../../auth/platformAdmini
 import { getPlatformOrganizationContext } from "../../auth/platformElevation";
 import type { Env } from "../../env";
 import { validateStartupConfig } from "../../env";
-import { authorizeOrganizationMember } from "../../tenancy/authorizeOrganization";
+import {
+  authorizeOrganizationMember,
+  type OrganizationAuthorizationScope,
+} from "../../tenancy/authorizeOrganization";
 import { organizationExportKey } from "../../organization/exportStore";
 import { invokeOrganizationRpc, organizationStoreStub } from "../../organization/rpc/client";
 
@@ -357,6 +360,9 @@ export type CalendarAuthorization =
       readonly email: string;
       readonly sessionId?: string | undefined;
       readonly userId: string;
+      readonly boxOffice?: boolean | undefined;
+      readonly boxOfficeOnly?: boolean | undefined;
+      readonly websiteEditor?: boolean | undefined;
       readonly websiteOnly?: boolean | undefined;
     }
   | {
@@ -439,10 +445,24 @@ export function auditionSettingsStoreMessage(code: string, status: number): stri
   return "The audition settings were rejected. Check the target Performance and time slots.";
 }
 
+function optionalAuthorizationFlags(
+  value: Pick<
+    Extract<CalendarAuthorization, { readonly ok: true }>,
+    "boxOffice" | "boxOfficeOnly" | "websiteEditor" | "websiteOnly"
+  >,
+) {
+  return {
+    ...(value.boxOffice ? { boxOffice: true } : {}),
+    ...(value.boxOfficeOnly ? { boxOfficeOnly: true } : {}),
+    ...(value.websiteEditor ? { websiteEditor: true } : {}),
+    ...(value.websiteOnly ? { websiteOnly: true } : {}),
+  };
+}
+
 export async function authorizeCalendarRoute(
   context: Context<WorkerHonoEnvironment>,
   managerOnly: boolean,
-  scope?: "shell" | "website",
+  scope?: OrganizationAuthorizationScope,
 ): Promise<CalendarAuthorization> {
   validateStartupConfig(context.env);
   const requestUrl = new URL(context.req.url);
@@ -493,7 +513,7 @@ export async function authorizeCalendarRoute(
     role: authorization.value.role,
     sessionId: session?.session.id,
     userId: authorization.value.userId,
-    ...(authorization.value.websiteOnly ? { websiteOnly: true } : {}),
+    ...optionalAuthorizationFlags(authorization.value),
   };
 }
 

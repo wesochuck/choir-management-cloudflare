@@ -27,7 +27,7 @@ import { isActiveFinancialAlertRecipient } from "./helpers/financialAlertAccess"
 
 export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   router.get("/api/organization/tickets/orders", async (context) => {
-    const authorization = await authorizeCalendarRoute(context, true);
+    const authorization = await authorizeCalendarRoute(context, false, "box_office");
     if (!authorization.ok) {
       return context.json(
         { ...authorization, requestId: context.get("requestId") },
@@ -314,21 +314,21 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   });
 
   router.get("/api/organization/tickets/will-call", async (context) => {
-    const authorization = await authorizeCalendarRoute(context, false);
+    const authorization = await authorizeCalendarRoute(context, false, "member_or_box_office");
     if (!authorization.ok) {
       return context.json(
         { ...authorization, requestId: context.get("requestId") },
         authorization.status,
       );
     }
-    if (authorization.role === "member") {
+    if (authorization.role === "member" && !authorization.boxOffice) {
       try {
         if (!(await isActiveFinancialAlertRecipient(context, authorization))) {
           return context.json(
             {
               code: "forbidden",
               message:
-                "Only ticket managers and active financial alert recipients may download ticket lists.",
+                "Only ticket managers, Box Office staff, and active financial alert recipients may download ticket lists.",
               requestId: context.get("requestId"),
             } satisfies ProblemDetails,
             403,
@@ -384,7 +384,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   });
 
   router.post("/api/organization/tickets/scan", async (context) => {
-    const authorization = await authorizeCalendarRoute(context, true);
+    const authorization = await authorizeCalendarRoute(context, false, "box_office");
     if (!authorization.ok) {
       return context.json(
         { ...authorization, requestId: context.get("requestId") },

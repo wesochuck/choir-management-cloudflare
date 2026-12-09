@@ -12,6 +12,7 @@ import {
   listOrganizationInvitations,
   listOrganizationMemberships,
   listOrganizationProfiles,
+  updateOrganizationBoxOfficeAccess,
   updateOrganizationMemberRole,
   updateOrganizationWebsiteAccess,
 } from "../../../api";
@@ -31,6 +32,7 @@ vi.mock("../../../api", async (importOriginal) => {
     listOrganizationInvitations: vi.fn(),
     listOrganizationMemberships: vi.fn(),
     listOrganizationProfiles: vi.fn(),
+    updateOrganizationBoxOfficeAccess: vi.fn(),
     updateOrganizationMemberRole: vi.fn(),
     updateOrganizationWebsiteAccess: vi.fn(),
   };
@@ -291,5 +293,41 @@ describe("TeamAccessPanel", () => {
     );
     expect(createOrganizationProfile).toHaveBeenCalled();
     expect(linkOrganizationMembershipProfile).toHaveBeenCalledWith("mem-admin", ALEX_PROFILE_ID);
+  });
+
+  it("filters Box Office accounts and toggles Box Office access for an existing member", async () => {
+    const user = userEvent.setup();
+    vi.mocked(listOrganizationMemberships).mockResolvedValue({
+      memberships: [
+        ...MOCK_MEMBERSHIPS,
+        {
+          boxOffice: true,
+          boxOfficeOnly: true,
+          email: "boxoffice@example.test",
+          id: "mem-box-only",
+          name: "Bea BoxOffice",
+          profileId: null,
+          role: "member" as const,
+          userId: "user-box-only",
+        },
+      ],
+      requestId: "req-mem-bo",
+      truncated: false,
+    });
+    vi.mocked(updateOrganizationBoxOfficeAccess).mockResolvedValue(undefined);
+
+    renderWithQueryClient(<TeamAccessPanel actorRole="owner" enabled={true} />);
+    const table = await screen.findByRole("table");
+    expect(within(table).getByText("Bea BoxOffice")).toBeInTheDocument();
+    expect(within(table).getByText("Box Office-only")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Filter by access level"), "boxOffice");
+    expect(within(table).getByText("Bea BoxOffice")).toBeInTheDocument();
+    expect(within(table).queryByText("Olivia Owner")).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Filter by access level"), "all");
+    await user.click(within(table).getByRole("button", { name: "Actions for Regular Singer" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Grant box office access" }));
+    expect(updateOrganizationBoxOfficeAccess).toHaveBeenCalledWith("mem-singer", true);
   });
 });

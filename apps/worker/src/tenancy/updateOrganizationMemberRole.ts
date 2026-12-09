@@ -6,7 +6,7 @@ import type { Env } from "../env";
 interface MemberRow {
   readonly id: string;
   readonly profileId: string | null;
-  readonly role: "admin" | "member" | "owner";
+  readonly role: "admin" | "box_office" | "member" | "owner" | "website_editor";
   readonly userId: string;
 }
 
@@ -25,6 +25,10 @@ export interface UpdateOrganizationMemberRoleOutput {
   readonly organizationId: string;
   readonly previousRole: OrganizationInvitationRole;
   readonly role: OrganizationInvitationRole;
+}
+
+function isEditableDbRole(role: MemberRow["role"]): role is "admin" | "member" | "owner" {
+  return role === "admin" || role === "member" || role === "owner";
 }
 
 function normalizeDbRole(dbRole: "admin" | "member" | "owner"): OrganizationInvitationRole {
@@ -147,7 +151,7 @@ export async function updateOrganizationMemberRole(
     .bind(input.membershipId, input.organizationId)
     .first<MemberRow>();
 
-  if (!target) {
+  if (!target || !isEditableDbRole(target.role)) {
     return failure("not_found", "The Organization Membership was not found.");
   }
 

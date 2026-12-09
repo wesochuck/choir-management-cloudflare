@@ -181,4 +181,46 @@ describe("Help linkResolver, contextMatcher & terminology", () => {
     const memberResults = searchHelpArticles(helpArticleIndex, "platform", memberViewer);
     expect(memberResults.some((article) => article.slug === "platform-administration")).toBe(false);
   });
+
+  it("matches box-office help on ticketing routes and resolves Box Office action links", () => {
+    const boxOfficeViewer: HelpViewerContext = {
+      audiences: new Set(["account", "box-office"]),
+      isPlatformReadOnly: false,
+      modules: [{ enabled: true, id: "ticketing", label: "Ticketing" }],
+      performerLabel: "Singer",
+      rosterStructure: "sections_with_parts",
+    };
+    const willCallMatches = matchContextualHelpArticles(
+      helpArticleIndex,
+      { pathname: "/admin/tickets", search: "" },
+      boxOfficeViewer,
+    );
+    expect(willCallMatches[0]?.slug).toBe("box-office-check-in");
+    expect(willCallMatches.some((article) => article.slug === "ticketing-donations-dues")).toBe(
+      false,
+    );
+
+    const scannerMatches = matchContextualHelpArticles(
+      helpArticleIndex,
+      { pathname: "/admin/tickets/scan", search: "" },
+      boxOfficeViewer,
+    );
+    expect(scannerMatches[0]?.slug).toBe("box-office-check-in");
+
+    expect(
+      resolveHelpLink("Ticketing", { kind: "feature", featureId: "ticketing" }, boxOfficeViewer),
+    ).toMatchObject({ href: "/admin/tickets", status: "available" });
+    expect(
+      resolveHelpLink(
+        "Open Ticket Scanner",
+        {
+          audience: ["admin", "owner", "box-office"],
+          href: "/admin/tickets/scan",
+          kind: "route",
+          requiredModule: "ticketing",
+        },
+        boxOfficeViewer,
+      ),
+    ).toMatchObject({ href: "/admin/tickets/scan", status: "available" });
+  });
 });

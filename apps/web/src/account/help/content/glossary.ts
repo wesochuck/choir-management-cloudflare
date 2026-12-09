@@ -46,6 +46,18 @@ export const glossaryTerms: readonly GlossaryTerm[] = [
     ],
   },
   {
+    id: "box-office",
+    term: "Box Office",
+    category: "finance",
+    audiences: ["box-office", "admin", "owner"],
+    definition:
+      "Organization-scoped access to show-day ticketing operations: viewing the live Concert Will Call checklist and performance sales summary, downloading Will-Call CSV door lists, resending ticket confirmations, and scanning ticket QR codes at the door. Can be granted to an existing Organization Member or invited as a standalone box-office-only account.",
+    relatedArticleSlugs: ["box-office-check-in", "ticketing-donations-dues"],
+    relatedLinks: [
+      { label: "Concert Will Call", target: { kind: "feature", featureId: "ticketing" } },
+    ],
+  },
+  {
     id: "first-run-setup",
     term: "First-Run Setup",
     category: "getting-started",

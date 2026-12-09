@@ -89,6 +89,7 @@ export interface ProfileEditorDialogProps {
   /** Notified when the Performance RSVPs tab changes an RSVP (issue #137). */
   readonly onRsvpChanged?: ((eventId: string) => void) | undefined;
   readonly onResolveDuplicate?: (() => void) | undefined;
+  readonly onToggleBoxOfficeAccess?: (() => void) | undefined;
   readonly onToggleWebsiteAccess?: (() => void) | undefined;
   readonly open: boolean;
   readonly pendingInvitation?: OrganizationInvitationSummary | null | undefined;

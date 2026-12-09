@@ -234,6 +234,7 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       "access",
       "roles",
       "website editor",
+      "box office",
       "profile linking",
       "contacts",
       "lists",
@@ -431,6 +432,7 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       "recognition",
       "dues",
       "seasons",
+      "box office",
     ],
     quickLinks: [
       {
@@ -440,6 +442,45 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       { label: "Ticketing", target: { kind: "feature", featureId: "ticketing" } },
       { label: "Donations", target: { kind: "feature", featureId: "donations" } },
       { label: "Seasons & Dues", target: { kind: "feature", featureId: "seasons-dues" } },
+    ],
+  },
+  {
+    slug: "box-office-check-in",
+    title: "Box Office & Show-Day Ticket Check-In",
+    summary:
+      "Monitor live incoming ticket orders on Concert Will Call, download will-call lists, resend confirmations, and scan ticket QR codes at the door.",
+    category: "finance",
+    audiences: ["box-office", "admin", "owner"],
+    requiredModule: "ticketing",
+    routePatterns: [
+      { pathname: "/admin/tickets", prefix: true },
+      { pathname: "/admin/ticketing", prefix: true },
+    ],
+    keywords: [
+      "box office",
+      "will call",
+      "will-call",
+      "incoming tickets",
+      "show day",
+      "check-in",
+      "door",
+      "ticket scanner",
+      "qr code",
+      "resend confirmation",
+      "csv",
+      "live refresh",
+    ],
+    quickLinks: [
+      { label: "Open Concert Will Call", target: { kind: "feature", featureId: "ticketing" } },
+      {
+        label: "Open Ticket Scanner",
+        target: {
+          kind: "route",
+          href: "/admin/tickets/scan",
+          requiredModule: "ticketing",
+          audience: ["admin", "owner", "box-office"],
+        },
+      },
     ],
   },
   {
@@ -482,6 +523,7 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       "access",
       "roles",
       "website editor",
+      "box office",
       "timezone",
       "address",
       "compliance",

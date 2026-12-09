@@ -36,7 +36,7 @@ interface AdministratorRecoveryIdentity {
   readonly createdUser: boolean;
   readonly email: string;
   readonly membershipId: string;
-  readonly previousRole: "admin" | "member" | "owner" | "website_editor" | null;
+  readonly previousRole: "admin" | "box_office" | "member" | "owner" | "website_editor" | null;
   readonly userId: string;
 }
 

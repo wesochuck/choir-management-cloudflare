@@ -23,6 +23,9 @@ function audienceLabel(audiences: readonly HelpAudience[]): string {
   if (audiences.includes("website-editor") && !audiences.includes("member")) {
     return "Website Editor";
   }
+  if (audiences.includes("box-office") && !audiences.includes("member")) {
+    return "Box Office";
+  }
   if (audiences.includes("admin") || audiences.includes("owner")) {
     return "Organization Administrator";
   }
@@ -63,9 +66,11 @@ function resolveFeatureLink(
   const requiredAudiences: readonly HelpAudience[] =
     feature.id === "public-website"
       ? ["admin", "owner", "website-editor"]
-      : feature.palette?.ownerOnly
-        ? ["owner"]
-        : ["admin", "owner"];
+      : feature.id === "ticketing"
+        ? ["admin", "owner", "box-office"]
+        : feature.palette?.ownerOnly
+          ? ["owner"]
+          : ["admin", "owner"];
 
   if (viewer.isPlatformReadOnly && feature.href !== "/admin") {
     return {

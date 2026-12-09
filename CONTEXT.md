@@ -68,6 +68,14 @@ Organization-scoped access to edit and publish the public website and manage its
 An existing Organization Member can hold this grant alongside their member access. A website-only
 invitation creates a Membership dedicated to website editing, independent of the roster.
 
+## Box Office
+
+Organization-scoped access to show-day ticketing operations: viewing the live Concert Will Call
+checklist and performance sales summary, downloading Will-Call CSV lists, resending ticket
+confirmation emails, and scanning ticket QR codes at the door. An existing Organization Member can
+hold this grant alongside their member access. A box-office-only invitation creates a Membership
+dedicated to Box Office operations, independent of the roster.
+
 ## Organization Member Dashboard
 
 The member-facing home for an Organization Membership, combining the next relevant events with

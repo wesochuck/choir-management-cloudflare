@@ -28,7 +28,7 @@ export function UnlinkedMembershipsPanel({ memberships, profiles }: UnlinkedMemb
   const [message, setMessage] = useState<string | null>(null);
 
   const unlinkedMemberships = useMemo(
-    () => memberships.filter((m) => !m.websiteOnly && !m.profileId),
+    () => memberships.filter((m) => !m.websiteOnly && !m.boxOfficeOnly && !m.profileId),
     [memberships],
   );
 

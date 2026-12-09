@@ -24,6 +24,7 @@ export interface ProfileInfoPanelProps {
   readonly onPhotoChanged?: ((fileId: string | null) => void) | undefined;
   readonly onPhotoPendingChange: (pending: boolean) => void;
   readonly onRegisterPhotoSave?: ((saveFn: (() => Promise<boolean>) | null) => void) | undefined;
+  readonly onToggleBoxOfficeAccess?: (() => void) | undefined;
   readonly onToggleWebsiteAccess?: (() => void) | undefined;
   readonly partLabel: string;
   readonly pendingInvitation?: OrganizationInvitationSummary | null | undefined;
@@ -53,6 +54,7 @@ export function ProfileInfoPanel({
   onPhotoChanged,
   onPhotoPendingChange,
   onRegisterPhotoSave,
+  onToggleBoxOfficeAccess,
   onToggleWebsiteAccess,
   partLabel,
   pendingInvitation,
@@ -134,6 +136,7 @@ export function ProfileInfoPanel({
           onChangeRole={onChangeRole}
           onInviteProfile={onInviteProfile}
           onLinkExistingLogin={onLinkExistingLogin}
+          onToggleBoxOfficeAccess={onToggleBoxOfficeAccess}
           onToggleWebsiteAccess={onToggleWebsiteAccess}
           pendingInvitation={pendingInvitation}
           resettingProfileId={resettingProfileId}
@@ -367,6 +370,7 @@ function buildLinkedAccountButtons(
     | "linkedMembership"
     | "linkedProfileEmail"
     | "onChangeRole"
+    | "onToggleBoxOfficeAccess"
     | "onToggleWebsiteAccess"
     | "resettingProfileId"
     | "sendPasswordReset"
@@ -403,6 +407,17 @@ function buildLinkedAccountButtons(
         ? "Remove website access"
         : "Grant website access",
       onClick: props.onToggleWebsiteAccess,
+    });
+  }
+  if (props.linkedMembership?.role === "member" && props.onToggleBoxOfficeAccess) {
+    buttons.push({
+      className: "button button--secondary button--small",
+      disabled: props.busy,
+      id: "box-office-access",
+      label: props.linkedMembership.boxOffice
+        ? "Remove box office access"
+        : "Grant box office access",
+      onClick: props.onToggleBoxOfficeAccess,
     });
   }
   return buttons;
@@ -463,6 +478,7 @@ function ProfileAccountActions(
     | "onChangeRole"
     | "onInviteProfile"
     | "onLinkExistingLogin"
+    | "onToggleBoxOfficeAccess"
     | "onToggleWebsiteAccess"
     | "pendingInvitation"
     | "resettingProfileId"

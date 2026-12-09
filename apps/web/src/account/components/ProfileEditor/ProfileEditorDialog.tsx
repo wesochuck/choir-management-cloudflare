@@ -80,6 +80,7 @@ export function ProfileEditorDialog({
   onResolveDuplicate,
   onRestore,
   onRsvpChanged,
+  onToggleBoxOfficeAccess,
   onToggleWebsiteAccess,
   open,
   pendingInvitation,
@@ -275,6 +276,7 @@ export function ProfileEditorDialog({
                   onPhotoChanged={handlePhotoChanged}
                   onPhotoPendingChange={handlePhotoPendingChange}
                   onRegisterPhotoSave={onRegisterPhotoSave}
+                  onToggleBoxOfficeAccess={onToggleBoxOfficeAccess}
                   onToggleWebsiteAccess={onToggleWebsiteAccess}
                   partLabel={partLabel}
                   pendingInvitation={pendingInvitation}

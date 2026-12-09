@@ -98,7 +98,7 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
   },
   {
     ...meta("ticketing-donations-dues"),
-    relatedSlugs: ["settings-audit-export", "member-dues"],
+    relatedSlugs: ["box-office-check-in", "settings-audit-export", "member-dues"],
     glossaryTermIds: [
       "connected-payment-account",
       "payment-activation",
@@ -191,11 +191,83 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
               kind: "route",
               href: "/admin/tickets/scan",
               requiredModule: "ticketing",
-              audience: ["admin", "owner"],
+              audience: ["admin", "owner", "box-office"],
             },
           },
           { label: "Donations", target: { kind: "feature", featureId: "donations" } },
           { label: "Seasons & Dues", target: { kind: "feature", featureId: "seasons-dues" } },
+        ],
+      },
+    ],
+  },
+  {
+    ...meta("box-office-check-in"),
+    relatedSlugs: ["ticketing-donations-dues", "settings-audit-export"],
+    glossaryTermIds: ["box-office", "organization"],
+    sections: [
+      {
+        id: "box-office-will-call",
+        heading: "Monitoring live incoming tickets on Concert Will Call",
+        body: [
+          "The **Concert Will Call** screen automatically selects today's or the next ticketed performance and refreshes incoming orders every 5 seconds while you are not typing a search query. Use **Refresh status** (or **Refresh** on mobile) to pull an immediate update, filter by **Single-concert only** or **Bundle sales only**, toggle **Show refunded and expired**, and search by buyer or gift recipient name or email.",
+          "With [[Box Office]] access, you can review ticket counts, capacity, and performance revenue totals, download the **Download will-call CSV** door list, and select **Resend** on any paid order to resend a buyer's ticket confirmation email.",
+        ],
+        steps: [
+          {
+            title: "Select the performance",
+            detail:
+              "Confirm the performance in **Select performance** (it defaults to today's or the next upcoming ticketed concert).",
+          },
+          {
+            title: "Verify incoming buyers",
+            detail:
+              "Watch the live will-call table for new paid orders, or search by buyer or gift recipient name to check ticket quantity and payment status.",
+          },
+          {
+            title: "Export or resend if needed",
+            detail:
+              "Choose **Download will-call CSV** for a printable door list, or click **Resend** on a paid order if a patron cannot find their confirmation email.",
+          },
+        ],
+        callout: {
+          tone: "info",
+          title: "What stays Administrator-only",
+          body: "Refunding orders, creating or editing season bundles and discount codes, editing performance ticket settings, and changing confirmation wording require Organization Administrator or Owner access.",
+        },
+        actionLinks: [
+          { label: "Open Concert Will Call", target: { kind: "feature", featureId: "ticketing" } },
+        ],
+      },
+      {
+        id: "box-office-scanner",
+        heading: "Scanning ticket QR codes at the door",
+        body: [
+          "Select **Scan tickets** at the top of the Ticketing page to open the **Ticket scanner**. Choose the performance, tap **Start camera** to scan patron QR codes, or paste a ticket credential into **Manual entry** if a camera is unavailable.",
+        ],
+        actionLinks: [
+          {
+            label: "Open Ticket Scanner",
+            target: {
+              kind: "route",
+              href: "/admin/tickets/scan",
+              requiredModule: "ticketing",
+              audience: ["admin", "owner", "box-office"],
+            },
+          },
+        ],
+      },
+      {
+        id: "granting-box-office-access",
+        heading: "Granting or removing Box Office access (Administrators & Owners)",
+        body: [
+          "Organization Owners and Administrators can grant **Box Office** access to an existing roster member from **Organization Settings → Team & access** or from **Roster** (row **⋯** menu or **Edit profile**), or invite a standalone **Box Office (ticket check-in only)** account for door volunteers who are not on the roster.",
+          "Removing Box Office access from a roster member preserves their normal Member account; removing it from a standalone Box Office account removes their box-office-only Membership.",
+        ],
+        actionLinks: [
+          {
+            label: "Open Team & access",
+            target: { kind: "feature", featureId: "organization-settings", query: "tab=team" },
+          },
         ],
       },
     ],
@@ -245,9 +317,9 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
       },
       {
         id: "team-and-access",
-        heading: "Team & Access (Owners, Administrators & Website Editors)",
+        heading: "Team & Access (Owners, Administrators, Website Editors & Box Office)",
         body: [
-          "Open **Organization Settings → Team & access** to review everyone who holds elevated permissions—Organization Owners, Organization Administrators, and Website Editors (both standalone website-only editors and roster members granted website access). You can invite team members, change roles, grant or remove Website Editor access, and filter to **All portal accounts** to promote an existing member.",
+          "Open **Organization Settings → Team & access** to review everyone who holds elevated permissions—Organization Owners, Organization Administrators, Website Editors, and Box Office accounts (both standalone scoped accounts and roster members granted Website Editor or Box Office access). You can invite team members, change roles, grant or remove Website Editor or Box Office access, and filter to **All portal accounts** to promote an existing member.",
         ],
         actionLinks: [
           {

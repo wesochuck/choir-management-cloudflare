@@ -13,7 +13,7 @@ import { authorizeCalendarRoute } from "./helpers";
 
 export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   router.get("/api/organization/calendar-settings", async (context) => {
-    const authorization = await authorizeCalendarRoute(context, false);
+    const authorization = await authorizeCalendarRoute(context, false, "member_or_box_office");
     if (!authorization.ok) {
       return context.json(
         { ...authorization, requestId: context.get("requestId") },

@@ -177,7 +177,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   });
 
   router.get("/api/organization/events", async (context) => {
-    const authorization = await authorizeCalendarRoute(context, false);
+    const authorization = await authorizeCalendarRoute(context, false, "member_or_box_office");
     if (!authorization.ok) {
       return context.json(
         { ...authorization, requestId: context.get("requestId") },
@@ -185,8 +185,11 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       );
     }
     try {
+      const events = await listOrganizationEvents(context.env, authorization.organizationId);
       return context.json({
-        events: await listOrganizationEvents(context.env, authorization.organizationId),
+        events: authorization.boxOfficeOnly
+          ? events.filter((event) => event.type === "Performance" && event.isTicketingEnabled)
+          : events,
         requestId: context.get("requestId"),
       });
     } catch {

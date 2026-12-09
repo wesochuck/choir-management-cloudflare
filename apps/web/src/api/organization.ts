@@ -444,3 +444,13 @@ export async function updateOrganizationWebsiteAccess(
     method: "PUT",
   });
 }
+
+export async function updateOrganizationBoxOfficeAccess(
+  membershipId: string,
+  enabled: boolean,
+): Promise<void> {
+  await request(`/api/organization/members/${encodeURIComponent(membershipId)}/box-office-access`, {
+    body: JSON.stringify({ enabled }),
+    method: "PUT",
+  });
+}

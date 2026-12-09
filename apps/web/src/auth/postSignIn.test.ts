@@ -196,6 +196,50 @@ describe("resolvePostSignInResolution route selection", () => {
     ).resolves.toMatchObject({ landing: { kind: "navigate", path: "/admin/website" } });
   });
 
+  it("lands a box-office-only invitee on /admin/tickets and preserves /admin/tickets/scan", async () => {
+    await expect(
+      resolvePostSignInResolution({
+        currentPathname: "/login",
+        getAuthStatus: async () => ({
+          ...(await mockAuthStatus("member")()),
+          boxOffice: true,
+          boxOfficeOnly: true,
+          profileLinked: false,
+        }),
+        hostname: "alpha.example.test",
+        search: "?returnTo=%2Fadmin%2Froster",
+      }),
+    ).resolves.toMatchObject({ landing: { kind: "navigate", path: "/admin/tickets" } });
+
+    await expect(
+      resolvePostSignInResolution({
+        currentPathname: "/login",
+        getAuthStatus: async () => ({
+          ...(await mockAuthStatus("member")()),
+          boxOffice: true,
+          boxOfficeOnly: true,
+          profileLinked: false,
+        }),
+        hostname: "alpha.example.test",
+        search: "?returnTo=%2Fadmin%2Ftickets%2Fscan",
+      }),
+    ).resolves.toMatchObject({ landing: { kind: "navigate", path: "/admin/tickets/scan" } });
+  });
+
+  it("preserves a box-office return path for a Member granted Box Office access", async () => {
+    await expect(
+      resolvePostSignInResolution({
+        currentPathname: "/login",
+        getAuthStatus: async () => ({
+          ...(await mockAuthStatus("member")()),
+          boxOffice: true,
+        }),
+        hostname: "alpha.example.test",
+        search: "?returnTo=%2Fadmin%2Ftickets",
+      }),
+    ).resolves.toMatchObject({ landing: { kind: "navigate", path: "/admin/tickets" } });
+  });
+
   it("routes an organization administrator to /admin when logging in from /login", async () => {
     const { landing } = await resolvePostSignInResolution({
       currentPathname: "/login",

@@ -16,6 +16,7 @@ import {
   getCurrentSession,
   linkOrganizationMembershipProfile,
   queryKeys,
+  updateOrganizationBoxOfficeAccess,
   updateOrganizationWebsiteAccess,
 } from "../../../api";
 import {
@@ -35,13 +36,15 @@ import {
   roleSortKey,
 } from "./utils";
 
-type TeamAccessFilter = "team" | "owner" | "administrator" | "websiteEditor" | "unlinked" | "all";
+type TeamAccessFilter =
+  "team" | "owner" | "administrator" | "websiteEditor" | "boxOffice" | "unlinked" | "all";
 
 function parseTeamAccessFilter(value: string): TeamAccessFilter {
   if (
     value === "owner" ||
     value === "administrator" ||
     value === "websiteEditor" ||
+    value === "boxOffice" ||
     value === "unlinked" ||
     value === "all"
   ) {
@@ -50,20 +53,27 @@ function parseTeamAccessFilter(value: string): TeamAccessFilter {
   return "team";
 }
 
+function matchesMembershipQuery(
+  membership: OrganizationMembershipSummary,
+  query: string,
+  profileNameById: ReadonlyMap<string, string>,
+): boolean {
+  if (!query) return true;
+  const linkedProfileName = (profileNameById.get(membership.profileId ?? "") ?? "").toLowerCase();
+  return (
+    membership.name.toLowerCase().includes(query) ||
+    membership.email.toLowerCase().includes(query) ||
+    linkedProfileName.includes(query)
+  );
+}
+
 function matchesTeamFilter(
   membership: OrganizationMembershipSummary,
   query: string,
   filter: TeamAccessFilter,
   profileNameById: ReadonlyMap<string, string>,
 ): boolean {
-  if (query) {
-    const linkedProfileName = (profileNameById.get(membership.profileId ?? "") ?? "").toLowerCase();
-    const matchesQuery =
-      membership.name.toLowerCase().includes(query) ||
-      membership.email.toLowerCase().includes(query) ||
-      linkedProfileName.includes(query);
-    if (!matchesQuery) return false;
-  }
+  if (!matchesMembershipQuery(membership, query, profileNameById)) return false;
   switch (filter) {
     case "team":
       return isElevatedMembership(membership);
@@ -73,8 +83,10 @@ function matchesTeamFilter(
       return membership.role === "administrator";
     case "websiteEditor":
       return membership.websiteEditor === true || membership.websiteOnly === true;
+    case "boxOffice":
+      return membership.boxOffice === true || membership.boxOfficeOnly === true;
     case "unlinked":
-      return !membership.websiteOnly && !membership.profileId;
+      return !membership.websiteOnly && !membership.boxOfficeOnly && !membership.profileId;
     case "all":
       return true;
   }
@@ -105,6 +117,9 @@ function TeamProfileCell({
 }) {
   if (membership.websiteOnly) {
     return <span className="membership-profile-cell__muted">Website-only</span>;
+  }
+  if (membership.boxOfficeOnly) {
+    return <span className="membership-profile-cell__muted">Box Office-only</span>;
   }
   const linkedName = membership.profileId ? profileNameById.get(membership.profileId) : undefined;
   if (membership.profileId && linkedName) {
@@ -182,11 +197,48 @@ function TeamProfileCell({
   );
 }
 
+function buildDelegatedAccessActionItems({
+  disabled,
+  membership,
+  onBoxOfficeAccess,
+  onWebsiteAccess,
+}: {
+  readonly disabled: boolean;
+  readonly membership: OrganizationMembershipSummary;
+  readonly onBoxOfficeAccess: (membership: OrganizationMembershipSummary) => void;
+  readonly onWebsiteAccess: (membership: OrganizationMembershipSummary) => void;
+}) {
+  if (membership.role !== "member") return [];
+  const items = [];
+  if (!membership.boxOfficeOnly) {
+    items.push({
+      disabled,
+      id: "website-access",
+      label: membership.websiteEditor ? "Remove website access" : "Grant website access",
+      onSelect: () => {
+        onWebsiteAccess(membership);
+      },
+    });
+  }
+  if (!membership.websiteOnly) {
+    items.push({
+      disabled,
+      id: "box-office-access",
+      label: membership.boxOffice ? "Remove box office access" : "Grant box office access",
+      onSelect: () => {
+        onBoxOfficeAccess(membership);
+      },
+    });
+  }
+  return items;
+}
+
 function buildTeamActionItems({
   actorRole,
   busyMembershipId,
   currentUser,
   membership,
+  onBoxOfficeAccess,
   onCreateAndLink,
   onOpenResolveDuplicate,
   onOpenRoleChange,
@@ -197,6 +249,7 @@ function buildTeamActionItems({
   readonly busyMembershipId: string | null;
   readonly currentUser: CurrentAuthSession | null;
   readonly membership: OrganizationMembershipSummary;
+  readonly onBoxOfficeAccess: (membership: OrganizationMembershipSummary) => void;
   readonly onCreateAndLink: (membership: OrganizationMembershipSummary) => void;
   readonly onOpenResolveDuplicate: (membership: OrganizationMembershipSummary) => void;
   readonly onOpenRoleChange: (membership: OrganizationMembershipSummary) => void;
@@ -205,7 +258,8 @@ function buildTeamActionItems({
 }) {
   const isSelf = isSelfMembership(membership, currentUser?.user.id, currentUser?.user.email);
   const allowedOptions = allowedRoleOptionsForActor(actorRole, membership.role, isSelf);
-  const canChangeRole = !membership.websiteOnly && allowedOptions.length > 0;
+  const canChangeRole =
+    !membership.websiteOnly && !membership.boxOfficeOnly && allowedOptions.length > 0;
   const disabled = busyMembershipId !== null;
   const items = [];
 
@@ -219,16 +273,14 @@ function buildTeamActionItems({
       },
     });
   }
-  if (membership.role === "member") {
-    items.push({
+  items.push(
+    ...buildDelegatedAccessActionItems({
       disabled,
-      id: "website-access",
-      label: membership.websiteEditor ? "Remove website access" : "Grant website access",
-      onSelect: () => {
-        onWebsiteAccess(membership);
-      },
-    });
-  }
+      membership,
+      onBoxOfficeAccess,
+      onWebsiteAccess,
+    }),
+  );
   if (rosterModuleEnabled && membership.profileId) {
     items.push({
       disabled,
@@ -408,7 +460,7 @@ function TeamAccessTableContent({
   }
   const emptyMessage =
     accessFilter === "team" && !searchQuery.trim()
-      ? "No administrators or website editors found."
+      ? "No administrators, website editors, or box office accounts found."
       : "No portal accounts match the current filters.";
 
   return (
@@ -433,10 +485,11 @@ function TeamAccessTableContent({
           }}
           value={accessFilter}
         >
-          <option value="team">Team (Admins, Owners &amp; Website Editors)</option>
+          <option value="team">Team (Admins, Owners, Website &amp; Box Office)</option>
           <option value="owner">Organization Owners</option>
           <option value="administrator">Organization Administrators</option>
           <option value="websiteEditor">Website Editors</option>
+          <option value="boxOffice">Box Office</option>
           {rosterModuleEnabled ? <option value="unlinked">Unlinked accounts</option> : null}
           <option value="all">All portal accounts</option>
         </select>
@@ -638,6 +691,32 @@ export function TeamAccessPanel({
     }
   }
 
+  async function handleBoxOfficeAccess(membership: OrganizationMembershipSummary) {
+    const nextEnabled = membership.boxOffice !== true;
+    if (
+      membership.boxOfficeOnly &&
+      !(await confirm({
+        confirmLabel: "Remove access",
+        description: "This removes their Box Office-only Organization Membership.",
+        destructive: true,
+        title: `Remove box office access for ${membership.name}?`,
+      }))
+    ) {
+      return;
+    }
+    setBusyMembershipId(membership.id);
+    setMessage(null);
+    try {
+      await updateOrganizationBoxOfficeAccess(membership.id, nextEnabled);
+      await reloadData();
+      setMessage(nextEnabled ? "Box Office access granted." : "Box Office access removed.");
+    } catch {
+      setMessage("Box Office access could not be updated.");
+    } finally {
+      setBusyMembershipId(null);
+    }
+  }
+
   function handleRoleUpdated(updatedMembership: OrganizationMembershipSummary, wasSelf: boolean) {
     queryClient.setQueryData<Awaited<ReturnType<typeof membershipsQuery.refetch>>["data"]>(
       queryKeys.organization.memberships,
@@ -709,7 +788,9 @@ export function TeamAccessPanel({
               />
             ),
             sortValue: (membership: OrganizationMembershipSummary) =>
-              membership.websiteOnly ? "" : (profileNameById.get(membership.profileId ?? "") ?? ""),
+              membership.websiteOnly || membership.boxOfficeOnly
+                ? ""
+                : (profileNameById.get(membership.profileId ?? "") ?? ""),
           } satisfies DataTableColumn<OrganizationMembershipSummary>,
         ]
       : []),
@@ -724,6 +805,9 @@ export function TeamAccessPanel({
           busyMembershipId,
           currentUser,
           membership,
+          onBoxOfficeAccess: (target) => {
+            void handleBoxOfficeAccess(target);
+          },
           onCreateAndLink: (target) => {
             void handleCreateAndLink(target);
           },
@@ -772,8 +856,8 @@ export function TeamAccessPanel({
         <legend>Team &amp; access</legend>
         <div className="section-heading section-heading--compact section-heading--actions">
           <p className="section-description">
-            Manage Organization Owners, Administrators, and Website Editors. Switch the filter to
-            view all portal accounts and promote existing members.
+            Manage Organization Owners, Administrators, Website Editors, and Box Office access.
+            Switch the filter to view all portal accounts and promote existing members.
           </p>
           <button
             className="button button--primary button--control-height"

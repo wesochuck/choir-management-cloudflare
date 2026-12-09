@@ -55,6 +55,7 @@ import {
   cancelOrganizationInvitation,
   getCurrentSession,
   startOrganizationImpersonation,
+  updateOrganizationBoxOfficeAccess,
   updateOrganizationWebsiteAccess,
 } from "../../../api";
 import type { RosterPageModel } from "./hooks";
@@ -66,7 +67,8 @@ function parseRosterAccessFilter(value: string): RosterAccessFilter {
     value === "invited" ||
     value === "unlinked" ||
     value === "admins" ||
-    value === "websiteEditors"
+    value === "websiteEditors" ||
+    value === "boxOffice"
   ) {
     return value;
   }
@@ -84,6 +86,7 @@ function buildRosterRowAccessItems({
   onChangeRole,
   onInvite,
   onLinkLogin,
+  onToggleBoxOfficeAccess,
   onToggleWebsiteAccess,
 }: {
   readonly actorRole: OrganizationAuthStatusResponse["role"];
@@ -96,6 +99,7 @@ function buildRosterRowAccessItems({
   readonly onChangeRole: (membership: OrganizationMembershipSummary) => void;
   readonly onInvite: (profile: OrganizationProfile) => void;
   readonly onLinkLogin: (profile: OrganizationProfile) => void;
+  readonly onToggleBoxOfficeAccess: (membership: OrganizationMembershipSummary) => void;
   readonly onToggleWebsiteAccess: (membership: OrganizationMembershipSummary) => void;
 }) {
   const items: { label: string; onSelect: () => void }[] = [];
@@ -126,6 +130,7 @@ function buildRosterRowAccessItems({
   if (candidateMembership) {
     const canChangeRole =
       !candidateMembership.websiteOnly &&
+      !candidateMembership.boxOfficeOnly &&
       allowedRoleOptionsForActor(
         actorRole,
         candidateMembership.role,
@@ -144,6 +149,14 @@ function buildRosterRowAccessItems({
         label: candidateMembership.websiteEditor ? "Remove website access" : "Grant website access",
         onSelect: () => {
           onToggleWebsiteAccess(candidateMembership);
+        },
+      });
+      items.push({
+        label: candidateMembership.boxOffice
+          ? "Remove box office access"
+          : "Grant box office access",
+        onSelect: () => {
+          onToggleBoxOfficeAccess(candidateMembership);
         },
       });
     }
@@ -326,6 +339,21 @@ export function RosterPageView({
     } catch (err: unknown) {
       setError(
         err instanceof AuthApiError ? err.message : "Website Editor access could not be updated.",
+      );
+    }
+  }
+
+  async function handleToggleBoxOfficeAccess(membership: OrganizationMembershipSummary) {
+    const nextEnabled = membership.boxOffice !== true;
+    setError(null);
+    setSuccess(null);
+    try {
+      await updateOrganizationBoxOfficeAccess(membership.id, nextEnabled);
+      setSuccess(nextEnabled ? "Box Office access granted." : "Box Office access removed.");
+      await model.refreshRoster();
+    } catch (err: unknown) {
+      setError(
+        err instanceof AuthApiError ? err.message : "Box Office access could not be updated.",
       );
     }
   }
@@ -633,6 +661,7 @@ export function RosterPageView({
                     <option value="unlinked">No account</option>
                     <option value="admins">Admins &amp; Owners</option>
                     <option value="websiteEditors">Website Editors</option>
+                    <option value="boxOffice">Box Office</option>
                   </select>
                 </label>
                 <label className="checkbox-row roster-filter-row__hidden">
@@ -1003,6 +1032,9 @@ export function RosterPageView({
                           });
                         },
                         onLinkLogin: setLinkDialogProfile,
+                        onToggleBoxOfficeAccess: (mem) => {
+                          void handleToggleBoxOfficeAccess(mem);
+                        },
                         onToggleWebsiteAccess: (mem) => {
                           void handleToggleWebsiteAccess(mem);
                         },
@@ -1153,6 +1185,7 @@ export function RosterPageView({
         onChangeRole={
           linkedMembership &&
           !linkedMembership.websiteOnly &&
+          !linkedMembership.boxOfficeOnly &&
           allowedRoleOptionsForActor(
             actorRole,
             linkedMembership.role,
@@ -1197,6 +1230,13 @@ export function RosterPageView({
           editingId && editingProfileRecord && !linkedMembership && unlinkedMemberships.length > 0
             ? () => {
                 setLinkDialogProfile(editingProfileRecord);
+              }
+            : undefined
+        }
+        onToggleBoxOfficeAccess={
+          linkedMembership?.role === "member"
+            ? () => {
+                void handleToggleBoxOfficeAccess(linkedMembership);
               }
             : undefined
         }

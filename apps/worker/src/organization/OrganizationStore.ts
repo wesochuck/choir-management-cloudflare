@@ -190,7 +190,10 @@ import {
 import { runOrganizationAlarm, wakeOrganizationAlarm } from "./scheduler";
 import { backfillVerifiedLogoInStore, readVerifiedLogoFromStore } from "./brandingStore";
 import { clearUnsuccessfulEventReminderMarkers } from "./schedulingStore";
-import { canMemberReadPrivateFileFromStore } from "./organizationStore/files";
+import {
+  canBoxOfficeReadFileFromStore,
+  canMemberReadPrivateFileFromStore,
+} from "./organizationStore/files";
 import {
   deleteExpiredSponsorUploadClaimInStore,
   listExpiredUnclaimedSponsorUploadsFromStore,
@@ -299,6 +302,10 @@ export class OrganizationStore extends DurableObject {
     input: Parameters<typeof canWebsiteEditorReadFileFromStore>[1],
   ): boolean {
     return canWebsiteEditorReadFileFromStore(this.ctx.storage, input);
+  }
+
+  canBoxOfficeReadFile(input: Parameters<typeof canBoxOfficeReadFileFromStore>[1]): boolean {
+    return canBoxOfficeReadFileFromStore(this.ctx.storage, input);
   }
 
   readVerifiedOrganizationLogo(organizationId: string) {

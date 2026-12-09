@@ -359,10 +359,12 @@ export function useShellNavigationChrome({
     if (
       workspace === "organization" &&
       access.status === "ready" &&
-      access.context.role === "member" &&
-      access.context.websiteEditor
-    )
-      return "/admin/website";
+      access.context.role === "member"
+    ) {
+      if (access.context.boxOffice && !access.context.websiteEditor) return "/admin/tickets";
+      if (access.context.websiteEditor && !access.context.boxOffice) return "/admin/website";
+      if (access.context.boxOffice) return "/admin/tickets";
+    }
     return workspaceHome(workspace);
   }
   const selectedWorkspaceHome = workspaceEntry(selectedWorkspace);

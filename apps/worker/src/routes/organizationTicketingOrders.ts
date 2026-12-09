@@ -67,7 +67,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   });
 
   router.post("/api/organization/tickets/:purchaseId/confirmation", async (context) => {
-    const authorization = await authorizeCalendarRoute(context, true);
+    const authorization = await authorizeCalendarRoute(context, false, "box_office");
     if (!authorization.ok) {
       return context.json(
         { ...authorization, requestId: context.get("requestId") },

@@ -491,3 +491,43 @@ export function canMemberReadPrivateFileFromStore(
 
   return fileRow.uploadedBy === input.actorUserId;
 }
+
+export function canBoxOfficeReadFileFromStore(
+  storage: DurableObjectStorage,
+  input: {
+    readonly fileId: string;
+    readonly organizationId: string;
+  },
+): boolean {
+  const parsedFileId = privateFileIdSchema.safeParse(input.fileId);
+  if (!parsedFileId.success) return false;
+  const organization = storage.sql
+    .exec<OrganizationIdentityRow>(
+      "SELECT organization_id AS organizationId FROM organization_metadata LIMIT 1",
+    )
+    .toArray()
+    .at(0);
+  if (organization?.organizationId !== input.organizationId) return false;
+
+  const ready =
+    storage.sql
+      .exec<{ readonly [column: string]: SqlStorageValue; readonly count: number }>(
+        "SELECT COUNT(*) AS count FROM private_files WHERE id = ? AND status = 'ready'",
+        parsedFileId.data,
+      )
+      .one().count > 0;
+  if (!ready) return false;
+
+  return (
+    storage.sql
+      .exec<{ readonly [column: string]: SqlStorageValue; readonly count: number }>(
+        `SELECT COUNT(*) AS count
+         FROM events
+         WHERE public_graphic_file_id = ?
+           AND type = 'Performance'
+           AND is_ticketing_enabled = 1`,
+        parsedFileId.data,
+      )
+      .one().count > 0
+  );
+}

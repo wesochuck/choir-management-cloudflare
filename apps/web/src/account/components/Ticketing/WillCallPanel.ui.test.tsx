@@ -108,10 +108,12 @@ const refundRequestedOrder = ticketOrder({
 
 interface WillCallPanelTestOptions {
   readonly activeTab?: "willcall" | "bundles" | "orders" | "share" | "confirmation" | "discounts";
+  readonly boxOfficeOnly?: boolean;
   readonly clearDiscountCodeFilter?: () => void;
   readonly discountCodeFilter?: string | null;
   readonly navigate?: (href: string) => void;
   readonly refund?: (purchaseId: string) => Promise<void>;
+  readonly resendConfirmation?: (purchaseId: string) => Promise<void>;
   readonly selectedPerformance?: OrganizationEvent | undefined;
   readonly selectedPerformanceId?: string;
   readonly showRefunded?: boolean;
@@ -148,6 +150,7 @@ function WillCallPanelHarness({
   return (
     <WillCallPanel
       activeTab={options.activeTab ?? "willcall"}
+      boxOfficeOnly={options.boxOfficeOnly ?? false}
       busy={false}
       clearDiscountCodeFilter={options.clearDiscountCodeFilter ?? vi.fn()}
       discountCodeFilter={options.discountCodeFilter ?? null}
@@ -158,7 +161,7 @@ function WillCallPanelHarness({
       refreshOrders={vi.fn(() => Promise.resolve())}
       refreshingOrders={false}
       refund={options.refund ?? vi.fn(() => Promise.resolve())}
-      resendConfirmation={vi.fn(() => Promise.resolve())}
+      resendConfirmation={options.resendConfirmation ?? vi.fn(() => Promise.resolve())}
       selectedPerformance={selectedPerformance}
       selectedPerformanceId={options.selectedPerformanceId ?? eventId}
       setSelectedPerformanceId={vi.fn()}
@@ -758,5 +761,27 @@ describe("WillCallPanel gift recipients", () => {
     expect(within(table).queryByText("recipient@example.test")).not.toBeInTheDocument();
     expect(within(table).getAllByText(/^Gift for\b/)).toHaveLength(1);
     expect(within(table).getAllByText("Gift")).toHaveLength(2);
+  });
+
+  it("shows will-call, revenue metrics, CSV export, and resend while hiding refunds and edit settings in Box Office mode", async () => {
+    const user = userEvent.setup();
+    const resendConfirmation = vi.fn(() => Promise.resolve());
+    renderWillCallPanel([paidOrder], { boxOfficeOnly: true, resendConfirmation });
+
+    expect(screen.getByText("Gross charged")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download will-call CSV" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Edit ticket settings/ })).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Search ticket buyers, confirm payment status, and resend confirmations."),
+    ).toBeInTheDocument();
+
+    const table = getWillCallTable();
+    await user.click(within(table).getByRole("button", { name: "Show details for Paid Buyer" }));
+    expect(screen.queryByRole("button", { name: "Refund order" })).not.toBeInTheDocument();
+
+    const [resendButton] = within(table).getAllByRole("button", { name: "Resend" });
+    expect(resendButton).toBeDefined();
+    if (resendButton) await user.click(resendButton);
+    expect(resendConfirmation).toHaveBeenCalledWith(paidOrder.id);
   });
 });

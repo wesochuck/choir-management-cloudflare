@@ -673,7 +673,8 @@ export const organizationPaletteShortcuts: readonly PaletteShortcut[] = [
     href: "/admin/settings?tab=team",
     id: "set-team-access",
     position: 15.5,
-    subtitle: "Manage Organization Owners, Administrators, Website Editors, and elevated roles",
+    subtitle:
+      "Manage Organization Owners, Administrators, Website Editors, Box Office, and elevated roles",
     title: "Team & Access",
   },
   {

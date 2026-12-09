@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { installOrganizationApi } from "./fixtures/apiMocks";
 import {
   adminBundle,
   adminEvent,
@@ -1010,4 +1011,58 @@ test.describe("admin ticket management", () => {
     );
     expect(Math.max(...zoomedStrongTops) - Math.min(...zoomedStrongTops)).toBeLessThanOrEqual(3);
   });
+
+  for (const boxOfficeOnly of [true, false]) {
+    test(`opens Box Office will-call and scanner with ${boxOfficeOnly ? "box-office-only" : "existing member"} access`, async ({
+      page,
+    }) => {
+      const api = await installOrganizationApi(page, {
+        modules: boxOfficeOnly ? ["ticketing"] : ["ticketing", "events", "roster"],
+        role: "member",
+      });
+      api.organization.authStatus.update({ boxOffice: true, boxOfficeOnly });
+      await page.route("**/api/organization/events", (route) =>
+        route.fulfill({ json: { events: [adminEvent], requestId } }),
+      );
+      await page.route("**/api/organization/tickets/orders", (route) =>
+        route.fulfill({ json: { orders: [adminOrder], requestId } }),
+      );
+      await page.route("**/api/organization/tickets/scan", (route) =>
+        route.fulfill({
+          json: {
+            buyerName: adminOrder.buyerName,
+            eventId,
+            eventStartsAt: futureDate,
+            eventTitle: adminEvent.title,
+            purchaseId,
+            quantity: adminOrder.quantity,
+            requestId,
+            valid: true,
+          },
+        }),
+      );
+
+      await page.goto("/admin/tickets");
+      const visibleOrders = page.locator(".data-table:visible, .data-table-cards:visible");
+      await expect(visibleOrders.getByText(adminOrder.buyerName, { exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Download will-call CSV" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Scan tickets" })).toBeVisible();
+      await expect(page.getByRole("tab", { name: "Season Bundles" })).toHaveCount(0);
+      await expect(page.getByRole("tab", { name: "Discount Codes" })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: /Edit ticket settings/ })).toHaveCount(0);
+
+      await page.getByRole("link", { name: "Scan tickets" }).click();
+      await expect(page.getByRole("heading", { name: "Scan tickets" })).toBeVisible();
+
+      await page.goto("/admin/roster");
+      await expect(page.getByRole("heading", { name: /do not have access/ })).toBeVisible();
+
+      await page.goto("/schedule");
+      if (boxOfficeOnly) {
+        await expect(page.getByRole("heading", { name: /do not have access/ })).toBeVisible();
+      } else {
+        await expect(page.getByRole("heading", { name: /my schedule/i })).toBeVisible();
+      }
+    });
+  }
 });

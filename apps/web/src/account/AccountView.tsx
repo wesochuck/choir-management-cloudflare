@@ -232,7 +232,9 @@ export function AccountView({
                           <p>
                             {organization.websiteOnly
                               ? "Website Editor"
-                              : organizationRoleLabel(organization.role)}
+                              : organization.boxOfficeOnly
+                                ? "Box Office"
+                                : organizationRoleLabel(organization.role)}
                           </p>
                         </div>
                         {available ? (

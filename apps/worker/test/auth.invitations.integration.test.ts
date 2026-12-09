@@ -1,14 +1,19 @@
 import {
+  organizationEventSchema,
   organizationInvitationActionResponseSchema,
   organizationInvitationDetailsSchema,
   organizationInvitationsResponseSchema,
   organizationInvitationResponseSchema,
   organizationProfileResponseSchema,
+  organizationTicketOrdersResponseSchema,
+  organizationVenueSchema,
+  publicTicketPurchaseResponseSchema,
   publicWebsiteDocumentResponseSchema,
   publicWebsiteSettingsResponseSchema,
+  ticketCheckoutResponseSchema,
 } from "@choir/contracts";
 import { runInDurableObject } from "cloudflare:test";
-import { organizationRequest } from "@choir/testkit";
+import { futureDateString, futureIsoDate, organizationRequest } from "@choir/testkit";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   setupAuthIntegration,
@@ -173,6 +178,320 @@ describe("Organization invitations", () => {
     expect((await call(`/api/organization/invitations/${id}/accept`, cookie, "POST")).status).toBe(
       404,
     );
+  });
+
+  it("invites a box-office-only volunteer and confines access to will-call, CSV, resend, and scanning", async () => {
+    await seedInvitedUser();
+    await seedInvitationOrganizations();
+    const adminCookie = await signInInvitedUser(ALPHA_AUTH_ORIGIN);
+    const boxOfficeEmail = "external.box.office@example.test";
+    const call = (
+      path: string,
+      cookie: string,
+      method = "GET",
+      body?: unknown,
+      origin = ALPHA_AUTH_ORIGIN,
+    ) =>
+      fetchWorker(
+        authRequest(
+          path,
+          {
+            headers: { cookie },
+            method,
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          },
+          origin,
+        ),
+      );
+
+    // Seed a venue, an event artwork file, an unrelated private file, a ticketed performance,
+    // a private rehearsal, and a paid ticket order.
+    const venueRes = await call("/api/organization/venues", adminCookie, "POST", {
+      address: "1 Stage Road",
+      name: "Main Hall",
+    });
+    expect(venueRes.status).toBe(201);
+    const venue = organizationVenueSchema.parse(await venueRes.json());
+
+    const uploadAdminFile = (fileId: string, contentType: string, fileName: string) => {
+      const bytes = new TextEncoder().encode("synthetic-file-bytes");
+      return fetchWorker(
+        organizationRequest("alpha.localhost", `/api/organization/files/${fileId}`, adminCookie, {
+          body: bytes,
+          headers: {
+            "content-length": String(bytes.length),
+            "content-type": contentType,
+            "x-file-name": fileName,
+          },
+          method: "PUT",
+        }),
+      );
+    };
+    const eventGraphicFileId = crypto.randomUUID();
+    const privateFileId = crypto.randomUUID();
+    expect((await uploadAdminFile(eventGraphicFileId, "image/png", "poster.png")).status).toBe(201);
+    expect((await uploadAdminFile(privateFileId, "application/pdf", "secret.pdf")).status).toBe(
+      201,
+    );
+
+    const perfRes = await call("/api/organization/events", adminCookie, "POST", {
+      advancePriceCents: 2_000,
+      callTime: "18:00",
+      dayOfPriceCents: 2_500,
+      details: "Concert details",
+      doorsOpenTime: "18:30",
+      durationMinutes: 90,
+      isTicketingEnabled: true,
+      location: "Downtown",
+      parentPerformanceId: null,
+      publicDetails: "Public concert",
+      publicGraphicFileId: eventGraphicFileId,
+      publishOnWebsite: true,
+      rsvpDeadlineDate: futureDateString({ days: 10 }),
+      setList: [],
+      setListApproved: false,
+      startsAt: futureIsoDate({ days: 14 }),
+      ticketCapacity: 50,
+      title: "Show Day Concert",
+      type: "Performance",
+      venueId: venue.id,
+    });
+    expect(perfRes.status).toBe(201);
+    const performance = organizationEventSchema.parse(await perfRes.json());
+
+    const rehearsalRes = await call("/api/organization/events", adminCookie, "POST", {
+      callTime: "18:00",
+      details: "Private rehearsal",
+      durationMinutes: 90,
+      isTicketingEnabled: false,
+      location: "Rehearsal Room",
+      parentPerformanceId: performance.id,
+      publicDetails: "",
+      publicGraphicFileId: null,
+      publishOnWebsite: false,
+      setList: [],
+      setListApproved: false,
+      startsAt: futureIsoDate({ days: 7 }),
+      title: "Private Dress Rehearsal",
+      type: "Rehearsal",
+      venueId: venue.id,
+    });
+    expect(rehearsalRes.status).toBe(201);
+
+    const checkoutRes = await fetchWorker(
+      authRequest(
+        "/api/public/tickets/checkout",
+        {
+          body: JSON.stringify({
+            buyerEmail: "patron@example.test",
+            buyerName: "Pat Patron",
+            checkoutRequestId: crypto.randomUUID(),
+            eventId: performance.id,
+            marketingOptIn: false,
+            quantity: 2,
+          }),
+          method: "POST",
+        },
+        ALPHA_AUTH_ORIGIN,
+      ),
+    );
+    expect(checkoutRes.status).toBe(201);
+    const checkout = ticketCheckoutResponseSchema.parse(await checkoutRes.json());
+    const purchaseId = checkout.purchase.id;
+    const receiptRes = await fetchWorker(
+      authRequest(
+        `/api/public/tickets/order?token=${encodeURIComponent(checkout.successToken)}`,
+        { method: "GET" },
+        ALPHA_AUTH_ORIGIN,
+      ),
+    );
+    expect(receiptRes.status).toBe(200);
+    const receipt = publicTicketPurchaseResponseSchema.parse(await receiptRes.json());
+    if (!receipt.scanToken) throw new Error("Expected paid ticket order scan token.");
+
+    // Invite standalone Box Office account and accept.
+    const invited = await call("/api/organization/invitations", adminCookie, "POST", {
+      email: boxOfficeEmail,
+      role: "box_office",
+    });
+    expect(invited.status).toBe(201);
+    const { id: inviteId } = organizationInvitationResponseSchema.parse(await invited.json());
+    const boxOfficeCookie = await signInEmail(boxOfficeEmail, ALPHA_AUTH_ORIGIN);
+    expect(
+      (await call(`/api/organization/invitations/${inviteId}/accept`, boxOfficeCookie, "POST"))
+        .status,
+    ).toBe(200);
+
+    const membership = await testEnv.CONTROL_DB.prepare(
+      "SELECT m.id, m.role, m.profileId FROM member m JOIN user u ON u.id = m.userId WHERE u.email = ?",
+    )
+      .bind(boxOfficeEmail)
+      .first<{ id: string; role: string; profileId: string | null }>();
+    expect(membership).toMatchObject({ profileId: null, role: "box_office" });
+    if (!membership) throw new Error("Box Office Membership was not created");
+
+    // Auth status & module state reflect boxOfficeOnly.
+    const statusRes = await call("/api/organization/auth-status", boxOfficeCookie);
+    expect(statusRes.status).toBe(200);
+    expect(await statusRes.json()).toMatchObject({ boxOffice: true, boxOfficeOnly: true });
+
+    const moduleStateRes = await call("/api/organization/module-state", boxOfficeCookie);
+    expect(moduleStateRes.status).toBe(200);
+    expect(await moduleStateRes.json()).toMatchObject({
+      modules: [{ id: "ticketing" }],
+    });
+
+    // MFA enforcement applies to Box Office operations.
+    const setMfa = (required: boolean) =>
+      testEnv.CONTROL_DB.prepare("UPDATE organizations SET mfa_required = ? WHERE id = ?")
+        .bind(required ? 1 : 0, "organization-alpha")
+        .run();
+    await setMfa(true);
+    expect((await call("/api/organization/tickets/orders", boxOfficeCookie)).status).toBe(401);
+    await setMfa(false);
+
+    // Cross-tenant isolation holds.
+    expect(
+      (
+        await call(
+          "/api/organization/tickets/orders",
+          boxOfficeCookie,
+          "GET",
+          undefined,
+          "http://bravo.localhost",
+        )
+      ).status,
+    ).toBe(403);
+
+    // Box Office reads timezone, filtered ticketed events, orders, will-call CSV, event artwork,
+    // resends confirmation, and validates scans.
+    expect((await call("/api/organization/calendar-settings", boxOfficeCookie)).status).toBe(200);
+
+    const eventsRes = await call("/api/organization/events", boxOfficeCookie);
+    expect(eventsRes.status).toBe(200);
+    const eventsPayload = await eventsRes.json<{
+      events: readonly { readonly id: string; readonly title: string }[];
+    }>();
+    expect(eventsPayload.events.map((item) => item.id)).toEqual([performance.id]);
+
+    const ordersRes = await call("/api/organization/tickets/orders", boxOfficeCookie);
+    expect(ordersRes.status).toBe(200);
+    const ordersPayload = organizationTicketOrdersResponseSchema.parse(await ordersRes.json());
+    expect(ordersPayload.orders.some((order) => order.id === purchaseId)).toBe(true);
+
+    const willCallRes = await call(
+      `/api/organization/tickets/will-call?eventId=${encodeURIComponent(performance.id)}`,
+      boxOfficeCookie,
+    );
+    expect(willCallRes.status).toBe(200);
+    expect(await willCallRes.text()).toContain("Pat Patron");
+
+    expect(
+      (
+        await call(
+          `/api/organization/tickets/${purchaseId}/confirmation`,
+          boxOfficeCookie,
+          "POST",
+          {},
+        )
+      ).status,
+    ).toBe(200);
+
+    const scanRes = await call("/api/organization/tickets/scan", boxOfficeCookie, "POST", {
+      eventId: performance.id,
+      token: receipt.scanToken,
+    });
+    expect(scanRes.status).toBe(200);
+    expect(await scanRes.json()).toMatchObject({ buyerName: "Pat Patron", valid: true });
+
+    expect(
+      (await call(`/api/organization/files/${eventGraphicFileId}`, boxOfficeCookie)).status,
+    ).toBe(200);
+    expect((await call(`/api/organization/files/${privateFileId}`, boxOfficeCookie)).status).toBe(
+      404,
+    );
+
+    // Refunds, bundles, discount codes, confirmation wording, website, and admin/member routes are denied.
+    for (const [method, path, body] of [
+      ["POST", `/api/organization/tickets/${purchaseId}/refund`, undefined],
+      ["GET", "/api/organization/tickets/bundles", undefined],
+      ["GET", "/api/organization/tickets/discount-codes", undefined],
+      ["GET", "/api/organization/ticket-confirmation-settings", undefined],
+      ["GET", "/api/organization/website", undefined],
+      ["GET", "/api/organization/invitations", undefined],
+      ["GET", "/api/organization/members", undefined],
+      ["PUT", `/api/organization/members/${membership.id}/box-office-access`, { enabled: true }],
+    ] as const) {
+      expect((await call(path, boxOfficeCookie, method, body)).status, `${method} ${path}`).toBe(
+        403,
+      );
+    }
+
+    // Granting Box Office to an existing regular member preserves their Member role on grant and revoke.
+    const memberEmail = "regular.singer.boxoffice@example.test";
+    const memberInviteRes = await call("/api/organization/invitations", adminCookie, "POST", {
+      email: memberEmail,
+      role: "member",
+    });
+    const { id: memberInviteId } = organizationInvitationResponseSchema.parse(
+      await memberInviteRes.json(),
+    );
+    const memberCookie = await signInEmail(memberEmail, ALPHA_AUTH_ORIGIN);
+    expect(
+      (await call(`/api/organization/invitations/${memberInviteId}/accept`, memberCookie, "POST"))
+        .status,
+    ).toBe(200);
+    const memberRow = await testEnv.CONTROL_DB.prepare(
+      "SELECT m.id FROM member m JOIN user u ON u.id = m.userId WHERE u.email = ?",
+    )
+      .bind(memberEmail)
+      .first<{ id: string }>();
+    if (!memberRow) throw new Error("Member row was not created");
+
+    expect((await call("/api/organization/tickets/orders", memberCookie)).status).toBe(403);
+    expect(
+      (
+        await call(
+          `/api/organization/members/${memberRow.id}/box-office-access`,
+          adminCookie,
+          "PUT",
+          { enabled: true },
+        )
+      ).status,
+    ).toBe(200);
+    expect((await call("/api/organization/tickets/orders", memberCookie)).status).toBe(200);
+    expect(
+      (await call(`/api/organization/tickets/${purchaseId}/refund`, memberCookie, "POST")).status,
+    ).toBe(403);
+    expect(
+      (
+        await call(
+          `/api/organization/members/${memberRow.id}/box-office-access`,
+          adminCookie,
+          "PUT",
+          { enabled: false },
+        )
+      ).status,
+    ).toBe(200);
+    expect((await call("/api/organization/tickets/orders", memberCookie)).status).toBe(403);
+    expect((await call("/api/organization/auth-status", memberCookie)).status).toBe(200);
+
+    // Revoking standalone Box Office removes the Membership.
+    expect(
+      (
+        await call(
+          `/api/organization/members/${membership.id}/box-office-access`,
+          adminCookie,
+          "PUT",
+          { enabled: false },
+        )
+      ).status,
+    ).toBe(200);
+    expect((await call("/api/organization/tickets/orders", boxOfficeCookie)).status).toBe(403);
+    expect(
+      (await call(`/api/organization/invitations/${inviteId}/accept`, boxOfficeCookie, "POST"))
+        .status,
+    ).toBe(404);
   });
 
   it("excludes expired invitations before pagination for ISO and numeric dates", async () => {

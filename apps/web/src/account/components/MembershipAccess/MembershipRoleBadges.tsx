@@ -16,6 +16,13 @@ export function MembershipRoleBadges({
       </div>
     );
   }
+  if (membership.boxOfficeOnly) {
+    return (
+      <div className="status-pill-group">
+        <span className="status-pill status-pill--neutral">Box Office</span>
+      </div>
+    );
+  }
   const rolePillClass =
     membership.role === "owner"
       ? "status-pill status-pill--info"
@@ -31,6 +38,11 @@ export function MembershipRoleBadges({
       {membership.websiteEditor && membership.role === "member" ? (
         <span className="status-pill status-pill--neutral">
           {compact ? "Website" : "Website Editor access"}
+        </span>
+      ) : null}
+      {membership.boxOffice && membership.role === "member" ? (
+        <span className="status-pill status-pill--neutral">
+          {compact ? "Box Office" : "Box Office access"}
         </span>
       ) : null}
     </div>

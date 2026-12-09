@@ -231,6 +231,7 @@ function WillCallPerformanceMetrics({
 
 function WillCallPerformanceSelector({
   activeTab,
+  boxOfficeOnly,
   navigate,
   selectedPerformance,
   selectedPerformanceId,
@@ -238,6 +239,7 @@ function WillCallPerformanceSelector({
   ticketEvents,
 }: {
   readonly activeTab: TicketingTab;
+  readonly boxOfficeOnly: boolean;
   readonly navigate?: ((href: string) => void) | undefined;
   readonly selectedPerformance: OrganizationEvent | undefined;
   readonly selectedPerformanceId: string;
@@ -291,22 +293,24 @@ function WillCallPerformanceSelector({
             >
               Download will-call CSV
             </a>
-            <AppLink
-              className="button button--secondary button--control-height ticket-dashboard__edit-settings-button"
-              href={editTicketSettingsHref}
-              onNavigate={
-                navigate ??
-                ((href) => {
-                  window.location.assign(href);
-                })
-              }
-            >
-              Edit ticket settings →
-            </AppLink>
+            {!boxOfficeOnly ? (
+              <AppLink
+                className="button button--secondary button--control-height ticket-dashboard__edit-settings-button"
+                href={editTicketSettingsHref}
+                onNavigate={
+                  navigate ??
+                  ((href) => {
+                    window.location.assign(href);
+                  })
+                }
+              >
+                Edit ticket settings →
+              </AppLink>
+            ) : null}
           </>
         ) : null}
       </div>
-      {selectedPerformance ? (
+      {selectedPerformance && !boxOfficeOnly ? (
         <span className="field-help">
           Edit the selected performance&apos;s ticket capacity and pricing.
         </span>
@@ -467,8 +471,101 @@ function WillCallMobileOrderCard({
   );
 }
 
+function WillCallChecklistHeader({
+  boxOfficeOnly,
+  busy,
+  lastOrderRefreshAt,
+  onRefresh,
+  refreshingOrders,
+  willCallSearch,
+}: {
+  readonly boxOfficeOnly: boolean;
+  readonly busy: boolean;
+  readonly lastOrderRefreshAt: Date | null;
+  readonly onRefresh: () => void;
+  readonly refreshingOrders: boolean;
+  readonly willCallSearch: string;
+}) {
+  const liveStatusText = willCallSearch.trim()
+    ? "Automatic updates pause while searching."
+    : lastOrderRefreshAt
+      ? "Updates automatically every 5 seconds."
+      : "Loading updates…";
+  return (
+    <div className="ticket-dashboard__section-heading">
+      <div>
+        <p>
+          {boxOfficeOnly
+            ? "Search ticket buyers, confirm payment status, and resend confirmations."
+            : "Search ticket buyers, confirm payment status, and process refunds."}
+        </p>
+      </div>
+      <div className="form-actions">
+        <button
+          className="button button--secondary"
+          disabled={busy || refreshingOrders}
+          onClick={onRefresh}
+          type="button"
+        >
+          {refreshingOrders ? "Refreshing…" : "Refresh status"}
+        </button>
+        <span className="field-help" role="status">
+          {liveStatusText}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function WillCallExpandedOrderActions({
+  boxOfficeOnly,
+  busy,
+  onRefund,
+  onResend,
+  order,
+}: {
+  readonly boxOfficeOnly: boolean;
+  readonly busy: boolean;
+  readonly onRefund: (order: OrganizationTicketOrder) => void;
+  readonly onResend: (purchaseId: string) => void;
+  readonly order: OrganizationTicketOrder;
+}) {
+  const allowRefund = !boxOfficeOnly && canRefundTicketOrder(order);
+  const allowResend = order.status === "paid";
+  if (!allowResend && !allowRefund) return null;
+  return (
+    <div className="ticket-sales-details__actions">
+      {allowResend ? (
+        <button
+          className="text-button ticket-sales-details__mobile-resend"
+          disabled={busy}
+          onClick={() => {
+            onResend(order.id);
+          }}
+          type="button"
+        >
+          Resend
+        </button>
+      ) : null}
+      {allowRefund ? (
+        <button
+          className="text-button text-button--danger"
+          disabled={busy}
+          onClick={() => {
+            onRefund(order);
+          }}
+          type="button"
+        >
+          Refund order
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 export function WillCallPanel({
   activeTab,
+  boxOfficeOnly = false,
   busy,
   clearDiscountCodeFilter,
   discountCodeFilter,
@@ -497,6 +594,7 @@ export function WillCallPanel({
   willCallSearch,
 }: {
   readonly activeTab: TicketingTab;
+  readonly boxOfficeOnly?: boolean;
   readonly busy: boolean;
   readonly clearDiscountCodeFilter: () => void;
   readonly discountCodeFilter: string | null;
@@ -562,10 +660,10 @@ export function WillCallPanel({
     <>
       {confirmationDialog}
       <div
-        aria-labelledby="ticketing-willcall-tab"
+        aria-labelledby={boxOfficeOnly ? undefined : "ticketing-willcall-tab"}
         className="ticket-dashboard__tabpanel"
         id="ticketing-willcall-panel"
-        role="tabpanel"
+        role={boxOfficeOnly ? undefined : "tabpanel"}
       >
         <fieldset className="ticket-dashboard">
           <legend>Performance summary</legend>
@@ -582,6 +680,7 @@ export function WillCallPanel({
             </div>
             <WillCallPerformanceSelector
               activeTab={activeTab}
+              boxOfficeOnly={boxOfficeOnly}
               navigate={navigate}
               selectedPerformance={selectedPerformance}
               selectedPerformanceId={selectedPerformanceId}
@@ -624,28 +723,16 @@ export function WillCallPanel({
           ticketSoldLabel={ticketSoldLabel}
           willCallSearch={willCallSearch}
         />
-        <div className="ticket-dashboard__section-heading">
-          <div>
-            <p>Search ticket buyers, confirm payment status, and process refunds.</p>
-          </div>
-          <div className="form-actions">
-            <button
-              className="button button--secondary"
-              disabled={busy || refreshingOrders}
-              onClick={() => void refreshOrders()}
-              type="button"
-            >
-              {refreshingOrders ? "Refreshing…" : "Refresh status"}
-            </button>
-            <span className="field-help" role="status">
-              {willCallSearch.trim()
-                ? "Automatic updates pause while searching."
-                : lastOrderRefreshAt
-                  ? "Updates automatically every 5 seconds."
-                  : "Loading updates…"}
-            </span>
-          </div>
-        </div>
+        <WillCallChecklistHeader
+          boxOfficeOnly={boxOfficeOnly}
+          busy={busy}
+          lastOrderRefreshAt={lastOrderRefreshAt}
+          onRefresh={() => {
+            void refreshOrders();
+          }}
+          refreshingOrders={refreshingOrders}
+          willCallSearch={willCallSearch}
+        />
         <div className="ticket-dashboard__filters ticket-dashboard__filters--search">
           <div className="field">
             <label htmlFor="will-call-search">Search</label>
@@ -913,32 +1000,17 @@ export function WillCallPanel({
                         </time>
                       </dd>
                     </dl>
-                    {order.status === "paid" || canRefundTicketOrder(order) ? (
-                      <div className="ticket-sales-details__actions">
-                        {order.status === "paid" ? (
-                          <button
-                            className="text-button ticket-sales-details__mobile-resend"
-                            disabled={busy}
-                            onClick={() => void resendConfirmation(order.id)}
-                            type="button"
-                          >
-                            Resend
-                          </button>
-                        ) : null}
-                        {canRefundTicketOrder(order) ? (
-                          <button
-                            className="text-button text-button--danger"
-                            disabled={busy}
-                            onClick={() => {
-                              void handleRefundClick(order);
-                            }}
-                            type="button"
-                          >
-                            Refund order
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : null}
+                    <WillCallExpandedOrderActions
+                      boxOfficeOnly={boxOfficeOnly}
+                      busy={busy}
+                      onRefund={(target) => {
+                        void handleRefundClick(target);
+                      }}
+                      onResend={(purchaseId) => {
+                        void resendConfirmation(purchaseId);
+                      }}
+                      order={order}
+                    />
                   </div>
                 );
               }}

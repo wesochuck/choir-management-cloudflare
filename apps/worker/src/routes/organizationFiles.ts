@@ -34,9 +34,14 @@ const websiteUploadTypes = new Set([
 function canReadScopedPrivateFile(
   stub: ReturnType<typeof organizationStoreStub>,
   input: Parameters<typeof stub.canWebsiteEditorReadFile>[0],
-  websiteOnly: boolean | undefined,
+  scoped: {
+    readonly boxOfficeOnly?: boolean | undefined;
+    readonly websiteOnly?: boolean | undefined;
+  },
 ): Promise<boolean> {
-  return websiteOnly ? stub.canWebsiteEditorReadFile(input) : stub.canMemberReadPrivateFile(input);
+  if (scoped.websiteOnly) return stub.canWebsiteEditorReadFile(input);
+  if (scoped.boxOfficeOnly) return stub.canBoxOfficeReadFile(input);
+  return stub.canMemberReadPrivateFile(input);
 }
 
 function formatPrivateFileUploadError(
@@ -216,11 +221,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
           fileId: fileId.data,
           organizationId,
         };
-        const allowed = await canReadScopedPrivateFile(
-          stub,
-          input,
-          authorization.value.websiteOnly,
-        );
+        const allowed = await canReadScopedPrivateFile(stub, input, authorization.value);
         if (!allowed) {
           return context.json(
             {

@@ -207,7 +207,11 @@ export function createAuth(context: AuthRequestContext) {
         storeOTP: "hashed",
       }),
       organization({
-        roles: { ...defaultRoles, website_editor: defaultAc.newRole({}) },
+        roles: {
+          ...defaultRoles,
+          box_office: defaultAc.newRole({}),
+          website_editor: defaultAc.newRole({}),
+        },
         allowUserToCreateOrganization: false,
         cancelPendingInvitationsOnReInvite: true,
         disableOrganizationDeletion: true,

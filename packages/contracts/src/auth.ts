@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { organizationIdSchema, requestIdSchema } from "./primitives";
 export const accountOrganizationSchema = z.object({
+  boxOfficeOnly: z.boolean().optional(),
   canonicalHostname: z.string().min(1).max(253),
   canonicalStatus: z.enum(["active", "disabled", "pending"]),
   lifecycleState: z.enum(["active", "provisioning", "suspended"]),
@@ -149,6 +150,8 @@ export const organizationAuthStatusResponseSchema = z.preprocess(
     return val;
   },
   z.object({
+    boxOffice: z.boolean().optional(),
+    boxOfficeOnly: z.boolean().optional(),
     mfaRequired: z.boolean(),
     mfaSatisfied: z.boolean(),
     mfaSatisfiedBy: organizationMfaSatisfiedBySchema,
@@ -184,9 +187,9 @@ export type OrganizationMfaVerificationResponse = z.infer<
 >;
 
 export const organizationInvitationRoleSchema = z.enum(["owner", "administrator", "member"]);
-const invitedOrganizationRoleSchema = organizationInvitationRoleSchema.or(
-  z.literal("website_editor"),
-);
+const invitedOrganizationRoleSchema = organizationInvitationRoleSchema
+  .or(z.literal("website_editor"))
+  .or(z.literal("box_office"));
 
 export const organizationInvitationRequestSchema = z.object({
   email: z.email().max(320),
@@ -260,6 +263,8 @@ export const organizationProfileLinkResponseSchema = z.object({
 });
 
 export const organizationMembershipSummarySchema = z.object({
+  boxOffice: z.boolean().optional(),
+  boxOfficeOnly: z.boolean().optional(),
   email: z.email(),
   id: z.string().min(1).max(128),
   name: z.string().min(1).max(200),

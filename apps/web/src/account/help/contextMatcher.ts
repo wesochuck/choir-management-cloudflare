@@ -12,10 +12,15 @@ export function deriveHelpAudiences(
   if (access.status === "ready") {
     if (access.context.websiteOnly) {
       audiences.add("website-editor");
+    } else if (access.context.boxOfficeOnly) {
+      audiences.add("box-office");
     } else {
       audiences.add("member");
       if (access.context.websiteEditor) {
         audiences.add("website-editor");
+      }
+      if (access.context.boxOffice) {
+        audiences.add("box-office");
       }
       if (access.context.role === "administrator") {
         audiences.add("admin");

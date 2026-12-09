@@ -132,10 +132,38 @@ export function workspaceForPath(pathname: string): Workspace {
   return "member";
 }
 
-export function workspaceLabel(workspace: Workspace, websiteEditor = false): string {
+export type ScopedOrganizationWorkspace = "box-office" | "delegated" | "website-editor" | null;
+
+export function resolveScopedOrganizationWorkspace(
+  context: {
+    readonly boxOffice?: boolean | undefined;
+    readonly role: "administrator" | "member" | "owner";
+    readonly websiteEditor?: boolean | undefined;
+  } | null,
+): ScopedOrganizationWorkspace {
+  if (context?.role !== "member") return null;
+  if (context.websiteEditor && context.boxOffice) return "delegated";
+  if (context.boxOffice) return "box-office";
+  if (context.websiteEditor) return "website-editor";
+  return null;
+}
+
+export function workspaceLabel(
+  workspace: Workspace,
+  scopedOrganizationWorkspace: ScopedOrganizationWorkspace | boolean = null,
+): string {
+  const mode: ScopedOrganizationWorkspace =
+    scopedOrganizationWorkspace === true
+      ? "website-editor"
+      : scopedOrganizationWorkspace === false
+        ? null
+        : scopedOrganizationWorkspace;
   switch (workspace) {
     case "organization":
-      return websiteEditor ? "Website Editor" : "Organization Admin";
+      if (mode === "box-office") return "Box Office";
+      if (mode === "website-editor") return "Website Editor";
+      if (mode === "delegated") return "Organization Tools";
+      return "Organization Admin";
     case "platform":
       return "Platform Admin";
     case "account":

@@ -1,7 +1,8 @@
 import type { ModuleId, ModuleState } from "@choir/contracts";
 import type { OrganizationFeatureId } from "../organizationFeatures/types";
 
-export type HelpAudience = "account" | "admin" | "member" | "owner" | "platform" | "website-editor";
+export type HelpAudience =
+  "account" | "admin" | "box-office" | "member" | "owner" | "platform" | "website-editor";
 
 export type HelpCategory =
   | "account-security"

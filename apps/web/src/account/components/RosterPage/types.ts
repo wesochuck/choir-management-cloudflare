@@ -26,7 +26,7 @@ export type RosterSection = "roster" | "invitations" | "settings" | "automation"
 export type RosterStatusFilter = "all" | OrganizationProfile["globalStatus"];
 
 export type RosterAccessFilter =
-  "all" | "linked" | "invited" | "unlinked" | "admins" | "websiteEditors";
+  "all" | "linked" | "invited" | "unlinked" | "admins" | "websiteEditors" | "boxOffice";
 
 export type ProfileTab =
   "activity" | "dues" | "email" | "folders" | "info" | "messages" | "performance";

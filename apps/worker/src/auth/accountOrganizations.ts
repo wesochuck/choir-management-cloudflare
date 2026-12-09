@@ -18,6 +18,7 @@ function normalizeRole(role: string): AccountOrganization["role"] | null {
     case "member":
     case "owner":
       return role;
+    case "box_office":
     case "website_editor":
       return "member";
     default:
@@ -55,7 +56,14 @@ export async function listAccountOrganizations(
   return rows.results.flatMap((row) => {
     const role = normalizeRole(row.role);
     return role
-      ? [{ ...row, role, ...(row.role === "website_editor" ? { websiteOnly: true } : {}) }]
+      ? [
+          {
+            ...row,
+            role,
+            ...(row.role === "box_office" ? { boxOfficeOnly: true } : {}),
+            ...(row.role === "website_editor" ? { websiteOnly: true } : {}),
+          },
+        ]
       : [];
   });
 }

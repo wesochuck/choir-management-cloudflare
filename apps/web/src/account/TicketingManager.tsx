@@ -101,7 +101,12 @@ function resolveInitialPerformanceSelection(
   return { missingRequested: false, selectedId: closestTicketedEvent?.id ?? "all" };
 }
 
-function useTicketingResourceQueries(enabled: boolean, scanOnly: boolean, searching: boolean) {
+function useTicketingResourceQueries(
+  enabled: boolean,
+  scanOnly: boolean,
+  boxOfficeOnly: boolean,
+  searching: boolean,
+) {
   const queryClient = useQueryClient();
   const timezoneQuery = useOrganizationTimezone(enabled);
   const eventsQuery = useQuery({ ...organizationEventsQueryOptions(), enabled });
@@ -114,12 +119,12 @@ function useTicketingResourceQueries(enabled: boolean, scanOnly: boolean, search
     refetchIntervalInBackground: false,
   });
   const bundlesQuery = useQuery({
-    enabled: enabled && !scanOnly,
+    enabled: enabled && !scanOnly && !boxOfficeOnly,
     queryFn: ({ signal }) => listTicketBundles(signal),
     queryKey: queryKeys.organization.ticketBundles,
   });
   const confirmationQuery = useQuery({
-    enabled: enabled && !scanOnly,
+    enabled: enabled && !scanOnly && !boxOfficeOnly,
     queryFn: ({ signal }) => getOrganizationTicketConfirmationSettings(signal),
     queryKey: queryKeys.organization.ticketConfirmationSettings,
   });
@@ -173,9 +178,9 @@ function useTicketingResourceQueries(enabled: boolean, scanOnly: boolean, search
     [ordersQuery.dataUpdatedAt],
   );
 
-  const confirmationLoaded = scanOnly || confirmationQuery.isSuccess;
+  const confirmationLoaded = scanOnly || boxOfficeOnly || confirmationQuery.isSuccess;
   const confirmationLoadError =
-    !scanOnly && confirmationQuery.isError
+    !scanOnly && !boxOfficeOnly && confirmationQuery.isError
       ? "Ticket confirmation wording could not be loaded. Try again before editing or saving it."
       : null;
 
@@ -261,10 +266,15 @@ function useTicketingPerformanceSelection(params: {
   };
 }
 
-function useDiscountCodesQuery(enabled: boolean, scanOnly: boolean, activeTab: TicketingTab) {
+function useDiscountCodesQuery(
+  enabled: boolean,
+  scanOnly: boolean,
+  boxOfficeOnly: boolean,
+  activeTab: TicketingTab,
+) {
   const queryClient = useQueryClient();
   const discountCodesQuery = useQuery({
-    enabled: enabled && !scanOnly && activeTab === "discounts",
+    enabled: enabled && !scanOnly && !boxOfficeOnly && activeTab === "discounts",
     queryFn: ({ signal }) => listOrganizationDiscountCodes(signal),
     queryKey: queryKeys.organization.discountCodes,
   });
@@ -286,14 +296,80 @@ function useDiscountCodesQuery(enabled: boolean, scanOnly: boolean, activeTab: T
   return { discountCodes, discountCodesLoadError, discountCodesLoading, setDiscountCodes };
 }
 
+function formatTicketSoldLabel(ticketsSold: number, ticketCapacity: number | null): string {
+  return ticketCapacity === null
+    ? String(ticketsSold)
+    : `${String(ticketsSold)}/${String(ticketCapacity)}`;
+}
+
+function filterVisibleWillCallOrders(
+  sourceFilteredOrders: readonly OrganizationTicketOrder[],
+  willCallDiscountCode: string | null,
+  willCallSearch: string,
+): readonly OrganizationTicketOrder[] {
+  const normalizedSearch = willCallSearch.trim().toLocaleLowerCase();
+  const normalizedDiscountFilter =
+    willCallDiscountCode === null ? null : normalizeDiscountCode(willCallDiscountCode);
+  return sourceFilteredOrders.filter((order) => {
+    const matchesDiscount =
+      normalizedDiscountFilter === null ||
+      (normalizedDiscountFilter.length > 0 &&
+        normalizeDiscountCode(order.discountCode) === normalizedDiscountFilter);
+    const matchesConfirmedRedemption =
+      normalizedDiscountFilter === null || order.status === "paid" || order.status === "refunded";
+    const matchesSearch =
+      !normalizedSearch ||
+      [order.buyerName, order.buyerEmail, order.recipientName, order.recipientEmail].some((value) =>
+        value?.toLocaleLowerCase().includes(normalizedSearch),
+      );
+    return matchesDiscount && matchesConfirmedRedemption && matchesSearch;
+  });
+}
+
+function BoxOfficeWillCallView({
+  notice,
+  onRetryTimezone,
+  timezone,
+  timezoneFailed,
+  willCallProps,
+}: {
+  readonly notice: ReturnType<typeof getVisibleTicketingNotice>;
+  readonly onRetryTimezone: () => void;
+  readonly timezone: string | undefined;
+  readonly timezoneFailed: boolean;
+  readonly willCallProps: Parameters<typeof WillCallPanel>[0];
+}) {
+  return (
+    <OrganizationTimezoneBoundary
+      timezone={timezone}
+      failed={timezoneFailed}
+      onRetry={onRetryTimezone}
+    >
+      <section className="panel" aria-label="Box office ticket check-in">
+        {notice ? (
+          <p
+            className={`notice notice--${notice.kind}`}
+            role={notice.kind === "error" ? "alert" : "status"}
+          >
+            {notice.message}
+          </p>
+        ) : null}
+        <WillCallPanel {...willCallProps} boxOfficeOnly />
+      </section>
+    </OrganizationTimezoneBoundary>
+  );
+}
+
 // This component coordinates three intentionally co-located manager tools and their shared state.
 export function TicketingManager({
+  boxOfficeOnly = false,
   enabled,
   initialEventId,
   initialTab = "willcall",
   navigate,
   scanOnly = false,
 }: {
+  readonly boxOfficeOnly?: boolean;
   readonly enabled: boolean;
   readonly initialEventId?: string | null | undefined;
   readonly initialTab?: TicketingTab | undefined;
@@ -322,7 +398,7 @@ export function TicketingManager({
     ticketEvents,
     timezone,
     timezoneQuery,
-  } = useTicketingResourceQueries(enabled, scanOnly, Boolean(willCallSearch.trim()));
+  } = useTicketingResourceQueries(enabled, scanOnly, boxOfficeOnly, Boolean(willCallSearch.trim()));
 
   const { selectedPerformanceId, setSelectedPerformanceId, setUserSelectedPerformance } =
     useTicketingPerformanceSelection({
@@ -348,7 +424,7 @@ export function TicketingManager({
   const [confirmationSaving, setConfirmationSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<TicketingTab>(initialTab);
   const { discountCodes, discountCodesLoadError, discountCodesLoading, setDiscountCodes } =
-    useDiscountCodesQuery(enabled, scanOnly, activeTab);
+    useDiscountCodesQuery(enabled, scanOnly, boxOfficeOnly, activeTab);
   const [discountDialogOpen, setDiscountDialogOpen] = useState(false);
   const [editingDiscountCodeId, setEditingDiscountCodeId] = useState<string | null>(null);
   const [discountDraft, setDiscountDraft] = useState<DiscountDraft>(EMPTY_DISCOUNT_DRAFT);
@@ -678,31 +754,16 @@ export function TicketingManager({
       : [];
   const sourceTicketCounts = countPaidTicketsBySource(performanceOrders);
   const sourceFilteredOrders = filterOrdersBySource(performanceOrders, willCallSourceFilter);
-  const normalizedSearch = willCallSearch.trim().toLocaleLowerCase();
-  const normalizedDiscountFilter =
-    willCallDiscountCode === null ? null : normalizeDiscountCode(willCallDiscountCode);
-  const visibleOrders = sourceFilteredOrders.filter((order) => {
-    const matchesDiscount =
-      normalizedDiscountFilter === null ||
-      (normalizedDiscountFilter.length > 0 &&
-        normalizeDiscountCode(order.discountCode) === normalizedDiscountFilter);
-    const matchesConfirmedRedemption =
-      normalizedDiscountFilter === null || order.status === "paid" || order.status === "refunded";
-    const matchesSearch =
-      !normalizedSearch ||
-      [order.buyerName, order.buyerEmail, order.recipientName, order.recipientEmail].some((value) =>
-        value?.toLocaleLowerCase().includes(normalizedSearch),
-      );
-    return matchesDiscount && matchesConfirmedRedemption && matchesSearch;
-  });
+  const visibleOrders = filterVisibleWillCallOrders(
+    sourceFilteredOrders,
+    willCallDiscountCode,
+    willCallSearch,
+  );
   const paidOrders = sourceFilteredOrders.filter((order) => order.status === "paid");
   const ticketsSold = paidOrders.reduce((total, order) => total + order.quantity, 0);
   const financialSummary = calculatePaymentFinancialSummary(sourceFilteredOrders);
   const ticketCapacity = selectedPerformance?.ticketCapacity ?? null;
-  const ticketSoldLabel =
-    ticketCapacity === null
-      ? String(ticketsSold)
-      : `${String(ticketsSold)}/${String(ticketCapacity)}`;
+  const ticketSoldLabel = formatTicketSoldLabel(ticketsSold, ticketCapacity);
   const bundleOrders =
     state.status === "ready" ? state.orders.filter((order) => order.bundleId !== null) : [];
   const visibleNotice = getVisibleTicketingNotice(notice, activeTab);
@@ -724,6 +785,47 @@ export function TicketingManager({
           <TicketScanner events={ticketEvents} timezone={timezone} />
         </section>
       </OrganizationTimezoneBoundary>
+    );
+  }
+  if (boxOfficeOnly) {
+    return (
+      <BoxOfficeWillCallView
+        notice={visibleNotice}
+        onRetryTimezone={() => {
+          void timezoneQuery.refetch();
+        }}
+        timezone={timezone}
+        timezoneFailed={timezoneQuery.isError}
+        willCallProps={{
+          activeTab: "willcall",
+          busy,
+          clearDiscountCodeFilter: clearWillCallDiscountCode,
+          discountCodeFilter: willCallDiscountCode,
+          financialSummary,
+          lastOrderRefreshAt,
+          navigate,
+          performanceOrders,
+          refreshOrders,
+          refreshingOrders,
+          refund,
+          resendConfirmation,
+          selectedPerformance,
+          selectedPerformanceId,
+          setSelectedPerformanceId: handleSelectPerformanceId,
+          setShowRefunded: setWillCallShowRefunded,
+          setSourceFilter: setWillCallSourceFilter,
+          setWillCallSearch,
+          showRefunded: willCallShowRefunded,
+          sourceFilter: willCallSourceFilter,
+          sourceFilteredOrderCount: sourceFilteredOrders.length,
+          sourceTicketCounts,
+          state,
+          ticketEvents,
+          ticketSoldLabel,
+          visibleOrders,
+          willCallSearch,
+        }}
+      />
     );
   }
   return (

@@ -183,3 +183,124 @@ describe("authorizeOrganizationMember lastActiveAt tracking", () => {
     }
   });
 });
+
+describe("authorizeOrganizationMember scoped Box Office and Website Editor access", () => {
+  it("isolates box_office, website_editor, and additive Member grants across scopes", async () => {
+    const harness = createControlD1Harness();
+    try {
+      const { database, raw } = harness;
+      raw
+        .prepare(
+          `INSERT INTO organizations (id, slug, name, lifecycle_state, durable_object_key, created_at, updated_at, mfa_required)
+           VALUES ('org-alpha', 'alpha', 'Alpha Choir', 'active', 'org-alpha', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 0)`,
+        )
+        .run();
+      raw
+        .prepare(
+          `INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt)
+           VALUES
+             ('user-plain', 'Plain Member', 'plain@example.test', 1, '2026-01-01', '2026-01-01'),
+             ('user-bo-member', 'Member BO', 'member-bo@example.test', 1, '2026-01-01', '2026-01-01'),
+             ('user-both', 'Member Both', 'both@example.test', 1, '2026-01-01', '2026-01-01'),
+             ('user-bo-only', 'BO Only', 'bo-only@example.test', 1, '2026-01-01', '2026-01-01'),
+             ('user-web-only', 'Web Only', 'web-only@example.test', 1, '2026-01-01', '2026-01-01')`,
+        )
+        .run();
+      raw
+        .prepare(
+          `INSERT INTO member (id, organizationId, userId, role, createdAt, websiteEditor, boxOffice)
+           VALUES
+             ('mem-plain', 'org-alpha', 'user-plain', 'member', '2026-01-02', 0, 0),
+             ('mem-bo-member', 'org-alpha', 'user-bo-member', 'member', '2026-01-02', 0, 1),
+             ('mem-both', 'org-alpha', 'user-both', 'member', '2026-01-02', 1, 1),
+             ('mem-bo-only', 'org-alpha', 'user-bo-only', 'box_office', '2026-01-02', 0, 0),
+             ('mem-web-only', 'org-alpha', 'user-web-only', 'website_editor', '2026-01-02', 0, 0)`,
+        )
+        .run();
+
+      // Standalone box_office fails closed on default & website scopes, succeeds on shell/box_office/member_or_box_office.
+      expect(
+        (await authorizeOrganizationMember(database, "org-alpha", "s1", "user-bo-only")).ok,
+      ).toBe(false);
+      expect(
+        (
+          await authorizeOrganizationMember(database, "org-alpha", "s1", "user-bo-only", {
+            scope: "website",
+          })
+        ).ok,
+      ).toBe(false);
+      for (const scope of ["shell", "box_office", "member_or_box_office"] as const) {
+        const res = await authorizeOrganizationMember(database, "org-alpha", "s1", "user-bo-only", {
+          scope,
+        });
+        expect(res).toMatchObject({
+          ok: true,
+          value: { boxOffice: true, boxOfficeOnly: true, role: "member" },
+        });
+      }
+
+      // Standalone website_editor cannot enter box_office or member_or_box_office scopes.
+      for (const scope of ["box_office", "member_or_box_office"] as const) {
+        expect(
+          (
+            await authorizeOrganizationMember(database, "org-alpha", "s1", "user-web-only", {
+              scope,
+            })
+          ).ok,
+        ).toBe(false);
+      }
+
+      // Plain member is denied box_office scope, allowed member_or_box_office.
+      expect(
+        await authorizeOrganizationMember(database, "org-alpha", "s1", "user-plain", {
+          scope: "box_office",
+        }),
+      ).toMatchObject({ error: { code: "forbidden" }, ok: false });
+      expect(
+        (
+          await authorizeOrganizationMember(database, "org-alpha", "s1", "user-plain", {
+            scope: "member_or_box_office",
+          })
+        ).ok,
+      ).toBe(true);
+
+      // Member with boxOffice=1 succeeds on default and box_office, denied on website.
+      const boMember = await authorizeOrganizationMember(
+        database,
+        "org-alpha",
+        "s1",
+        "user-bo-member",
+        { scope: "box_office" },
+      );
+      expect(boMember).toMatchObject({ ok: true, value: { boxOffice: true, role: "member" } });
+      if (boMember.ok) expect(boMember.value.boxOfficeOnly).toBeUndefined();
+      expect(
+        (
+          await authorizeOrganizationMember(database, "org-alpha", "s1", "user-bo-member", {
+            scope: "website",
+          })
+        ).ok,
+      ).toBe(false);
+
+      // Member holding both grants succeeds on both website and box_office.
+      expect(
+        await authorizeOrganizationMember(database, "org-alpha", "s1", "user-both", {
+          scope: "website",
+        }),
+      ).toMatchObject({
+        ok: true,
+        value: { boxOffice: true, role: "member", websiteEditor: true },
+      });
+      expect(
+        await authorizeOrganizationMember(database, "org-alpha", "s1", "user-both", {
+          scope: "box_office",
+        }),
+      ).toMatchObject({
+        ok: true,
+        value: { boxOffice: true, role: "member", websiteEditor: true },
+      });
+    } finally {
+      harness.close();
+    }
+  });
+});

@@ -15,6 +15,7 @@ import {
   PlatformDesignSystem,
   PlatformSetupMonitor,
   PublicWebsiteManager,
+  TicketingManager,
 } from "./lazyComponents";
 import { deriveHelpAudiences } from "../../help/contextMatcher";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
@@ -274,6 +275,16 @@ function isWebsiteEditorRoute(context: OrganizationAuthStatusResponse, pathname:
   );
 }
 
+function isBoxOfficeRoute(context: OrganizationAuthStatusResponse, pathname: string): boolean {
+  return (
+    context.role === "member" &&
+    context.boxOffice === true &&
+    (pathname === "/admin/tickets" ||
+      pathname === "/admin/ticketing" ||
+      pathname === "/admin/tickets/scan")
+  );
+}
+
 function WebsiteEditorWorkspacePage({
   access,
 }: {
@@ -286,6 +297,55 @@ function WebsiteEditorWorkspacePage({
     return <AccessDeniedPage workspace="Public website" />;
   }
   return <PublicWebsiteManager canManageTracking={false} enabled />;
+}
+
+function isScopedOnlyAccount(context: OrganizationAuthStatusResponse): boolean {
+  return context.websiteOnly === true || context.boxOfficeOnly === true;
+}
+
+function BoxOfficeWorkspacePage({
+  access,
+  navigate,
+  route,
+}: {
+  readonly access: Extract<AccessState, { readonly status: "ready" }>;
+  readonly navigate: (href: string) => void;
+  readonly route: RouteState;
+}) {
+  if (!readyAccessFlags(access).enabled) {
+    return <OrganizationMfaPrompt message="Verify Organization MFA to access Box Office." />;
+  }
+  if (!routeHasModule({ module: "ticketing" }, access.modules)) {
+    return <AccessDeniedPage workspace="Ticketing" />;
+  }
+  if (route.pathname === "/admin/tickets/scan") {
+    return <TicketingManager enabled navigate={navigate} scanOnly />;
+  }
+  const rawEventId = new URLSearchParams(route.search).get("eventId")?.trim();
+  const eventId = rawEventId && rawEventId.length > 0 ? rawEventId : null;
+  return (
+    <TicketingManager
+      boxOfficeOnly
+      enabled
+      initialEventId={eventId}
+      key={`box-office:${eventId ?? "all"}`}
+      navigate={navigate}
+    />
+  );
+}
+
+function renderDelegatedMemberOrganizationPage(
+  access: Extract<AccessState, { readonly status: "ready" }>,
+  navigate: (href: string) => void,
+  route: RouteState,
+) {
+  if (isWebsiteEditorRoute(access.context, route.pathname)) {
+    return <WebsiteEditorWorkspacePage access={access} />;
+  }
+  if (isBoxOfficeRoute(access.context, route.pathname)) {
+    return <BoxOfficeWorkspacePage access={access} navigate={navigate} route={route} />;
+  }
+  return null;
 }
 
 function OrganizationWorkspacePage({
@@ -329,10 +389,15 @@ function OrganizationWorkspacePage({
       />
     );
   }
-  if (isWebsiteEditorRoute(access.context, route.pathname)) {
-    return <WebsiteEditorWorkspacePage access={access} />;
+  const delegatedPage = renderDelegatedMemberOrganizationPage(access, navigate, route);
+  if (delegatedPage) {
+    return delegatedPage;
   }
-  if (access.context.role === "member" && access.platformContext && !access.context.websiteOnly) {
+  if (
+    access.context.role === "member" &&
+    access.platformContext &&
+    !isScopedOnlyAccount(access.context)
+  ) {
     return (
       <PlatformScopedWorkspacePage
         access={{ ...access, platformContext: access.platformContext, status: "platform-scoped" }}
@@ -483,7 +548,9 @@ function MemberWorkspacePage({
   if (access.status === "none" || access.status === "platform-scoped") {
     return memberWorkspaceNoAccessPage(access.status, route, navigate);
   }
-  if (access.context.websiteOnly) return <AccessDeniedPage workspace="Member" />;
+  if (isScopedOnlyAccount(access.context)) {
+    return <AccessDeniedPage workspace="Member" />;
+  }
   const mfaRequired =
     access.context.mfaRequired && !access.context.mfaSatisfied && !access.context.mfaVerifiedUntil;
   // Preserve the page-specific MFA guidance where those views already provide it.

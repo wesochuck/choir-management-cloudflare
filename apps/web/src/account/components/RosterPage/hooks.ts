@@ -73,6 +73,8 @@ function matchesRosterAccessFilter(
       return linked?.role === "administrator" || linked?.role === "owner";
     case "websiteEditors":
       return Boolean(linked?.websiteEditor);
+    case "boxOffice":
+      return Boolean(linked?.boxOffice);
   }
 }
 
@@ -217,7 +219,7 @@ export function useRosterPageController({
   const unlinkedMemberships = useMemo(() => {
     if (roster.status !== "ready") return [];
     return roster.memberships.filter(
-      (membership) => !membership.websiteOnly && !membership.profileId,
+      (membership) => !membership.websiteOnly && !membership.boxOfficeOnly && !membership.profileId,
     );
   }, [roster]);
   const emailByProfileId = useMemo(() => {

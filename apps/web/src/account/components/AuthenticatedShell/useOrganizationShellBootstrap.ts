@@ -72,18 +72,24 @@ function resolveWorkspacePermissions(
   selectedWorkspace: Workspace,
 ) {
   const websiteOnly = access.status === "ready" && access.context.websiteOnly === true;
+  const boxOfficeOnly = access.status === "ready" && access.context.boxOfficeOnly === true;
+  const scopedOnly = websiteOnly || boxOfficeOnly;
   const websiteEditor = access.status === "ready" && access.context.websiteEditor === true;
-  const websiteNavigationOnly = websiteEditor && !canManage;
-  const workspaces = availableWorkspaces(canManage || websiteEditor, platformAvailable);
+  const boxOffice = access.status === "ready" && access.context.boxOffice === true;
+  const delegatedAccess = websiteEditor || boxOffice;
+  const scopedNavigationOnly = delegatedAccess && !canManage;
+  const workspaces = availableWorkspaces(canManage || delegatedAccess, platformAvailable);
   return {
-    websiteNavigationOnly,
-    memberEnabled: !websiteOnly && isOrganizationAccessEnabled(access),
-    workspaceOptions: websiteOnly
+    boxOffice,
+    scopedNavigationOnly,
+    websiteEditor,
+    memberEnabled: !scopedOnly && isOrganizationAccessEnabled(access),
+    workspaceOptions: scopedOnly
       ? workspaces.filter((workspace) => workspace !== "member")
       : workspaces,
     canAccessPalette:
-      !websiteOnly &&
-      !(websiteNavigationOnly && selectedWorkspace === "organization") &&
+      !scopedOnly &&
+      !(scopedNavigationOnly && selectedWorkspace === "organization") &&
       canOpenCommandPalette(selectedWorkspace, access),
   };
 }
@@ -506,8 +512,14 @@ export function useOrganizationShellBootstrap({
 
   const scopedPlatformOverview = useMemo(() => isScopedPlatformOverview(access), [access]);
   const canManage = canManageOrganization(access, scopedPlatformOverview);
-  const { websiteNavigationOnly, memberEnabled, workspaceOptions, canAccessPalette } =
-    resolveWorkspacePermissions(access, canManage, platformAvailable, selectedWorkspace);
+  const {
+    boxOffice,
+    scopedNavigationOnly,
+    websiteEditor,
+    memberEnabled,
+    workspaceOptions,
+    canAccessPalette,
+  } = resolveWorkspacePermissions(access, canManage, platformAvailable, selectedWorkspace);
   const modules = moduleController.snapshot.modules;
   const terminology = useMemo(
     () => normalizeOrganizationTerminology(organizationPerformerLabel, rosterStructure),
@@ -524,12 +536,16 @@ export function useOrganizationShellBootstrap({
   );
   const visibleOrganizationGroups = useMemo(() => {
     const groups = getOrganizationSidebarGroups(featureContext);
-    if (!websiteNavigationOnly) return groups;
+    if (!scopedNavigationOnly) return groups;
     return groups.flatMap((group) => {
-      const items = group.items.filter((item) => item.href === "/admin/website");
+      const items = group.items.filter(
+        (item) =>
+          (websiteEditor && item.href === "/admin/website") ||
+          (boxOffice && item.href === "/admin/tickets"),
+      );
       return items.length ? [{ ...group, items }] : [];
     });
-  }, [featureContext, websiteNavigationOnly]);
+  }, [boxOffice, featureContext, scopedNavigationOnly, websiteEditor]);
   const effectiveAccess = useMemo(() => resolveEffectiveAccess(access, modules), [access, modules]);
   const visibleMemberGroups = useMemo(
     () => visibleMemberNavigationGroups(moduleController.snapshot.status, modules),

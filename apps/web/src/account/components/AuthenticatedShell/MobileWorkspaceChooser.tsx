@@ -3,7 +3,7 @@ import { useEffect, useId, useState } from "react";
 import { OrganizationFeatureIcon } from "../../organizationFeatures/OrganizationFeatureIcon";
 import type { OrganizationIconId } from "../../organizationFeatures/icons";
 import type { Workspace } from "./types";
-import { workspaceLabel } from "./utils";
+import { workspaceLabel, type ScopedOrganizationWorkspace } from "./utils";
 
 const workspaceDetails: Record<
   Workspace,
@@ -15,8 +15,16 @@ const workspaceDetails: Record<
   platform: { description: "Manage the platform", icon: "settings" },
 };
 
+function organizationWorkspaceDescription(mode: ScopedOrganizationWorkspace): string {
+  if (mode === "box-office") return "Will-call list and ticket check-in";
+  if (mode === "website-editor") return "Manage the public website";
+  if (mode === "delegated") return "Public website and box office tools";
+  return workspaceDetails.organization.description;
+}
+
 export interface MobileWorkspaceChooserProps {
   readonly options: readonly Workspace[];
+  readonly scopedOrganizationWorkspace?: ScopedOrganizationWorkspace | undefined;
   readonly selected: Workspace;
   readonly onSwitch: (workspace: Workspace) => void;
   readonly websiteEditor?: boolean;
@@ -24,10 +32,17 @@ export interface MobileWorkspaceChooserProps {
 
 export function MobileWorkspaceChooser({
   options,
+  scopedOrganizationWorkspace,
   selected,
   onSwitch,
   websiteEditor = false,
 }: MobileWorkspaceChooserProps) {
+  const mode: ScopedOrganizationWorkspace =
+    scopedOrganizationWorkspace !== undefined
+      ? scopedOrganizationWorkspace
+      : websiteEditor
+        ? "website-editor"
+        : null;
   const headingId = useId();
   const displayOrder: readonly Workspace[] = ["organization", "member", "account", "platform"];
   return (
@@ -52,11 +67,11 @@ export function MobileWorkspaceChooser({
               />
               <span className="mobile-workspace-chooser__copy">
                 <span className="mobile-workspace-chooser__label">
-                  {workspaceLabel(workspace, websiteEditor)}
+                  {workspaceLabel(workspace, mode)}
                 </span>
                 <span className="mobile-workspace-chooser__description">
-                  {workspace === "organization" && websiteEditor
-                    ? "Manage the public website"
+                  {workspace === "organization"
+                    ? organizationWorkspaceDescription(mode)
                     : workspaceDetails[workspace].description}
                 </span>
               </span>

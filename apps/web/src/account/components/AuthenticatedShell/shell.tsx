@@ -13,7 +13,14 @@ import { requestGlobalLeave, SaveBar, SaveCoordinatorProvider } from "../../../p
 import { deriveHelpAudiences } from "../../help/contextMatcher";
 import { prefetchOrganizationRoute } from "../../hooks/prefetchOrganizationRoute";
 import { OrganizationTerminologyProvider } from "../../organizationTerminology";
-import { pageDescription, pageTitle, readRoute, workspaceForPath, workspaceLabel } from "./utils";
+import {
+  pageDescription,
+  pageTitle,
+  readRoute,
+  resolveScopedOrganizationWorkspace,
+  workspaceForPath,
+  workspaceLabel,
+} from "./utils";
 import { useRoute } from "./hooks";
 import { HelpDrawer } from "./lazyComponents";
 import { AppLink, Navigation, SidebarWorkspaceHeading, ThemeIcon } from "./navigation";
@@ -201,16 +208,14 @@ function AuthenticatedOrganizationShell({
       rosterStructure,
     ],
   );
-  const websiteEditorWorkspace =
-    access.status === "ready" &&
-    access.context.role === "member" &&
-    access.context.websiteEditor === true;
+  const scopedOrganizationWorkspace =
+    access.status === "ready" ? resolveScopedOrganizationWorkspace(access.context) : null;
   const mobileWorkspaceChooser = (
     <MobileWorkspaceChooser
       options={workspaceOptions}
+      scopedOrganizationWorkspace={scopedOrganizationWorkspace}
       selected={selectedWorkspace}
       onSwitch={switchWorkspace}
-      websiteEditor={websiteEditorWorkspace}
     />
   );
 
@@ -291,6 +296,7 @@ function AuthenticatedOrganizationShell({
             ) : null}
             {access.status === "ready" &&
             !access.context.websiteOnly &&
+            !access.context.boxOfficeOnly &&
             selectedWorkspace !== "platform" ? (
               <NotificationBell
                 onNavigate={(href) => {
@@ -311,7 +317,7 @@ function AuthenticatedOrganizationShell({
               >
                 {workspaceOptions.map((item) => (
                   <option key={item} value={item}>
-                    {workspaceLabel(item, websiteEditorWorkspace)}
+                    {workspaceLabel(item, scopedOrganizationWorkspace)}
                   </option>
                 ))}
               </select>
@@ -320,9 +326,9 @@ function AuthenticatedOrganizationShell({
               <MobileWorkspaceMore
                 key={`${selectedWorkspace}:${route.pathname}`}
                 options={workspaceOptions}
+                scopedOrganizationWorkspace={scopedOrganizationWorkspace}
                 selected={selectedWorkspace}
                 onSwitch={switchWorkspace}
-                websiteEditor={websiteEditorWorkspace}
               />
             ) : null}
             <button
@@ -466,7 +472,7 @@ function AuthenticatedOrganizationShell({
             <div className="sidebar-header">
               {selectedWorkspace !== "organization" && !isCompact ? (
                 <SidebarWorkspaceHeading
-                  workspaceName={workspaceLabel(selectedWorkspace, websiteEditorWorkspace)}
+                  workspaceName={workspaceLabel(selectedWorkspace, scopedOrganizationWorkspace)}
                 />
               ) : null}
               {isCollapsibleWorkspace ? (
@@ -648,10 +654,12 @@ function AuthenticatedOrganizationShell({
         >
           <div className="sheet__header sidebar-drawer__header">
             {selectedWorkspace === "organization" ? (
-              <h2 className="organization-nav__drawer-title">Organization Admin</h2>
+              <h2 className="organization-nav__drawer-title">
+                {workspaceLabel("organization", scopedOrganizationWorkspace)}
+              </h2>
             ) : (
               <SidebarWorkspaceHeading
-                workspaceName={workspaceLabel(selectedWorkspace, websiteEditorWorkspace)}
+                workspaceName={workspaceLabel(selectedWorkspace, scopedOrganizationWorkspace)}
               />
             )}
           </div>

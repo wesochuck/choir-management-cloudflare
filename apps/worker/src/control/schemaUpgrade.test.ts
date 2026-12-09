@@ -99,6 +99,60 @@ const populatedUpgrades = [
       }).toThrow();
     },
   },
+  {
+    file: "0028_member_box_office.sql",
+    exercise: (db: DatabaseSync, upgrade: () => void) => {
+      db.exec(`
+        INSERT INTO organizations (id, slug, name, lifecycle_state, durable_object_key, created_at, updated_at)
+          VALUES ('org', 'alpha', 'Alpha', 'active', 'org', '2026-01-01', '2026-01-01');
+        INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt)
+          VALUES ('user', 'Singer', 'singer@example.test', 1, 1, 1),
+                 ('editor', 'Editor', 'editor@example.test', 1, 1, 1),
+                 ('boxoffice', 'Box Office', 'boxoffice@example.test', 1, 1, 1);
+        INSERT INTO member (id, organizationId, userId, role, createdAt, profileId, lastActiveAt, websiteEditor)
+          VALUES ('member', 'org', 'user', 'member', 1, 'profile', 2, 1),
+                 ('editor', 'org', 'editor', 'website_editor', 1, NULL, NULL, 0);
+        INSERT INTO invitation (id, organizationId, email, role, status, expiresAt, createdAt, inviterId)
+          VALUES ('invite', 'org', 'boxoffice@example.test', 'website_editor', 'pending', 2, 1, 'user');
+        INSERT INTO organization_roster_invite_links
+          (id, organization_id, label, created_by_user_id, created_at, expires_at, nonce)
+          VALUES ('link', 'org', 'Join', 'user', 1, 2, 'nonce');
+        INSERT INTO organization_roster_invite_enrollments
+          (id, organization_id, link_id, user_id, profile_id, membership_id, idempotency_key,
+           request_digest, state, reservation_lease_expires_at, created_at, updated_at, canonical_profile_id, profile_mode)
+          VALUES ('enrollment', 'org', 'link', 'user', 'profile', 'member', 'key', 'digest', 'completed', 2, 1, 1, 'profile', 'existing');
+        INSERT INTO organization_profile_reconciliations
+          (id, organization_id, membership_id, source_profile_id, target_profile_id, idempotency_key,
+           state, preview_revision, request_digest, actor_user_id, created_at, updated_at, field_choices_json)
+          VALUES ('reconcile', 'org', 'member', 'source', 'profile', 'key', 'completed', 'revision', 'digest', 'user', 1, 1, '{}');
+      `);
+      const readPrevious = () => [
+        db
+          .prepare(
+            "SELECT id, role, profileId, lastActiveAt, websiteEditor FROM member ORDER BY id",
+          )
+          .all(),
+        db.prepare("SELECT * FROM invitation").all(),
+        db.prepare("SELECT * FROM organization_roster_invite_enrollments").all(),
+        db.prepare("SELECT * FROM organization_profile_reconciliations").all(),
+      ];
+      const prior = readPrevious();
+      upgrade();
+      expect(readPrevious()).toEqual(prior);
+      db.exec(`
+        UPDATE member SET boxOffice = 1 WHERE id = 'member';
+        UPDATE invitation SET role = 'box_office' WHERE id = 'invite';
+        INSERT INTO member (id, organizationId, userId, role, createdAt)
+          VALUES ('boxoffice', 'org', 'boxoffice', 'box_office', 1);
+      `);
+      expect(
+        db.prepare("SELECT role, websiteEditor, boxOffice FROM member WHERE id = 'member'").get(),
+      ).toEqual({ boxOffice: 1, role: "member", websiteEditor: 1 });
+      expect(() => {
+        db.exec("UPDATE member SET profileId = 'other' WHERE id = 'boxoffice'");
+      }).toThrow();
+    },
+  },
 ];
 
 it("requires a populated upgrade and prior-schema compatibility case for each new D1 migration", () => {

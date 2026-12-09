@@ -433,6 +433,14 @@ export async function redeemRosterInvite(
       status: 409,
     };
   }
+  if (existingMembership?.role === "box_office") {
+    return {
+      code: "conflict",
+      message: "Box Office-only access cannot be linked to a roster Profile.",
+      ok: false,
+      status: 409,
+    };
+  }
 
   if (existingMembership?.profileId) {
     const existingEnrollment = await env.CONTROL_DB.prepare(

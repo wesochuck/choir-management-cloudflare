@@ -415,14 +415,30 @@ async function determineTenantLanding(
   return resolveMemberLanding(deps, authStatus, options, warmedModules);
 }
 
-function websiteEditorLanding(
+function isBoxOfficePath(path: string): boolean {
+  return path === "/admin/tickets" || path === "/admin/ticketing" || path === "/admin/tickets/scan";
+}
+
+function scopedRoleLanding(
   auth: OrganizationAuthStatusResponse,
   returnTo: string | null,
 ): PostSignInLanding | null {
-  return auth.websiteOnly ||
-    (auth.websiteEditor && returnTo && pathOf(returnTo) === "/admin/website")
-    ? { kind: "navigate", path: "/admin/website" }
-    : null;
+  if (auth.websiteOnly) return { kind: "navigate", path: "/admin/website" };
+  if (auth.boxOfficeOnly) {
+    const requestedPath = returnTo ? pathOf(returnTo) : null;
+    if (returnTo && requestedPath && isBoxOfficePath(requestedPath)) {
+      return { kind: "navigate", path: returnTo };
+    }
+    return { kind: "navigate", path: "/admin/tickets" };
+  }
+  const requestedPath = returnTo ? pathOf(returnTo) : null;
+  if (auth.websiteEditor && requestedPath === "/admin/website" && returnTo) {
+    return { kind: "navigate", path: returnTo };
+  }
+  if (auth.boxOffice && requestedPath && isBoxOfficePath(requestedPath) && returnTo) {
+    return { kind: "navigate", path: returnTo };
+  }
+  return null;
 }
 
 interface PlatformStatusMemo {
@@ -522,7 +538,7 @@ export async function resolvePostSignInResolution(
   }
   const { authStatus } = attempt;
   const [landing, modules] = await Promise.all([
-    websiteEditorLanding(authStatus, returnTo) ??
+    scopedRoleLanding(authStatus, returnTo) ??
       determineTenantLanding(deps, options, authStatus, returnTo, settledModules),
     settledModules ?? Promise.resolve(null),
   ]);
