@@ -18,6 +18,7 @@ for (const theme of ["light", "dark"] as const) {
         activeProfileCount: 88,
         doNotEmailCount: 1,
         nextEvents: [],
+        pendingAuditionCount: 0,
         recentBounceCount: 0,
         upcomingEventCount: 8,
         requestId: "11111111-1111-4111-8111-111111111111",

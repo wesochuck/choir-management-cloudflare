@@ -99,26 +99,14 @@ test("module save updates desktop/mobile navigation, Overview, search and cached
     page.locator(".admin-overview__quick-actions").getByRole("link", { name: "Add Music" }),
   ).toHaveCount(0);
   await page.locator(".admin-overview__search-trigger button").click();
-  await expect(
-    page
-      .getByRole("dialog", { name: "Command Palette" })
-      .getByText("Cached Music Piece", { exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page
-      .getByRole("dialog", { name: "Command Palette" })
-      .getByText("Music Library", { exact: true }),
-  ).toHaveCount(0);
-  await page.getByRole("combobox").fill("music");
-  await expect(
-    page
-      .getByRole("dialog", { name: "Command Palette" })
-      .getByText("Cached Music Piece", { exact: true }),
-  ).toHaveCount(0);
-  await page.getByRole("combobox").fill("contacts");
-  await expect(
-    page.getByRole("dialog", { name: "Command Palette" }).getByText("Contacts", { exact: true }),
-  ).toBeVisible();
+  const palette = page.getByRole("dialog", { name: "Command Palette" });
+  await expect(palette).toBeVisible();
+  await expect(palette.getByText("Cached Music Piece", { exact: true })).toHaveCount(0);
+  await expect(palette.getByText("Music Library", { exact: true })).toHaveCount(0);
+  await palette.getByRole("combobox").fill("music");
+  await expect(palette.getByText("Cached Music Piece", { exact: true })).toHaveCount(0);
+  await palette.getByRole("combobox").fill("contacts");
+  await expect(palette.getByText("Contacts", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   if (isMobile) await page.getByRole("button", { name: "Open workspace navigation" }).click();
   await page

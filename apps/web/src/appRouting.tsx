@@ -105,7 +105,9 @@ const PublicCheckoutReminderView = lazyWithRetry(() =>
   })),
 );
 const PublicPlayerView = lazyWithRetry(() =>
-  import("./public/PublicPlayerView").then((m) => ({ default: m.PublicPlayerView })),
+  Promise.all([import("./styles/components/player.css"), import("./public/PublicPlayerView")]).then(
+    ([, m]) => ({ default: m.PublicPlayerView }),
+  ),
 );
 
 export type ServiceState = "checking" | "offline" | "ready";

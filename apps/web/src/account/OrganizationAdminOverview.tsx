@@ -451,9 +451,7 @@ function useOverviewSummaryData(modules: readonly ModuleState[], platformReadOnl
       ? { data: summaryQuery.data, status: "ready" }
       : { status: "loading" };
   const pendingAuditionCount =
-    auditionsEnabled && summaryQuery.data?.pendingAuditionCount !== undefined
-      ? summaryQuery.data.pendingAuditionCount
-      : null;
+    auditionsEnabled && summaryQuery.data ? (summaryQuery.data.pendingAuditionCount ?? 0) : null;
 
   return { pendingAuditionCount, summary };
 }
