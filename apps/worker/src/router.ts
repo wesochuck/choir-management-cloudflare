@@ -24,7 +24,7 @@ export function buildContentSecurityPolicy(nonce?: string, googleAds = false): s
     ? " https://www.googletagmanager.com https://www.googleadservices.com https://www.google.com"
     : "";
   const adsConnections = googleAds
-    ? " https://www.googletagmanager.com https://www.googleadservices.com https://www.google.com https://googleads.g.doubleclick.net https://pagead2.googlesyndication.com https://ad.doubleclick.net"
+    ? " https://www.googletagmanager.com https://www.googleadservices.com https://www.google.com https://googleads.g.doubleclick.net https://pagead2.googlesyndication.com https://ad.doubleclick.net https://analytics.google.com https://*.analytics.google.com https://*.google-analytics.com https://stats.g.doubleclick.net"
     : "";
   return [
     "default-src 'self'",

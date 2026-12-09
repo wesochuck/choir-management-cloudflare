@@ -7,11 +7,18 @@ import { MAX_JSON_BODY_BYTES } from "../src/routes/helpers";
 
 describe("Worker foundation", () => {
   it("permits Google Ads only when the public content policy is selected", () => {
-    expect(buildContentSecurityPolicy("test")).not.toContain("googletagmanager.com");
+    const defaultPolicy = buildContentSecurityPolicy("test");
+    expect(defaultPolicy).not.toContain("googletagmanager.com");
+    expect(defaultPolicy).not.toContain("analytics.google.com");
+    expect(defaultPolicy).not.toContain("stats.g.doubleclick.net");
     const policy = buildContentSecurityPolicy("test", true);
     expect(policy).toContain("https://www.googletagmanager.com");
     expect(policy).toContain("https://www.googleadservices.com");
     expect(policy).toContain("https://googleads.g.doubleclick.net");
+    expect(policy).toContain("https://analytics.google.com");
+    expect(policy).toContain("https://*.analytics.google.com");
+    expect(policy).toContain("https://*.google-analytics.com");
+    expect(policy).toContain("https://stats.g.doubleclick.net");
     expect(policy).not.toContain("'unsafe-inline'; script");
     expect(policy).not.toContain("'unsafe-eval'");
   });
@@ -87,6 +94,8 @@ describe("Worker foundation", () => {
       expect(csp, path).toContain("https://www.googletagmanager.com");
       expect(csp, path).toContain("https://www.googleadservices.com");
       expect(csp, path).toContain("https://googleads.g.doubleclick.net");
+      expect(csp, path).toContain("https://analytics.google.com");
+      expect(csp, path).toContain("https://stats.g.doubleclick.net");
     }
 
     const donateResponse = await exports.default.fetch(
@@ -95,9 +104,10 @@ describe("Worker foundation", () => {
       }),
     );
     expect(donateResponse.status).toBe(200);
-    expect(donateResponse.headers.get("content-security-policy") ?? "").not.toContain(
-      "googletagmanager.com",
-    );
+    const donateCsp = donateResponse.headers.get("content-security-policy") ?? "";
+    expect(donateCsp).not.toContain("googletagmanager.com");
+    expect(donateCsp).not.toContain("analytics.google.com");
+    expect(donateCsp).not.toContain("stats.g.doubleclick.net");
 
     const checkoutResponse = await exports.default.fetch(
       new Request(`https://${env.PRODUCT_BASE_DOMAIN}/checkout/return`, {
