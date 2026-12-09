@@ -384,6 +384,40 @@ describe("DataTable interaction", () => {
     expect(onAction).toHaveBeenCalledWith(MEMBERS[0]);
     expect(onRowClick).not.toHaveBeenCalled();
   });
+
+  it("invokes custom getRowProps onClick on non-interactive mobile cards", async () => {
+    const user = userEvent.setup();
+    const onCardClick = vi.fn();
+    render(
+      <DataTable
+        columns={memberColumns({ onAction: () => undefined })}
+        getRowProps={(member, { presentation }) =>
+          presentation === "card"
+            ? {
+                className: "custom-card-click",
+                onClick: () => {
+                  onCardClick(member);
+                },
+              }
+            : undefined
+        }
+        isRowInteractive={(_member, { presentation }) => presentation === "table"}
+        keySelector={(row) => row.id}
+        onRowClick={() => undefined}
+        rows={MEMBERS}
+      />,
+    );
+
+    const cards = document.querySelectorAll(".data-table-cards .data-table-card");
+    const firstCard = cards[0];
+    expect(firstCard).toBeDefined();
+    expect(firstCard).toHaveClass("custom-card-click");
+    expect(firstCard).not.toHaveAttribute("role", "button");
+    if (firstCard) {
+      await user.click(firstCard);
+    }
+    expect(onCardClick).toHaveBeenCalledWith(MEMBERS[0]);
+  });
 });
 
 it("evaluates sort keys once per row while preserving natural ordering and empty-last sorting", async () => {

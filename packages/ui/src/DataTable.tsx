@@ -3,6 +3,7 @@ import {
   useMemo,
   useState,
   type DragEvent,
+  type MouseEvent,
   type PointerEvent,
   type ReactNode,
 } from "react";
@@ -34,6 +35,7 @@ export interface DataTablePagination {
 export interface DataTableRowProps {
   readonly className?: string;
   readonly draggable?: boolean;
+  readonly onClick?: (event: MouseEvent<HTMLElement>) => void;
   readonly onDragEnd?: (event: DragEvent<HTMLElement>) => void;
   readonly onDragOver?: (event: DragEvent<HTMLElement>) => void;
   readonly onDragStart?: (event: DragEvent<HTMLElement>) => void;
@@ -341,6 +343,8 @@ export function DataTable<T>({
                     className={rowClassName}
                     draggable={customRowProps?.draggable}
                     onClick={(event) => {
+                      customRowProps?.onClick?.(event);
+                      if (event.defaultPrevented) return;
                       if (!isInteractive || isInteractiveTarget(event.target, event.currentTarget))
                         return;
                       onRowClick?.(row);
@@ -405,6 +409,8 @@ export function DataTable<T>({
                 className={cardClassName}
                 draggable={customRowProps?.draggable}
                 onClick={(event) => {
+                  customRowProps?.onClick?.(event);
+                  if (event.defaultPrevented) return;
                   if (!isInteractive || isInteractiveTarget(event.target, event.currentTarget))
                     return;
                   onRowClick?.(row);

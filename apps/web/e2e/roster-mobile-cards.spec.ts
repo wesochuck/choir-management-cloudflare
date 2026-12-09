@@ -118,6 +118,10 @@ for (const theme of ["light", "dark"] as const) {
       .withTags(["wcag2a", "wcag2aa"])
       .analyze();
     expect(audit.violations).toEqual([]);
+    await abby.locator(".roster-card-metadata").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await abby.getByRole("button", { name: "More actions for Abby Tolliver" }).click();
     await page.getByRole("menuitem", { name: "Edit profile", exact: true }).click();
     await expect(page.getByRole("dialog")).toBeVisible();

@@ -1139,6 +1139,27 @@ export function RosterPageView({
                   },
                 ]}
                 emptyMessage={query ? "No profiles match your search" : "No profiles yet"}
+                getRowProps={(candidate, { presentation }) =>
+                  presentation === "card"
+                    ? {
+                        className: "roster-mobile-card--clickable",
+                        onClick: (event) => {
+                          if (
+                            event.target instanceof Element &&
+                            event.target.closest(
+                              "a,button,input,select,textarea,summary,details,label,[role='button'],.table-actions,.data-table-card__field--actions",
+                            )
+                          ) {
+                            return;
+                          }
+                          if (typeof window !== "undefined" && window.getSelection()?.toString()) {
+                            return;
+                          }
+                          openEdit(candidate);
+                        },
+                      }
+                    : undefined
+                }
                 initialSort={{ columnId: "name", direction: "asc" }}
                 isRowInteractive={(_candidate, { presentation }) => presentation === "table"}
                 keySelector={(candidate) => candidate.id}
