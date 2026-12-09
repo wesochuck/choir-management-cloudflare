@@ -208,6 +208,12 @@
     }
   }
 
+  @media (max-width: 48rem) {
+    .ticket-refund-receipt {
+      padding-block-start: var(--spacing-lg);
+    }
+  }
+
   @media (max-width: 40rem) {
     .ticket-receipt-actions .button {
       width: 100%;

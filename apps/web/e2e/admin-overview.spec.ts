@@ -18,28 +18,10 @@ async function mockAdminOverviewApis(page: Page) {
       activeProfileCount: 88,
       doNotEmailCount: 1,
       nextEvents: [],
+      pendingAuditionCount: 1,
       recentBounceCount: 0,
       requestId: REQUEST_ID,
       upcomingEventCount: 8,
-    });
-  });
-
-  await page.route("**/api/organization/auditions", async (route) => {
-    await fulfillJson(route, {
-      auditions: [
-        {
-          createdAt: "2026-10-01T00:00:00Z",
-          email: "singer@example.com",
-          id: "aud-1",
-          name: "Test Singer",
-          phone: "555-0100",
-          requestedSlots: [],
-          slots: [],
-          status: "pending",
-          updatedAt: "2026-10-01T00:00:00Z",
-        },
-      ],
-      requestId: REQUEST_ID,
     });
   });
 }
@@ -337,13 +319,11 @@ test.describe("Organization Admin Overview", () => {
         activeProfileCount: 88,
         doNotEmailCount: 1,
         nextEvents: [],
+        pendingAuditionCount: 0,
         recentBounceCount: 0,
         requestId: REQUEST_ID,
         upcomingEventCount: 8,
       });
-    });
-    await page.route("**/api/organization/auditions", async (route) => {
-      await fulfillJson(route, { auditions: [], requestId: REQUEST_ID });
     });
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/admin");

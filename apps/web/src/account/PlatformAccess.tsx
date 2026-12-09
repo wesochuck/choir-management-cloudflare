@@ -1,3 +1,4 @@
+import "../styles/components/platform-operations.css";
 import type { PlatformContextResponse, PlatformMfaStatusResponse } from "@choir/contracts";
 import { useEffect, useState, type ReactNode } from "react";
 

@@ -86,6 +86,7 @@ import {
   listPublicWebsiteDocumentsInStore,
   updatePublicWebsiteDocumentInStore,
 } from "./publicDocumentStore";
+import { readShellBootstrapFromStore } from "./shellBootstrapStore";
 import { DurableObject } from "cloudflare:workers";
 import type { z } from "zod";
 
@@ -290,6 +291,10 @@ export class OrganizationStore extends DurableObject {
 
   readCommunicationHistory(input: Parameters<typeof queryCommunicationHistoryFromStore>[1]) {
     return queryCommunicationHistoryFromStore(this.ctx.storage, input);
+  }
+
+  readShellBootstrap(input: Parameters<typeof readShellBootstrapFromStore>[1]) {
+    return readShellBootstrapFromStore(this.ctx.storage, input);
   }
 
   canMemberReadPrivateFile(

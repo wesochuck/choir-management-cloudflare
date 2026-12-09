@@ -1,3 +1,4 @@
+import "../styles/components/seating-editor-layout.css";
 import type { SingerSeatingProfile } from "@choir/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";

@@ -40,6 +40,7 @@ export function useNotifications({
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
+    staleTime: 30_000,
   });
 
   const markReadMutation = useMutation({

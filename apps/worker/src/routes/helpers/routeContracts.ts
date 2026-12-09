@@ -356,6 +356,7 @@ export type CalendarAuthorization =
   | {
       readonly ok: true;
       readonly organizationId: string;
+      readonly profileId?: string | null | undefined;
       readonly role: "administrator" | "member" | "owner";
       readonly email: string;
       readonly sessionId?: string | undefined;
@@ -488,7 +489,12 @@ export async function authorizeCalendarRoute(
     organizationId,
     session?.session.id,
     session?.user.id,
-    scope ? { scope } : undefined,
+    {
+      ...(scope ? { scope } : {}),
+      waitUntil: (promise) => {
+        context.executionCtx.waitUntil(promise);
+      },
+    },
   );
   if (!authorization.ok) {
     return {
@@ -510,6 +516,7 @@ export async function authorizeCalendarRoute(
     email: session?.user.email ?? "",
     ok: true,
     organizationId,
+    profileId: authorization.value.profileId ?? null,
     role: authorization.value.role,
     sessionId: session?.session.id,
     userId: authorization.value.userId,

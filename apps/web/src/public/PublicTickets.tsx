@@ -1,3 +1,5 @@
+import "../styles/components/ticket-credentials.css";
+import "../styles/components/public-ticket-receipts.css";
 import { GoogleAdsTag } from "./GoogleAdsTag";
 import type { CheckoutRecoveryChoices } from "@choir/contracts";
 import type { PublishedOrganizationProjection } from "@choir/contracts";

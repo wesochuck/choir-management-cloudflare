@@ -11,7 +11,10 @@ import { listAccountOrganizations } from "../api/account";
 import { getHealth } from "../api/health";
 import { getOrganizationModuleState, getOrganizationAuthStatus } from "../api/organization";
 import { getPlatformMfaStatus, getPlatformOrganizationContext } from "../api/platform";
-import { writeAuthenticatedLayoutModules } from "../account/layoutMetadataCache";
+import {
+  updateAuthenticatedLayoutMetadata,
+  writeAuthenticatedLayoutModules,
+} from "../account/layoutMetadataCache";
 
 export const authenticatedRoutePrefixes = [
   "/seating/",
@@ -96,7 +99,10 @@ export interface DeterminePostSignInPathOptions {
   readonly getHealth?: (signal?: AbortSignal) => Promise<HealthResponse>;
   readonly hostname?: string;
   readonly getModuleState?: (signal?: AbortSignal) => Promise<readonly ModuleState[]>;
-  readonly getAuthStatus?: (signal?: AbortSignal) => Promise<OrganizationAuthStatusResponse>;
+  readonly getAuthStatus?: (
+    signal?: AbortSignal,
+    options?: { readonly bootstrap?: "admin-overview" | "shell" },
+  ) => Promise<OrganizationAuthStatusResponse>;
   readonly getPlatformMfaStatus?: (signal?: AbortSignal) => Promise<PlatformMfaStatusResponse>;
   readonly getPlatformOrganizationContext?: (
     signal?: AbortSignal,
@@ -306,7 +312,10 @@ async function attemptAuthStatus(
 ): Promise<AuthAttempt> {
   const getAuthStatus = options.getAuthStatus ?? getOrganizationAuthStatus;
   try {
-    return { authStatus: await getAuthStatus(options.signal), ok: true };
+    const authStatus = options.getAuthStatus
+      ? await getAuthStatus(options.signal)
+      : await getAuthStatus(options.signal, { bootstrap: "admin-overview" });
+    return { authStatus, ok: true };
   } catch (authError: unknown) {
     const status = errorStatus(authError);
     if (status === 404) {
@@ -444,11 +453,16 @@ function scopedRoleLanding(
 interface PlatformStatusMemo {
   readonly get: (signal?: AbortSignal) => Promise<PlatformMfaStatusResponse>;
   readonly current: () => PlatformMfaStatusResponse | null;
+  readonly seed: (status: PlatformMfaStatusResponse) => void;
 }
 
 function createPlatformStatusMemo(options: DeterminePostSignInPathOptions): PlatformStatusMemo {
   let currentStatus: PlatformMfaStatusResponse | null = null;
   let statusPromise: Promise<PlatformMfaStatusResponse> | null = null;
+  const seed = (status: PlatformMfaStatusResponse) => {
+    currentStatus = status;
+    statusPromise = Promise.resolve(status);
+  };
   const get = (signal?: AbortSignal) => {
     statusPromise ??= (options.getPlatformMfaStatus ?? getPlatformMfaStatus)(signal).then(
       (status) => {
@@ -458,7 +472,7 @@ function createPlatformStatusMemo(options: DeterminePostSignInPathOptions): Plat
     );
     return statusPromise;
   };
-  return { current: () => currentStatus, get };
+  return { current: () => currentStatus, get, seed };
 }
 
 function isPostSignInTenantHost(options: DeterminePostSignInPathOptions): boolean {
@@ -474,10 +488,37 @@ function prewarmOrganizationModules(
 ): Promise<readonly ModuleState[]> | null {
   const cacheHost = options.layoutCacheHost;
   const cacheUserId = options.layoutCacheUserId;
-  if (!isTenantHost || !cacheHost || !cacheUserId) return null;
-  return (options.getModuleState ?? getOrganizationModuleState)(options.signal).then((modules) => {
+  // When using the live auth-status endpoint (no custom getModuleState injected),
+  // modules are returned directly inside authStatus.bootstrap in one request.
+  if (!isTenantHost || !cacheHost || !cacheUserId || !options.getModuleState) return null;
+  return options.getModuleState(options.signal).then((modules) => {
     writeAuthenticatedLayoutModules(cacheHost, cacheUserId, modules);
     return modules;
+  });
+}
+
+function persistBootstrapLayoutMetadata(
+  options: DeterminePostSignInPathOptions,
+  authStatus: OrganizationAuthStatusResponse,
+): void {
+  const cacheHost = options.layoutCacheHost;
+  const cacheUserId = options.layoutCacheUserId;
+  const embedded = authStatus.bootstrap;
+  if (!cacheHost || !cacheUserId || !embedded) return;
+  updateAuthenticatedLayoutMetadata(cacheHost, cacheUserId, {
+    ...(embedded.branding
+      ? {
+          logoFileId: embedded.branding.logoFileId,
+          organizationName: embedded.branding.organizationName,
+        }
+      : {}),
+    modules: [...embedded.modules],
+    ...(embedded.rosterConfiguration
+      ? {
+          performerLabel: embedded.rosterConfiguration.performerLabel,
+          rosterStructure: embedded.rosterConfiguration.rosterStructure ?? "sections_with_parts",
+        }
+      : {}),
   });
 }
 
@@ -537,10 +578,17 @@ export async function resolvePostSignInResolution(
     return createPostSignInResolution(attempt.landing, null, platformStatus.current());
   }
   const { authStatus } = attempt;
+  if (authStatus.platformMfaStatus) {
+    platformStatus.seed(authStatus.platformMfaStatus);
+  }
+  persistBootstrapLayoutMetadata(options, authStatus);
+  const embeddedModules = authStatus.bootstrap?.modules ?? null;
+  const effectiveModulesPromise =
+    embeddedModules !== null ? Promise.resolve(embeddedModules) : settledModules;
   const [landing, modules] = await Promise.all([
     scopedRoleLanding(authStatus, returnTo) ??
-      determineTenantLanding(deps, options, authStatus, returnTo, settledModules),
-    settledModules ?? Promise.resolve(null),
+      determineTenantLanding(deps, options, authStatus, returnTo, effectiveModulesPromise),
+    effectiveModulesPromise ?? Promise.resolve(null),
   ]);
   const bootstrap = createPostSignInBootstrap(isTenantHost, options, authStatus, modules);
   return createPostSignInResolution(landing, bootstrap, platformStatus.current());

@@ -1,6 +1,7 @@
 import { type ProblemDetails } from "@choir/contracts";
 import { createAuth, isCanonicalAuthHost, isProductBaseHost } from "../auth/config";
 import { validateStartupConfig } from "../env";
+import { RequestTimer } from "../observability/serverTiming";
 import { classifyAuthOperation, evaluateEdgeRateLimit } from "../security/edgeRateLimit";
 import { resolveOrganization } from "../tenancy/resolveOrganization";
 
@@ -104,8 +105,12 @@ function disallowedAuthRouteProblem(pathname: string, requestId: string): Proble
 
 export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   router.get("/api/auth/get-session", async (context) => {
+    const timer = new RequestTimer();
     const requestUrl = new URL(context.req.url);
-    if (!(await isAuthorizedPlatformHostname(requestUrl, context.env))) {
+    if (
+      !(await timer.measure("org", () => isAuthorizedPlatformHostname(requestUrl, context.env)))
+    ) {
+      context.header("server-timing", timer.headerValue());
       return context.json(
         {
           code: "not_found",
@@ -115,13 +120,15 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         404,
       );
     }
-    const edgeLimit = await evaluateEdgeRateLimit({
-      clientIp: context.req.header("cf-connecting-ip")?.trim() ?? "unknown",
-      env: context.env,
-      limiterName: "AUTH_RATE_LIMITER",
-      operation: "auth:session",
-      requestId: context.get("requestId"),
-    });
+    const edgeLimit = await timer.measure("ratelimit", () =>
+      evaluateEdgeRateLimit({
+        clientIp: context.req.header("cf-connecting-ip")?.trim() ?? "unknown",
+        env: context.env,
+        limiterName: "AUTH_RATE_LIMITER",
+        operation: "auth:session",
+        requestId: context.get("requestId"),
+      }),
+    );
     if (edgeLimit) return edgeLimit;
 
     const auth = createAuth({
@@ -131,13 +138,17 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         context.executionCtx.waitUntil(promise);
       },
     });
-    const session = await auth.api.getSession({ headers: context.req.raw.headers });
+    const session = await timer.measure("session", () =>
+      auth.api.getSession({ headers: context.req.raw.headers }),
+    );
     if (!session) {
       const expiryCookies = await staleAuthCookieExpiries(context.req.header("cookie"), auth);
       const response = Response.json(null);
+      response.headers.set("server-timing", timer.headerValue());
       for (const cookie of expiryCookies) response.headers.append("set-cookie", cookie);
       return response;
     }
+    context.header("server-timing", timer.headerValue());
     return context.json({
       session: {
         activeOrganizationId: session.session.activeOrganizationId ?? null,

@@ -1,3 +1,4 @@
+import type { OrganizationMfaSatisfiedBy } from "@choir/contracts";
 import { failure, success, type DomainResult } from "@choir/domain";
 
 type OrganizationRole = "administrator" | "member" | "owner";
@@ -20,17 +21,46 @@ interface BetterAuthMemberRow {
   readonly websiteEditor: number;
 }
 
+interface OrganizationAuthStatusRow extends BetterAuthMemberRow {
+  readonly assertionMethod: string | null;
+  readonly hasPasskey: number;
+  readonly platformAdminRevokedAt: string | null;
+  readonly platformAdminUserId: string | null;
+  readonly platformMfaEnrolledAt: string | null;
+  readonly platformRecoveryCodesConfirmedAt: string | null;
+  readonly sessionExpiresAt: number | null;
+  readonly twoFactorEnabled: number | null;
+  readonly twoFactorVerified: number | null;
+}
+
 export interface OrganizationAuthorizationContext {
   readonly active: boolean;
   readonly boxOffice?: boolean;
   readonly boxOfficeOnly?: boolean;
   readonly mfaRequired: boolean;
   readonly organizationId: string;
+  readonly profileId?: string | null;
   readonly profileLinked: boolean;
   readonly role: OrganizationRole;
   readonly userId: string;
   readonly websiteEditor?: boolean;
   readonly websiteOnly?: boolean;
+}
+
+export interface OrganizationAuthStatusDetail {
+  readonly authorization: OrganizationAuthorizationContext;
+  readonly mfaRequired: boolean;
+  readonly mfaSatisfied: boolean;
+  readonly mfaSatisfiedBy: OrganizationMfaSatisfiedBy;
+  readonly mfaVerifiedUntil: number | null;
+  readonly platformMfaStatus: {
+    readonly activePlatformAdministrator: boolean;
+    readonly enrollmentComplete: boolean;
+    readonly hasPasskey: boolean;
+    readonly twoFactorEnabled: boolean;
+  };
+  readonly twoFactorEnabled: boolean;
+  readonly twoFactorVerified: boolean;
 }
 
 export function authorizeOrganization(
@@ -135,6 +165,7 @@ async function touchMemberLastActiveIfStale(
     readonly mfaRequired: boolean;
     readonly mfaSatisfied: boolean;
     readonly recordActivity: boolean | undefined;
+    readonly waitUntil: ((promise: Promise<unknown>) => void) | undefined;
   },
 ): Promise<void> {
   if (options.recordActivity === false) return;
@@ -142,7 +173,7 @@ async function touchMemberLastActiveIfStale(
   if (row.lastActiveAt !== null && nowTime - row.lastActiveAt < MEMBER_ACTIVITY_TOUCH_INTERVAL_MS) {
     return;
   }
-  await database
+  const updatePromise = database
     .prepare(
       `UPDATE member
        SET lastActiveAt = ?
@@ -151,6 +182,16 @@ async function touchMemberLastActiveIfStale(
     )
     .bind(nowTime, row.organizationId, row.userId, nowTime - MEMBER_ACTIVITY_TOUCH_INTERVAL_MS + 1)
     .run();
+  if (options.waitUntil) {
+    // Schedule non-critical activity tracking off the HTTP response path.
+    options.waitUntil(
+      updatePromise.catch(() => {
+        // Activity timestamps are best-effort; do not surface unhandled rejections.
+      }),
+    );
+    return;
+  }
+  await updatePromise;
 }
 
 export async function authorizeOrganizationMember(
@@ -163,6 +204,7 @@ export async function authorizeOrganizationMember(
     readonly now?: Date;
     readonly recordActivity?: boolean;
     readonly scope?: OrganizationAuthorizationScope;
+    readonly waitUntil?: (promise: Promise<unknown>) => void;
   } = {},
 ): Promise<DomainResult<OrganizationAuthorizationContext>> {
   if (!sessionId || !userId) {
@@ -210,6 +252,7 @@ export async function authorizeOrganizationMember(
     active: true,
     mfaRequired,
     organizationId: row.organizationId,
+    profileId: row.profileId,
     profileLinked: Boolean(row.profileId),
     userId: row.userId,
     ...scopedRole.value,
@@ -220,8 +263,157 @@ export async function authorizeOrganizationMember(
       mfaRequired,
       mfaSatisfied,
       recordActivity: options.recordActivity,
+      waitUntil: options.waitUntil,
     });
   }
 
   return result;
+}
+
+function resolveAuthStatusMfaSatisfaction(
+  row: OrganizationAuthStatusRow,
+  nowTime: number,
+): {
+  readonly mfaSatisfiedBy: OrganizationMfaSatisfiedBy;
+  readonly mfaVerifiedUntil: number | null;
+} {
+  if (row.sessionAssuranceMethod === "passkey") {
+    const expiresAt = row.sessionExpiresAt
+      ? row.sessionExpiresAt < 10_000_000_000
+        ? row.sessionExpiresAt * 1000
+        : row.sessionExpiresAt
+      : null;
+    return { mfaSatisfiedBy: "passkey", mfaVerifiedUntil: expiresAt };
+  }
+  if (row.assertionExpiresAt && row.assertionExpiresAt > nowTime) {
+    return {
+      mfaSatisfiedBy: row.assertionMethod === "recovery_code" ? "recovery_code" : "totp",
+      mfaVerifiedUntil: row.assertionExpiresAt,
+    };
+  }
+  return { mfaSatisfiedBy: null, mfaVerifiedUntil: null };
+}
+
+function resolvePlatformMfaStatus(
+  row: OrganizationAuthStatusRow,
+  twoFactorEnabled: boolean,
+  twoFactorVerified: boolean,
+): OrganizationAuthStatusDetail["platformMfaStatus"] {
+  const activePlatformAdministrator =
+    row.platformAdminUserId !== null && row.platformAdminRevokedAt === null;
+  const enrollmentComplete =
+    activePlatformAdministrator &&
+    row.platformMfaEnrolledAt !== null &&
+    row.platformRecoveryCodesConfirmedAt !== null &&
+    twoFactorEnabled &&
+    twoFactorVerified;
+  return {
+    activePlatformAdministrator,
+    enrollmentComplete,
+    hasPasskey: row.hasPasskey === 1,
+    twoFactorEnabled: activePlatformAdministrator && twoFactorEnabled && twoFactorVerified,
+  };
+}
+
+/**
+ * Single-query authorization + Organization MFA + Platform Administrator status
+ * lookup for `/api/organization/auth-status`. Consolidates what previously took
+ * two overlapping multi-table D1 joins plus a separate `/api/platform/mfa/status`
+ * round-trip on every workspace load.
+ */
+export async function authorizeOrganizationAuthStatus(
+  database: OrganizationAuthDatabase,
+  resolvedOrganizationId: string,
+  sessionId: string | null | undefined,
+  userId: string | null | undefined,
+  options: {
+    readonly now?: Date;
+    readonly recordActivity?: boolean;
+    readonly scope?: OrganizationAuthorizationScope;
+    readonly waitUntil?: (promise: Promise<unknown>) => void;
+  } = {},
+): Promise<DomainResult<OrganizationAuthStatusDetail>> {
+  if (!sessionId || !userId) {
+    return failure("unauthorized", "Sign in is required.");
+  }
+
+  const row = await database
+    .prepare(
+      `SELECT m.boxOffice, m.lastActiveAt, m.organizationId, m.profileId, m.role, m.userId, m.websiteEditor,
+        o.mfa_required AS mfaRequired,
+        u.twoFactorEnabled AS twoFactorEnabled,
+        tf.verified AS twoFactorVerified,
+        oma.expires_at AS assertionExpiresAt,
+        oma.method AS assertionMethod,
+        saa.method AS sessionAssuranceMethod,
+        s.expiresAt AS sessionExpiresAt,
+        pa.user_id AS platformAdminUserId,
+        pa.revoked_at AS platformAdminRevokedAt,
+        pa.mfa_enrolled_at AS platformMfaEnrolledAt,
+        pa.recovery_codes_confirmed_at AS platformRecoveryCodesConfirmedAt,
+        EXISTS(SELECT 1 FROM passkey p WHERE p.userId = m.userId) AS hasPasskey
+       FROM member m
+       JOIN organizations o ON o.id = m.organizationId
+       JOIN user u ON u.id = m.userId
+       LEFT JOIN twoFactor tf ON tf.userId = m.userId
+       LEFT JOIN organization_mfa_assertions oma
+         ON oma.organization_id = m.organizationId
+         AND oma.user_id = m.userId
+         AND oma.session_id = ?
+       LEFT JOIN session_auth_assurance saa
+         ON saa.session_id = ?
+         AND saa.user_id = m.userId
+       LEFT JOIN session s
+         ON s.id = ?
+         AND s.userId = m.userId
+       LEFT JOIN platform_administrators pa
+         ON pa.user_id = m.userId
+       WHERE m.organizationId = ? AND m.userId = ?
+       LIMIT 1`,
+    )
+    .bind(sessionId, sessionId, sessionId, resolvedOrganizationId, userId)
+    .first<OrganizationAuthStatusRow>();
+  if (!row) {
+    return failure(
+      "forbidden",
+      "This identity is not an active member of the requested Organization.",
+    );
+  }
+  const scopedRole = scopedMemberRole(row, options.scope);
+  if (!scopedRole.ok) return scopedRole;
+
+  const nowTime = (options.now ?? new Date()).getTime();
+  const { mfaSatisfiedBy, mfaVerifiedUntil } = resolveAuthStatusMfaSatisfaction(row, nowTime);
+  const mfaRequired = row.mfaRequired === 1;
+  const mfaSatisfied = !mfaRequired || mfaSatisfiedBy !== null;
+  const authResult = authorizeOrganization(resolvedOrganizationId, {
+    active: true,
+    mfaRequired,
+    organizationId: row.organizationId,
+    profileId: row.profileId,
+    profileLinked: Boolean(row.profileId),
+    userId: row.userId,
+    ...scopedRole.value,
+  });
+  if (!authResult.ok) return authResult;
+
+  await touchMemberLastActiveIfStale(database, row, nowTime, {
+    mfaRequired,
+    mfaSatisfied,
+    recordActivity: options.recordActivity,
+    waitUntil: options.waitUntil,
+  });
+
+  const twoFactorEnabled = row.twoFactorEnabled === 1;
+  const twoFactorVerified = row.twoFactorVerified === 1;
+  return success({
+    authorization: authResult.value,
+    mfaRequired,
+    mfaSatisfied,
+    mfaSatisfiedBy,
+    mfaVerifiedUntil,
+    platformMfaStatus: resolvePlatformMfaStatus(row, twoFactorEnabled, twoFactorVerified),
+    twoFactorEnabled,
+    twoFactorVerified,
+  });
 }

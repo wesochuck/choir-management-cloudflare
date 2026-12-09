@@ -84,11 +84,14 @@ export async function resolveEffectiveMemberProfileId(
     }
   }
 
-  const profileId = await linkedOrganizationProfileId(
-    context.env.CONTROL_DB,
-    authorization.organizationId,
-    authorization.userId,
-  );
+  const profileId =
+    authorization.profileId !== undefined
+      ? authorization.profileId
+      : await linkedOrganizationProfileId(
+          context.env.CONTROL_DB,
+          authorization.organizationId,
+          authorization.userId,
+        );
   return {
     adminUserId: null,
     isImpersonating: false,

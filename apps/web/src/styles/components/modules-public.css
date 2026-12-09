@@ -645,8 +645,6 @@
 
     .public-section--tickets,
     .public-section--ticket-checkout,
-    .ticket-confirmation-section,
-    .ticket-refund-receipt,
     .public-donation-section,
     .public-donation-receipt,
     .public-sponsor-artwork-view {
@@ -683,14 +681,6 @@
 
     .profile-folder-row {
       @apply grid-cols-2;
-    }
-
-    .music-piece-performance-actions {
-      @apply grid-cols-[1fr];
-    }
-
-    .csv-import-mapping {
-      @apply grid-cols-[1fr];
     }
 
     .roster-configuration-row {
@@ -731,17 +721,8 @@
       @apply grid-cols-[1fr];
     }
 
-    .practice-player__filters,
-    .practice-player__options {
-      @apply grid-cols-[1fr];
-    }
-
     .mfa-enrollment {
       @apply grid-cols-[1fr];
-    }
-
-    .platform-provisioning-form {
-      @apply grid-cols-[1fr] items-stretch;
     }
 
     .module-card {
@@ -750,30 +731,6 @@
   }
 
   @media (max-width: 40rem) {
-    .music-audio-track {
-      @apply grid-cols-[1fr];
-    }
-
-    .music-audio-track__drop-hint {
-      @apply col-1;
-    }
-
-    .music-audio-track__controls {
-      @apply grid-cols-[1fr] items-stretch;
-    }
-
-    .music-audio-tracks--repair .music-audio-track__controls {
-      @apply grid-cols-[1fr];
-    }
-
-    .music-audio-track-add label {
-      @apply grid-cols-[1fr];
-    }
-
-    .music-audio-track__player {
-      @apply grid-cols-[auto_auto_minmax(0,1fr)_auto];
-    }
-
     .site-header {
       @apply flex-col items-start justify-center py-md;
     }
@@ -831,30 +788,12 @@
       @apply ml-0;
     }
 
-    .practice-player__playlist li,
-    .practice-player__track-heading {
-      @apply flex-col items-stretch;
-    }
-
-    .public-player__guide {
-      @apply grid-cols-[1fr];
-    }
-
-    .public-player__set-list li {
-      @apply flex-wrap items-stretch;
-    }
-
-    .public-player__set-list li > .button {
-      @apply flex-auto;
-    }
-
     .roster-configuration-row {
       @apply grid-cols-[1fr];
     }
 
     .directory-filters,
     .directory-grid,
-    .music-fields-grid,
     .profile-facts {
       @apply grid-cols-[1fr];
     }
@@ -892,10 +831,6 @@
 
     .profile-folder-row {
       @apply grid-cols-[1fr];
-    }
-
-    .music-field--wide {
-      @apply col-auto;
     }
   }
 }

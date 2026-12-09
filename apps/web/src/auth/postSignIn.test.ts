@@ -745,3 +745,67 @@ describe("isOrganizationHost", () => {
     expect(isOrganizationHost("musicsite.org", null)).toBe(false);
   });
 });
+
+describe("resolvePostSignInResolution embedded shell bootstrap", () => {
+  it("hydrates modules and platformMfaStatus from authStatus without extra module or platform fetches", async () => {
+    const getPlatformMfaStatusSpy = vi.fn(mockPlatformMfaStatus(false));
+    const embeddedModules: readonly ModuleState[] = [
+      { enabled: true, id: "roster" },
+      { enabled: true, id: "calendar" },
+    ];
+    const resolution = await resolvePostSignInResolution({
+      baseHostname: "example.test",
+      baseHostnameResolved: true,
+      currentPathname: "/login",
+      getAuthStatus: async () => ({
+        ...(await mockAuthStatus("administrator")()),
+        bootstrap: {
+          branding: {
+            logoFileId: "file-logo",
+            organizationId: "org-123",
+            organizationName: "Alpha Chorus",
+            physicalAddress: null,
+          },
+          impersonation: { active: false, requestId: "req-123" },
+          modules: [...embeddedModules],
+          rosterConfiguration: {
+            attendanceReportWarningThreshold: 1,
+            onBreakTimeoutDays: 365,
+            onBreakTimeoutEnabled: true,
+            performerLabel: "Singer",
+            rehearsalAttendanceReportsEnabled: true,
+            rosterStructure: "sections_with_parts",
+            rsvpEmergencyCancelEnabled: true,
+            rsvpExpiryEnabled: true,
+            rsvpFollowUpEnabled: true,
+            rsvpFollowUpLeadHours: 48,
+            sections: [{ code: "S", color: "#3b82f6", name: "Soprano", trackOnly: false }],
+            statusAutomationEnabled: true,
+            statusAutomationMissThreshold: 3,
+            statusAutomationRecoveryEnabled: true,
+            voiceParts: [],
+          },
+        },
+        platformMfaStatus: {
+          activePlatformAdministrator: false,
+          enrollmentComplete: false,
+          hasPasskey: false,
+          requestId: "req-123",
+          twoFactorEnabled: false,
+        },
+      }),
+      getPlatformMfaStatus: getPlatformMfaStatusSpy,
+      hostname: "alpha.example.test",
+      layoutCacheHost: "alpha.example.test",
+      layoutCacheUserId: "user-1",
+    });
+
+    expect(resolution.landing).toEqual({ kind: "navigate", path: "/admin" });
+    expect(resolution.bootstrap?.modules).toEqual(embeddedModules);
+    expect(resolution.platformMfaStatus).toMatchObject({
+      activePlatformAdministrator: false,
+      enrollmentComplete: false,
+    });
+    expect(getPlatformMfaStatusSpy).not.toHaveBeenCalled();
+  });
+});

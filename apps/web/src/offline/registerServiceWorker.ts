@@ -1,3 +1,5 @@
+import { isPracticePlayerPath } from "@choir/domain/practiceLinks";
+
 export function registerServiceWorker(): void {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
   const protocol = window.location.protocol;
@@ -9,9 +11,29 @@ export function registerServiceWorker(): void {
     });
   };
 
+  // Practice Player links rely on immediate offline shell readiness.
+  if (isPracticePlayerPath(window.location.pathname)) {
+    if (document.readyState === "complete") {
+      register();
+    } else {
+      window.addEventListener("load", register, { once: true });
+    }
+    return;
+  }
+
+  // Defer service worker registration until the browser is idle after load so
+  // SW installation and precaching never contend with login or /admin startup.
+  const scheduleRegister = (): void => {
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(register, { timeout: 2_500 });
+    } else {
+      window.setTimeout(register, 1_500);
+    }
+  };
+
   if (document.readyState === "complete") {
-    register();
+    scheduleRegister();
   } else {
-    window.addEventListener("load", register);
+    window.addEventListener("load", scheduleRegister, { once: true });
   }
 }

@@ -24,6 +24,15 @@ These instructions inherit the repository root `AGENTS.md` and apply under `apps
 - Add adversarial isolation coverage where relevant: host or Organization-ID alteration,
   cross-membership access, cross-host token replay, R2 key substitution, stale invitations, revoked
   elevation, queue replay, and webhook-account mismatch.
+- Resolve Organization hostnames directly against D1 `organization_domains.hostname` (`UNIQUE`
+  index) rather than chaining KV reads before D1 confirmation, and keep Better Auth sessions
+  uncached so session revocation takes effect immediately. Offload non-critical `lastActiveAt`
+  updates in `authorizeOrganizationMember` / `authorizeOrganizationAuthStatus` via
+  `context.executionCtx.waitUntil(...)`.
+- When `GET /api/organization/auth-status` embeds an optional shell `bootstrap` via
+  `readShellBootstrap` RPC, gate it strictly on `mfaSatisfied`, omit `dashboardSummary` for
+  non-managers (`role === "member"`), and restrict `modules` while omitting `dashboardSummary` and
+  `notifications` for `websiteOnly` / `boxOfficeOnly` scoped accounts.
 
 ## Data and Migrations
 

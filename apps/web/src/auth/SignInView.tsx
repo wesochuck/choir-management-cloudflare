@@ -67,6 +67,25 @@ export function SignInView({ onSignedIn, organizationName }: SignInViewProps) {
       document.title = previousTitle;
     };
   }, [orgTitle]);
+
+  useEffect(() => {
+    // Opportunistically warm the AuthenticatedShell chunk while the user interacts
+    // with passkey, email code, or password sign-in so /admin renders immediately after login.
+    const warm = () => {
+      void import("../account/components/AuthenticatedShell/shell").catch(() => undefined);
+    };
+    if (typeof window === "undefined") return;
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(warm, { timeout: 1_500 });
+      return () => {
+        window.cancelIdleCallback(id);
+      };
+    }
+    const timer = window.setTimeout(warm, 600);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, []);
   const [email, setEmail] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;

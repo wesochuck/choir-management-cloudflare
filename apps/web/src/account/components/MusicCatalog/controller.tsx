@@ -1,3 +1,7 @@
+import "../../../styles/components/music-library.css";
+import "../../../styles/components/music-track-import.css";
+import "../../../styles/components/music-piece.css";
+import "../../../styles/components/music-settings.css";
 import { MusicCatalogView } from "./view";
 import { useMusicCatalogController } from "./hooks";
 import type { MusicCreditFilter } from "./utils";

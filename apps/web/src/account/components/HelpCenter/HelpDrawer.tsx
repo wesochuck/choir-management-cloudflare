@@ -1,3 +1,4 @@
+import "../../../styles/components/help-center.css";
 import { Sheet } from "@choir/ui";
 import { useMemo, useState } from "react";
 import { helpArticleBySlug } from "../../help/content";

@@ -1,3 +1,5 @@
+import "../styles/components/music-piece.css";
+import "../styles/components/player.css";
 import type { LoudnessMeasurement } from "@choir/contracts";
 import { useLoudnessGain } from "../public/player/useLoudnessGain";
 import { useEffect, useRef, useState } from "react";

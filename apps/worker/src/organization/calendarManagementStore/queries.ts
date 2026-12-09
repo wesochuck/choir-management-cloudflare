@@ -111,35 +111,53 @@ export function listOrganizationEventsFromStore(
   return Response.json({ events });
 }
 
-export function readOrganizationDashboardSummaryFromStore(
+export interface OrganizationDashboardSummaryData {
+  readonly activeProfileCount: number;
+  readonly doNotEmailCount: number;
+  readonly nextEvents: readonly {
+    readonly id: string;
+    readonly startsAt: string;
+    readonly title: string;
+    readonly type: "Other" | "Performance" | "Rehearsal";
+  }[];
+  readonly pendingAuditionCount: number;
+  readonly recentBounceCount: number;
+  readonly upcomingEventCount: number;
+}
+
+export function readOrganizationDashboardSummaryDataFromStore(
   storage: DurableObjectStorage,
   organizationId: string | null,
   now = new Date().toISOString(),
-): Response {
+): OrganizationDashboardSummaryData | null {
   if (!identityMatches(storage, organizationId)) {
-    return Response.json({ code: "organization_not_found" }, { status: 404 });
+    return null;
   }
-  const activeProfileCount = storage.sql
-    .exec<{ readonly [column: string]: SqlStorageValue; readonly count: number }>(
-      "SELECT COUNT(*) AS count FROM profiles WHERE global_status = 'Active'",
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const profileCounts = storage.sql
+    .exec<{
+      readonly [column: string]: SqlStorageValue;
+      readonly activeProfileCount: number;
+      readonly doNotEmailCount: number;
+      readonly recentBounceCount: number;
+    }>(
+      `SELECT
+        COALESCE(SUM(CASE WHEN global_status = 'Active' THEN 1 ELSE 0 END), 0) AS activeProfileCount,
+        COALESCE(SUM(CASE WHEN do_not_email = 1 THEN 1 ELSE 0 END), 0) AS doNotEmailCount,
+        COALESCE(SUM(CASE WHEN last_bounce_at >= ? THEN 1 ELSE 0 END), 0) AS recentBounceCount
+       FROM profiles`,
+      thirtyDaysAgo,
     )
-    .one().count;
+    .one();
   const upcomingEventCount = storage.sql
     .exec<{ readonly [column: string]: SqlStorageValue; readonly count: number }>(
       "SELECT COUNT(*) AS count FROM events WHERE is_archived = 0 AND is_canceled = 0 AND starts_at >= ?",
       now,
     )
     .one().count;
-  const doNotEmailCount = storage.sql
+  const pendingAuditionCount = storage.sql
     .exec<{ readonly [column: string]: SqlStorageValue; readonly count: number }>(
-      "SELECT COUNT(*) AS count FROM profiles WHERE do_not_email = 1",
-    )
-    .one().count;
-  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-  const recentBounceCount = storage.sql
-    .exec<{ readonly [column: string]: SqlStorageValue; readonly count: number }>(
-      "SELECT COUNT(*) AS count FROM profiles WHERE last_bounce_at >= ?",
-      thirtyDaysAgo,
+      "SELECT COUNT(*) AS count FROM auditions WHERE status = 'pending'",
     )
     .one().count;
   const nextEvents = storage.sql
@@ -157,13 +175,26 @@ export function readOrganizationDashboardSummaryFromStore(
       title: event.title,
       type: event.type,
     }));
-  return Response.json({
-    activeProfileCount,
-    doNotEmailCount,
+  return {
+    activeProfileCount: profileCounts.activeProfileCount,
+    doNotEmailCount: profileCounts.doNotEmailCount,
     nextEvents,
-    recentBounceCount,
+    pendingAuditionCount,
+    recentBounceCount: profileCounts.recentBounceCount,
     upcomingEventCount,
-  });
+  };
+}
+
+export function readOrganizationDashboardSummaryFromStore(
+  storage: DurableObjectStorage,
+  organizationId: string | null,
+  now = new Date().toISOString(),
+): Response {
+  const summary = readOrganizationDashboardSummaryDataFromStore(storage, organizationId, now);
+  if (!summary) {
+    return Response.json({ code: "organization_not_found" }, { status: 404 });
+  }
+  return Response.json(summary);
 }
 
 export function readOrganizationCalendarSettingsFromStore(

@@ -4,21 +4,15 @@ import {
   type PlatformMfaStatusResponse,
   type PublishedOrganizationProjection,
 } from "@choir/contracts";
-import { isPracticePlayerPath } from "@choir/domain";
+import { isPracticePlayerPath } from "@choir/domain/practiceLinks";
 import { Suspense, type ReactNode } from "react";
 
-import { AuthenticatedShell } from "./account/components/AuthenticatedShell/shell";
-import { AcceptInvitationView } from "./auth/AcceptInvitationView";
-import { EmailChangeConfirmationView } from "./auth/EmailChangeConfirmationView";
-import { ForgotPasswordView } from "./auth/ForgotPasswordView";
 import type { OAuthCompletionState } from "./auth/googleAuth";
-import { JoinRosterView } from "./auth/JoinRosterView";
 import {
   isAuthenticatedRoute,
   type PostSignInBootstrap,
   type PostSignInLanding,
 } from "./auth/postSignIn";
-import { ResetPasswordView } from "./auth/ResetPasswordView";
 import {
   AccountLoading,
   AlreadySignedIn,
@@ -27,26 +21,89 @@ import {
   type AlreadySignedInProps,
 } from "./auth/SessionBoundaryViews";
 import { hasSessionHint } from "./auth/sessionHint";
-import { SignInView } from "./auth/SignInView";
 import { lazyWithRetry } from "./offline/chunkRecovery";
-import { PlatformHomeView } from "./public/PlatformHomeView";
-import { PublicAuditionView } from "./public/PublicAuditionView";
-import { PublicDonations } from "./public/PublicDonations";
-import { OrganizationLayout, PublicOrganizationSite } from "./public/PublicOrganizationSite";
-import { PublicPollView } from "./public/PublicPollView";
-import { PublicPrivacyPolicyView } from "./public/PublicPrivacyPolicyView";
-import { PublicRsvpView } from "./public/PublicRsvpView";
-import { PublicTermsView } from "./public/PublicTermsView";
-import { PublicTickets } from "./public/PublicTickets";
-import { PublicUnsubscribeView } from "./public/PublicUnsubscribeView";
-import { SetupView } from "./setup/SetupView";
 
+const loadAuthenticatedShell = () =>
+  import("./account/components/AuthenticatedShell/shell").then((m) => ({
+    default: m.AuthenticatedShell,
+  }));
+
+const loadSignInView = () =>
+  import("./auth/SignInView").then((m) => ({
+    default: m.SignInView,
+  }));
+
+export function preloadAuthenticatedShell(): void {
+  void loadAuthenticatedShell().catch(() => undefined);
+}
+
+export function preloadSignInView(): void {
+  void loadSignInView().catch(() => undefined);
+}
+
+const AuthenticatedShell = lazyWithRetry(loadAuthenticatedShell);
+const SignInView = lazyWithRetry(loadSignInView);
+
+const AcceptInvitationView = lazyWithRetry(() =>
+  import("./auth/AcceptInvitationView").then((m) => ({ default: m.AcceptInvitationView })),
+);
+const EmailChangeConfirmationView = lazyWithRetry(() =>
+  import("./auth/EmailChangeConfirmationView").then((m) => ({
+    default: m.EmailChangeConfirmationView,
+  })),
+);
+const ForgotPasswordView = lazyWithRetry(() =>
+  import("./auth/ForgotPasswordView").then((m) => ({ default: m.ForgotPasswordView })),
+);
+const JoinRosterView = lazyWithRetry(() =>
+  import("./auth/JoinRosterView").then((m) => ({ default: m.JoinRosterView })),
+);
+const ResetPasswordView = lazyWithRetry(() =>
+  import("./auth/ResetPasswordView").then((m) => ({ default: m.ResetPasswordView })),
+);
+const SetupView = lazyWithRetry(() =>
+  import("./setup/SetupView").then((m) => ({ default: m.SetupView })),
+);
+const PlatformHomeView = lazyWithRetry(() =>
+  import("./public/PlatformHomeView").then((m) => ({ default: m.PlatformHomeView })),
+);
+const PublicAuditionView = lazyWithRetry(() =>
+  import("./public/PublicAuditionView").then((m) => ({ default: m.PublicAuditionView })),
+);
+const PublicDonations = lazyWithRetry(() =>
+  import("./public/PublicDonations").then((m) => ({ default: m.PublicDonations })),
+);
+const OrganizationLayout = lazyWithRetry(() =>
+  import("./public/PublicOrganizationSite").then((m) => ({ default: m.OrganizationLayout })),
+);
+const PublicOrganizationSite = lazyWithRetry(() =>
+  import("./public/PublicOrganizationSite").then((m) => ({ default: m.PublicOrganizationSite })),
+);
+const PublicPollView = lazyWithRetry(() =>
+  import("./public/PublicPollView").then((m) => ({ default: m.PublicPollView })),
+);
+const PublicPrivacyPolicyView = lazyWithRetry(() =>
+  import("./public/PublicPrivacyPolicyView").then((m) => ({
+    default: m.PublicPrivacyPolicyView,
+  })),
+);
+const PublicRsvpView = lazyWithRetry(() =>
+  import("./public/PublicRsvpView").then((m) => ({ default: m.PublicRsvpView })),
+);
+const PublicTermsView = lazyWithRetry(() =>
+  import("./public/PublicTermsView").then((m) => ({ default: m.PublicTermsView })),
+);
+const PublicTickets = lazyWithRetry(() =>
+  import("./public/PublicTickets").then((m) => ({ default: m.PublicTickets })),
+);
+const PublicUnsubscribeView = lazyWithRetry(() =>
+  import("./public/PublicUnsubscribeView").then((m) => ({ default: m.PublicUnsubscribeView })),
+);
 const PublicCheckoutReminderView = lazyWithRetry(() =>
   import("./public/PublicCheckoutReminderView").then((m) => ({
     default: m.PublicCheckoutReminderView,
   })),
 );
-
 const PublicPlayerView = lazyWithRetry(() =>
   import("./public/PublicPlayerView").then((m) => ({ default: m.PublicPlayerView })),
 );
@@ -360,7 +417,7 @@ export function renderAppContent(
   applyProjection: (projection: PublishedOrganizationProjection | null) => void,
 ): ReactNode {
   if (isAuthenticatedRoute(pathname) && sessionState.status === "authenticated") {
-    return content;
+    return <Suspense fallback={<AccountLoading />}>{content}</Suspense>;
   }
   if (pathname === "/" && publishedProjection === null && !sessionChecked) {
     return (
@@ -371,13 +428,17 @@ export function renderAppContent(
       </main>
     );
   }
-  return renderPublicOrProductRoute(
-    pathname,
-    productShell,
-    sessionState.status === "authenticated",
-    publishedProjection,
-    allowAccountFallback,
-    applyProjection,
+  return (
+    <Suspense fallback={null}>
+      {renderPublicOrProductRoute(
+        pathname,
+        productShell,
+        sessionState.status === "authenticated",
+        publishedProjection,
+        allowAccountFallback,
+        applyProjection,
+      )}
+    </Suspense>
   );
 }
 

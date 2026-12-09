@@ -642,4 +642,45 @@
       padding: var(--spacing-sm);
     }
   }
+
+  @media (max-width: 48rem) {
+    .music-piece-performance-actions {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .music-audio-track {
+      grid-template-columns: 1fr;
+    }
+
+    .music-audio-track__drop-hint {
+      grid-column: 1;
+    }
+
+    .music-audio-track__controls {
+      grid-template-columns: 1fr;
+      align-items: stretch;
+    }
+
+    .music-audio-tracks--repair .music-audio-track__controls {
+      grid-template-columns: 1fr;
+    }
+
+    .music-audio-track-add label {
+      grid-template-columns: 1fr;
+    }
+
+    .music-audio-track__player {
+      grid-template-columns: auto auto minmax(0, 1fr) auto;
+    }
+
+    .music-fields-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .music-field--wide {
+      grid-column: auto;
+    }
+  }
 }

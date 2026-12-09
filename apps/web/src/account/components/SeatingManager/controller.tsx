@@ -1,3 +1,4 @@
+import "../../../styles/components/seating-editor-layout.css";
 import { SeatingAttendanceContext } from "./attendanceContext";
 import { SeatingManagerView } from "./view";
 import { useSeatingManagerController } from "./hooks";

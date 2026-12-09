@@ -60,10 +60,10 @@ export function backfillVerifiedLogoInStore(
   );
 }
 
-export function readBrandingFromStore(
+export function readBrandingDataFromStore(
   storage: DurableObjectStorage,
   organizationId: string | null,
-): Response {
+): OrganizationBranding | null {
   const row = storage.sql
     .exec<MetadataRow>(
       `SELECT organization_id AS organizationId, name AS organizationName,
@@ -74,14 +74,24 @@ export function readBrandingFromStore(
     .toArray()
     .at(0);
   if (!row || (organizationId && row.organizationId !== organizationId)) {
-    return Response.json({ code: "organization_not_found" }, { status: 404 });
+    return null;
   }
-  const result: OrganizationBranding = {
+  return {
     logoFileId: row.logoFileId,
     organizationId: row.organizationId,
     organizationName: row.organizationName,
     physicalAddress: row.physicalAddress ? row.physicalAddress.trim() : null,
   };
+}
+
+export function readBrandingFromStore(
+  storage: DurableObjectStorage,
+  organizationId: string | null,
+): Response {
+  const result = readBrandingDataFromStore(storage, organizationId);
+  if (!result) {
+    return Response.json({ code: "organization_not_found" }, { status: 404 });
+  }
   return Response.json(result);
 }
 

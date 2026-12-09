@@ -21,7 +21,7 @@ for (const theme of ["light", "dark"] as const) {
           },
         }),
       );
-      await page.route("**/api/organization/files/22222222-2222-4222-8222-222222222222", (route) =>
+      await page.route("**/api/public/logo*", (route) =>
         route.fulfill({
           contentType: "image/svg+xml",
           body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#456789"/></svg>',

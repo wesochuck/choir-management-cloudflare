@@ -31,41 +31,29 @@
 @import "./components/shell-refinements.css";
 @import "./components/organization-mobile-nav.css";
 
-/* 4. Feature Modules */
-/* Set lists & audio player */
+/* 4. Feature Modules (core / shared across routes; isolated route-only sheets
+ *    are code-split into their lazy views) */
+/* Set lists */
 @import "./components/set-list.css";
 @import "./components/set-list-items.css";
-@import "./components/player.css";
 
 /* Profiles & directory */
 @import "./components/profiles.css";
 
-/* Music library */
-@import "./components/music-library.css";
-@import "./components/music-track-import.css";
-@import "./components/music-piece.css";
-@import "./components/music-settings.css";
-
-/* Public site & ticketing */
+/* Shared buttons, profile editor, public shell, tabs, and donations/modules */
 @import "./components/buttons.css";
 @import "./components/profile-editor.css";
 @import "./components/public-site.css";
-@import "./components/ticket-credentials.css";
-@import "./components/public-ticket-receipts.css";
 @import "./components/ticketing.css";
-@import "./components/ticket-scanner.css";
 @import "./components/ticketing-donations.css";
 @import "./components/modules-public.css";
-@import "./components/website-editor.css";
-@import "./components/platform-home.css";
 
 /* Authentication & onboarding */
 @import "./components/auth-account.css";
 @import "./components/setup-wizard.css";
 
-/* Communications */
+/* Communications provider settings */
 @import "./components/communications-provider.css";
-@import "./components/communications.css";
 
 /* Account management & scheduling */
 @import "./components/account-managers.css";
@@ -76,19 +64,14 @@
 @import "./components/calendar-attendance.css";
 @import "./components/event-editor.css";
 @import "./components/account-seating.css";
-@import "./components/seating-editor-layout.css";
 @import "./components/admin-overview.css";
-@import "./components/reports.css";
 @import "./components/notifications.css";
 
-/* Platform operations */
+/* Platform security & shared MFA forms */
 @import "./components/platform-admin.css";
-@import "./components/platform-operations.css";
 
-/* Utilities & platform tooling */
+/* Utilities & command palette trigger */
 @import "./components/command-palette.css";
-@import "./components/help-center.css";
-@import "./components/platform-design-system.css";
 
 /* 5. Theme Palettes & Overrides */
 @import "./components/usability-themes.css";

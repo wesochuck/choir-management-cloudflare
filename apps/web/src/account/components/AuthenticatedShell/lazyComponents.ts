@@ -26,6 +26,12 @@ export const DashboardView = lazy(() =>
   import("../../DashboardView").then(({ DashboardView: component }) => ({ default: component })),
 );
 
+export const CommandPaletteModal = lazy(() =>
+  import("../CommandPalette/CommandPaletteModal").then(({ CommandPaletteModal: component }) => ({
+    default: component,
+  })),
+);
+
 export const CommunicationCenter = lazy(() =>
   import("../CommunicationCenter/controller").then(({ CommunicationCenter: component }) => ({
     default: component,

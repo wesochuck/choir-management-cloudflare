@@ -1,3 +1,5 @@
+import "../styles/components/ticket-credentials.css";
+import "../styles/components/public-ticket-receipts.css";
 import type { PublishedOrganizationProjection } from "@choir/contracts";
 import { useEffect, useState } from "react";
 

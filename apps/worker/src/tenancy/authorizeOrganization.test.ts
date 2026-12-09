@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { toSupportedValue } from "../organization/contactTestkit";
 import {
   authorizeOrganization,
+  authorizeOrganizationAuthStatus,
   authorizeOrganizationMember,
   MEMBER_ACTIVITY_TOUCH_INTERVAL_MS,
   type OrganizationAuthDatabase,
@@ -299,6 +300,112 @@ describe("authorizeOrganizationMember scoped Box Office and Website Editor acces
         ok: true,
         value: { boxOffice: true, role: "member", websiteEditor: true },
       });
+    } finally {
+      harness.close();
+    }
+  });
+});
+
+describe("authorizeOrganizationAuthStatus consolidated lookup", () => {
+  it("combines membership, org MFA, platform MFA, passkey state, and defers lastActiveAt via waitUntil", async () => {
+    const harness = createControlD1Harness();
+    try {
+      const { database, raw } = harness;
+      raw
+        .prepare(
+          `INSERT INTO organizations (id, slug, name, lifecycle_state, durable_object_key, created_at, updated_at, mfa_required)
+           VALUES ('org-alpha', 'alpha', 'Alpha Choir', 'active', 'org-alpha', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 1)`,
+        )
+        .run();
+      raw
+        .prepare(
+          `INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt, twoFactorEnabled)
+           VALUES ('user-admin', 'Platform Admin', 'pa@example.test', 1, '2026-01-01', '2026-01-01', 1)`,
+        )
+        .run();
+      raw
+        .prepare(
+          `INSERT INTO twoFactor (id, secret, backupCodes, userId, verified)
+           VALUES ('tf-1', 'secret', '[]', 'user-admin', 1)`,
+        )
+        .run();
+      raw
+        .prepare(
+          `INSERT INTO member (id, organizationId, userId, profileId, role, createdAt)
+           VALUES ('mem-admin', 'org-alpha', 'user-admin', 'profile-123', 'admin', '2026-01-02')`,
+        )
+        .run();
+      raw
+        .prepare(
+          `INSERT INTO platform_administrators
+             (user_id, granted_by, granted_at, mfa_enrolled_at, recovery_codes_confirmed_at, revoked_at)
+           VALUES ('user-admin', 'system', '2026-01-01', '2026-01-01', '2026-01-01', NULL)`,
+        )
+        .run();
+      raw
+        .prepare(
+          `INSERT INTO passkey (id, name, publicKey, userId, credentialID, counter, deviceType, backedUp, createdAt)
+           VALUES ('pk-1', 'Laptop', 'pubkey', 'user-admin', 'cred-1', 0, 'singleDevice', 0, '2026-01-01')`,
+        )
+        .run();
+      const t0 = new Date("2026-06-01T12:00:00.000Z");
+      raw
+        .prepare(
+          `INSERT INTO session (id, expiresAt, token, createdAt, updatedAt, userId)
+           VALUES ('sess-1', ?, 'tok-1', ?, ?, 'user-admin')`,
+        )
+        .run(t0.getTime() + 3_600_000, t0.getTime(), t0.getTime());
+      raw
+        .prepare(
+          `INSERT INTO organization_mfa_assertions (session_id, organization_id, user_id, method, verified_at, expires_at)
+           VALUES ('sess-1', 'org-alpha', 'user-admin', 'totp', ?, ?)`,
+        )
+        .run(t0.getTime(), t0.getTime() + 60_000);
+
+      const backgroundTasks: Promise<unknown>[] = [];
+      const result = await authorizeOrganizationAuthStatus(
+        database,
+        "org-alpha",
+        "sess-1",
+        "user-admin",
+        {
+          now: t0,
+          scope: "shell",
+          waitUntil: (promise) => {
+            backgroundTasks.push(promise);
+          },
+        },
+      );
+
+      expect(result).toEqual({
+        ok: true,
+        value: {
+          authorization: {
+            active: true,
+            mfaRequired: true,
+            organizationId: "org-alpha",
+            profileId: "profile-123",
+            profileLinked: true,
+            role: "administrator",
+            userId: "user-admin",
+          },
+          mfaRequired: true,
+          mfaSatisfied: true,
+          mfaSatisfiedBy: "totp",
+          mfaVerifiedUntil: t0.getTime() + 60_000,
+          platformMfaStatus: {
+            activePlatformAdministrator: true,
+            enrollmentComplete: true,
+            hasPasskey: true,
+            twoFactorEnabled: true,
+          },
+          twoFactorEnabled: true,
+          twoFactorVerified: true,
+        },
+      });
+      expect(backgroundTasks).toHaveLength(1);
+      await Promise.all(backgroundTasks);
+      expect(readMemberLastActiveAt(raw, "mem-admin")).toBe(t0.getTime());
     } finally {
       harness.close();
     }

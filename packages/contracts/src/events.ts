@@ -37,6 +37,7 @@ export const organizationDashboardSummaryResponseSchema = z.object({
   activeProfileCount: z.number().int().nonnegative(),
   doNotEmailCount: z.number().int().nonnegative(),
   nextEvents: z.array(organizationDashboardEventSchema).max(5),
+  pendingAuditionCount: z.number().int().nonnegative().optional(),
   recentBounceCount: z.number().int().nonnegative(),
   requestId: requestIdSchema,
   upcomingEventCount: z.number().int().nonnegative(),

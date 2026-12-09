@@ -1,3 +1,4 @@
+import "../styles/components/platform-home.css";
 import type { PlatformHomeTicketListing } from "@choir/contracts";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";

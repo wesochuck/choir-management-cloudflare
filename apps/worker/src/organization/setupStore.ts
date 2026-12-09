@@ -420,13 +420,21 @@ export async function manageSetupInStore(
   }
 }
 
-export function getModuleStateFromStore(
+export function readModuleStatesFromStore(
   storage: DurableObjectStorage,
   organizationId: string | null,
-): Response {
+):
+  | readonly {
+      readonly category: string;
+      readonly description: string;
+      readonly enabled: boolean;
+      readonly id: (typeof MODULE_DEFINITIONS)[number]["id"];
+      readonly label: string;
+    }[]
+  | null {
   const org = identity(storage);
   if (org?.organizationId !== organizationId) {
-    return Response.json({ code: "organization_not_found" }, { status: 404 });
+    return null;
   }
   const row = storage.sql
     .exec<{ readonly moduleConfig: string }>(
@@ -435,12 +443,22 @@ export function getModuleStateFromStore(
     .toArray()
     .at(0);
   const config: Record<string, boolean> = row ? parseModuleConfig(row.moduleConfig) : {};
-  const modules = MODULE_DEFINITIONS.map((def) => ({
+  return MODULE_DEFINITIONS.map((def) => ({
     category: def.category,
     description: def.description,
     enabled: resolveModuleEnabled(def.id, config),
     id: def.id,
     label: def.label,
   }));
+}
+
+export function getModuleStateFromStore(
+  storage: DurableObjectStorage,
+  organizationId: string | null,
+): Response {
+  const modules = readModuleStatesFromStore(storage, organizationId);
+  if (!modules) {
+    return Response.json({ code: "organization_not_found" }, { status: 404 });
+  }
   return Response.json({ modules });
 }

@@ -1,3 +1,4 @@
+import "../styles/components/player.css";
 import type { SingerLearningTrackPiece } from "@choir/contracts";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@choir/ui";
 import { useEffect, useMemo, useState } from "react";

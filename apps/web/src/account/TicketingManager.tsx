@@ -1,3 +1,5 @@
+import "../styles/components/ticket-credentials.css";
+import "../styles/components/public-ticket-receipts.css";
 import { useOrganizationTimezone } from "./useOrganizationTimezone";
 import { OrganizationTimezoneBoundary } from "./components/OrganizationTimezoneStatus";
 import { useQuery, useQueryClient } from "@tanstack/react-query";

@@ -1,3 +1,6 @@
+import "../styles/components/music-library.css";
+import "../styles/components/music-piece.css";
+import "../styles/components/music-settings.css";
 import { LoudnessAnalysisPanel } from "./loudness/LoudnessAnalysisPanel";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";

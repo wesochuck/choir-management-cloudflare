@@ -53,6 +53,19 @@ These instructions inherit the repository root `AGENTS.md` and apply under `apps
   - `apps/web/public/sw.js` must verify `Content-Type` (`!isHtmlResponse(response)`) before caching
     or serving static assets so Cloudflare's `single-page-application` `index.html` fallback for a
     missing old chunk is never cached under a `.js` or `.css` asset key.
+  - Scope `PRECACHE_MANIFEST` in `apps/web/vite.config.ts` via the Rollup `generateBundle`
+    transitive static dependency closure (`imports`, `viteMetadata.importedCss`,
+    `viteMetadata.importedAssets`) for entry and offline Practice Player chunks (`App`, `PlayerApp`,
+    `PublicPlayerView`), while hashing all built assets for cache rotation. Never precache by
+    filename prefix alone (breaks offline Practice Player reloads on missing shared chunks).
+    Register `/sw.js` eagerly on `load` for Practice Player paths (`isPracticePlayerPath`) and defer
+    registration to idle on other routes so precaching does not contend with login or `/admin`.
+- Keep `GET /api/organization/auth-status` shell bootstrap additive (`X-Choir-Bootstrap` header with
+  optional `bootstrap` and `platformMfaStatus` fields) and preserve fallback to individual endpoints
+  in `useOrganizationShellBootstrap.ts` when `bootstrap` is omitted by mocked E2E specs. Seed
+  TanStack Query caches via `seedShellBootstrapQueries()` before mounting the shell. In `App.tsx`,
+  do not treat `serviceState === "ready"` as proof that `getHealth()` completed—public routes start
+  with `serviceState === "ready"` before any health fetch; gate health fetches on `healthResolved`.
 
 ## TanStack Query (Server State)
 
@@ -162,6 +175,16 @@ and check keyboard interaction and a narrow viewport.
   Tailwind utilities instead). When wrapping controls in a new `<div>` inside an existing flex/grid
   container (such as `.page-heading--actions`), check for broad `> div` child selectors so the
   wrapper does not inherit unintended `flex` or `grid` sizing.
+- Keep all screen-level component and theme stylesheets in the single `@layer components` layer
+  (`theme < base < components < components-print < utilities`, reserving `@layer components-print`
+  exclusively for `print.css`). Do not introduce higher-precedence screen layers above
+  `@layer components`: cascade layers override selector specificity and break higher-specificity
+  rules across `signed-in-shell.css`, `usability-themes.css`, and feature modules. Before
+  code-splitting a stylesheet out of `theme.css` into a lazy route, audit its selectors for
+  cross-route reuse (such as `.ticketing-tabs`, `.account-grid`, `.account-list`) and move any
+  route-specific mobile `@media` overrides from `modules-public.css` to the bottom of that split
+  stylesheet using standard CSS properties and design tokens (not `@apply` with custom theme
+  utilities), so lazy `<link>` load order never overrides mobile breakpoints.
 - Do not use eyebrows (small uppercase kicker labels above headings). Use the `h1`/`h2` with
   `page-heading__description` or section-heading copy directly. `npm run check:no-eyebrows` and the
   global `.eyebrow` E2E assertion enforce this.
@@ -222,7 +245,10 @@ and check keyboard interaction and a narrow viewport.
 
 - Run focused component or browser tests for changed flows. For `*.ui.test.{ts,tsx}` files, use
   `npm run test:ui -- <path>` (which loads the root `vitest.ui.config.ts`; default `vitest run`
-  excludes UI tests).
+  excludes UI tests). For direct Playwright runs covering Practice Recording Loudness (such as
+  `music-catalog.spec.ts`), pass `VITE_PRACTICE_LOUDNESS_ENABLED=true` so
+  `scripts/run-e2e-servers.mjs` builds `@choir/web` with the loudness panel enabled (matching
+  `npm run check:release`).
 - Check light and dark themes, responsive layouts, focus states, keyboard interactions, and relevant
   print views after visual-system changes.
 - Follow the root release order: commit the candidate locally, qualify the clean commit with

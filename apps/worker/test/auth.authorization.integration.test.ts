@@ -571,4 +571,118 @@ describe("host-derived Organization authorization", () => {
         .first(),
     ).resolves.toEqual({ count: 3 });
   });
+
+  it("embeds shell and admin-overview bootstrap in /api/organization/auth-status and enforces role, scope, and MFA boundaries", async () => {
+    await seedInvitedUser();
+    await seedOrganizations(true);
+    await provisionOrganizationStore("organization-alpha", "Alpha Choir", "alpha");
+    const sessionCookie = await signInInvitedUser(ALPHA_AUTH_ORIGIN);
+
+    // Administrator with x-choir-bootstrap: admin-overview receives full shell + dashboard summary + Server-Timing.
+    const adminRes = await fetchWorker(
+      authRequest(
+        "/api/organization/auth-status",
+        {
+          headers: {
+            cookie: sessionCookie,
+            "x-choir-bootstrap": "admin-overview",
+          },
+        },
+        ALPHA_AUTH_ORIGIN,
+      ),
+    );
+    expect(adminRes.status).toBe(200);
+    expect(adminRes.headers.get("server-timing")).toMatch(
+      /org;dur=.*session;dur=.*authz;dur=.*do;dur=/,
+    );
+    const adminBody = organizationAuthStatusResponseSchema.parse(await adminRes.json());
+    expect(adminBody.platformMfaStatus).toMatchObject({
+      activePlatformAdministrator: false,
+      enrollmentComplete: false,
+      twoFactorEnabled: false,
+    });
+    expect(adminBody.bootstrap).toBeDefined();
+    expect(adminBody.bootstrap?.branding?.organizationName).toBe("Alpha Choir");
+    expect(adminBody.bootstrap?.modules.length).toBeGreaterThan(0);
+    expect(adminBody.bootstrap?.impersonation.active).toBe(false);
+    expect(adminBody.bootstrap?.dashboardSummary).toMatchObject({
+      activeProfileCount: 0,
+      pendingAuditionCount: 0,
+    });
+
+    // Plain member requesting admin-overview receives shell chrome/modules but NEVER dashboardSummary.
+    await testEnv.CONTROL_DB.prepare(
+      "UPDATE member SET role = 'member' WHERE organizationId = ? AND userId = ?",
+    )
+      .bind("organization-alpha", "user-invited-member")
+      .run();
+    const memberRes = await fetchWorker(
+      authRequest(
+        "/api/organization/auth-status",
+        {
+          headers: {
+            cookie: sessionCookie,
+            "x-choir-bootstrap": "admin-overview",
+          },
+        },
+        ALPHA_AUTH_ORIGIN,
+      ),
+    );
+    expect(memberRes.status).toBe(200);
+    const memberBody = organizationAuthStatusResponseSchema.parse(await memberRes.json());
+    expect(memberBody.bootstrap?.modules.length).toBeGreaterThan(0);
+    expect(memberBody.bootstrap?.dashboardSummary).toBeUndefined();
+
+    // Standalone website_editor receives only public_website module and no dashboardSummary or notifications.
+    await testEnv.CONTROL_DB.prepare(
+      "UPDATE member SET role = 'website_editor' WHERE organizationId = ? AND userId = ?",
+    )
+      .bind("organization-alpha", "user-invited-member")
+      .run();
+    const websiteOnlyRes = await fetchWorker(
+      authRequest(
+        "/api/organization/auth-status",
+        {
+          headers: {
+            cookie: sessionCookie,
+            "x-choir-bootstrap": "admin-overview",
+          },
+        },
+        ALPHA_AUTH_ORIGIN,
+      ),
+    );
+    expect(websiteOnlyRes.status).toBe(200);
+    const websiteOnlyBody = organizationAuthStatusResponseSchema.parse(await websiteOnlyRes.json());
+    expect(websiteOnlyBody.websiteOnly).toBe(true);
+    expect(websiteOnlyBody.bootstrap?.modules.map((m) => m.id)).toEqual(["public_website"]);
+    expect(websiteOnlyBody.bootstrap?.dashboardSummary).toBeUndefined();
+    expect(websiteOnlyBody.bootstrap?.notifications).toBeUndefined();
+
+    // When Organization MFA is required and unsatisfied, bootstrap is omitted completely.
+    await testEnv.CONTROL_DB.prepare(
+      "UPDATE member SET role = 'owner' WHERE organizationId = ? AND userId = ?",
+    )
+      .bind("organization-alpha", "user-invited-member")
+      .run();
+    await testEnv.CONTROL_DB.prepare("UPDATE organizations SET mfa_required = 1 WHERE id = ?")
+      .bind("organization-alpha")
+      .run();
+    const mfaRequiredRes = await fetchWorker(
+      authRequest(
+        "/api/organization/auth-status",
+        {
+          headers: {
+            cookie: sessionCookie,
+            "x-choir-bootstrap": "admin-overview",
+          },
+        },
+        ALPHA_AUTH_ORIGIN,
+      ),
+    );
+    expect(mfaRequiredRes.status).toBe(200);
+    const mfaRequiredBody = organizationAuthStatusResponseSchema.parse(await mfaRequiredRes.json());
+    expect(mfaRequiredBody.mfaRequired).toBe(true);
+    expect(mfaRequiredBody.mfaSatisfied).toBe(false);
+    expect(mfaRequiredBody.bootstrap).toBeUndefined();
+  });
 });

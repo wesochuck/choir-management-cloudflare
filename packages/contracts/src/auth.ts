@@ -1,5 +1,14 @@
 import { z } from "zod";
+import {
+  organizationDashboardSummaryResponseSchema,
+  organizationRosterConfigurationRequestSchema,
+} from "./events";
+import { organizationNotificationsResponseSchema } from "./notifications";
+import { organizationBrandingSchema } from "./organization";
+import { platformMfaStatusResponseSchema } from "./platform";
 import { organizationIdSchema, requestIdSchema } from "./primitives";
+import { organizationImpersonationStatusResponseSchema } from "./profiles";
+import { moduleStateSchema } from "./setup";
 export const accountOrganizationSchema = z.object({
   boxOfficeOnly: z.boolean().optional(),
   canonicalHostname: z.string().min(1).max(253),
@@ -124,6 +133,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const organizationShellBootstrapSchema = z.object({
+  branding: organizationBrandingSchema.nullable(),
+  dashboardSummary: organizationDashboardSummaryResponseSchema.optional(),
+  impersonation: organizationImpersonationStatusResponseSchema,
+  modules: z.array(moduleStateSchema),
+  notifications: organizationNotificationsResponseSchema.optional(),
+  rosterConfiguration: organizationRosterConfigurationRequestSchema.optional(),
+});
+
 export const organizationAuthStatusResponseSchema = z.preprocess(
   (val) => {
     if (isRecord(val)) {
@@ -150,6 +168,7 @@ export const organizationAuthStatusResponseSchema = z.preprocess(
     return val;
   },
   z.object({
+    bootstrap: organizationShellBootstrapSchema.optional(),
     boxOffice: z.boolean().optional(),
     boxOfficeOnly: z.boolean().optional(),
     mfaRequired: z.boolean(),
@@ -157,6 +176,7 @@ export const organizationAuthStatusResponseSchema = z.preprocess(
     mfaSatisfiedBy: organizationMfaSatisfiedBySchema,
     mfaVerifiedUntil: z.iso.datetime().nullable(),
     organizationId: organizationIdSchema,
+    platformMfaStatus: platformMfaStatusResponseSchema.optional(),
     profileLinked: z.boolean().default(true),
     requestId: requestIdSchema,
     role: z.enum(["owner", "administrator", "member"]),

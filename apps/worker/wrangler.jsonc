@@ -156,6 +156,7 @@
     "staging": {
       "ai": { "binding": "AI" },
       "name": "choir-management-cloudflare-staging",
+      "placement": { "mode": "smart" },
       "workers_dev": true,
       "routes": [
         {
@@ -322,6 +323,7 @@
     "production": {
       "ai": { "binding": "AI" },
       "name": "choir-management-cloudflare-production",
+      "placement": { "mode": "smart" },
       "workers_dev": false,
       "routes": [
         {

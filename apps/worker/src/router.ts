@@ -114,7 +114,7 @@ function setCorsHeaders(headers: Headers, allowOrigin: string | null): void {
   if (!allowOrigin) return;
   headers.set("access-control-allow-origin", allowOrigin);
   headers.set("access-control-allow-methods", "GET, POST, PUT, DELETE, OPTIONS");
-  headers.set("access-control-allow-headers", "Content-Type, Authorization");
+  headers.set("access-control-allow-headers", "Content-Type, Authorization, X-Choir-Bootstrap");
   headers.set("access-control-allow-credentials", "true");
   headers.set("access-control-max-age", "86400");
 }

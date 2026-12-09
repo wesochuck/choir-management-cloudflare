@@ -215,8 +215,12 @@ export async function reorderOrganizationSeatingCharts(
 
 export async function getOrganizationAuthStatus(
   signal?: AbortSignal,
+  options?: { readonly bootstrap?: "admin-overview" | "shell" },
 ): Promise<OrganizationAuthStatusResponse> {
-  const response = await request("/api/organization/auth-status", { signal: signal ?? null });
+  const response = await request("/api/organization/auth-status", {
+    ...(options?.bootstrap ? { headers: { "x-choir-bootstrap": options.bootstrap } } : {}),
+    signal: signal ?? null,
+  });
   return organizationAuthStatusResponseSchema.parse(await response.json());
 }
 

@@ -1763,4 +1763,32 @@
       transition: none !important;
     }
   }
+
+  @media (max-width: 48rem) {
+    .practice-player__filters,
+    .practice-player__options {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .practice-player__playlist li,
+    .practice-player__track-heading {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .public-player__guide {
+      grid-template-columns: 1fr;
+    }
+
+    .public-player__set-list li {
+      flex-wrap: wrap;
+      align-items: stretch;
+    }
+
+    .public-player__set-list li > .button {
+      flex: 1 1 auto;
+    }
+  }
 }

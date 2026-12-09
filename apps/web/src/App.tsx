@@ -1,18 +1,34 @@
 import "./main.css";
 import "./styles/theme.css";
 
-import type { PlatformMfaStatusResponse, PublishedOrganizationProjection } from "@choir/contracts";
+import type {
+  CurrentAuthSession,
+  OrganizationAuthStatusResponse,
+  PlatformMfaStatusResponse,
+  PublishedOrganizationProjection,
+} from "@choir/contracts";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { clearAuthenticatedLayoutMetadata } from "./account/layoutMetadataCache";
-import { getCurrentSession, getHealth, getPublishedOrganizationProjection } from "./api";
+import {
+  clearAuthenticatedLayoutMetadata,
+  updateAuthenticatedLayoutMetadata,
+} from "./account/layoutMetadataCache";
+import { seedShellBootstrapQueries } from "./account/seedShellBootstrapQueries";
+import {
+  getCurrentSession,
+  getHealth,
+  getOrganizationAuthStatus,
+  getPublishedOrganizationProjection,
+} from "./api";
 import { clearPublishedOrganizationProjectionCache } from "./api/public";
 import { appQueryClient } from "./api/queryClient";
 import {
   handleSignInLanding,
   initialServiceState,
   initialSessionState,
+  preloadAuthenticatedShell,
+  preloadSignInView,
   readAppLocation,
   readPasswordResetLocation,
   renderAppContent,
@@ -30,6 +46,7 @@ import {
   resolvePostSignInResolution,
   type PostSignInBootstrap,
 } from "./auth/postSignIn";
+import { hasSessionHint } from "./auth/sessionHint";
 import { purgeCachedPlayerMetadata, purgeOfflineAudioForSource } from "./offline/mediaStore";
 
 export function App() {
@@ -41,6 +58,7 @@ export function App() {
   const [serviceState, setServiceState] = useState<ServiceState>(() =>
     initialServiceState(initialReqs.isPublic),
   );
+  const [healthResolved, setHealthResolved] = useState<boolean>(false);
   const [sessionState, setSessionState] = useState<SessionState>(() =>
     initialSessionState(initialReqs.isPublic),
   );
@@ -59,35 +77,111 @@ export function App() {
   const [oauthCompletion] = useState(() =>
     readOAuthCompletionState(typeof window !== "undefined" ? window.location.search : ""),
   );
+  const serviceReadyRef = useRef<boolean>(false);
+  const baseHostnameRef = useRef<string | null>(null);
+  const sessionConfirmedRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    serviceReadyRef.current = healthResolved;
+    baseHostnameRef.current = baseHostname;
+    sessionConfirmedRef.current = sessionState.status === "authenticated";
+  }, [baseHostname, healthResolved, sessionState.status]);
 
   const checkService = useCallback((signal?: AbortSignal) => {
     return getHealth(signal)
       .then((health) => {
+        const resolvedHost = health.baseHostname ?? null;
+        setHealthResolved(true);
         setServiceState("ready");
-        setBaseHostname(health.baseHostname ?? null);
+        setBaseHostname(resolvedHost);
+        return { baseHostname: resolvedHost, ready: true };
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") {
-          return;
+          return { baseHostname: null, ready: false };
         }
         setServiceState("offline");
+        return { baseHostname: null, ready: false };
       });
   }, []);
 
-  const checkSession = useCallback((signal?: AbortSignal) => {
-    return getCurrentSession(signal)
-      .then((session) => {
-        setSessionState(session ? { session, status: "authenticated" } : { status: "anonymous" });
-        setSessionChecked(true);
-      })
-      .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === "AbortError") {
-          return;
+  const applyConfirmedSession = useCallback(
+    (
+      session: CurrentAuthSession,
+      prefetchedAuthStatus: OrganizationAuthStatusResponse | null = null,
+    ) => {
+      if (session) {
+        if (prefetchedAuthStatus) {
+          seedShellBootstrapQueries(prefetchedAuthStatus, session.user.id);
+          const embedded = prefetchedAuthStatus.bootstrap;
+          if (embedded) {
+            updateAuthenticatedLayoutMetadata(window.location.host, session.user.id, {
+              ...(embedded.branding
+                ? {
+                    logoFileId: embedded.branding.logoFileId,
+                    organizationName: embedded.branding.organizationName,
+                  }
+                : {}),
+              modules: [...embedded.modules],
+              ...(embedded.rosterConfiguration
+                ? {
+                    performerLabel: embedded.rosterConfiguration.performerLabel,
+                    rosterStructure:
+                      embedded.rosterConfiguration.rosterStructure ?? "sections_with_parts",
+                  }
+                : {}),
+            });
+          }
+          setShellBootstrap({
+            host: window.location.host,
+            modules: prefetchedAuthStatus.bootstrap?.modules ?? null,
+            organizationAuthStatus: prefetchedAuthStatus,
+            userId: session.user.id,
+          });
+          if (prefetchedAuthStatus.platformMfaStatus) {
+            setShellPlatformMfaStatus(prefetchedAuthStatus.platformMfaStatus);
+          }
         }
-        setSessionState({ reason: "unavailable", status: "error" });
-        setSessionChecked(true);
-      });
-  }, []);
+        setSessionState({ session, status: "authenticated" });
+      } else {
+        setSessionState({ status: "anonymous" });
+      }
+      setSessionChecked(true);
+    },
+    [],
+  );
+
+  const checkSession = useCallback(
+    (signal?: AbortSignal, prefetchPathname?: string, resolvedBaseHostname?: string | null) => {
+      const shouldPrefetchOrgBootstrap =
+        Boolean(prefetchPathname) &&
+        prefetchPathname !== undefined &&
+        isAuthenticatedRoute(prefetchPathname) &&
+        !prefetchPathname.startsWith("/platform") &&
+        hasSessionHint() &&
+        typeof window !== "undefined" &&
+        isOrganizationHost(window.location.hostname, resolvedBaseHostname ?? null);
+
+      const authStatusPromise = shouldPrefetchOrgBootstrap
+        ? getOrganizationAuthStatus(signal, {
+            bootstrap: prefetchPathname === "/admin" ? "admin-overview" : "shell",
+          }).catch(() => null)
+        : Promise.resolve(null);
+
+      return Promise.all([getCurrentSession(signal), authStatusPromise])
+        .then(([session, prefetchedAuthStatus]) => {
+          applyConfirmedSession(session, prefetchedAuthStatus);
+        })
+        .catch((error: unknown) => {
+          if (error instanceof DOMException && error.name === "AbortError") {
+            return;
+          }
+          setSessionState({ reason: "unavailable", status: "error" });
+          setSessionChecked(true);
+        });
+    },
+    [applyConfirmedSession],
+  );
 
   const applyProjection = useCallback((projection: PublishedOrganizationProjection | null) => {
     setPublishedProjection(projection);
@@ -137,6 +231,9 @@ export function App() {
       bootstrap: PostSignInBootstrap | null,
       platformMfaStatus: PlatformMfaStatusResponse | null,
     ) => {
+      if (bootstrap) {
+        seedShellBootstrapQueries(bootstrap.organizationAuthStatus, bootstrap.userId);
+      }
       setShellBootstrap(bootstrap);
       setShellPlatformMfaStatus(platformMfaStatus);
       navigateWithinApp(path, true);
@@ -162,18 +259,28 @@ export function App() {
     const abortController = new AbortController();
     const reqs = resolveRouteRequirements(pathname);
 
-    if (reqs.needsService) {
+    if (pathname === "/login") {
+      preloadSignInView();
+    } else if (isAuthenticatedRoute(pathname) && hasSessionHint()) {
+      preloadAuthenticatedShell();
+    }
+
+    if (reqs.needsService && !serviceReadyRef.current) {
       void checkService(abortController.signal);
     }
-    if (reqs.needsSession) {
-      void checkSession(abortController.signal);
+    if (reqs.needsSession && !sessionConfirmedRef.current) {
+      void checkSession(abortController.signal, pathname, baseHostnameRef.current);
     }
     if (reqs.needsProjection) {
       void checkProjection(abortController.signal).then((projection) => {
         if (abortController.signal.aborted) return;
         if (pathname === "/" && projection === null) {
-          void checkService(abortController.signal);
-          void checkSession(abortController.signal);
+          if (!serviceReadyRef.current) {
+            void checkService(abortController.signal);
+          }
+          if (!sessionConfirmedRef.current) {
+            void checkSession(abortController.signal);
+          }
         }
       });
     }
@@ -190,6 +297,8 @@ export function App() {
   }, [pathname]);
 
   function finishSignIn(destination?: string) {
+    const alreadyReady = healthResolved;
+    const knownBaseHostname = baseHostname;
     setSessionState({ status: "checking" });
     setShellBootstrap(null);
     setShellPlatformMfaStatus(null);
@@ -199,8 +308,12 @@ export function App() {
         controller.abort();
       }, 8000);
       try {
-        await checkService(controller.signal);
-        const session = await getCurrentSession(controller.signal);
+        const [healthResult, session] = await Promise.all([
+          alreadyReady
+            ? Promise.resolve({ baseHostname: knownBaseHostname, ready: true })
+            : checkService(controller.signal),
+          getCurrentSession(controller.signal),
+        ]);
         setSessionChecked(true);
         if (!session) {
           setSessionState({ reason: "unconfirmed", status: "error" });
@@ -213,14 +326,17 @@ export function App() {
           return;
         }
         const resolution = await resolvePostSignInResolution({
-          baseHostname,
-          baseHostnameResolved: serviceState !== "checking",
+          baseHostname: healthResult.baseHostname,
+          baseHostnameResolved: healthResult.ready,
           currentPathname: pathname,
           layoutCacheHost: window.location.host,
           layoutCacheUserId: session.user.id,
           search: window.location.search,
           signal: controller.signal,
         });
+        if (resolution.bootstrap) {
+          seedShellBootstrapQueries(resolution.bootstrap.organizationAuthStatus, session.user.id);
+        }
         handleSignInLanding(
           resolution.landing,
           resolution.bootstrap,

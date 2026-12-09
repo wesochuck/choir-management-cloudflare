@@ -1,3 +1,4 @@
+import "../../../styles/components/help-center.css";
 import { useMemo, useState } from "react";
 import { glossaryTerms, helpArticleBySlug } from "../../help/content";
 import { isArticleVisibleToViewer, searchHelpArticles } from "../../help/contextMatcher";

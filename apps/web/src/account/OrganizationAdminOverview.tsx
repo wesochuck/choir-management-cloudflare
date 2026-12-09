@@ -14,10 +14,10 @@ import type {
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, type ReactNode } from "react";
 
-import { getOrganizationDashboardSummary, listOrganizationAuditions } from "../api";
+import { getOrganizationDashboardSummary } from "../api";
 import { queryKeys } from "../api/queryKeys";
 import { routeHasModule } from "./components/AuthenticatedShell/utils";
-import { QuickSearchTrigger } from "./components/CommandPalette";
+import { QuickSearchTrigger } from "./components/CommandPalette/QuickSearchTrigger";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
 import { useOrganizationTerminology } from "./organizationTerminologyContext";
 
@@ -441,13 +441,9 @@ function useOverviewSummaryData(modules: readonly ModuleState[], platformReadOnl
   const summaryQuery = useQuery({
     queryFn: ({ signal }) => getOrganizationDashboardSummary(signal),
     queryKey: queryKeys.organization.dashboardSummary,
+    staleTime: 30_000,
   });
   const auditionsEnabled = moduleIsEnabled(modules, "auditions") && !platformReadOnly;
-  const auditionsQuery = useQuery({
-    enabled: auditionsEnabled,
-    queryFn: ({ signal }) => listOrganizationAuditions(signal),
-    queryKey: queryKeys.organization.auditions,
-  });
 
   const summary: SummaryState = summaryQuery.isError
     ? { status: "error" }
@@ -455,8 +451,8 @@ function useOverviewSummaryData(modules: readonly ModuleState[], platformReadOnl
       ? { data: summaryQuery.data, status: "ready" }
       : { status: "loading" };
   const pendingAuditionCount =
-    auditionsEnabled && auditionsQuery.data !== undefined
-      ? auditionsQuery.data.filter((audition) => audition.status === "pending").length
+    auditionsEnabled && summaryQuery.data?.pendingAuditionCount !== undefined
+      ? summaryQuery.data.pendingAuditionCount
       : null;
 
   return { pendingAuditionCount, summary };

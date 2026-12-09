@@ -1,3 +1,4 @@
+import "../styles/components/player.css";
 import { practiceShareCodePattern, practiceSharePathSlug } from "@choir/domain";
 import { useEffect, useMemo, useState } from "react";
 

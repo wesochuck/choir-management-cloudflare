@@ -86,10 +86,11 @@ test("creates an event that survives a reload against the real store", async ({
   expect(eventsBody.events.map((event) => event.title)).toContain(title);
 
   // Reload finishes before the Events page's asynchronous reads. Synchronize
-  // with all four real responses so Worker latency is not charged against the
-  // short rendering assertion, and surface failed reads as API failures.
+  // with the live auth-status bootstrap (which embeds roster-configuration) and
+  // Events reads so Worker latency is not charged against the short rendering
+  // assertion, and surface failed reads as API failures.
   const reloadReads = Promise.all(
-    ["events", "venues", "calendar-settings", "roster-configuration"].map(async (resource) => {
+    ["auth-status", "events", "venues", "calendar-settings"].map(async (resource) => {
       const response = await page.waitForResponse(
         (entry) =>
           entry.request().method() === "GET" &&

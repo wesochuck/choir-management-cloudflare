@@ -22,11 +22,11 @@ import {
   workspaceLabel,
 } from "./utils";
 import { useRoute } from "./hooks";
-import { HelpDrawer } from "./lazyComponents";
+import { CommandPaletteModal, HelpDrawer } from "./lazyComponents";
 import { AppLink, Navigation, SidebarWorkspaceHeading, ThemeIcon } from "./navigation";
 import type { Workspace } from "./types";
 import { WorkspacePageLoading, WorkspacePage } from "./workspaces";
-import { CommandPaletteModal, QuickSearchTrigger } from "../CommandPalette";
+import { QuickSearchTrigger } from "../CommandPalette";
 import { NotificationBell } from "../NotificationInbox/NotificationBell";
 import { readWorkspace } from "./workspacesUtils";
 import { useOrganizationShellBootstrap } from "./useOrganizationShellBootstrap";
@@ -261,7 +261,7 @@ function AuthenticatedOrganizationShell({
             <AppLink href={selectedWorkspaceHome} onNavigate={handleVoidNavigate}>
               {branding?.logoFileId ? (
                 <img
-                  src={`/api/organization/files/${encodeURIComponent(branding.logoFileId)}`}
+                  src={`/api/public/logo?v=${encodeURIComponent(branding.logoFileId)}`}
                   alt=""
                   className="brand-logo"
                 />
@@ -710,46 +710,48 @@ function AuthenticatedOrganizationShell({
             />
           </Suspense>
         ) : null}
-        {canAccessPalette ? (
-          <CommandPaletteModal
-            helpViewer={helpViewerContext}
-            isOwner={
-              access.status === "ready" && (access.context.role === "owner" || platformAvailable)
-            }
-            organizationContext={featureContext}
-            modules={modules.filter((m) => m.enabled).map((m) => m.id)}
-            onClose={closePalette}
-            onNavigate={(path) => {
-              closePalette();
-              if (!path.startsWith("/help")) {
-                const targetWorkspace = workspaceForPath(path);
-                if (
-                  targetWorkspace !== selectedWorkspace &&
-                  (targetWorkspace !== "organization" || canManage) &&
-                  (targetWorkspace !== "platform" || platformAvailable)
-                ) {
-                  setSelectedWorkspace(targetWorkspace);
-                  try {
-                    window.localStorage.setItem(
-                      `choir-workspace:${window.location.hostname}`,
-                      targetWorkspace,
-                    );
-                  } catch {
-                    // Restricted storage
+        {canAccessPalette && commandPaletteOpen ? (
+          <Suspense fallback={null}>
+            <CommandPaletteModal
+              helpViewer={helpViewerContext}
+              isOwner={
+                access.status === "ready" && (access.context.role === "owner" || platformAvailable)
+              }
+              organizationContext={featureContext}
+              modules={modules.filter((m) => m.enabled).map((m) => m.id)}
+              onClose={closePalette}
+              onNavigate={(path) => {
+                closePalette();
+                if (!path.startsWith("/help")) {
+                  const targetWorkspace = workspaceForPath(path);
+                  if (
+                    targetWorkspace !== selectedWorkspace &&
+                    (targetWorkspace !== "organization" || canManage) &&
+                    (targetWorkspace !== "platform" || platformAvailable)
+                  ) {
+                    setSelectedWorkspace(targetWorkspace);
+                    try {
+                      window.localStorage.setItem(
+                        `choir-workspace:${window.location.hostname}`,
+                        targetWorkspace,
+                      );
+                    } catch {
+                      // Restricted storage
+                    }
                   }
                 }
-              }
-              void navigate(path);
-            }}
-            onOpenHelp={() => {
-              setHelpDrawerOpen(true);
-            }}
-            onToggleTheme={() => {
-              setThemePreference((current) => (current === "dark" ? "light" : "dark"));
-            }}
-            open={commandPaletteOpen}
-            selectedWorkspace={selectedWorkspace}
-          />
+                void navigate(path);
+              }}
+              onOpenHelp={() => {
+                setHelpDrawerOpen(true);
+              }}
+              onToggleTheme={() => {
+                setThemePreference((current) => (current === "dark" ? "light" : "dark"));
+              }}
+              open={commandPaletteOpen}
+              selectedWorkspace={selectedWorkspace}
+            />
+          </Suspense>
         ) : null}
       </div>
     </SaveCoordinatorProvider>

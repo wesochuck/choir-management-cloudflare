@@ -66,6 +66,14 @@ export function useOrganizationModuleState(
     inFlight.current = { controller, promise };
     return promise;
   }, [enabled, identity]);
+  const applySnapshot = useCallback(
+    (modules: readonly ModuleState[]) => {
+      if (currentIdentity.current !== identity) return;
+      invalidateRead();
+      setState({ identity, snapshot: { status: "ready", modules }, warning: false });
+    },
+    [identity, invalidateRead],
+  );
   const confirmChange = useCallback(
     (id: string, enabled: boolean) => {
       if (!active.current || currentIdentity.current !== identity) return;
@@ -127,9 +135,10 @@ export function useOrganizationModuleState(
       snapshot:
         state.identity === identity ? state.snapshot : { status: "loading" as const, modules: [] },
       warning: state.identity === identity && state.warning,
+      applySnapshot,
       refresh,
       confirmChange,
     }),
-    [identity, state, refresh, confirmChange],
+    [identity, state, applySnapshot, refresh, confirmChange],
   );
 }

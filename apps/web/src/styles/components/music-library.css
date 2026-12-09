@@ -474,4 +474,10 @@
     color: var(--color-text-muted);
     font-size: var(--font-size-xs);
   }
+
+  @media (max-width: 48rem) {
+    .csv-import-mapping {
+      grid-template-columns: 1fr;
+    }
+  }
 }

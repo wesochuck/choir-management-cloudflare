@@ -3,6 +3,7 @@ import {
   organizationMfaPolicyRequestSchema,
   organizationMfaVerificationRequestSchema,
   organizationProfileLinkRequestSchema,
+  type OrganizationAuthStatusResponse,
   type OrganizationInvitationActionResponse,
   type OrganizationMemberRoleUpdateResponse,
   type OrganizationMembershipsResponse,
@@ -10,13 +11,16 @@ import {
 } from "@choir/contracts";
 import { z } from "zod";
 import { createAuth } from "../auth/config";
+import { verifyImpersonationCookie } from "../auth/impersonation";
+import { recordOrganizationMfaAssertion, setOrganizationMfaPolicy } from "../auth/organizationMfa";
+import { validateStartupConfig, type Env } from "../env";
+import { RequestTimer } from "../observability/serverTiming";
+import { organizationStoreStub } from "../organization/rpc/client";
 import {
-  getOrganizationMfaStatus,
-  recordOrganizationMfaAssertion,
-  setOrganizationMfaPolicy,
-} from "../auth/organizationMfa";
-import { validateStartupConfig } from "../env";
-import { authorizeOrganizationMember } from "../tenancy/authorizeOrganization";
+  authorizeOrganizationAuthStatus,
+  authorizeOrganizationMember,
+  type OrganizationAuthStatusDetail,
+} from "../tenancy/authorizeOrganization";
 import { linkOrganizationProfile } from "../tenancy/linkOrganizationProfile";
 import { listPublicDomains } from "../tenancy/registerPublicDomain";
 import { updateOrganizationMemberRole } from "../tenancy/updateOrganizationMemberRole";
@@ -34,6 +38,100 @@ import {
   resolveCanonicalOrganizationId,
   verifySecondFactor,
 } from "./helpers";
+
+type AuthStatusBootstrapMode = "admin-overview" | "shell";
+
+function parseAuthStatusBootstrapMode(value: string | undefined): AuthStatusBootstrapMode | null {
+  const normalized = value?.trim().toLowerCase();
+  if (normalized === "shell" || normalized === "admin-overview") return normalized;
+  return null;
+}
+
+function formatAuthStatusBootstrap(
+  storeResult: NonNullable<
+    Awaited<ReturnType<ReturnType<typeof organizationStoreStub>["readShellBootstrap"]>>
+  >,
+  impersonation: { readonly active: boolean; readonly expiresAt: string | null },
+  requestId: string,
+): NonNullable<OrganizationAuthStatusResponse["bootstrap"]> {
+  const activeImpersonation =
+    impersonation.active && storeResult.impersonatedProfile
+      ? {
+          active: true as const,
+          ...(impersonation.expiresAt ? { expiresAt: impersonation.expiresAt } : {}),
+          impersonatedProfile: storeResult.impersonatedProfile,
+          requestId,
+        }
+      : { active: false as const, requestId };
+
+  return {
+    branding: storeResult.branding,
+    ...(storeResult.dashboardSummary
+      ? {
+          dashboardSummary: {
+            ...storeResult.dashboardSummary,
+            nextEvents: [...storeResult.dashboardSummary.nextEvents],
+            requestId,
+          },
+        }
+      : {}),
+    impersonation: activeImpersonation,
+    modules: [...storeResult.modules],
+    ...(storeResult.notifications
+      ? {
+          notifications: {
+            ...storeResult.notifications,
+            requestId,
+          },
+        }
+      : {}),
+    rosterConfiguration: storeResult.rosterConfiguration,
+  };
+}
+
+async function loadAuthStatusBootstrap(input: {
+  readonly cookieHeader: string | undefined;
+  readonly detail: OrganizationAuthStatusDetail;
+  readonly env: Env;
+  readonly mode: AuthStatusBootstrapMode;
+  readonly organizationId: string;
+  readonly requestId: string;
+  readonly sessionId: string;
+}): Promise<OrganizationAuthStatusResponse["bootstrap"]> {
+  const { authorization } = input.detail;
+  const isManager = authorization.role === "owner" || authorization.role === "administrator";
+  const impersonation = isManager
+    ? await verifyImpersonationCookie(
+        input.env.SIGNED_LINK_SECRET,
+        input.organizationId,
+        authorization.userId,
+        input.sessionId,
+        input.cookieHeader,
+      )
+    : { active: false, adminUserId: null, expiresAt: null, impersonatedProfileId: null };
+
+  const scopedOnly = Boolean(authorization.websiteOnly ?? authorization.boxOfficeOnly);
+  const notificationProfileId =
+    !scopedOnly && !impersonation.active ? (authorization.profileId ?? null) : null;
+
+  try {
+    const storeResult = await organizationStoreStub(
+      input.env,
+      input.organizationId,
+    ).readShellBootstrap({
+      ...(authorization.boxOfficeOnly ? { boxOfficeOnly: true } : {}),
+      impersonatedProfileId: impersonation.active ? impersonation.impersonatedProfileId : null,
+      includeDashboardSummary: input.mode === "admin-overview" && isManager,
+      notificationProfileId,
+      organizationId: input.organizationId,
+      ...(authorization.websiteOnly ? { websiteOnly: true } : {}),
+    });
+    if (!storeResult) return undefined;
+    return formatAuthStatusBootstrap(storeResult, impersonation, input.requestId);
+  } catch {
+    return undefined;
+  }
+}
 
 export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   router.post("/api/organization/invitations/:invitationId/reject", async (context) => {
@@ -109,10 +207,14 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   });
 
   router.get("/api/organization/auth-status", async (context) => {
+    const timer = new RequestTimer();
     validateStartupConfig(context.env);
     const requestUrl = new URL(context.req.url);
-    const organizationId = await resolveCanonicalOrganizationId(requestUrl, context.env);
+    const organizationId = await timer.measure("org", () =>
+      resolveCanonicalOrganizationId(requestUrl, context.env),
+    );
     if (!organizationId) {
+      context.header("server-timing", timer.headerValue());
       return context.json(
         {
           code: "not_found",
@@ -130,39 +232,54 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         context.executionCtx.waitUntil(promise);
       },
     });
-    const session = await auth.api.getSession({ headers: context.req.raw.headers });
-    const authorization = await authorizeOrganizationMember(
-      context.env.CONTROL_DB,
-      organizationId,
-      session?.session.id,
-      session?.user.id,
-      { enforceMfa: false, scope: "shell" },
+    const session = await timer.measure("session", () =>
+      auth.api.getSession({ headers: context.req.raw.headers }),
     );
-    if (!authorization.ok || !session) {
-      const code = authorization.ok ? "unauthorized" : authorization.error.code;
-      const message = authorization.ok ? "Sign in is required." : authorization.error.message;
+    const status = await timer.measure("authz", () =>
+      authorizeOrganizationAuthStatus(
+        context.env.CONTROL_DB,
+        organizationId,
+        session?.session.id,
+        session?.user.id,
+        {
+          scope: "shell",
+          waitUntil: (promise) => {
+            context.executionCtx.waitUntil(promise);
+          },
+        },
+      ),
+    );
+    if (!status.ok || !session) {
+      const code = status.ok ? "unauthorized" : status.error.code;
+      const message = status.ok ? "Sign in is required." : status.error.message;
+      context.header("server-timing", timer.headerValue());
       return context.json(
         { code, message, requestId: context.get("requestId") } satisfies ProblemDetails,
         code === "unauthorized" ? 401 : 403,
       );
     }
 
-    const status = await getOrganizationMfaStatus(context.env.CONTROL_DB, {
-      organizationId,
-      sessionId: session.session.id,
-      userId: authorization.value.userId,
-    });
-    if (!status.ok) {
-      return context.json(
-        {
-          code: status.error.code,
-          message: status.error.message,
-          requestId: context.get("requestId"),
-        } satisfies ProblemDetails,
-        403,
-      );
-    }
+    const requestId = context.get("requestId");
+    const bootstrapMode = parseAuthStatusBootstrapMode(context.req.header("x-choir-bootstrap"));
+    const bootstrap =
+      bootstrapMode && status.value.mfaSatisfied
+        ? await timer.measure("do", () =>
+            loadAuthStatusBootstrap({
+              cookieHeader: context.req.raw.headers.get("cookie") ?? undefined,
+              detail: status.value,
+              env: context.env,
+              mode: bootstrapMode,
+              organizationId,
+              requestId,
+              sessionId: session.session.id,
+            }),
+          )
+        : undefined;
+
+    const { authorization } = status.value;
+    context.header("server-timing", timer.headerValue());
     return context.json({
+      ...(bootstrap ? { bootstrap } : {}),
       mfaRequired: status.value.mfaRequired,
       mfaSatisfied: status.value.mfaSatisfied,
       mfaSatisfiedBy: status.value.mfaSatisfiedBy,
@@ -170,15 +287,19 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         ? new Date(status.value.mfaVerifiedUntil).toISOString()
         : null,
       organizationId,
-      profileLinked: authorization.value.profileLinked,
-      requestId: context.get("requestId"),
-      role: authorization.value.role,
+      platformMfaStatus: {
+        ...status.value.platformMfaStatus,
+        requestId,
+      },
+      profileLinked: authorization.profileLinked,
+      requestId,
+      role: authorization.role,
       twoFactorEnabled: status.value.twoFactorEnabled,
       twoFactorVerified: status.value.twoFactorVerified,
-      ...(authorization.value.boxOffice ? { boxOffice: true } : {}),
-      ...(authorization.value.boxOfficeOnly ? { boxOfficeOnly: true } : {}),
-      ...(authorization.value.websiteEditor ? { websiteEditor: true } : {}),
-      ...(authorization.value.websiteOnly ? { websiteOnly: true } : {}),
+      ...(authorization.boxOffice ? { boxOffice: true } : {}),
+      ...(authorization.boxOfficeOnly ? { boxOfficeOnly: true } : {}),
+      ...(authorization.websiteEditor ? { websiteEditor: true } : {}),
+      ...(authorization.websiteOnly ? { websiteOnly: true } : {}),
     });
   });
 

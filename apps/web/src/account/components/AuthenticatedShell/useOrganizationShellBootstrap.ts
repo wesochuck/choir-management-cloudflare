@@ -1,6 +1,7 @@
 import type {
   CurrentAuthSession,
   ModuleState,
+  OrganizationAuthStatusResponse,
   OrganizationImpersonationStatusResponse,
   PlatformMfaStatusResponse,
 } from "@choir/contracts";
@@ -27,6 +28,7 @@ import {
 import { getOrganizationSidebarGroups } from "../../organizationFeatures/selectors";
 import { useOrganizationModuleState } from "../../organizationFeatures/useOrganizationModuleState";
 import { normalizeOrganizationTerminology } from "../../organizationTerminologyUtils";
+import { seedShellBootstrapQueries } from "../../seedShellBootstrapQueries";
 import type { NavigateFn } from "./hooks";
 import type { AccessState, Workspace } from "./types";
 import { visibleMemberNavigationGroups } from "./utils";
@@ -112,7 +114,12 @@ function resolveInitialModules(
   bootstrap: PostSignInBootstrap | null,
   cachedLayout: CachedLayoutMetadata,
 ): readonly ModuleState[] | undefined {
-  return bootstrap?.modules ?? cachedLayout?.modules ?? undefined;
+  return (
+    bootstrap?.organizationAuthStatus.bootstrap?.modules ??
+    bootstrap?.modules ??
+    cachedLayout?.modules ??
+    undefined
+  );
 }
 
 function resolveInitialAccess(
@@ -121,10 +128,15 @@ function resolveInitialAccess(
   initialOrganizationName: string | null,
 ): AccessState {
   if (!bootstrap) return { status: "loading" };
+  const embedded = bootstrap.organizationAuthStatus.bootstrap;
   return {
     context: bootstrap.organizationAuthStatus,
-    modules: bootstrap.modules ?? cachedLayout?.modules ?? [],
-    organizationName: initialOrganizationName ?? cachedLayout?.organizationName ?? null,
+    modules: embedded?.modules ?? bootstrap.modules ?? cachedLayout?.modules ?? [],
+    organizationName:
+      embedded?.branding?.organizationName ??
+      initialOrganizationName ??
+      cachedLayout?.organizationName ??
+      null,
     status: "ready",
   };
 }
@@ -153,22 +165,123 @@ function resolveActiveOrgName(
     : null;
 }
 
+interface ShellHydrationTargets {
+  readonly applyModuleSnapshot: (modules: readonly ModuleState[]) => void;
+  readonly host: string;
+  readonly setImpersonation: Dispatch<
+    SetStateAction<OrganizationImpersonationStatusResponse | null>
+  >;
+  readonly setLoadedBranding: Dispatch<
+    SetStateAction<{
+      readonly logoFileId: string | null;
+      readonly organizationName: string;
+    } | null>
+  >;
+  readonly setOrganizationPerformerLabel: Dispatch<SetStateAction<string>>;
+  readonly setRosterStructure: Dispatch<SetStateAction<"sections_only" | "sections_with_parts">>;
+  readonly userId: string;
+}
+
+function applyEmbeddedShellBootstrap(
+  context: OrganizationAuthStatusResponse,
+  targets: ShellHydrationTargets,
+): boolean {
+  const embedded = context.bootstrap;
+  if (!embedded) return false;
+  seedShellBootstrapQueries(context, targets.userId);
+  targets.applyModuleSnapshot(embedded.modules);
+  targets.setImpersonation(embedded.impersonation.active ? embedded.impersonation : null);
+  if (embedded.branding) {
+    targets.setLoadedBranding(embedded.branding);
+  }
+  const rosterConfig = embedded.rosterConfiguration;
+  if (rosterConfig) {
+    const structure = rosterConfig.rosterStructure ?? "sections_with_parts";
+    targets.setOrganizationPerformerLabel(rosterConfig.performerLabel);
+    targets.setRosterStructure(structure);
+  }
+  updateAuthenticatedLayoutMetadata(targets.host, targets.userId, {
+    ...(embedded.branding
+      ? {
+          logoFileId: embedded.branding.logoFileId,
+          organizationName: embedded.branding.organizationName,
+        }
+      : {}),
+    modules: [...embedded.modules],
+    ...(rosterConfig
+      ? {
+          performerLabel: rosterConfig.performerLabel,
+          rosterStructure: rosterConfig.rosterStructure ?? "sections_with_parts",
+        }
+      : {}),
+  });
+  return true;
+}
+
+function loadFallbackOrganizationChrome(
+  signal: AbortSignal,
+  targets: Omit<ShellHydrationTargets, "applyModuleSnapshot">,
+): void {
+  getOrganizationRosterConfiguration(signal)
+    .then((configuration) => {
+      if (signal.aborted) return;
+      const structure = configuration.rosterStructure ?? "sections_with_parts";
+      targets.setOrganizationPerformerLabel(configuration.performerLabel);
+      targets.setRosterStructure(structure);
+      updateAuthenticatedLayoutMetadata(targets.host, targets.userId, {
+        performerLabel: configuration.performerLabel,
+        rosterStructure: structure,
+      });
+    })
+    .catch(() => {
+      // Account and Platform workspaces do not have an Organization roster to load.
+    });
+  getOrganizationBranding(signal)
+    .then((data) => {
+      if (signal.aborted) return;
+      targets.setLoadedBranding(data);
+      updateAuthenticatedLayoutMetadata(targets.host, targets.userId, {
+        logoFileId: data.logoFileId,
+        organizationName: data.organizationName,
+      });
+    })
+    .catch(() => {
+      // Branding is optional / unavailable on Account or Platform workspaces.
+    });
+  getOrganizationImpersonationStatus(signal)
+    .then((status) => {
+      if (!signal.aborted) {
+        targets.setImpersonation(status.active ? status : null);
+      }
+    })
+    .catch(() => {
+      if (!signal.aborted) {
+        targets.setImpersonation(null);
+      }
+    });
+}
+
 function useShellAccessEffects({
   accessStatus,
+  applyModuleSnapshot,
   baseHostname,
   baseHostnameResolved,
   bootstrap,
   cachedOrganizationName,
+  hasPrewarmedModules,
   host,
   initialLogoFileId,
   initialModules,
   initialOrganizationName,
   initialPlatformMfaStatus,
+  initialRoutePathname,
   isOrganization,
   moduleSnapshot,
+  refreshModules,
   routePathname,
   selectedWorkspace,
   setAccess,
+  setImpersonation,
   setLoadedBranding,
   setOrganizationPerformerLabel,
   setPlatformMfaStatus,
@@ -177,23 +290,30 @@ function useShellAccessEffects({
   userId,
 }: {
   readonly accessStatus: AccessState["status"];
+  readonly applyModuleSnapshot: (modules: readonly ModuleState[]) => void;
   readonly baseHostname: string | null;
   readonly baseHostnameResolved: boolean;
   readonly bootstrap: PostSignInBootstrap | null;
   readonly cachedOrganizationName: string | null;
+  readonly hasPrewarmedModules: boolean;
   readonly host: string;
   readonly initialLogoFileId: string | null;
   readonly initialModules: readonly ModuleState[] | undefined;
   readonly initialOrganizationName: string | null;
   readonly initialPlatformMfaStatus: PlatformMfaStatusResponse | null;
+  readonly initialRoutePathname: string;
   readonly isOrganization: boolean;
   readonly moduleSnapshot: {
     readonly modules: readonly ModuleState[];
     readonly status: "loading" | "ready" | "error";
   };
+  readonly refreshModules: () => Promise<void>;
   readonly routePathname: string;
   readonly selectedWorkspace: Workspace;
   readonly setAccess: Dispatch<SetStateAction<AccessState>>;
+  readonly setImpersonation: Dispatch<
+    SetStateAction<OrganizationImpersonationStatusResponse | null>
+  >;
   readonly setLoadedBranding: Dispatch<
     SetStateAction<{
       readonly logoFileId: string | null;
@@ -209,25 +329,25 @@ function useShellAccessEffects({
   useEffect(() => {
     if (!baseHostnameResolved) return;
     const controller = new AbortController();
-    const platformStatusPromise = (
-      initialPlatformMfaStatus
+    const resolvePlatformStatus = (): Promise<PlatformMfaStatusResponse | null> =>
+      (initialPlatformMfaStatus
         ? Promise.resolve(initialPlatformMfaStatus)
         : getPlatformMfaStatus(controller.signal)
-    )
-      .then((status) => {
-        if (!controller.signal.aborted) {
-          setPlatformMfaStatus(status);
-          setPlatformStatus("ready");
-        }
-        return status;
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setPlatformStatus("error");
-        return null;
-      });
+      )
+        .then((status) => {
+          if (!controller.signal.aborted) {
+            setPlatformMfaStatus(status);
+            setPlatformStatus("ready");
+          }
+          return status;
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setPlatformStatus("error");
+          return null;
+        });
 
     if (!isOrganization) {
-      void platformStatusPromise.then((status) => {
+      void resolvePlatformStatus().then((status) => {
         if (!controller.signal.aborted) {
           setAccess({ status: "none" });
           if (!status) setPlatformStatus("error");
@@ -238,26 +358,65 @@ function useShellAccessEffects({
       };
     }
 
+    if (bootstrap?.organizationAuthStatus.bootstrap && initialPlatformMfaStatus) {
+      seedShellBootstrapQueries(bootstrap.organizationAuthStatus, userId);
+      return () => {
+        controller.abort();
+      };
+    }
+
+    const bootstrapMode = initialRoutePathname === "/admin" ? "admin-overview" : "shell";
     const organizationStatusPromise = bootstrap
       ? Promise.resolve(bootstrap.organizationAuthStatus)
-      : getOrganizationAuthStatus(controller.signal).catch((error: unknown) => {
-          if (isExpectedAccessFailure(error)) return null;
-          throw error;
-        });
+      : getOrganizationAuthStatus(controller.signal, { bootstrap: bootstrapMode }).catch(
+          (error: unknown) => {
+            if (isExpectedAccessFailure(error)) return null;
+            throw error;
+          },
+        );
 
     void organizationStatusPromise
       .then((context) => {
         if (controller.signal.aborted) return;
         if (context) {
+          if (context.platformMfaStatus) {
+            setPlatformMfaStatus(context.platformMfaStatus);
+            setPlatformStatus("ready");
+          } else {
+            void resolvePlatformStatus();
+          }
+          const hydrated = applyEmbeddedShellBootstrap(context, {
+            applyModuleSnapshot,
+            host,
+            setImpersonation,
+            setLoadedBranding,
+            setOrganizationPerformerLabel,
+            setRosterStructure,
+            userId,
+          });
           setAccess({
             context,
-            modules: initialModules ?? [],
-            organizationName: initialOrganizationName ?? cachedOrganizationName,
+            modules: context.bootstrap?.modules ?? initialModules ?? [],
+            organizationName:
+              context.bootstrap?.branding?.organizationName ??
+              initialOrganizationName ??
+              cachedOrganizationName,
             status: "ready",
           });
+          if (!hydrated) {
+            if (!hasPrewarmedModules) void refreshModules();
+            loadFallbackOrganizationChrome(controller.signal, {
+              host,
+              setImpersonation,
+              setLoadedBranding,
+              setOrganizationPerformerLabel,
+              setRosterStructure,
+              userId,
+            });
+          }
           return;
         }
-        void platformStatusPromise.then((status) => {
+        void resolvePlatformStatus().then((status) => {
           if (controller.signal.aborted) return;
           if (!status) {
             setAccess({ status: "error" });
@@ -267,6 +426,7 @@ function useShellAccessEffects({
             setAccess({ status: "none" });
             return;
           }
+          if (!hasPrewarmedModules) void refreshModules();
           void getPlatformOrganizationContext(controller.signal)
             .then((platformContext) => {
               if (controller.signal.aborted) return;
@@ -284,23 +444,36 @@ function useShellAccessEffects({
         });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setAccess({ status: "error" });
+        if (!controller.signal.aborted) {
+          setAccess({ status: "error" });
+          void resolvePlatformStatus();
+        }
       });
 
     return () => {
       controller.abort();
     };
   }, [
+    applyModuleSnapshot,
     baseHostnameResolved,
     bootstrap,
     cachedOrganizationName,
+    hasPrewarmedModules,
+    host,
     initialModules,
     initialOrganizationName,
     initialPlatformMfaStatus,
+    initialRoutePathname,
     isOrganization,
+    refreshModules,
     setAccess,
+    setImpersonation,
+    setLoadedBranding,
+    setOrganizationPerformerLabel,
     setPlatformMfaStatus,
     setPlatformStatus,
+    setRosterStructure,
+    userId,
   ]);
 
   useEffect(() => {
@@ -338,49 +511,49 @@ function useShellAccessEffects({
       window.location.replace(`https://${baseHostname}/platform`);
     }
   }, [baseHostname, routePathname, selectedWorkspace]);
+}
 
-  useEffect(() => {
-    if (!isOrganization) return;
-    const controller = new AbortController();
-    getOrganizationRosterConfiguration(controller.signal)
-      .then((configuration) => {
-        if (!controller.signal.aborted) {
-          setOrganizationPerformerLabel(configuration.performerLabel);
-          const structure = configuration.rosterStructure ?? "sections_with_parts";
-          setRosterStructure(structure);
-          updateAuthenticatedLayoutMetadata(host, userId, {
-            performerLabel: configuration.performerLabel,
-            rosterStructure: structure,
-          });
-        }
-      })
-      .catch(() => {
-        // Account and Platform workspaces do not have an Organization roster to load.
-      });
-    getOrganizationBranding(controller.signal)
-      .then((data) => {
-        if (!controller.signal.aborted) {
-          setLoadedBranding(data);
-          updateAuthenticatedLayoutMetadata(host, userId, {
-            logoFileId: data.logoFileId,
-            organizationName: data.organizationName,
-          });
-        }
-      })
-      .catch(() => {
-        // Branding is optional / unavailable on Account or Platform workspaces.
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [
-    host,
-    isOrganization,
-    setLoadedBranding,
-    setOrganizationPerformerLabel,
-    setRosterStructure,
-    userId,
-  ]);
+function resolveInitialRosterDefaults(
+  embedded: NonNullable<OrganizationAuthStatusResponse["bootstrap"]> | null,
+  cachedLayout: CachedLayoutMetadata,
+): {
+  readonly performerLabel: string;
+  readonly rosterStructure: "sections_only" | "sections_with_parts";
+} {
+  const roster = embedded?.rosterConfiguration;
+  return {
+    performerLabel: roster?.performerLabel ?? cachedLayout?.performerLabel ?? "Performer",
+    rosterStructure:
+      roster?.rosterStructure ?? cachedLayout?.rosterStructure ?? "sections_with_parts",
+  };
+}
+
+function resolveInitialBootstrapState(input: {
+  readonly bootstrap: PostSignInBootstrap | null;
+  readonly cachedLayout: CachedLayoutMetadata;
+  readonly initialOrganizationName: string | null;
+  readonly initialPlatformMfaStatus: PlatformMfaStatusResponse | null;
+}) {
+  const authStatus = input.bootstrap?.organizationAuthStatus;
+  const embedded = authStatus?.bootstrap ?? null;
+  const platformMfaStatus = input.initialPlatformMfaStatus ?? authStatus?.platformMfaStatus ?? null;
+  const roster = resolveInitialRosterDefaults(embedded, input.cachedLayout);
+  return {
+    access: resolveInitialAccess(
+      input.bootstrap,
+      input.cachedLayout,
+      input.initialOrganizationName,
+    ),
+    hasPrewarmedModules:
+      input.bootstrap !== null && (embedded !== null || input.bootstrap.modules !== null),
+    impersonation: embedded?.impersonation.active ? embedded.impersonation : null,
+    initialModules: resolveInitialModules(input.bootstrap, input.cachedLayout),
+    loadedBranding: embedded?.branding ?? null,
+    performerLabel: roster.performerLabel,
+    platformMfaStatus,
+    platformStatus: (platformMfaStatus ? "ready" : "loading") as "loading" | "ready" | "error",
+    rosterStructure: roster.rosterStructure,
+  };
 }
 
 export function useOrganizationShellBootstrap({
@@ -409,59 +582,47 @@ export function useOrganizationShellBootstrap({
   const host = window.location.host;
   const userId = currentSession.user.id;
   const identity = `${host}:${userId}`;
+  const [initialRoutePathname] = useState(routePathname);
   const isOrganization =
     baseHostnameResolved && isOrganizationHost(window.location.hostname, baseHostname);
   const bootstrap = resolveBootstrap(shellBootstrap, host, userId);
   const [cachedLayout] = useState(() => readAuthenticatedLayoutMetadata(host, userId));
-  const initialModules = resolveInitialModules(bootstrap, cachedLayout);
-  const hasPrewarmedModules = bootstrap !== null && bootstrap.modules !== null;
+  const initial = resolveInitialBootstrapState({
+    bootstrap,
+    cachedLayout,
+    initialOrganizationName,
+    initialPlatformMfaStatus,
+  });
   const moduleController = useOrganizationModuleState(
     identity,
-    initialModules,
+    initial.initialModules,
     isOrganization,
-    !hasPrewarmedModules,
+    false,
   );
-  const [access, setAccess] = useState<AccessState>(() =>
-    resolveInitialAccess(bootstrap, cachedLayout, initialOrganizationName),
-  );
+  const [access, setAccess] = useState<AccessState>(() => initial.access);
   const [platformMfaStatus, setPlatformMfaStatus] = useState<PlatformMfaStatusResponse | null>(
-    initialPlatformMfaStatus,
+    initial.platformMfaStatus,
   );
   const [platformStatus, setPlatformStatus] = useState<"loading" | "ready" | "error">(
-    initialPlatformMfaStatus ? "ready" : "loading",
+    initial.platformStatus,
   );
   const platformAvailable = platformMfaStatus?.activePlatformAdministrator ?? false;
   const [rosterStructure, setRosterStructure] = useState<"sections_only" | "sections_with_parts">(
-    cachedLayout?.rosterStructure ?? "sections_with_parts",
+    initial.rosterStructure,
   );
   const [organizationPerformerLabel, setOrganizationPerformerLabel] = useState(
-    cachedLayout?.performerLabel ?? "Performer",
+    initial.performerLabel,
   );
   const [loadedBranding, setLoadedBranding] = useState<{
     readonly logoFileId: string | null;
     readonly organizationName: string;
-  } | null>(null);
+  } | null>(initial.loadedBranding);
   const branding = useMemo(
     () => resolveBranding(loadedBranding, initialOrganizationName, initialLogoFileId, cachedLayout),
     [cachedLayout, initialLogoFileId, initialOrganizationName, loadedBranding],
   );
   const [impersonation, setImpersonation] =
-    useState<OrganizationImpersonationStatusResponse | null>(null);
-
-  useEffect(() => {
-    if (!isOrganization) return;
-    const controller = new AbortController();
-    getOrganizationImpersonationStatus(controller.signal)
-      .then((status) => {
-        setImpersonation(status.active ? status : null);
-      })
-      .catch(() => {
-        setImpersonation(null);
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [isOrganization, routePathname]);
+    useState<OrganizationImpersonationStatusResponse | null>(initial.impersonation);
 
   const handleExitImpersonation = useCallback(async () => {
     try {
@@ -475,20 +636,25 @@ export function useOrganizationShellBootstrap({
 
   useShellAccessEffects({
     accessStatus: access.status,
+    applyModuleSnapshot: moduleController.applySnapshot,
     baseHostname,
     baseHostnameResolved,
     bootstrap,
     cachedOrganizationName: cachedLayout?.organizationName ?? null,
+    hasPrewarmedModules: initial.hasPrewarmedModules,
     host,
     initialLogoFileId,
-    initialModules,
+    initialModules: initial.initialModules,
     initialOrganizationName,
-    initialPlatformMfaStatus,
+    initialPlatformMfaStatus: initial.platformMfaStatus,
+    initialRoutePathname,
     isOrganization,
     moduleSnapshot: moduleController.snapshot,
+    refreshModules: moduleController.refresh,
     routePathname,
     selectedWorkspace,
     setAccess,
+    setImpersonation,
     setLoadedBranding,
     setOrganizationPerformerLabel,
     setPlatformMfaStatus,

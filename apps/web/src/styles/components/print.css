@@ -14,7 +14,7 @@
   margin: 0.4in;
 }
 
-@layer components {
+@layer components-print {
   @media print {
     /* 1. Global Print Resets & Color Adjust */
     *,

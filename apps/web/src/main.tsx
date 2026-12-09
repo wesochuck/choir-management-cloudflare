@@ -1,4 +1,4 @@
-import { isPracticePlayerPath } from "@choir/domain";
+import { isPracticePlayerPath } from "@choir/domain/practiceLinks";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 

@@ -1,3 +1,4 @@
+import "../styles/components/platform-operations.css";
 import type { PlatformSetupCheck, PlatformSetupStatusResponse } from "@choir/contracts";
 import { useQuery } from "@tanstack/react-query";
 

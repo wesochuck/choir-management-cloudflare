@@ -1,3 +1,4 @@
+import "../../../styles/components/platform-design-system.css";
 import { useMemo, useState } from "react";
 
 import {

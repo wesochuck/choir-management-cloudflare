@@ -1,3 +1,5 @@
+import "../styles/components/ticket-credentials.css";
+import "../styles/components/public-ticket-receipts.css";
 import { useEffect, useState } from "react";
 import { checkoutRecoveryChoicesSchema, type CheckoutRecoveryChoices } from "@choir/contracts";
 import { request, requestJson } from "../api/client";

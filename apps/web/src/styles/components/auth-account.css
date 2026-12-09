@@ -181,6 +181,43 @@
     line-height: var(--line-height-relaxed);
   }
 
+  .section-description {
+    margin: var(--spacing-md) 0 var(--spacing-xl);
+  }
+
+  .account-list {
+    display: grid;
+    gap: var(--spacing-sm);
+    margin: var(--spacing-xl) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .account-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    padding: var(--spacing-md);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-raised);
+  }
+
+  .account-list h3,
+  .account-list p {
+    margin: 0;
+  }
+
+  .account-list h3 {
+    font-size: var(--font-size-body);
+  }
+
+  .account-list p {
+    margin-top: var(--spacing-3xs);
+    font-size: var(--font-size-md);
+  }
+
   .auth-card__intro {
     margin: var(--spacing-lg) 0 var(--spacing-2xl);
     font-size: var(--font-size-body);

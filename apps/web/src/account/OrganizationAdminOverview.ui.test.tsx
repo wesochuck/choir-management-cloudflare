@@ -3,7 +3,7 @@ import type { ModuleState, OrganizationAuthStatusResponse } from "@choir/contrac
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getOrganizationDashboardSummary, listOrganizationAuditions } from "../api";
+import { getOrganizationDashboardSummary } from "../api";
 import { renderWithQueryClient as render } from "../shared/queryTestUtils";
 import { OrganizationAdminOverview } from "./OrganizationAdminOverview";
 import { organizationModuleContext } from "./organizationFeatures/moduleStateContext";
@@ -11,7 +11,6 @@ import { organizationTerminologyContext } from "./organizationTerminologyContext
 
 vi.mock("../api", () => ({
   getOrganizationDashboardSummary: vi.fn(),
-  listOrganizationAuditions: vi.fn(),
 }));
 
 const allModulesEnabled: readonly ModuleState[] = moduleIdSchema.options.map((id) => ({
@@ -26,34 +25,11 @@ describe("OrganizationAdminOverview", () => {
       activeProfileCount: 88,
       doNotEmailCount: 1,
       nextEvents: [],
+      pendingAuditionCount: 1,
       recentBounceCount: 0,
       requestId: "req-summary-1",
       upcomingEventCount: 8,
     });
-    vi.mocked(listOrganizationAuditions).mockResolvedValue([
-      {
-        createdAt: "2026-10-01T00:00:00Z",
-        email: "singer@example.com",
-        id: "aud-1",
-        name: "Test Singer",
-        phone: "555-0100",
-        requestedSlots: [],
-        slots: [],
-        status: "pending",
-        updatedAt: "2026-10-01T00:00:00Z",
-      },
-      {
-        createdAt: "2026-10-01T00:00:00Z",
-        email: "singer2@example.com",
-        id: "aud-2",
-        name: "Scheduled Singer",
-        phone: "555-0101",
-        requestedSlots: [],
-        slots: [],
-        status: "scheduled",
-        updatedAt: "2026-10-01T00:00:00Z",
-      },
-    ]);
   });
 
   it("renders approved 3-column overview without redundant 'Ready when you are.' heading", async () => {
@@ -249,7 +225,6 @@ describe("OrganizationAdminOverview", () => {
     expect(linksForPath()).toHaveLength(0);
     expect(screen.getByRole("link", { name: /Organization Settings/ })).toBeVisible();
     if (moduleId === "auditions") {
-      expect(listOrganizationAuditions).not.toHaveBeenCalled();
       expect(screen.queryByText("Pending Inquiries")).not.toBeInTheDocument();
     }
     rerender(<OrganizationAdminOverview {...props} modules={allModulesEnabled} />);
@@ -324,7 +299,6 @@ describe("OrganizationAdminOverview", () => {
     expect(
       screen.queryByRole("region", { name: "Organization at a glance" }),
     ).not.toBeInTheDocument();
-    expect(listOrganizationAuditions).not.toHaveBeenCalled();
   });
 
   it("does not show setup or welcome content while module state is loading", () => {

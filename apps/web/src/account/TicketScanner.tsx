@@ -1,3 +1,4 @@
+import "../styles/components/ticket-scanner.css";
 import type { OrganizationEvent, TicketScanResult } from "@choir/contracts";
 import { Dialog } from "@choir/ui";
 import { useCallback, useEffect, useRef, useState } from "react";

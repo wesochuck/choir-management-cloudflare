@@ -1,3 +1,4 @@
+import "../../../styles/components/communications.css";
 import { CommunicationCenterView } from "./view";
 import { useCommunicationCenterController } from "./hooks";
 

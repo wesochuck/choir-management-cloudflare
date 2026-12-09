@@ -1,3 +1,4 @@
+@layer theme, base, components, components-print, utilities;
 @import "tailwindcss";
 @source "../../../packages/ui/src";
 

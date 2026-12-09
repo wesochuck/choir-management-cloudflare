@@ -5,6 +5,7 @@ import { publishedOrganizationProjectionSchema } from "@choir/contracts";
 
 import { App } from "./App";
 import * as api from "./api";
+import * as postSignIn from "./auth/postSignIn";
 import { setSessionHint } from "./auth/sessionHint";
 
 vi.mock("./api", async (importOriginal) => {
@@ -13,6 +14,10 @@ vi.mock("./api", async (importOriginal) => {
     ...actual,
     getCurrentSession: vi.fn(),
     getHealth: vi.fn(),
+    getOrganizationAuthStatus: vi.fn(),
+    getOrganizationDashboardSummary: vi.fn(),
+    getOrganizationModuleState: vi.fn(),
+    getPlatformMfaStatus: vi.fn(),
     getPublishedOrganizationProjection: vi.fn(),
     signOut: vi.fn(),
   };
@@ -138,5 +143,124 @@ describe("App startup network optimization (#317)", () => {
       expect(api.getHealth).toHaveBeenCalledTimes(1);
       expect(api.getCurrentSession).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("on cold /admin load with session hint on an organization host, prefetches admin-overview bootstrap in parallel with getCurrentSession", async () => {
+    setSessionHint(true);
+    window.history.pushState({}, "", "/admin");
+    const hostSpy = vi.spyOn(postSignIn, "isOrganizationHost").mockReturnValue(true);
+    try {
+      vi.mocked(api.getHealth).mockResolvedValue({
+        baseHostname: "example.test",
+        environment: "local",
+        fingerprint: "cloudflare-worker",
+        requestId: "req-1",
+        service: "choir-management-cloudflare",
+        status: "ok",
+        version: "test-ver",
+      });
+      vi.mocked(api.getCurrentSession).mockResolvedValue({
+        session: {
+          activeOrganizationId: "11111111-1111-4111-8111-111111111111",
+          createdAt: "2026-07-20T12:00:00.000Z",
+          expiresAt: "2026-07-27T12:00:00.000Z",
+          id: "session-1",
+          ipAddress: "127.0.0.1",
+          updatedAt: "2026-07-20T12:00:00.000Z",
+          userAgent: "TestBrowser",
+          userId: "user-1",
+        },
+        user: {
+          createdAt: "2026-07-20T12:00:00.000Z",
+          email: "admin@example.test",
+          emailVerified: true,
+          id: "user-1",
+          image: null,
+          name: "Test Admin",
+          twoFactorEnabled: false,
+          updatedAt: "2026-07-20T12:00:00.000Z",
+        },
+      });
+      vi.mocked(api.getOrganizationAuthStatus).mockResolvedValue({
+        bootstrap: {
+          branding: {
+            logoFileId: null,
+            organizationId: "11111111-1111-4111-8111-111111111111",
+            organizationName: "Test Chorus",
+            physicalAddress: null,
+          },
+          dashboardSummary: {
+            activeProfileCount: 12,
+            doNotEmailCount: 0,
+            nextEvents: [],
+            pendingAuditionCount: 3,
+            recentBounceCount: 0,
+            requestId: "req-boot",
+            upcomingEventCount: 2,
+          },
+          impersonation: { active: false, requestId: "req-boot" },
+          modules: [{ enabled: true, id: "roster" }],
+          notifications: {
+            hasMoreUnread: false,
+            nextCursor: null,
+            notifications: [],
+            requestId: "req-boot",
+            snapshotBoundary: "2026-07-20T12:00:00.000Z",
+            unreadCount: 0,
+          },
+          rosterConfiguration: {
+            attendanceReportWarningThreshold: 1,
+            onBreakTimeoutDays: 365,
+            onBreakTimeoutEnabled: true,
+            performerLabel: "Singer",
+            rehearsalAttendanceReportsEnabled: true,
+            rosterStructure: "sections_with_parts",
+            rsvpEmergencyCancelEnabled: true,
+            rsvpExpiryEnabled: true,
+            rsvpFollowUpEnabled: true,
+            rsvpFollowUpLeadHours: 48,
+            sections: [{ code: "S", color: "#3b82f6", name: "Soprano", trackOnly: false }],
+            statusAutomationEnabled: true,
+            statusAutomationMissThreshold: 3,
+            statusAutomationRecoveryEnabled: true,
+            voiceParts: [],
+          },
+        },
+        mfaRequired: false,
+        mfaSatisfied: true,
+        mfaSatisfiedBy: null,
+        mfaVerifiedUntil: null,
+        organizationId: "11111111-1111-4111-8111-111111111111",
+        platformMfaStatus: {
+          activePlatformAdministrator: false,
+          enrollmentComplete: false,
+          hasPasskey: false,
+          requestId: "req-boot",
+          twoFactorEnabled: false,
+        },
+        profileLinked: true,
+        requestId: "req-boot",
+        role: "administrator",
+        twoFactorEnabled: false,
+        twoFactorVerified: false,
+      });
+
+      render(<App />);
+
+      await screen.findByRole("link", { name: "Test Chorus" });
+      await screen.findByRole("heading", { level: 1, name: /Test Admin/i });
+      expect(screen.getByText("12")).toBeInTheDocument();
+      expect(api.getOrganizationAuthStatus).toHaveBeenCalledTimes(1);
+      expect(api.getOrganizationAuthStatus).toHaveBeenCalledWith(expect.any(AbortSignal), {
+        bootstrap: "admin-overview",
+      });
+      expect(api.getCurrentSession).toHaveBeenCalledTimes(1);
+      expect(api.getHealth).toHaveBeenCalledTimes(1);
+      expect(api.getOrganizationDashboardSummary).not.toHaveBeenCalled();
+      expect(api.getOrganizationModuleState).not.toHaveBeenCalled();
+      expect(api.getPlatformMfaStatus).not.toHaveBeenCalled();
+    } finally {
+      hostSpy.mockRestore();
+    }
   });
 });
