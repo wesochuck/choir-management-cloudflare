@@ -161,10 +161,6 @@
       width: 100%;
     }
 
-    .rsvp-manager__controls {
-      grid-template-columns: 1fr;
-    }
-
     .rsvp-manager__summary-actions {
       justify-content: flex-start;
     }

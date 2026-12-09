@@ -25,9 +25,13 @@ test("shows a recoverable session service error instead of another sign-in form"
   await expect(
     page.getByRole("heading", { name: "We couldn’t confirm your sign-in." }),
   ).toHaveCount(0);
-  await expect(
-    page.getByRole("banner").getByRole("button", { name: "Sign out", exact: true }),
-  ).toBeVisible();
+  const signOutButton = page
+    .getByRole("banner")
+    .getByRole("button", { name: "Sign out", exact: true });
+  const accountMenuButton = page
+    .getByRole("banner")
+    .getByRole("button", { name: "Account and preferences", exact: true });
+  await expect(signOutButton.or(accountMenuButton)).toBeVisible();
   api.assertNoUnexpectedRequests();
 });
 
@@ -134,7 +138,19 @@ test("completes OTP sign-in and manages Organizations and sessions", async ({ pa
   await expect(otherSession).toHaveCount(0);
   await expect(page.getByText("current-session-token-not-displayed")).toHaveCount(0);
 
-  await page.getByRole("banner").getByRole("button", { name: "Sign out", exact: true }).click();
+  const signOutButton = page
+    .getByRole("banner")
+    .getByRole("button", { name: "Sign out", exact: true });
+  const accountMenuButton = page
+    .getByRole("banner")
+    .getByRole("button", { name: "Account and preferences", exact: true });
+  await expect(signOutButton.or(accountMenuButton)).toBeVisible();
+  if (await signOutButton.isVisible()) {
+    await signOutButton.click();
+  } else {
+    await accountMenuButton.click();
+    await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
+  }
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("link", { name: "Sign in" }).first()).toBeVisible();
   api.assertNoUnexpectedRequests();

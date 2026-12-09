@@ -112,6 +112,7 @@ export interface DataTableProps<T> {
   readonly onRowClick?: (row: T) => void;
   readonly pagination?: DataTablePagination;
   readonly renderExpandedRow?: (row: T, presentation: DataTablePresentation) => ReactNode;
+  readonly renderMobileCard?: (row: T, context: DataTableRowContext<T>) => ReactNode;
   readonly rowLabel?: (row: T) => string | undefined;
   readonly rows: readonly T[];
 }
@@ -168,6 +169,28 @@ function getCardFieldClass<T>(column: DataTableColumn<T>): string {
   return classes.join(" ");
 }
 
+function getCardClassName(
+  isInteractive: boolean,
+  hasCustomMobileCard: boolean,
+  customClassName?: string,
+): string {
+  return [
+    isInteractive ? "data-table-card data-table-card--interactive" : "data-table-card",
+    hasCustomMobileCard ? "data-table-card--custom" : null,
+    customClassName,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function getCardAriaExpanded(
+  isInteractive: boolean,
+  hasExpandedRenderer: boolean,
+  isExpanded: boolean,
+): boolean | undefined {
+  return isInteractive && hasExpandedRenderer ? isExpanded : undefined;
+}
+
 const sortCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 function compareValues(
@@ -195,6 +218,7 @@ export function DataTable<T>({
   onRowClick,
   pagination,
   renderExpandedRow,
+  renderMobileCard,
   rowLabel,
   rows,
 }: DataTableProps<T>) {
@@ -363,16 +387,20 @@ export function DataTable<T>({
           const isInteractive =
             Boolean(onRowClick) && (isRowInteractive ? isRowInteractive(row, rowContext) : true);
           const customRowProps = getRowProps?.(row, rowContext);
-          const cardClassName = [
-            isInteractive ? "data-table-card data-table-card--interactive" : "data-table-card",
+          const cardClassName = getCardClassName(
+            isInteractive,
+            renderMobileCard !== undefined,
             customRowProps?.className,
-          ]
-            .filter(Boolean)
-            .join(" ");
+          );
           const cardEventProps = dataTableElementRowEventProps<HTMLDivElement>(customRowProps);
           return (
             <Fragment key={rowId}>
               <div
+                aria-expanded={getCardAriaExpanded(
+                  isInteractive,
+                  renderExpandedRow !== undefined,
+                  isExpanded,
+                )}
                 aria-label={isInteractive ? (rowLabel?.(row) ?? "Open row") : undefined}
                 className={cardClassName}
                 draggable={customRowProps?.draggable}
@@ -392,16 +420,18 @@ export function DataTable<T>({
                 role={isInteractive ? "button" : undefined}
                 tabIndex={isInteractive ? 0 : undefined}
               >
-                {columns.map((column) => (
-                  <div className={getCardFieldClass(column)} key={column.id}>
-                    <span className="data-table-card__label">
-                      {column.mobileLabel ?? column.header}
-                    </span>
-                    <span className="data-table-card__value">
-                      {column.render(row, { presentation: "card" })}
-                    </span>
-                  </div>
-                ))}
+                {renderMobileCard
+                  ? renderMobileCard(row, rowContext)
+                  : columns.map((column) => (
+                      <div className={getCardFieldClass(column)} key={column.id}>
+                        <span className="data-table-card__label">
+                          {column.mobileLabel ?? column.header}
+                        </span>
+                        <span className="data-table-card__value">
+                          {column.render(row, { presentation: "card" })}
+                        </span>
+                      </div>
+                    ))}
               </div>
               {isExpanded ? (
                 <div className="data-table-card__expanded">{renderExpandedRow(row, "card")}</div>

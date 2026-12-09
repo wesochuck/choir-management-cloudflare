@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { installOrganizationApi } from "./fixtures/apiMocks";
 import {
   buildInvitationActionResponse,
@@ -80,10 +80,23 @@ test("enrolls, verifies, and safely manages an Organization MFA policy", async (
     "/api/organization/profiles/export.csv",
   );
 
+  const enablePastEvents = async (scope: Locator) => {
+    const pastCheckbox = scope.getByRole("checkbox", { name: "Show past events", exact: true });
+    const pastToggle = scope.getByRole("button", { name: "Past", exact: true });
+    await expect(pastCheckbox.or(pastToggle)).toBeVisible();
+    if (await pastCheckbox.isVisible()) {
+      await pastCheckbox.check();
+      return;
+    }
+    if ((await pastToggle.getAttribute("aria-pressed")) !== "true") {
+      await pastToggle.click();
+    }
+  };
+
   await page.goto("/admin/events");
   const eventsPage = page.getByRole("main");
   await expect(eventsPage.getByRole("heading", { name: "Events" })).toBeVisible();
-  await eventsPage.getByRole("checkbox", { name: "Show past events", exact: true }).check();
+  await enablePastEvents(eventsPage);
   const eventRsvpLink = eventsPage.getByRole("link", { name: "RSVP", exact: true }).first();
   await expect(eventRsvpLink).toHaveAttribute(
     "href",
@@ -147,10 +160,14 @@ test("enrolls, verifies, and safely manages an Organization MFA policy", async (
   await page.goto("/admin/events");
   const eventsPageAfterRsvp = page.getByRole("main");
   await expect(eventsPageAfterRsvp.getByRole("heading", { name: "Events" })).toBeVisible();
-  await eventsPageAfterRsvp
-    .getByRole("checkbox", { name: "Show past events", exact: true })
-    .check();
-  await eventsPage.getByRole("button", { name: "Bulk add rehearsals" }).click();
+  await enablePastEvents(eventsPageAfterRsvp);
+  const bulkButton = eventsPage.getByRole("button", { name: "Bulk add rehearsals" });
+  if (await bulkButton.isVisible()) {
+    await bulkButton.click();
+  } else {
+    await eventsPage.getByRole("button", { name: "Create event" }).click();
+    await page.getByRole("menuitem", { name: "Bulk add rehearsals" }).click();
+  }
   const bulkRehearsalDialog = page.getByRole("dialog", { name: "Bulk add rehearsals" });
   await expect(bulkRehearsalDialog.getByRole("combobox", { name: "Day of week" })).toHaveValue("");
   await bulkRehearsalDialog
@@ -292,7 +309,7 @@ test("enrolls, verifies, and safely manages an Organization MFA policy", async (
   ).toBeVisible();
   await page.goto("/admin/events");
   await expect(eventsPage.getByRole("heading", { name: "Events" })).toBeVisible();
-  await eventsPage.getByRole("checkbox", { name: "Show past events", exact: true }).check();
+  await enablePastEvents(eventsPage);
   await browserConcertEdit
     .getByRole("button", { name: "More actions for Browser Concert" })
     .click();
@@ -311,7 +328,15 @@ test("enrolls, verifies, and safely manages an Organization MFA policy", async (
   await page.goto("/admin/venues");
   const venuesPage = page.getByRole("main");
   await expect(venuesPage.getByRole("heading", { name: "Venues" })).toBeVisible();
-  await venuesPage.locator('button:has-text("Delete"):visible').click();
+  const deleteVenueButton = venuesPage.locator('button:has-text("Delete"):visible');
+  const mobileOverflowButton = venuesPage.locator(".mobile-card__overflow:visible").first();
+  await expect(deleteVenueButton.or(mobileOverflowButton)).toBeVisible();
+  if (await deleteVenueButton.isVisible()) {
+    await deleteVenueButton.click();
+  } else {
+    await mobileOverflowButton.click();
+    await page.getByRole("menuitem", { name: "Delete venue" }).click();
+  }
   await expect(page.getByRole("dialog", { name: "Delete venue?" })).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).click();
 

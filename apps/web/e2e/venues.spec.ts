@@ -31,3 +31,39 @@ for (const theme of ["light", "dark"] as const) {
     await expect(dialog).toHaveCount(0);
   });
 }
+
+test("renders compact mobile venue cards with filter and overflow actions", async ({ page }) => {
+  await installOrganizationApi(page, { role: "administrator", strict: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin/venues");
+
+  const header = page.locator(".signed-in-header");
+  const headerBox = await header.boundingBox();
+  expect(headerBox).not.toBeNull();
+  if (headerBox) {
+    expect(headerBox.height).toBeLessThanOrEqual(64);
+  }
+
+  const cards = page.locator(".data-table-card--custom");
+  await expect(cards.first()).toBeVisible();
+  await expect(page.locator(".data-table-card__field")).toHaveCount(0);
+
+  const filterInput = page.getByPlaceholder("Filter venues");
+  await expect(filterInput).toBeVisible();
+  const initialCount = await cards.count();
+  expect(initialCount).toBeGreaterThan(0);
+
+  const firstName = await cards.first().locator(".venue-mobile-card__name").innerText();
+  await cards
+    .first()
+    .getByRole("button", { name: `Actions for ${firstName}` })
+    .click();
+  await expect(page.getByRole("menuitem", { name: "Edit venue" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Delete venue" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Edit venue" }).click();
+  await expect(page.getByRole("dialog", { name: "Edit venue" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  await filterInput.fill("no-such-venue-xyz");
+  await expect(page.getByText("No venues match your filter.")).toBeVisible();
+});

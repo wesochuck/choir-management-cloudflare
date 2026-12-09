@@ -55,7 +55,19 @@ test("signs in with a real one-time code and restores the session", async ({
   await expect(page).toHaveURL(/\/admin\/?$/);
   await expect(page.getByRole("heading", { name: "Sign in to Choir Management." })).toHaveCount(0);
 
-  await page.getByRole("banner").getByRole("button", { name: "Sign out", exact: true }).click();
+  const signOutButton = page
+    .getByRole("banner")
+    .getByRole("button", { name: "Sign out", exact: true });
+  const accountMenuButton = page
+    .getByRole("banner")
+    .getByRole("button", { name: "Account and preferences", exact: true });
+  await expect(signOutButton.or(accountMenuButton)).toBeVisible();
+  if (await signOutButton.isVisible()) {
+    await signOutButton.click();
+  } else {
+    await accountMenuButton.click();
+    await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
+  }
   await expect(page).toHaveURL(`${FULLSTACK_APP_ORIGIN}/`);
   // A published Organization site has its own public navigation. Sign-out
   // must expose sign-in on either homepage without depending on product-shell markup.

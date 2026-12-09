@@ -730,7 +730,7 @@ export function RsvpManagerPage({
                   </label>
                   {selectedEvent ? (
                     <a
-                      className="button button--secondary button--control-height"
+                      className="button button--secondary button--control-height rsvp-manager__email-link"
                       href={`/admin/communications?${new URLSearchParams({ tab: "compose", attendeeEventId: selectedEvent.id }).toString()}`}
                     >
                       Email attendees
@@ -738,6 +738,21 @@ export function RsvpManagerPage({
                   ) : null}
                 </div>
                 <div className="rsvp-manager__table-heading">
+                  <label className="checkbox-label rsvp-manager__mobile-select-all">
+                    <input
+                      aria-label="Select all visible Profiles"
+                      checked={allVisibleSelected}
+                      disabled={selectableRows.length === 0 || bulkBusy || savingId !== null}
+                      onChange={(event) => {
+                        toggleVisibleProfileSelection(
+                          selectableRows.map(({ profileId }) => profileId),
+                          event.target.checked,
+                        );
+                      }}
+                      type="checkbox"
+                    />
+                    <span>Select all</span>
+                  </label>
                   <span>{rowsLoading ? "Loading…" : `${String(visibleRows.length)} shown`}</span>
                 </div>
                 {selectedTargetCount > 0 ? (
@@ -796,6 +811,114 @@ export function RsvpManagerPage({
                   <DataTable
                     columns={rsvpRosterColumns}
                     keySelector={(row) => row.profileId}
+                    renderMobileCard={(row) => {
+                      const isAlwaysEmailed = alwaysEmailedProfileIds.has(row.profileId);
+                      const isUnassigned = !isOtherEvent && row.voicePart.trim() === "";
+                      const isAlwaysEmailedOnly = isUnassigned && isAlwaysEmailed;
+                      const showInlinePill = isAlwaysEmailed && !isAlwaysEmailedOnly;
+                      return (
+                        <div className="rsvp-mobile-card">
+                          <div className="rsvp-mobile-card__top">
+                            <div className="rsvp-mobile-card__identity">
+                              <input
+                                aria-label={`Select ${row.displayName}`}
+                                checked={selectedProfileIdsSet.has(row.profileId)}
+                                className="rsvp-mobile-card__checkbox"
+                                disabled={bulkBusy || savingId !== null || isUnassigned}
+                                onChange={(event) => {
+                                  toggleProfileSelection(row.profileId, event.target.checked);
+                                }}
+                                type="checkbox"
+                              />
+                              {canEditProfiles ? (
+                                <button
+                                  aria-label={`Open profile for ${row.displayName}`}
+                                  className="rsvp-profile-link rsvp-mobile-card__name"
+                                  onClick={(clickEvent) => {
+                                    clickEvent.stopPropagation();
+                                    openProfileFromRow(row, clickEvent.currentTarget);
+                                  }}
+                                  type="button"
+                                >
+                                  <strong>{row.displayName}</strong>
+                                </button>
+                              ) : (
+                                <strong className="rsvp-mobile-card__name">
+                                  {row.displayName}
+                                </strong>
+                              )}
+                              {row.voicePart.trim() ? (
+                                <span className="rsvp-mobile-card__part">{row.voicePart}</span>
+                              ) : null}
+                              {showInlinePill ? (
+                                <span
+                                  className="status-pill status-pill--info"
+                                  title="Copied on all organization emails and automatic event reminders"
+                                >
+                                  Always emailed
+                                </span>
+                              ) : null}
+                            </div>
+                            {isAlwaysEmailedOnly ? (
+                              <span
+                                className="rsvp-status-badge rsvp-status-badge--AlwaysEmailed rsvp-mobile-card__status"
+                                title="Copied on all organization emails and automatic event reminders without a singing part or RSVP."
+                              >
+                                Always emailed
+                              </span>
+                            ) : (
+                              <span
+                                className={`rsvp-status-badge rsvp-status-badge--${row.rsvp} rsvp-mobile-card__status`}
+                              >
+                                {statusText(row.rsvp)}
+                              </span>
+                            )}
+                          </div>
+                          {isUnassigned ? (
+                            <p className="rsvp-mobile-card__message">
+                              {isAlwaysEmailed
+                                ? "Copied on event emails (no singing part)."
+                                : "Assign a part before managing RSVP."}
+                            </p>
+                          ) : (
+                            <div className="rsvp-mobile-card__actions">
+                              <button
+                                className={
+                                  row.rsvp === "Yes"
+                                    ? "rsvp-mobile-card__action rsvp-mobile-card__action--yes"
+                                    : "rsvp-mobile-card__action"
+                                }
+                                disabled={savingId !== null}
+                                onClick={() => void updateRsvp(row.profileId, "Yes")}
+                                type="button"
+                              >
+                                Attending
+                              </button>
+                              <button
+                                className={
+                                  row.rsvp === "No"
+                                    ? "rsvp-mobile-card__action rsvp-mobile-card__action--no"
+                                    : "rsvp-mobile-card__action"
+                                }
+                                disabled={savingId !== null}
+                                onClick={() => void updateRsvp(row.profileId, "No")}
+                                type="button"
+                              >
+                                Declined
+                              </button>
+                              <button
+                                className="rsvp-mobile-card__action rsvp-mobile-card__action--reset"
+                                disabled={savingId !== null || row.rsvp === "Pending"}
+                                onClick={() => void updateRsvp(row.profileId, "Pending")}
+                                type="button"
+                              >
+                                Reset
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }}
                     rows={visibleRows}
                   />
                 )}

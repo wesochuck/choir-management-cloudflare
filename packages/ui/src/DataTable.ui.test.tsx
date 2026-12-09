@@ -340,6 +340,50 @@ describe("DataTable interaction", () => {
     expect(cardFields[0]).toHaveClass("custom-status-col");
     expect(cardFields[1]).toHaveClass("data-table-card__field--right");
   });
+
+  it("renders custom mobile cards when renderMobileCard is provided while preserving row clicks", async () => {
+    const user = userEvent.setup();
+    const onRowClick = vi.fn();
+    const onAction = vi.fn();
+
+    render(
+      <DataTable
+        columns={memberColumns({ onAction })}
+        keySelector={(row) => row.id}
+        onRowClick={onRowClick}
+        renderMobileCard={(member) => (
+          <div className="custom-mobile-card">
+            <span>{`Custom: ${member.name}`}</span>
+            <button
+              onClick={() => {
+                onAction(member);
+              }}
+              type="button"
+            >
+              Overflow
+            </button>
+          </div>
+        )}
+        rowLabel={(member) => `Open ${member.name}`}
+        rows={MEMBERS}
+      />,
+    );
+
+    const cards = document.querySelectorAll(".data-table-card--custom");
+    expect(cards).toHaveLength(2);
+    expect(document.querySelectorAll(".data-table-card__field")).toHaveLength(0);
+    expect(screen.getByText("Custom: Beta Singer")).toBeInTheDocument();
+
+    await user.click(screen.getByText("Custom: Beta Singer"));
+    expect(onRowClick).toHaveBeenCalledWith(MEMBERS[0]);
+
+    onRowClick.mockClear();
+    const [firstOverflow] = screen.getAllByRole("button", { name: "Overflow" });
+    if (!firstOverflow) throw new Error("Missing overflow button");
+    await user.click(firstOverflow);
+    expect(onAction).toHaveBeenCalledWith(MEMBERS[0]);
+    expect(onRowClick).not.toHaveBeenCalled();
+  });
 });
 
 it("evaluates sort keys once per row while preserving natural ordering and empty-last sorting", async () => {

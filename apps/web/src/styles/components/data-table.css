@@ -304,6 +304,230 @@
       padding: var(--spacing-md);
     }
 
+    .data-table-card--custom {
+      padding: var(--spacing-sm) var(--spacing-md);
+      border-radius: var(--radius-lg);
+    }
+
+    .mobile-card__overflow {
+      display: inline-grid;
+      place-items: center;
+      width: 2.25rem;
+      height: 2.25rem;
+      min-width: 2.25rem;
+      min-height: 2.25rem;
+      margin: calc(-1 * var(--spacing-3xs)) calc(-1 * var(--spacing-2xs)) 0 0;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-control);
+      background: transparent;
+      color: var(--color-text-muted);
+      font-size: var(--font-size-lg);
+      line-height: 1;
+      cursor: pointer;
+      flex: 0 0 auto;
+    }
+
+    .mobile-card__overflow:hover,
+    .mobile-card__overflow:focus-visible {
+      background: var(--color-surface-raised);
+      color: var(--color-text);
+    }
+
+    .venue-mobile-card {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--spacing-xs);
+    }
+
+    .venue-mobile-card__body {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .venue-mobile-card__name {
+      display: block;
+      font-size: var(--font-size-body);
+      font-weight: var(--font-weight-semibold);
+      line-height: var(--line-height-snug);
+      color: var(--color-text);
+      overflow-wrap: anywhere;
+    }
+
+    .venue-mobile-card__address {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--spacing-2xs);
+      margin: var(--spacing-3xs) 0 0;
+      font-size: var(--font-size-sm);
+      line-height: var(--line-height-snug);
+      color: var(--color-text-muted);
+      overflow-wrap: anywhere;
+    }
+
+    .venue-mobile-card__pin,
+    .event-mobile-card__pin {
+      width: 0.9rem;
+      height: 0.9rem;
+      margin-top: var(--spacing-3xs);
+      flex: 0 0 auto;
+      opacity: 0.8;
+    }
+
+    .event-mobile-card {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-sm);
+    }
+
+    .event-mobile-card__top {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--spacing-sm);
+    }
+
+    .event-mobile-card__date-badge {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 2.75rem;
+      height: 2.75rem;
+      flex: 0 0 auto;
+      border-radius: var(--radius-control);
+      background: color-mix(in srgb, var(--color-primary) 15%, transparent);
+      color: var(--color-primary-strong);
+      line-height: 1;
+    }
+
+    .event-mobile-card__date-month {
+      font-size: var(--font-size-3xs);
+      font-weight: var(--font-weight-bold);
+      letter-spacing: 0.05em;
+    }
+
+    .event-mobile-card__date-day {
+      margin-top: var(--spacing-3xs);
+      font-size: var(--font-size-body);
+      font-weight: var(--font-weight-bold);
+    }
+
+    .event-mobile-card__summary {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .event-mobile-card__title-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--spacing-2xs);
+    }
+
+    .event-mobile-card__title {
+      display: block;
+      font-size: var(--font-size-body);
+      font-weight: var(--font-weight-semibold);
+      line-height: var(--line-height-snug);
+      color: var(--color-text);
+      overflow-wrap: anywhere;
+    }
+
+    .event-mobile-card__subrow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--spacing-xs);
+      margin-top: var(--spacing-3xs);
+    }
+
+    .event-mobile-card__datetime {
+      font-size: var(--font-size-sm);
+      font-weight: var(--font-weight-medium);
+      color: var(--color-text);
+    }
+
+    .event-mobile-card__visibility {
+      font-size: var(--font-size-xs);
+      padding: var(--spacing-3xs) var(--spacing-xs);
+    }
+
+    .event-mobile-card__visibility--published {
+      background: color-mix(in srgb, var(--color-success) 16%, transparent);
+      border-color: color-mix(in srgb, var(--color-success) 35%, transparent);
+      color: var(--color-success-text);
+    }
+
+    .event-mobile-card__meta {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-2xs);
+      font-size: var(--font-size-sm);
+      color: var(--color-text-muted);
+    }
+
+    .event-mobile-card__venue {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--spacing-2xs);
+      margin: 0;
+      line-height: var(--line-height-snug);
+      overflow-wrap: anywhere;
+    }
+
+    .event-mobile-card__tags {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--spacing-xs);
+      font-size: var(--font-size-xs);
+    }
+
+    .event-mobile-card__type {
+      padding: var(--spacing-3xs) var(--spacing-xs);
+      border-radius: var(--radius-sm);
+      background: var(--color-surface-raised);
+      color: var(--color-text);
+      font-weight: var(--font-weight-medium);
+    }
+
+    .event-mobile-card__actions {
+      display: flex;
+      align-items: stretch;
+      gap: var(--spacing-xs);
+      padding-top: var(--spacing-sm);
+      border-top: 1px solid var(--border);
+    }
+
+    .event-mobile-card__action {
+      display: inline-flex;
+      flex: 1 1 0;
+      align-items: center;
+      justify-content: center;
+      gap: var(--spacing-3xs);
+      min-height: 2.35rem;
+      padding: var(--spacing-2xs) var(--spacing-xs);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-control);
+      background: var(--color-background);
+      color: var(--color-text);
+      font-size: var(--font-size-sm);
+      font-weight: var(--font-weight-semibold);
+      text-decoration: none;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .event-mobile-card__action--primary {
+      color: var(--color-primary-strong);
+    }
+
+    .event-mobile-card__action:hover,
+    .event-mobile-card__action:focus-visible {
+      border-color: var(--color-primary);
+    }
+
     .data-table-card--interactive {
       cursor: pointer;
     }

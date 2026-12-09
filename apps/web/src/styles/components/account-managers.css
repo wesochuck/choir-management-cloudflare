@@ -74,6 +74,10 @@
     min-width: 0;
   }
 
+  .dues-mobile-summary {
+    display: none;
+  }
+
   /* The pinned navigation leaves less room for the page content at tablet and
    * narrow desktop widths. Stack the filters before their labels are forced
    * into narrow columns. */
@@ -100,6 +104,194 @@
     .seasons-manager-controls {
       align-items: stretch;
       flex-direction: column;
+    }
+
+    .dues-records-header > .seasons-manager-description {
+      display: none;
+    }
+
+    .dues-mobile-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-sm);
+      margin-bottom: var(--spacing-xs);
+      font-size: var(--font-size-sm);
+      color: var(--color-text-muted);
+    }
+
+    .dues-mobile-summary__total {
+      color: var(--color-text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dues-mobile-card {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-2xs);
+    }
+
+    .dues-mobile-card__top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-xs);
+    }
+
+    .dues-mobile-card__name {
+      min-width: 0;
+      flex: 1 1 auto;
+      font-size: var(--font-size-body);
+      font-weight: var(--font-weight-semibold);
+      overflow-wrap: anywhere;
+    }
+
+    .dues-mobile-card__right {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--spacing-xs);
+      flex: 0 0 auto;
+    }
+
+    .dues-mobile-card__amount {
+      font-size: var(--font-size-body);
+      font-weight: var(--font-weight-semibold);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .dues-mobile-card__status {
+      font-size: var(--font-size-xs);
+      padding: var(--spacing-3xs) var(--spacing-xs);
+      white-space: nowrap;
+    }
+
+    .dues-mobile-card__status--paid {
+      border-color: color-mix(in srgb, var(--color-success) 45%, var(--color-border));
+      background: color-mix(in srgb, var(--color-success) 16%, transparent);
+      color: var(--color-success-text);
+    }
+
+    .dues-mobile-card__status--pending {
+      border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-border));
+      background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+      color: var(--color-accent);
+    }
+
+    .dues-mobile-card__status--neutral {
+      background: var(--color-surface-raised);
+      color: var(--color-text-muted);
+    }
+
+    .dues-mobile-card__bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-xs);
+      font-size: var(--font-size-sm);
+    }
+
+    .dues-mobile-card__meta {
+      min-width: 0;
+      flex: 1 1 auto;
+      color: var(--color-text-muted);
+      overflow-wrap: anywhere;
+    }
+
+    .dues-mobile-card__refund {
+      flex: 0 0 auto;
+      min-height: 2rem;
+      padding: var(--spacing-3xs) var(--spacing-xs);
+      font-size: var(--font-size-sm);
+    }
+
+    .dues-mobile-card__confirm {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-xs);
+      margin-top: var(--spacing-2xs);
+      padding: var(--spacing-xs) var(--spacing-sm);
+      border: 1px solid color-mix(in srgb, var(--color-danger) 45%, var(--color-border));
+      border-radius: var(--radius-control);
+      background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface));
+    }
+
+    .dues-mobile-card__confirm p {
+      margin: 0;
+      font-size: var(--font-size-sm);
+      color: var(--color-danger-text);
+      font-weight: var(--font-weight-medium);
+    }
+
+    .dues-mobile-card__confirm-actions {
+      display: flex;
+      gap: var(--spacing-xs);
+    }
+
+    .dues-mobile-card__confirm-actions .button {
+      flex: 1 1 0;
+      width: auto;
+      justify-content: center;
+    }
+
+    .season-mobile-card {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--spacing-xs);
+    }
+
+    .season-mobile-card__body {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .season-mobile-card__title-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--spacing-xs);
+    }
+
+    .season-mobile-card__name {
+      font-size: var(--font-size-body);
+      font-weight: var(--font-weight-semibold);
+      overflow-wrap: anywhere;
+    }
+
+    .season-mobile-card__status--active {
+      border-color: color-mix(in srgb, var(--color-success) 45%, var(--color-border));
+      background: color-mix(in srgb, var(--color-success) 16%, transparent);
+      color: var(--color-success-text);
+      font-size: var(--font-size-xs);
+      padding: var(--spacing-3xs) var(--spacing-xs);
+    }
+
+    .season-mobile-card__status--inactive {
+      background: var(--color-surface-raised);
+      color: var(--color-text-muted);
+      font-size: var(--font-size-xs);
+      padding: var(--spacing-3xs) var(--spacing-xs);
+    }
+
+    .season-mobile-card__dates {
+      margin: var(--spacing-3xs) 0 0;
+      font-size: var(--font-size-sm);
+      color: var(--color-text-muted);
+    }
+
+    .season-mobile-card__right {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--spacing-2xs);
+      flex: 0 0 auto;
+    }
+
+    .season-mobile-card__amount {
+      font-size: var(--font-size-body);
+      font-weight: var(--font-weight-bold);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
     }
 
     .seasons-manager-tabs {

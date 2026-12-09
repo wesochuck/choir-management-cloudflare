@@ -14,6 +14,21 @@ test.use({ serviceWorkers: "block" });
 
 const requestId = "90909090-9090-4090-8090-909090909090";
 
+async function openBulkTrackImport(page: Page): Promise<void> {
+  const directButton = page.getByRole("button", {
+    name: "Bulk upload practice tracks",
+    exact: true,
+  });
+  const toolsButton = page.getByRole("button", { name: "Library tools", exact: true });
+  await expect(directButton.or(toolsButton)).toBeVisible();
+  if (await directButton.isVisible()) {
+    await directButton.click();
+    return;
+  }
+  await toolsButton.click();
+  await page.getByRole("menuitem", { name: "Bulk upload practice tracks", exact: true }).click();
+}
+
 function piece(id: string, title: string, composer: string, arranger: string) {
   return {
     arranger,
@@ -761,7 +776,7 @@ for (const theme of ["light", "dark"] as const) {
     }, theme);
     await page.goto("/admin/library");
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    await page.getByRole("button", { name: "Bulk upload practice tracks", exact: true }).click();
+    await openBulkTrackImport(page);
     const dialog = page.getByRole("dialog", { name: "Bulk upload practice tracks" });
     await dialog.locator('input[type="file"]').setInputFiles([
       { buffer: Buffer.from("invalid-audio"), mimeType: "audio/mpeg", name: "Applause.mp3" },
@@ -1152,7 +1167,7 @@ for (const theme of ["light", "dark"] as const) {
       });
     });
     await page.goto("/admin/library");
-    await page.getByRole("button", { name: "Bulk upload practice tracks", exact: true }).click();
+    await openBulkTrackImport(page);
     const dialog = page.getByRole("dialog", { name: "Bulk upload practice tracks" });
     await dialog.locator('input[type="file"]').setInputFiles({
       buffer: Buffer.from("invalid-audio"),
@@ -1252,7 +1267,7 @@ for (const theme of ["light", "dark"] as const) {
       window.localStorage.setItem(`choir-theme:${window.location.hostname}`, value);
     }, theme);
     await page.goto("/admin/library");
-    await page.getByRole("button", { name: "Bulk upload practice tracks", exact: true }).click();
+    await openBulkTrackImport(page);
     const dialog = page.getByRole("dialog", { name: "Bulk upload practice tracks" });
     await dialog.locator('input[type="file"]').setInputFiles({
       buffer: Buffer.from("invalid-audio"),
@@ -1345,7 +1360,7 @@ for (const theme of ["light", "dark"] as const) {
       });
     });
     await page.goto("/admin/library");
-    await page.getByRole("button", { name: "Bulk upload practice tracks", exact: true }).click();
+    await openBulkTrackImport(page);
     const dialog = page.getByRole("dialog", { name: "Bulk upload practice tracks" });
     await dialog.locator('input[type="file"]').setInputFiles(
       titles.map((title, index) => ({

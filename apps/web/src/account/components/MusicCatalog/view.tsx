@@ -1,6 +1,6 @@
 import type { OrganizationMusicPiece } from "@choir/contracts";
 import { type CsvColumnMapping, musicCsvColumnOptions, sortMusicMovements } from "@choir/domain";
-import { Dialog, Tabs, TabsContent } from "@choir/ui";
+import { Dialog, DropdownMenu, Tabs, TabsContent } from "@choir/ui";
 import { useMemo, useState } from "react";
 import { listOrganizationMusic } from "../../../api";
 import { MusicGenreFilter, MusicGenrePicker } from "./shared";
@@ -284,7 +284,7 @@ export function MusicCatalogView({
                 onToggleUncategorized={toggleUncategorized}
               />
               <button
-                className="button button--secondary button--control-height"
+                className="button button--secondary button--control-height music-catalog-toolbar__desktop-action"
                 disabled={selectedPieces.length === 0}
                 type="button"
                 onClick={() => {
@@ -295,7 +295,7 @@ export function MusicCatalogView({
                 Bulk edit{selectedPieces.length > 0 ? ` (${String(selectedPieces.length)})` : ""}
               </button>
               <button
-                className="button button--secondary button--control-height"
+                className="button button--secondary button--control-height music-catalog-toolbar__desktop-action"
                 disabled={selectedPieces.length === 0}
                 type="button"
                 onClick={() => {
@@ -308,7 +308,7 @@ export function MusicCatalogView({
                 {selectedPieces.length > 0 ? ` (${String(selectedPieces.length)})` : ""}
               </button>
               <button
-                className="button button--secondary button--control-height"
+                className="button button--secondary button--control-height music-catalog-toolbar__desktop-action"
                 type="button"
                 onClick={() => {
                   beginNew();
@@ -317,7 +317,7 @@ export function MusicCatalogView({
                 Add music piece
               </button>
               <button
-                className="button button--secondary button--control-height"
+                className="button button--secondary button--control-height music-catalog-toolbar__desktop-action"
                 type="button"
                 onClick={() => {
                   setError(null);
@@ -328,14 +328,14 @@ export function MusicCatalogView({
                 Import CSV
               </button>
               <a
-                className="button button--secondary button--control-height"
+                className="button button--secondary button--control-height music-catalog-toolbar__desktop-action"
                 download
                 href="/api/organization/music/export"
               >
                 Export CSV
               </a>
               <button
-                className="button button--secondary button--control-height"
+                className="button button--secondary button--control-height music-catalog-toolbar__desktop-action"
                 type="button"
                 onClick={() => {
                   setError(null);
@@ -345,7 +345,101 @@ export function MusicCatalogView({
               >
                 Bulk upload practice tracks
               </button>
+              <button
+                aria-label="Add music piece"
+                className="button button--primary button--control-height music-catalog-toolbar__mobile-add"
+                type="button"
+                onClick={() => {
+                  beginNew();
+                }}
+              >
+                <span aria-hidden="true">+</span>
+                <span>Add</span>
+              </button>
+              <DropdownMenu
+                accessibleLabel="Library tools"
+                items={[
+                  {
+                    id: "import-csv",
+                    label: "Import CSV",
+                    onSelect: () => {
+                      setError(null);
+                      setMessage(null);
+                      setImportDialogOpen(true);
+                    },
+                  },
+                  {
+                    download: true,
+                    href: "/api/organization/music/export",
+                    id: "export-csv",
+                    label: "Export CSV",
+                  },
+                  {
+                    id: "bulk-tracks",
+                    label: "Bulk upload practice tracks",
+                    onSelect: () => {
+                      setError(null);
+                      setMessage(null);
+                      setBulkTrackImportOpen(true);
+                    },
+                  },
+                ]}
+                trigger={
+                  <button
+                    className="button button--secondary button--control-height music-catalog-toolbar__mobile-tools"
+                    type="button"
+                  >
+                    <span aria-hidden="true">⋯</span>
+                  </button>
+                }
+              />
             </div>
+            {selectedPieces.length > 0 ? (
+              <div
+                aria-label="Selected music actions"
+                className="music-catalog-mobile-bulk"
+                role="region"
+              >
+                <div className="music-catalog-mobile-bulk__header">
+                  <strong>
+                    {selectedPieces.length} {selectedPieces.length === 1 ? "piece" : "pieces"}{" "}
+                    selected
+                  </strong>
+                  <button
+                    className="text-button"
+                    onClick={() => {
+                      deselectManyPieces(selectedPieceIds);
+                    }}
+                    type="button"
+                  >
+                    Clear
+                  </button>
+                </div>
+                <div className="music-catalog-mobile-bulk__actions">
+                  <button
+                    className="button button--secondary button--small"
+                    onClick={() => {
+                      setBulkError(null);
+                      setBulkDialogOpen(true);
+                    }}
+                    type="button"
+                  >
+                    Bulk edit ({selectedPieces.length})
+                  </button>
+                  <button
+                    className="button button--primary button--small"
+                    onClick={() => {
+                      setSetListTargetPieces(null);
+                      setSetListError(null);
+                      setSetListDialogOpen(true);
+                    }}
+                    type="button"
+                  >
+                    Add to set list ({selectedPieces.length})
+                  </button>
+                </div>
+              </div>
+            ) : null}
             {creditFilter ? (
               <div className="music-catalog-active-filter" role="status">
                 <span>

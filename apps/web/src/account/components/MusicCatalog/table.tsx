@@ -15,6 +15,15 @@ import {
 
 import { MusicTableTrackPlayer } from "./performances";
 
+function mobilePieceFacts(piece: OrganizationMusicPiece): readonly string[] {
+  const duration = durationText(piece.durationSeconds);
+  const facts: string[] = [];
+  if (duration) facts.push(duration);
+  if (piece.performanceCount > 0) facts.push(`${String(piece.performanceCount)} perf.`);
+  if (piece.copies !== null) facts.push(`${String(piece.copies)} copies`);
+  return facts;
+}
+
 export function MusicCatalogTable({
   creditFilter,
   defaultPageSize = 100,
@@ -155,6 +164,27 @@ export function MusicCatalogTable({
 
   return (
     <div className="music-catalog-table">
+      {visiblePieces.length > 0 ? (
+        <div className="music-catalog-mobile-bar">
+          <label className="checkbox-label music-catalog-mobile-bar__select-all">
+            <input
+              aria-label="Select all matching music pieces"
+              checked={allVisibleSelected}
+              className="music-catalog-select-checkbox"
+              type="checkbox"
+              onChange={(event) => {
+                const ids = visiblePieces.map(({ id }) => id);
+                if (event.target.checked) onSelectMany(ids);
+                else onDeselectMany(ids);
+              }}
+            />
+            <span>Select all</span>
+          </label>
+          <span className="music-catalog-mobile-bar__count">
+            {visiblePieces.length} {visiblePieces.length === 1 ? "piece" : "pieces"}
+          </span>
+        </div>
+      ) : null}
       <DataTable
         columns={[
           {
@@ -306,7 +336,72 @@ export function MusicCatalogTable({
           pageSize,
           pageSizeOptions: [25, 50, 100, 250],
         }}
-        rowLabel={(piece) => `Edit music piece ${piece.title}`}
+        renderMobileCard={(piece) => {
+          const credits = composerText(piece);
+          const facts = mobilePieceFacts(piece);
+          const hasTracks = pieceTrackCount(piece) > 0;
+          return (
+            <div className="music-mobile-card">
+              <div className="music-mobile-card__top">
+                <div className="music-mobile-card__lead">
+                  <input
+                    aria-label={`Select ${piece.title}`}
+                    checked={selectedIdSet.has(piece.id)}
+                    className="music-catalog-select-checkbox music-mobile-card__checkbox"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                    }}
+                    type="checkbox"
+                    onChange={() => {
+                      onToggleSelection(piece.id);
+                    }}
+                  />
+                  <div className="music-mobile-card__body">
+                    <div className="music-mobile-card__title-row">
+                      <strong className="music-mobile-card__title">
+                        {piece.parentId ? `↳ ${piece.title}` : piece.title}
+                      </strong>
+                      {piece.catalogId ? (
+                        <span className="music-mobile-card__catalog-id">{piece.catalogId}</span>
+                      ) : null}
+                    </div>
+                    {piece.parentId ? (
+                      <small className="music-mobile-card__parent">
+                        Movement of {parents.get(piece.parentId)?.title ?? "Unknown work"}
+                      </small>
+                    ) : null}
+                    {credits && credits !== "—" ? (
+                      <p className="music-mobile-card__credits">{credits}</p>
+                    ) : null}
+                  </div>
+                </div>
+                {hasTracks ? (
+                  <div className="music-mobile-card__player">
+                    <MusicTableTrackPlayer
+                      configuration={rosterConfiguration}
+                      onError={onError}
+                      onSaved={onPieceSaved}
+                      piece={piece}
+                    />
+                  </div>
+                ) : (
+                  <span aria-hidden="true" className="music-mobile-card__chevron">
+                    ›
+                  </span>
+                )}
+              </div>
+              {piece.genres.length > 0 || facts.length > 0 ? (
+                <div className="music-mobile-card__footer">
+                  {piece.genres.length > 0 ? <GenreChips genres={piece.genres} /> : null}
+                  {facts.length > 0 ? (
+                    <span className="music-mobile-card__facts">{facts.join(" · ")}</span>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          );
+        }}
+        rowLabel={(piece) => `Edit music piece: ${piece.title}`}
         rows={visiblePieces}
       />
     </div>

@@ -199,3 +199,58 @@ test("Event RSVPs opens Event Editor modal to RSVP section and returns cleanly",
   await expect(page.getByText(/2027-08-18/)).toBeVisible();
   api.assertNoUnexpectedRequests();
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`renders compact mobile RSVP cards with inline controls and bulk select in ${theme} theme`, async ({
+    page,
+  }, testInfo) => {
+    await installOrganizationApi(page, { role: "administrator", strict: true });
+    await page.addInitScript((value) => {
+      window.localStorage.setItem(`choir-theme:${window.location.hostname}`, value);
+    }, theme);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/admin/rsvp");
+
+    const roster = page.locator(".rsvp-manager__roster");
+    const cards = roster.locator(".data-table-card--custom");
+    await expect(cards.first()).toBeVisible();
+    await expect(roster.locator(".data-table-card__field")).toHaveCount(0);
+
+    // Search and Email attendees sit on one horizontal row
+    const searchBox = await page.getByPlaceholder("Name or part").boundingBox();
+    const emailBox = await page.getByRole("link", { name: "Email attendees" }).boundingBox();
+    expect(searchBox).not.toBeNull();
+    expect(emailBox).not.toBeNull();
+    if (searchBox && emailBox) {
+      expect(emailBox.x).toBeGreaterThanOrEqual(searchBox.x + searchBox.width - 1);
+    }
+
+    // Mobile Select all checkbox toggles bulk action bar
+    const selectAll = page.locator(".rsvp-manager__mobile-select-all input[type='checkbox']");
+    await expect(selectAll).toBeVisible();
+    await selectAll.check();
+    await expect(page.getByRole("region", { name: "Bulk RSVP actions" })).toBeVisible();
+    await page.getByRole("button", { name: "Clear selection" }).click();
+
+    // Horizontal RSVP action buttons sit side-by-side inside each card
+    const firstCard = cards.first();
+    const attendingBtn = firstCard.getByRole("button", { name: "Attending", exact: true });
+    const declinedBtn = firstCard.getByRole("button", { name: "Declined", exact: true });
+    const resetBtn = firstCard.getByRole("button", { name: "Reset", exact: true });
+    const [attBox, decBox, resBox] = await Promise.all([
+      attendingBtn.boundingBox(),
+      declinedBtn.boundingBox(),
+      resetBtn.boundingBox(),
+    ]);
+    expect(attBox && decBox && resBox).toBeTruthy();
+    if (attBox && decBox && resBox) {
+      expect(Math.abs(attBox.y - decBox.y)).toBeLessThanOrEqual(2);
+      expect(Math.abs(decBox.y - resBox.y)).toBeLessThanOrEqual(2);
+    }
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.screenshot({ path: testInfo.outputPath(`rsvp-mobile-${theme}.png`) });
+  });
+}

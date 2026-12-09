@@ -1,7 +1,7 @@
 import type { OrganizationVenue } from "@choir/contracts";
-import { DataTable, Dialog, DialogClose } from "@choir/ui";
+import { DataTable, Dialog, DialogClose, DropdownMenu } from "@choir/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import {
   AuthApiError,
@@ -27,6 +27,7 @@ export function VenuesPage({ enabled }: { readonly enabled: boolean }) {
   const [editingVenue, setEditingVenue] = useState<OrganizationVenue | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
+  const [query, setQuery] = useState("");
   const [success, setSuccess] = useState<string | null>(null);
 
   const venuesQuery = useQuery({
@@ -34,11 +35,24 @@ export function VenuesPage({ enabled }: { readonly enabled: boolean }) {
     enabled,
   });
 
-  const state: VenueState = venuesQuery.isError
-    ? { status: "error" }
-    : venuesQuery.data !== undefined
-      ? { status: "ready", venues: venuesQuery.data }
-      : { status: "loading" };
+  const state: VenueState = useMemo(
+    () =>
+      venuesQuery.isError
+        ? { status: "error" }
+        : venuesQuery.data !== undefined
+          ? { status: "ready", venues: venuesQuery.data }
+          : { status: "loading" },
+    [venuesQuery.data, venuesQuery.isError],
+  );
+
+  const filteredVenues = useMemo(() => {
+    if (state.status !== "ready") return [];
+    const normalized = query.trim().toLocaleLowerCase();
+    if (!normalized) return state.venues;
+    return state.venues.filter((venue) =>
+      `${venue.name} ${venue.address}`.toLocaleLowerCase().includes(normalized),
+    );
+  }, [query, state]);
 
   const saveVenueMutation = useMutation({
     mutationFn: (input: {
@@ -174,57 +188,129 @@ export function VenuesPage({ enabled }: { readonly enabled: boolean }) {
         </p>
       ) : null}
       {state.status === "ready" ? (
-        <DataTable
-          columns={[
-            {
-              header: "Venue",
-              id: "name",
-              render: (venue) => <strong>{venue.name}</strong>,
-              sortValue: (venue) => venue.name,
-            },
-            {
-              header: "Address",
-              id: "address",
-              render: (venue) => venue.address || "No address",
-              sortValue: (venue) => venue.address,
-            },
-            {
-              header: "Actions",
-              id: "actions",
-              mobileLabel: "Manage",
-              render: (venue) => (
-                <div className="table-actions">
-                  <button
-                    className="button button--secondary button--small"
-                    onClick={() => {
-                      openEditDialog(venue);
-                    }}
-                    type="button"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    className="button button--danger button--small"
-                    onClick={() => {
-                      setError(null);
-                      setSuccess(null);
-                      setConfirmVenue(venue);
-                    }}
-                    type="button"
-                  >
-                    Delete
-                  </button>
+        <>
+          {state.venues.length > 0 ? (
+            <div className="venues-toolbar">
+              <label className="search-field venues-toolbar__search">
+                <span className="sr-only">Filter venues</span>
+                <input
+                  onChange={(change) => {
+                    setQuery(change.target.value);
+                  }}
+                  placeholder="Filter venues"
+                  type="search"
+                  value={query}
+                />
+              </label>
+              <span aria-live="polite" className="venues-toolbar__count">
+                {filteredVenues.length} {filteredVenues.length === 1 ? "venue" : "venues"}
+              </span>
+            </div>
+          ) : null}
+          <DataTable
+            columns={[
+              {
+                header: "Venue",
+                id: "name",
+                render: (venue) => <strong>{venue.name}</strong>,
+                sortValue: (venue) => venue.name,
+              },
+              {
+                header: "Address",
+                id: "address",
+                render: (venue) => venue.address || "No address",
+                sortValue: (venue) => venue.address,
+              },
+              {
+                header: "Actions",
+                id: "actions",
+                mobileLabel: "Manage",
+                render: (venue) => (
+                  <div className="table-actions">
+                    <button
+                      className="button button--secondary button--small"
+                      onClick={() => {
+                        openEditDialog(venue);
+                      }}
+                      type="button"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      className="button button--danger button--small"
+                      onClick={() => {
+                        setError(null);
+                        setSuccess(null);
+                        setConfirmVenue(venue);
+                      }}
+                      type="button"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                ),
+              },
+            ]}
+            emptyMessage={
+              query.trim() ? "No venues match your filter." : "No venues have been created yet."
+            }
+            initialSort={{ columnId: "name", direction: "asc" }}
+            keySelector={(venue) => venue.id}
+            onRowClick={openEditDialog}
+            renderMobileCard={(venue) => (
+              <div className="venue-mobile-card">
+                <div className="venue-mobile-card__body">
+                  <strong className="venue-mobile-card__name">{venue.name}</strong>
+                  <p className="venue-mobile-card__address">
+                    <svg
+                      aria-hidden="true"
+                      className="venue-mobile-card__pin"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2"
+                      viewBox="0 0 24 24"
+                    >
+                      <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z" />
+                      <circle cx="12" cy="11" r="2" />
+                    </svg>
+                    <span>{venue.address || "No address"}</span>
+                  </p>
                 </div>
-              ),
-            },
-          ]}
-          emptyMessage="No venues have been created yet."
-          initialSort={{ columnId: "name", direction: "asc" }}
-          keySelector={(venue) => venue.id}
-          onRowClick={openEditDialog}
-          rowLabel={(venue) => `Edit ${venue.name}`}
-          rows={state.venues}
-        />
+                <DropdownMenu
+                  accessibleLabel={`Actions for ${venue.name}`}
+                  items={[
+                    {
+                      id: "edit",
+                      label: "Edit venue",
+                      onSelect: () => {
+                        openEditDialog(venue);
+                      },
+                    },
+                    {
+                      id: "delete",
+                      label: "Delete venue",
+                      onSelect: () => {
+                        setError(null);
+                        setSuccess(null);
+                        setConfirmVenue(venue);
+                      },
+                      tone: "danger",
+                    },
+                  ]}
+                  trigger={
+                    <button className="mobile-card__overflow" type="button">
+                      <span aria-hidden="true">⋮</span>
+                    </button>
+                  }
+                />
+              </div>
+            )}
+            rowLabel={(venue) => `Edit ${venue.name}`}
+            rows={filteredVenues}
+          />
+        </>
       ) : null}
 
       <Dialog

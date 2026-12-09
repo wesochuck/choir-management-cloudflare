@@ -6,7 +6,13 @@ import type {
 import { isRsvpDeadlinePassed, rsvpDeadlineFromDate } from "@choir/domain";
 import { DataTable, DropdownMenu, type DataTableColumn } from "@choir/ui";
 import { useMemo } from "react";
-import { displayEventDate, displayRsvpDeadline, displayRsvpDeadlineAt } from "./utils";
+import {
+  displayEventDate,
+  displayEventDateBadge,
+  displayEventMobileDateTime,
+  displayRsvpDeadline,
+  displayRsvpDeadlineAt,
+} from "./utils";
 import type { EventsState } from "./types";
 
 export function EventRsvpDeadlineNotice({
@@ -215,6 +221,152 @@ export function EventList({
       initialSort={{ columnId: "date", direction: "asc" }}
       keySelector={(candidate) => candidate.id}
       onRowClick={onEdit}
+      renderMobileCard={(candidate) => {
+        const badge = displayEventDateBadge(candidate.startsAt, timezone);
+        const venueName =
+          (candidate.venueId ? venueMap.get(candidate.venueId) : undefined) ?? candidate.location;
+        const metaParts: string[] = [];
+        if (candidate.type === "Performance" && candidate.exemptFromRsvpProcessing) {
+          metaParts.push("RSVP exempt");
+        } else if (candidate.type === "Performance") {
+          const deadline = displayRsvpDeadline(candidate, timezone);
+          if (deadline) metaParts.push(deadline);
+        }
+        if (candidate.type === "Performance" && candidate.exemptFromDonationsProcessing) {
+          metaParts.push("Donations exempt");
+        }
+        return (
+          <div className="event-mobile-card">
+            <div className="event-mobile-card__top">
+              <div aria-hidden="true" className="event-mobile-card__date-badge">
+                <span className="event-mobile-card__date-month">{badge.month}</span>
+                <span className="event-mobile-card__date-day">{badge.day}</span>
+              </div>
+              <div className="event-mobile-card__summary">
+                <div className="event-mobile-card__title-row">
+                  <div className="event-list__identity flex items-center gap-xs min-w-0 flex-1">
+                    <div className="min-w-0 flex-1">
+                      <strong className="event-mobile-card__title">{candidate.title}</strong>
+                    </div>
+                    {candidate.isCanceled ? (
+                      <span className="status-pill shrink-0">Canceled</span>
+                    ) : null}
+                  </div>
+                  <DropdownMenu
+                    accessibleLabel={`More actions for ${candidate.title}`}
+                    items={[
+                      {
+                        id: "clone",
+                        label: "Clone",
+                        onSelect: () => {
+                          onClone(candidate);
+                        },
+                      },
+                      {
+                        disabled: candidate.isCanceled,
+                        id: "cancel",
+                        label: "Cancel",
+                        onSelect: () => {
+                          onCancel(candidate);
+                        },
+                      },
+                      {
+                        id: "archive",
+                        label: "Archive",
+                        onSelect: () => {
+                          onArchive(candidate);
+                        },
+                        tone: "danger",
+                      },
+                    ]}
+                    trigger={
+                      <button className="mobile-card__overflow" type="button">
+                        <span aria-hidden="true">⋮</span>
+                      </button>
+                    }
+                  />
+                </div>
+                <div className="event-mobile-card__subrow">
+                  <span className="event-mobile-card__datetime">
+                    {displayEventMobileDateTime(candidate.startsAt, timezone)}
+                  </span>
+                  <span
+                    className={
+                      candidate.publishOnWebsite
+                        ? "status-pill event-mobile-card__visibility event-mobile-card__visibility--published"
+                        : "status-pill event-mobile-card__visibility"
+                    }
+                  >
+                    {candidate.publishOnWebsite ? "Published" : "Internal"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="event-mobile-card__meta">
+              <p className="event-mobile-card__venue">
+                <svg
+                  aria-hidden="true"
+                  className="event-mobile-card__pin"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                >
+                  <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z" />
+                  <circle cx="12" cy="11" r="2" />
+                </svg>
+                <span>{venueName}</span>
+              </p>
+              <div className="event-mobile-card__tags">
+                <span className="event-mobile-card__type">{candidate.type}</span>
+                {metaParts.length > 0 ? <span>{metaParts.join(" · ")}</span> : null}
+              </div>
+            </div>
+
+            <div className="event-mobile-card__actions">
+              <a
+                className="event-mobile-card__action event-mobile-card__action--primary"
+                href={`/admin/rsvp?eventId=${encodeURIComponent(candidate.id)}`}
+              >
+                RSVP
+              </a>
+              {canManageSetLists && candidate.type === "Performance" ? (
+                <a
+                  className="event-mobile-card__action event-mobile-card__action--primary"
+                  href={`/admin/setlists?eventId=${encodeURIComponent(candidate.id)}`}
+                  onClick={(event) => {
+                    if (
+                      navigate &&
+                      event.button === 0 &&
+                      !event.metaKey &&
+                      !event.ctrlKey &&
+                      !event.shiftKey &&
+                      !event.altKey
+                    ) {
+                      event.preventDefault();
+                      navigate(`/admin/setlists?eventId=${encodeURIComponent(candidate.id)}`);
+                    }
+                  }}
+                >
+                  Set list →
+                </a>
+              ) : null}
+              <button
+                className="event-mobile-card__action"
+                onClick={() => {
+                  onEdit(candidate);
+                }}
+                type="button"
+              >
+                Edit
+              </button>
+            </div>
+          </div>
+        );
+      }}
       rowLabel={(candidate) => `Edit event ${candidate.title}`}
       rows={displayRows}
     />

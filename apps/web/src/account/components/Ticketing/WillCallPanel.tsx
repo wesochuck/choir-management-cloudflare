@@ -315,6 +315,158 @@ function WillCallPerformanceSelector({
   );
 }
 
+function WillCallMobileLiveStrip({
+  busy,
+  displayedOrderCount,
+  grossChargedCents,
+  lastOrderRefreshAt,
+  onRefresh,
+  refreshingOrders,
+  selectedPerformance,
+  sourceTicketsAll,
+  ticketSoldLabel,
+  willCallSearch,
+}: {
+  readonly busy: boolean;
+  readonly displayedOrderCount: number;
+  readonly grossChargedCents: number;
+  readonly lastOrderRefreshAt: Date | null;
+  readonly onRefresh: () => void;
+  readonly refreshingOrders: boolean;
+  readonly selectedPerformance: OrganizationEvent | undefined;
+  readonly sourceTicketsAll: number;
+  readonly ticketSoldLabel: string;
+  readonly willCallSearch: string;
+}) {
+  const isPaused = Boolean(willCallSearch.trim());
+  const statusLabel = isPaused
+    ? "Paused"
+    : refreshingOrders
+      ? "Refreshing…"
+      : lastOrderRefreshAt
+        ? "Live · 5s"
+        : "Loading…";
+  const ticketCapacity = selectedPerformance?.ticketCapacity ?? null;
+  const capacityPercent =
+    ticketCapacity && ticketCapacity > 0
+      ? Math.min(100, Math.round((sourceTicketsAll / ticketCapacity) * 100))
+      : null;
+
+  return (
+    <>
+      <div className="ticket-mobile-live-header">
+        <span
+          className={
+            isPaused
+              ? "ticket-mobile-live-pill ticket-mobile-live-pill--paused"
+              : "ticket-mobile-live-pill"
+          }
+          role="status"
+        >
+          <span aria-hidden="true" className="ticket-mobile-live-pill__dot" />
+          <span>{statusLabel}</span>
+          <span className="sr-only">
+            {isPaused
+              ? " — Automatic updates pause while searching."
+              : lastOrderRefreshAt
+                ? " — Updates automatically every 5 seconds."
+                : " — Loading updates…"}
+          </span>
+        </span>
+        <button
+          aria-label="Refresh ticket status"
+          className="button button--secondary button--small ticket-mobile-live-refresh"
+          disabled={busy || refreshingOrders}
+          onClick={onRefresh}
+          type="button"
+        >
+          {refreshingOrders ? "Refreshing…" : "Refresh"}
+        </button>
+      </div>
+      <div className="ticket-mobile-kpis">
+        <div className="ticket-mobile-kpis__grid">
+          <div className="ticket-mobile-kpis__cell">
+            <span className="ticket-mobile-kpis__label">Tickets sold</span>
+            <strong className="ticket-mobile-kpis__value">{ticketSoldLabel}</strong>
+          </div>
+          <div className="ticket-mobile-kpis__cell">
+            <span className="ticket-mobile-kpis__label">Revenue</span>
+            <strong className="ticket-mobile-kpis__value ticket-mobile-kpis__value--success">
+              {money(grossChargedCents)}
+            </strong>
+          </div>
+          <div className="ticket-mobile-kpis__cell">
+            <span className="ticket-mobile-kpis__label">Orders</span>
+            <strong className="ticket-mobile-kpis__value">{displayedOrderCount}</strong>
+          </div>
+        </div>
+        {capacityPercent !== null ? (
+          <div aria-hidden="true" className="ticket-mobile-kpis__bar">
+            <div
+              className="ticket-mobile-kpis__bar-fill"
+              style={{ width: `${String(capacityPercent)}%` }}
+            />
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+function WillCallMobileOrderCard({
+  isExpanded,
+  order,
+}: {
+  readonly isExpanded: boolean;
+  readonly order: OrganizationTicketOrder;
+}) {
+  const statusDisplay = ticketOrderStatusDisplay(order);
+  const recipientName = order.recipientName?.trim() ?? "";
+  return (
+    <div className="ticket-mobile-card">
+      <div className="ticket-mobile-card__top">
+        <div className="ticket-mobile-card__identity">
+          <strong className="ticket-mobile-card__buyer">{order.buyerName}</strong>
+          <span className="ticket-mobile-card__qty">{order.quantity}×</span>
+          {order.bundleId !== null ? (
+            <span className="status-pill ticket-sales-table__type-pill ticket-sales-table__type-pill--bundle">
+              Bundle
+            </span>
+          ) : null}
+          {order.giftMode ? <span className="badge">Gift</span> : null}
+        </div>
+        <div className="ticket-mobile-card__right">
+          <span className="ticket-mobile-card__amount">{money(order.amountPaidCents)}</span>
+          <span
+            className={`${statusDisplay.badgeClass} ticket-sales-table__status ticket-mobile-card__status`}
+          >
+            {statusDisplay.label}
+          </span>
+          <span
+            aria-hidden="true"
+            className={
+              isExpanded
+                ? "ticket-mobile-card__chevron ticket-mobile-card__chevron--open"
+                : "ticket-mobile-card__chevron"
+            }
+          >
+            ⌄
+          </span>
+        </div>
+      </div>
+      <div className="ticket-mobile-card__bottom">
+        <span className="ticket-mobile-card__subtext">{order.buyerEmail}</span>
+        <time className="ticket-mobile-card__time" dateTime={order.createdAt}>
+          {compactSaleDate(order.createdAt)}
+        </time>
+      </div>
+      {order.giftMode && recipientName ? (
+        <div className="ticket-sales-table__gift-recipient">Gift for {recipientName}</div>
+      ) : null}
+    </div>
+  );
+}
+
 export function WillCallPanel({
   activeTab,
   busy,
@@ -458,6 +610,20 @@ export function WillCallPanel({
       </div>
       <fieldset className="ticket-dashboard__will-call">
         <legend>Will call checklist</legend>
+        <WillCallMobileLiveStrip
+          busy={busy}
+          displayedOrderCount={displayedOrders.length}
+          grossChargedCents={financialSummary.grossChargedCents}
+          lastOrderRefreshAt={lastOrderRefreshAt}
+          onRefresh={() => {
+            void refreshOrders();
+          }}
+          refreshingOrders={refreshingOrders}
+          selectedPerformance={selectedPerformance}
+          sourceTicketsAll={sourceTicketCounts.all}
+          ticketSoldLabel={ticketSoldLabel}
+          willCallSearch={willCallSearch}
+        />
         <div className="ticket-dashboard__section-heading">
           <div>
             <p>Search ticket buyers, confirm payment status, and process refunds.</p>
@@ -493,7 +659,7 @@ export function WillCallPanel({
               value={willCallSearch}
             />
           </div>
-          <label className="checkbox-row">
+          <label className="checkbox-row ticket-dashboard__desktop-refunded">
             <input
               checked={showRefunded}
               onChange={(event) => {
@@ -503,6 +669,16 @@ export function WillCallPanel({
             />
             Show refunded and expired
           </label>
+          <button
+            aria-pressed={showRefunded}
+            className="button button--secondary button--control-height ticket-dashboard__mobile-refunded"
+            onClick={() => {
+              setShowRefunded((current) => !current);
+            }}
+            type="button"
+          >
+            Refunded
+          </button>
         </div>
         {sourceFilter !== "all" ? (
           <div aria-live="polite" className="ticket-dashboard__active-filter">
@@ -692,12 +868,15 @@ export function WillCallPanel({
                 },
               ]}
               expandedRowId={expandedOrderId}
-              isRowInteractive={(_, context) => context.presentation === "table"}
+              isRowInteractive={() => true}
               initialSort={{ columnId: "saleDate", direction: "desc" }}
               keySelector={(order) => order.id}
               onRowClick={(order) => {
                 setExpandedOrderId((current) => (current === order.id ? null : order.id));
               }}
+              renderMobileCard={(order) => (
+                <WillCallMobileOrderCard isExpanded={expandedOrderId === order.id} order={order} />
+              )}
               renderExpandedRow={(order, presentation) => {
                 const detailsId = `ticket-order-details-${order.id}-${presentation}`;
                 const status = ticketOrderStatusDisplay(order);
@@ -734,18 +913,30 @@ export function WillCallPanel({
                         </time>
                       </dd>
                     </dl>
-                    {canRefundTicketOrder(order) ? (
+                    {order.status === "paid" || canRefundTicketOrder(order) ? (
                       <div className="ticket-sales-details__actions">
-                        <button
-                          className="text-button text-button--danger"
-                          disabled={busy}
-                          onClick={() => {
-                            void handleRefundClick(order);
-                          }}
-                          type="button"
-                        >
-                          Refund order
-                        </button>
+                        {order.status === "paid" ? (
+                          <button
+                            className="text-button ticket-sales-details__mobile-resend"
+                            disabled={busy}
+                            onClick={() => void resendConfirmation(order.id)}
+                            type="button"
+                          >
+                            Resend
+                          </button>
+                        ) : null}
+                        {canRefundTicketOrder(order) ? (
+                          <button
+                            className="text-button text-button--danger"
+                            disabled={busy}
+                            onClick={() => {
+                              void handleRefundClick(order);
+                            }}
+                            type="button"
+                          >
+                            Refund order
+                          </button>
+                        ) : null}
                       </div>
                     ) : null}
                   </div>

@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { installOrganizationApi } from "./fixtures/apiMocks";
 import { fulfillJson } from "./fixtures/session";
 
@@ -86,6 +86,18 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+async function openHelpFromHeader(page: Page): Promise<void> {
+  const helpButton = page.getByRole("button", { name: "Open help" });
+  const accountMenuButton = page.getByRole("button", { name: "Account and preferences" });
+  await expect(helpButton.or(accountMenuButton)).toBeVisible();
+  if (await helpButton.isVisible()) {
+    await helpButton.click();
+    return;
+  }
+  await accountMenuButton.click();
+  await page.getByRole("menuitem", { name: "Help Center" }).click();
+}
+
 test("member help omits unavailable related guides and offers the center on unmatched pages", async ({
   page,
 }) => {
@@ -94,7 +106,7 @@ test("member help omits unavailable related guides and offers the center on unma
     modules: ["roster", "events", "practice_player", "music_library"],
   });
   await page.goto("/practice");
-  await page.getByRole("button", { name: "Open help" }).click();
+  await openHelpFromHeader(page);
   const drawer = page.locator(".sheet--help");
   await expect(
     drawer.getByRole("heading", { name: "Practice Player, Digital Scores & Offline Copies" }),
@@ -103,7 +115,7 @@ test("member help omits unavailable related guides and offers the center on unma
     drawer.getByRole("link", { name: "Music Library, Digital Scores & Set Lists" }),
   ).toHaveCount(0);
   await page.goto("/help");
-  await page.getByRole("button", { name: "Open help" }).click();
+  await openHelpFromHeader(page);
   await expect(drawer.getByText("Browse all available guides", { exact: false })).toBeVisible();
   await expect(
     drawer.getByRole("heading", { name: /Getting started for Organization Administrators/ }),
@@ -116,7 +128,12 @@ test("searches for the Help Center and gift workflow in the command palette", as
     fulfillJson(route, { results: [], requestId: "11111111-1111-4111-8111-111111111111" }),
   );
   await page.goto("/admin/seating");
-  await expect(page.getByRole("button", { name: "Open help" })).toBeVisible();
+  await expect(
+    page
+      .getByRole("button", { name: "Open help" })
+      .or(page.getByRole("button", { name: "Account and preferences" })),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /Quick search/i }).first()).toBeVisible();
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "Command Palette" });
   const search = palette.getByRole("combobox");

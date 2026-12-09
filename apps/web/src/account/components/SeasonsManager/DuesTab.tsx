@@ -46,6 +46,10 @@ export function DuesTab({
     );
   });
   const hasSearchQuery = normalizedSearchQuery.length > 0;
+  const paidTotalCents = filteredDues.reduce(
+    (sum, record) => (record.status === "paid" ? sum + record.amountCents : sum),
+    0,
+  );
   const openProfile = (record: DuesRecord) => {
     if (profilesById.has(record.profileId)) onOpenProfile(record.profileId);
   };
@@ -105,104 +109,192 @@ export function DuesTab({
         </div>
       ) : null}
       {filteredDues.length > 0 ? (
-        <DataTable
-          columns={[
-            {
-              header: "Profile",
-              id: "profile",
-              render: (record) => profileName(record),
-              sortValue: (record) => profileName(record),
-            },
-            {
-              header: "Season",
-              id: "season",
-              render: (record) => seasonName(record),
-              sortValue: (record) => seasonName(record),
-            },
-            {
-              header: "Amount",
-              id: "amount",
-              render: (record) => money(record.amountCents),
-              sortValue: (record) => record.amountCents,
-            },
-            {
-              header: "Processing fee",
-              id: "fee",
-              render: (record) => (record.feeCents > 0 ? money(record.feeCents) : "Covered"),
-              sortValue: (record) => record.feeCents,
-            },
-            {
-              header: "Status",
-              id: "status",
-              render: (record) => {
-                if (record.status === "paid") {
-                  return record.paymentMethod === "cash" ? "Paid · Cash" : "Paid";
-                }
-                if (record.status === "pending" && record.paymentMethod === "online") {
-                  return record.sharedCheckout
-                    ? "Online checkout pending (shared)"
-                    : "Online checkout pending";
-                }
-                return record.status;
+        <>
+          <div className="dues-mobile-summary">
+            <span>
+              {filteredDues.length} {filteredDues.length === 1 ? "record" : "records"}
+            </span>
+            <strong className="dues-mobile-summary__total">{money(paidTotalCents)} paid</strong>
+          </div>
+          <DataTable
+            columns={[
+              {
+                header: "Profile",
+                id: "profile",
+                render: (record) => profileName(record),
+                sortValue: (record) => profileName(record),
               },
-              sortValue: (record) => record.status,
-            },
-            {
-              header: "Paid at",
-              id: "paidAt",
-              render: (record) =>
-                record.paidAt ? new Date(record.paidAt).toLocaleDateString() : "—",
-              sortValue: (record) => record.paidAt,
-            },
-            {
-              header: "Action",
-              id: "action",
-              render: (record) =>
-                refundId === record.id ? (
-                  <div className="danger-confirmation">
-                    <p>Refund this dues record?</p>
-                    <div className="form-actions">
+              {
+                header: "Season",
+                id: "season",
+                render: (record) => seasonName(record),
+                sortValue: (record) => seasonName(record),
+              },
+              {
+                header: "Amount",
+                id: "amount",
+                render: (record) => money(record.amountCents),
+                sortValue: (record) => record.amountCents,
+              },
+              {
+                header: "Processing fee",
+                id: "fee",
+                render: (record) => (record.feeCents > 0 ? money(record.feeCents) : "Covered"),
+                sortValue: (record) => record.feeCents,
+              },
+              {
+                header: "Status",
+                id: "status",
+                render: (record) => {
+                  if (record.status === "paid") {
+                    return record.paymentMethod === "cash" ? "Paid · Cash" : "Paid";
+                  }
+                  if (record.status === "pending" && record.paymentMethod === "online") {
+                    return record.sharedCheckout
+                      ? "Online checkout pending (shared)"
+                      : "Online checkout pending";
+                  }
+                  return record.status;
+                },
+                sortValue: (record) => record.status,
+              },
+              {
+                header: "Paid at",
+                id: "paidAt",
+                render: (record) =>
+                  record.paidAt ? new Date(record.paidAt).toLocaleDateString() : "—",
+                sortValue: (record) => record.paidAt,
+              },
+              {
+                header: "Action",
+                id: "action",
+                render: (record) =>
+                  refundId === record.id ? (
+                    <div className="danger-confirmation">
+                      <p>Refund this dues record?</p>
+                      <div className="form-actions">
+                        <button
+                          className="button button--secondary"
+                          disabled={busy}
+                          onClick={() => {
+                            setRefundId(null);
+                          }}
+                          type="button"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          className="button button--danger"
+                          disabled={busy}
+                          onClick={() => void refund(record.id)}
+                          type="button"
+                        >
+                          {busy ? "Refunding…" : "Confirm refund"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : record.status === "paid" ? (
+                    <button
+                      className="text-button"
+                      disabled={busy}
+                      onClick={() => {
+                        setRefundId(record.id);
+                      }}
+                      type="button"
+                    >
+                      Refund
+                    </button>
+                  ) : null,
+              },
+            ]}
+            emptyMessage="No dues records yet."
+            initialSort={{ columnId: "paidAt", direction: "desc" }}
+            keySelector={(record) => record.id}
+            onRowClick={openProfile}
+            renderMobileCard={(record) => {
+              const statusLabel =
+                record.status === "paid"
+                  ? record.paymentMethod === "cash"
+                    ? "Paid · Cash"
+                    : "Paid"
+                  : record.status === "pending" && record.paymentMethod === "online"
+                    ? record.sharedCheckout
+                      ? "Pending (shared)"
+                      : "Pending"
+                    : record.status;
+              const statusTone =
+                record.status === "paid"
+                  ? "dues-mobile-card__status--paid"
+                  : record.status === "pending"
+                    ? "dues-mobile-card__status--pending"
+                    : "dues-mobile-card__status--neutral";
+              const metaParts: string[] = [];
+              if (!seasonFilterId) metaParts.push(seasonName(record));
+              if (record.paidAt) metaParts.push(new Date(record.paidAt).toLocaleDateString());
+              metaParts.push(record.feeCents > 0 ? `Fee ${money(record.feeCents)}` : "Fee covered");
+              return (
+                <div className="dues-mobile-card">
+                  <div className="dues-mobile-card__top">
+                    <strong className="dues-mobile-card__name">{profileName(record)}</strong>
+                    <div className="dues-mobile-card__right">
+                      <span className="dues-mobile-card__amount">{money(record.amountCents)}</span>
+                      <span className={`status-pill dues-mobile-card__status ${statusTone}`}>
+                        {statusLabel}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="dues-mobile-card__bottom">
+                    <span className="dues-mobile-card__meta">{metaParts.join(" · ")}</span>
+                    {record.status === "paid" && refundId !== record.id ? (
                       <button
-                        className="button button--secondary"
+                        className="text-button dues-mobile-card__refund"
                         disabled={busy}
                         onClick={() => {
-                          setRefundId(null);
+                          setRefundId(record.id);
                         }}
                         type="button"
                       >
-                        Cancel
+                        Refund
                       </button>
-                      <button
-                        className="button button--danger"
-                        disabled={busy}
-                        onClick={() => void refund(record.id)}
-                        type="button"
-                      >
-                        {busy ? "Refunding…" : "Confirm refund"}
-                      </button>
-                    </div>
+                    ) : null}
                   </div>
-                ) : record.status === "paid" ? (
-                  <button
-                    className="text-button"
-                    disabled={busy}
-                    onClick={() => {
-                      setRefundId(record.id);
-                    }}
-                    type="button"
-                  >
-                    Refund
-                  </button>
-                ) : null,
-            },
-          ]}
-          emptyMessage="No dues records yet."
-          initialSort={{ columnId: "paidAt", direction: "desc" }}
-          keySelector={(record) => record.id}
-          onRowClick={openProfile}
-          rowLabel={(record) => `Open dues for ${profileName(record)}`}
-          rows={filteredDues}
-        />
+                  {refundId === record.id ? (
+                    <div
+                      className="dues-mobile-card__confirm"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                      }}
+                    >
+                      <p>Refund this dues record?</p>
+                      <div className="dues-mobile-card__confirm-actions">
+                        <button
+                          className="button button--secondary button--small"
+                          disabled={busy}
+                          onClick={() => {
+                            setRefundId(null);
+                          }}
+                          type="button"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          className="button button--danger button--small"
+                          disabled={busy}
+                          onClick={() => void refund(record.id)}
+                          type="button"
+                        >
+                          {busy ? "Refunding…" : "Confirm refund"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            }}
+            rowLabel={(record) => `Open dues for ${profileName(record)}`}
+            rows={filteredDues}
+          />
+        </>
       ) : null}
     </>
   );

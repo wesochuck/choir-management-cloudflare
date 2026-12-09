@@ -4,7 +4,7 @@ import { OrganizationAdminNavigation } from "../../organizationFeatures/Organiza
 import { MobileOrganizationAdminNavigation } from "../../organizationFeatures/MobileOrganizationAdminNavigation";
 import { organizationModuleContext } from "../../organizationFeatures/moduleStateContext";
 import type { CurrentAuthSession, PlatformMfaStatusResponse } from "@choir/contracts";
-import { Sheet } from "@choir/ui";
+import { DropdownMenu, Sheet } from "@choir/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { signOut } from "../../../api";
@@ -360,7 +360,7 @@ function AuthenticatedOrganizationShell({
               </span>
             </button>
             <button
-              className="button button--secondary button--small"
+              className="button button--secondary button--small header-sign-out-button"
               onClick={() => {
                 void requestGlobalLeave({
                   action: async () => {
@@ -374,6 +374,53 @@ function AuthenticatedOrganizationShell({
             >
               Sign out
             </button>
+            <DropdownMenu
+              accessibleLabel="Account and preferences"
+              items={[
+                {
+                  id: "help",
+                  label: "Help Center",
+                  onSelect: () => {
+                    setHelpDrawerOpen((current) => !current);
+                  },
+                },
+                {
+                  id: "theme",
+                  label:
+                    themePreference === "dark" ? "Switch to light theme" : "Switch to dark theme",
+                  onSelect: () => {
+                    setThemePreference((current) => (current === "dark" ? "light" : "dark"));
+                  },
+                },
+                {
+                  id: "sign-out",
+                  label: "Sign out",
+                  onSelect: () => {
+                    void requestGlobalLeave({
+                      action: async () => {
+                        await signOut();
+                        onSignedOut();
+                      },
+                      reason: "sign-out",
+                    });
+                  },
+                  tone: "danger",
+                },
+              ]}
+              trigger={
+                <button
+                  className="theme-switcher mobile-account-menu-trigger"
+                  title="Account and preferences"
+                  type="button"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24">
+                    <circle cx="12" cy="8" r="4" />
+                    <path d="M4 20c0-3.3 3.6-6 8-6s8 2.7 8 6" />
+                  </svg>
+                  <span className="sr-only">Account and preferences</span>
+                </button>
+              }
+            />
           </div>
         </header>
         {isOrganization && impersonation?.active ? (

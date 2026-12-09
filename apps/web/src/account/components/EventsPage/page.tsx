@@ -4,7 +4,7 @@ import type {
   OrganizationVenue,
 } from "@choir/contracts";
 import { utcToZonedLocalDateTime, zonedLocalDateTimeToUtc } from "@choir/domain";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@choir/ui";
+import { DropdownMenu, Tabs, TabsContent, TabsList, TabsTrigger } from "@choir/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { queryKeys } from "../../../api/queryKeys";
@@ -612,7 +612,7 @@ export function EventsPage({
             </div>
           </div>
           <div className="page-toolbar event-manager-search">
-            <label className="search-field">
+            <label className="search-field event-manager-search__field">
               <span className="sr-only">Search events</span>
               <input
                 onChange={(change) => {
@@ -623,6 +623,58 @@ export function EventsPage({
                 value={query}
               />
             </label>
+            <button
+              aria-pressed={showPastEvents}
+              className="button button--secondary button--control-height event-manager-mobile-past"
+              onClick={() => {
+                setShowPastEvents((current) => !current);
+              }}
+              type="button"
+            >
+              <svg
+                aria-hidden="true"
+                className="event-manager-mobile-past__icon"
+                fill="none"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+              <span>Past</span>
+            </button>
+            <DropdownMenu
+              accessibleLabel="Create event"
+              items={[
+                {
+                  disabled: state.status !== "ready",
+                  id: "single-event",
+                  label: "Single event",
+                  onSelect: openCreate,
+                },
+                {
+                  disabled:
+                    state.status !== "ready" ||
+                    !state.events.some((candidate) => candidate.type === "Performance"),
+                  id: "bulk-rehearsals",
+                  label: "Bulk add rehearsals",
+                  onSelect: openBulkRehearsals,
+                },
+              ]}
+              trigger={
+                <button
+                  className="button button--primary button--control-height event-manager-mobile-new"
+                  disabled={state.status !== "ready"}
+                  type="button"
+                >
+                  <span aria-hidden="true">+</span>
+                  <span>New</span>
+                </button>
+              }
+            />
           </div>
           {shouldShowPageError(error, dialogOpen, archiveCandidate, cancelCandidate) ? (
             <p className="notice notice--error" role="alert">

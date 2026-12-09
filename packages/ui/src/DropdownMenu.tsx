@@ -9,6 +9,7 @@ interface DropdownMenuItem {
   readonly id?: string;
   readonly label: string;
   readonly onSelect?: () => void;
+  readonly tone?: "default" | "danger";
 }
 
 interface DropdownMenuProps {
@@ -45,12 +46,24 @@ export function DropdownMenu({
           {...(item.disabled === undefined ? {} : { disabled: item.disabled })}
         >
           {item.href ? (
-            <a className="dropdown-menu__item" download={item.download} href={item.href}>
+            <a
+              className={
+                item.tone === "danger"
+                  ? "dropdown-menu__item dropdown-menu__item--danger"
+                  : "dropdown-menu__item"
+              }
+              download={item.download}
+              href={item.href}
+            >
               {item.label}
             </a>
           ) : (
             <button
-              className="dropdown-menu__item"
+              className={
+                item.tone === "danger"
+                  ? "dropdown-menu__item dropdown-menu__item--danger"
+                  : "dropdown-menu__item"
+              }
               disabled={item.disabled}
               onClick={item.onSelect}
               type="button"

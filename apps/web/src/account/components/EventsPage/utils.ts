@@ -93,6 +93,37 @@ export function displayEventDate(value: string, timezone: string): string {
   }).format(new Date(value));
 }
 
+export function displayEventDateBadge(
+  value: string,
+  timezone: string,
+): { readonly day: string; readonly month: string } {
+  const date = new Date(value);
+  const parts = new Intl.DateTimeFormat(undefined, {
+    day: "numeric",
+    month: "short",
+    timeZone: timezone,
+  }).formatToParts(date);
+  const month = (parts.find((part) => part.type === "month")?.value ?? "").toLocaleUpperCase();
+  const day = parts.find((part) => part.type === "day")?.value ?? "";
+  return { day, month };
+}
+
+export function displayEventMobileDateTime(value: string, timezone: string): string {
+  const date = new Date(value);
+  const dayPart = new Intl.DateTimeFormat(undefined, {
+    day: "numeric",
+    month: "short",
+    timeZone: timezone,
+    weekday: "short",
+  }).format(date);
+  const timePart = new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: timezone,
+  }).format(date);
+  return `${dayPart} · ${timePart}`;
+}
+
 export function displayRsvpDeadline(event: OrganizationEvent, timezone: string): string | null {
   if (!event.rsvpDeadlineAt || !event.rsvpDeadlineDate) return null;
   return displayRsvpDeadlineAt(event.rsvpDeadlineAt, event.rsvpDeadlinePassed, timezone);

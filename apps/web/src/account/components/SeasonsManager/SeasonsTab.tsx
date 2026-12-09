@@ -1,5 +1,5 @@
 import type { Season } from "@choir/contracts";
-import { DataTable } from "@choir/ui";
+import { DataTable, DropdownMenu } from "@choir/ui";
 
 import { money, seasonDateLabel, type SeasonState } from "./types";
 
@@ -115,6 +115,66 @@ export function SeasonsTab({
       initialSort={{ columnId: "startsAt", direction: "desc" }}
       keySelector={(season) => season.id}
       onRowClick={onEdit}
+      renderMobileCard={(season) => (
+        <div className="season-mobile-card">
+          <div className="season-mobile-card__body">
+            <div className="season-mobile-card__title-row">
+              <strong className="season-mobile-card__name">{season.name}</strong>
+              {season.isActive ? (
+                <span className="status-pill season-mobile-card__status--active">Active</span>
+              ) : (
+                <span className="status-pill season-mobile-card__status--inactive">Inactive</span>
+              )}
+            </div>
+            <p className="season-mobile-card__dates">
+              {seasonDateLabel(season.startsAt, timezone)} –{" "}
+              {seasonDateLabel(season.endsAt, timezone)}
+            </p>
+          </div>
+          <div className="season-mobile-card__right">
+            <span className="season-mobile-card__amount">{money(season.duesAmountCents)}</span>
+            <DropdownMenu
+              accessibleLabel={`Actions for ${season.name}`}
+              items={[
+                ...(!season.isActive
+                  ? [
+                      {
+                        disabled: busy,
+                        id: "activate",
+                        label: "Make active",
+                        onSelect: () => {
+                          onActivate(season);
+                        },
+                      },
+                    ]
+                  : []),
+                {
+                  disabled: busy,
+                  id: "edit",
+                  label: "Edit season",
+                  onSelect: () => {
+                    onEdit(season);
+                  },
+                },
+                {
+                  disabled: busy,
+                  id: "delete",
+                  label: "Delete season",
+                  onSelect: () => {
+                    onDelete(season);
+                  },
+                  tone: "danger" as const,
+                },
+              ]}
+              trigger={
+                <button className="mobile-card__overflow" type="button">
+                  <span aria-hidden="true">⋮</span>
+                </button>
+              }
+            />
+          </div>
+        </div>
+      )}
       rowLabel={(season) => `Edit season ${season.name}`}
       rows={seasonState.seasons}
     />

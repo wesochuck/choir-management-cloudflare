@@ -391,6 +391,16 @@
     opacity: 0.6;
   }
 
+  .dropdown-menu__item--danger {
+    color: var(--color-danger);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .dropdown-menu__item--danger:hover,
+  .dropdown-menu__item--danger:focus-visible {
+    background: color-mix(in srgb, var(--color-danger) 14%, transparent);
+  }
+
   .floating-save-bar {
     position: fixed;
     z-index: 30;

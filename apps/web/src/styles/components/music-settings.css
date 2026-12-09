@@ -186,6 +186,117 @@
     white-space: nowrap;
   }
 
+  .music-catalog-toolbar > .music-catalog-toolbar__mobile-add,
+  .music-catalog-toolbar > .music-catalog-toolbar__mobile-tools,
+  .music-catalog-mobile-bulk {
+    display: none;
+  }
+
+  @media (max-width: 40rem) {
+    .music-library-tabs {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      gap: var(--spacing-2xs);
+      margin-bottom: var(--spacing-sm);
+      padding-bottom: var(--spacing-3xs);
+      border-bottom: 0;
+      scrollbar-width: none;
+    }
+
+    .music-library-tabs::-webkit-scrollbar {
+      display: none;
+    }
+
+    .music-library-tabs a {
+      display: inline-flex;
+      align-items: center;
+      flex: 0 0 auto;
+      min-height: 2.15rem;
+      padding: var(--spacing-3xs) var(--spacing-sm);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-full);
+      background: var(--color-surface);
+      font-size: var(--font-size-sm);
+      white-space: nowrap;
+    }
+
+    .music-library-tabs a[aria-current="page"] {
+      border-color: var(--color-primary);
+      background: var(--color-primary);
+      color: var(--color-primary-foreground);
+    }
+
+    .music-catalog-toolbar {
+      align-items: center;
+      gap: var(--spacing-xs);
+    }
+
+    .music-catalog-toolbar .search-field {
+      flex: 1 1 100%;
+      min-width: 0;
+    }
+
+    .music-catalog-toolbar .music-genre-filter {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+
+    .music-catalog-toolbar > .music-catalog-toolbar__desktop-action {
+      display: none;
+    }
+
+    .music-catalog-toolbar > .music-catalog-toolbar__mobile-add {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--spacing-3xs);
+      width: auto;
+      flex: 0 0 auto;
+      white-space: nowrap;
+    }
+
+    .music-catalog-toolbar > .music-catalog-toolbar__mobile-tools {
+      display: inline-grid;
+      place-items: center;
+      width: var(--control-height);
+      min-width: var(--control-height);
+      padding: 0;
+      flex: 0 0 auto;
+    }
+
+    .music-catalog-mobile-bulk {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-xs);
+      margin-top: var(--spacing-sm);
+      padding: var(--spacing-sm);
+      border: 1px solid var(--color-primary);
+      border-radius: var(--radius-lg);
+      background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+    }
+
+    .music-catalog-mobile-bulk__header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-sm);
+      font-size: var(--font-size-sm);
+      color: var(--color-primary-strong);
+    }
+
+    .music-catalog-mobile-bulk__actions {
+      display: flex;
+      align-items: stretch;
+      gap: var(--spacing-xs);
+    }
+
+    .music-catalog-mobile-bulk__actions .button {
+      flex: 1 1 0;
+      width: auto;
+      justify-content: center;
+      white-space: nowrap;
+    }
+  }
+
   .music-catalog-active-filter {
     display: inline-flex;
     align-items: center;

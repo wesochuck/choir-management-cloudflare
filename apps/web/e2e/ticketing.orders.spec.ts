@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   adminBundle,
   adminEvent,
@@ -19,6 +19,32 @@ import {
   secondPerformanceDiscountAdminOrder,
   sortableAdminOrder,
 } from "./support/ticketingFixtures";
+
+async function expectShowRefunded(page: Page, expected: boolean): Promise<boolean> {
+  const checkbox = page.getByRole("checkbox", { name: "Show refunded and expired" });
+  const toggle = page.getByRole("button", { name: "Refunded", exact: true });
+  await expect(checkbox.or(toggle)).toBeVisible();
+  if (await checkbox.isVisible()) {
+    if (expected) await expect(checkbox).toBeChecked();
+    else await expect(checkbox).not.toBeChecked();
+    return true;
+  }
+  await expect(toggle).toHaveAttribute("aria-pressed", expected ? "true" : "false");
+  return false;
+}
+
+async function setShowRefunded(page: Page, checked: boolean): Promise<void> {
+  const checkbox = page.getByRole("checkbox", { name: "Show refunded and expired" });
+  const toggle = page.getByRole("button", { name: "Refunded", exact: true });
+  await expect(checkbox.or(toggle)).toBeVisible();
+  if (await checkbox.isVisible()) {
+    if (checked) await checkbox.check();
+    else await checkbox.uncheck();
+    return;
+  }
+  const current = (await toggle.getAttribute("aria-pressed")) === "true";
+  if (current !== checked) await toggle.click();
+}
 
 test.describe("admin ticket management", () => {
   test("lists orders with buyer, performance, quantity, total, and status", async ({
@@ -144,28 +170,29 @@ test.describe("admin ticket management", () => {
       "tbody > tr:not(.data-table__expanded-row), .data-table-card",
     );
     await expect(orderRows).toHaveCount(3);
-    const showInactive = page.getByRole("checkbox", { name: "Show refunded and expired" });
-    await expect(showInactive).not.toBeChecked();
+    const isDesktopRefunded = await expectShowRefunded(page, false);
     await expect(visibleOrders.getByText("Expired Buyer", { exact: true })).toHaveCount(0);
     await expect(visibleOrders.getByText("Expired Bundle Buyer", { exact: true })).toHaveCount(0);
     await expect(visibleOrders.getByText("Refunded Buyer", { exact: true })).toHaveCount(0);
-    await showInactive.check();
+    await setShowRefunded(page, true);
     await expect(orderRows).toHaveCount(6);
     await expect(visibleOrders.getByText("Expired Buyer", { exact: true })).toBeVisible();
     await expect(visibleOrders.getByText("Expired Bundle Buyer", { exact: true })).toBeVisible();
     await expect(visibleOrders.getByText("Refunded Buyer", { exact: true })).toBeVisible();
-    await showInactive.uncheck();
+    await setShowRefunded(page, false);
     await expect(orderRows).toHaveCount(3);
     const bundleRow = orderRows.filter({ hasText: "Bundle Buyer" });
     await expect(bundleRow).toHaveCount(1);
     await expect(bundleRow.getByText("Bundle", { exact: true })).toBeVisible();
-    await bundleRow.getByRole("button", { name: "Show details for Bundle Buyer" }).click();
+    await visibleOrders.getByRole("button", { name: "Show details for Bundle Buyer" }).click();
     const bundleDetails = visibleOrders.locator(".ticket-sales-details");
     await expect(bundleDetails.locator("dt").filter({ hasText: "Bundle" })).toBeVisible();
     await expect(bundleDetails).toContainText("Season Pass");
     await visibleOrders.getByRole("button", { name: "Hide details for Bundle Buyer" }).click();
     const standaloneRow = orderRows.filter({ hasText: "Jane Buyer" });
-    await expect(standaloneRow.getByText("Single", { exact: true })).toBeVisible();
+    await expect(standaloneRow.getByText("Single", { exact: true })).toHaveCount(
+      Number(isDesktopRefunded),
+    );
     await expect(standaloneRow.locator(".ticketing-bundle-order-pill")).toHaveCount(0);
     await expect(visibleOrders.locator(".ticket-sales-details")).toHaveCount(0);
 
@@ -221,7 +248,7 @@ test.describe("admin ticket management", () => {
       const discountedCard = visibleOrders.locator(".data-table-card").filter({
         hasText: "Jane Buyer",
       });
-      await discountedCard.getByRole("button", { name: "Show details for Jane Buyer" }).click();
+      await discountedCard.click();
       const discountedCardDetails = visibleOrders.locator(".ticket-sales-details");
       await expect(discountedCardDetails.getByText("Discount code", { exact: true })).toBeVisible();
       await expect(discountedCardDetails).toContainText("SPRING10");
@@ -317,7 +344,14 @@ test.describe("admin ticket management", () => {
     await expect(page.locator(".ticket-dashboard__active-filter")).toContainText(
       "Filtering by discount code: SPRING10",
     );
-    await expect(page.getByRole("checkbox", { name: "Show refunded and expired" })).toBeChecked();
+    const refundedCheckbox = page.getByRole("checkbox", { name: "Show refunded and expired" });
+    const refundedToggle = page.getByRole("button", { name: "Refunded", exact: true });
+    await expect(refundedCheckbox.or(refundedToggle)).toBeVisible();
+    if (await refundedCheckbox.isVisible()) {
+      await expect(refundedCheckbox).toBeChecked();
+    } else {
+      await expect(refundedToggle).toHaveAttribute("aria-pressed", "true");
+    }
 
     const visibleOrders = page.locator(".data-table:visible, .data-table-cards:visible");
     await expect(visibleOrders.getByText("Jane Buyer", { exact: true })).toBeVisible();
@@ -328,9 +362,11 @@ test.describe("admin ticket management", () => {
 
     await page.getByRole("button", { name: "Clear filter" }).click();
     await expect(page.locator(".ticket-dashboard__active-filter")).toHaveCount(0);
-    await expect(
-      page.getByRole("checkbox", { name: "Show refunded and expired" }),
-    ).not.toBeChecked();
+    if (await refundedCheckbox.isVisible()) {
+      await expect(refundedCheckbox).not.toBeChecked();
+    } else {
+      await expect(refundedToggle).toHaveAttribute("aria-pressed", "false");
+    }
     await expect(visibleOrders.getByText("Refunded Discount Buyer", { exact: true })).toHaveCount(
       0,
     );
@@ -706,7 +742,14 @@ test.describe("admin ticket management", () => {
 
     await expect(page.getByText("Ticket order refunded.")).toBeVisible();
     await expect(visibleOrders.getByText("Refunded (simulation)", { exact: true })).toHaveCount(0);
-    await page.getByRole("checkbox", { name: "Show refunded and expired" }).check();
+    const refundedCheckbox = page.getByRole("checkbox", { name: "Show refunded and expired" });
+    const refundedToggle = page.getByRole("button", { name: "Refunded", exact: true });
+    await expect(refundedCheckbox.or(refundedToggle)).toBeVisible();
+    if (await refundedCheckbox.isVisible()) {
+      await refundedCheckbox.check();
+    } else {
+      await refundedToggle.click();
+    }
     await expect(
       visibleOrders.locator(".ticket-sales-table__status").getByText("Refunded (simulation)", {
         exact: true,
@@ -756,7 +799,15 @@ test.describe("admin ticket management", () => {
     await page.goto("/admin/tickets");
 
     await expect(page.getByRole("heading", { name: "Ticketing" })).toBeVisible();
-    await page.getByRole("button", { name: "Resend" }).click({ force: true });
+    const resendButton = page.getByRole("button", { name: "Resend" });
+    const mobileOrderCard = page
+      .locator(".ticketing-sales-table .data-table-cards:visible .data-table-card--custom")
+      .first();
+    await expect(resendButton.or(mobileOrderCard)).toBeVisible();
+    if (!(await resendButton.isVisible())) {
+      await mobileOrderCard.click();
+    }
+    await resendButton.click({ force: true });
 
     await expect(page.getByText("Ticket confirmation queued.")).toBeVisible();
     expect(resendCalled).toBe(true);
