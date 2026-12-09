@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { installOrganizationApi } from "./fixtures/apiMocks";
 import { buildOrganizationProfile } from "./fixtures/builders";
+import { setAppTheme } from "./fixtures/session";
 
 async function expectNoSeriousAxeViolations(page: Page, context: string): Promise<void> {
   const results = await new AxeBuilder({ page })
@@ -109,8 +110,7 @@ test("marks section leaders beside their names without adding a roster column", 
   await expect(marker.locator("..")).toContainText(profiles[0]?.displayName ?? "Browser Singer");
   await expect(page.getByRole("columnheader", { name: /Section leader/ })).toHaveCount(0);
   for (const theme of ["light", "dark"] as const) {
-    const toggle = page.getByRole("button", { name: `Switch to ${theme} theme` });
-    if (await toggle.isVisible()) await toggle.click();
+    await setAppTheme(page, theme);
     await marker.evaluate(async (node) => {
       node.scrollIntoView({ behavior: "instant", block: "center" });
       await new Promise<void>((resolve) =>
@@ -471,11 +471,8 @@ test("keeps roster invite fields and actions inside the section in both themes",
     });
   });
   await page.goto("/admin/settings/invitations");
-  await expect(page.getByRole("button", { name: /Switch to (light|dark) theme/ })).toBeVisible();
   for (const theme of ["light", "dark"] as const) {
-    const toggle = page.getByRole("button", { name: `Switch to ${theme} theme` });
-    if (await toggle.isVisible()) await toggle.click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await setAppTheme(page, theme);
     const section = page.getByRole("group", { name: "Invite by link", exact: true });
     await section.getByLabel("Link label").focus();
     await expect(section.getByLabel("Link label")).toBeFocused();
@@ -888,9 +885,7 @@ test("profile section markers distinguish unsaved edits from the current section
   for (const theme of ["light", "dark"] as const) {
     await page.goto("/admin/roster");
     await expect(page.getByRole("button", { name: "Edit", exact: true }).first()).toBeVisible();
-    const toggle = page.getByRole("button", { name: `Switch to ${theme} theme` });
-    if (await toggle.isVisible()) await toggle.click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await setAppTheme(page, theme);
     await page.getByRole("button", { name: "Edit", exact: true }).first().click();
     const dialog = page.getByRole("dialog", { name: "Edit Profile" });
     const name = dialog.getByLabel("Display name");

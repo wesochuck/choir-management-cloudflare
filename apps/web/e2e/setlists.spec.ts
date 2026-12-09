@@ -1,4 +1,5 @@
 import { expect, test, type Route } from "@playwright/test";
+import { setAppTheme } from "./fixtures/session";
 
 const requestId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const eventId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -264,8 +265,7 @@ test("orders, copies, prints, and saves a set list on desktop and mobile", async
   const darkSurface = await page.evaluate(() =>
     getComputedStyle(document.documentElement).getPropertyValue("--color-surface"),
   );
-  await page.getByRole("button", { name: "Switch to light theme" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await setAppTheme(page, "light");
   const lightSurface = await page.evaluate(() =>
     getComputedStyle(document.documentElement).getPropertyValue("--color-surface"),
   );

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { installOrganizationApi } from "./fixtures/apiMocks";
+import { setAppTheme } from "./fixtures/session";
 import {
   buildAttendanceRow,
   buildOrganizationEvent,
@@ -135,9 +136,7 @@ test("seat-shaped zoom tapers on both sides without moving rows or blocking seat
   api.seatingCharts.set([chart]);
   await page.goto(`/admin/seating?eventId=${chart.eventId}&chartId=${chart.id}`);
   await expect(page.getByRole("heading", { name: "Performance seating" })).toBeVisible();
-  const lightTheme = page.getByRole("button", { name: "Switch to light theme" });
-  if (await lightTheme.isVisible()) await lightTheme.click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await setAppTheme(page, "light");
   const seat = page.locator('[data-seat-key="1-4"]');
   await seat.scrollIntoViewIfNeeded();
   const normal = await seat.boundingBox();
@@ -211,9 +210,7 @@ test("mismatch seats preserve name height at rest and as either lens seat", asyn
   const seat = page.locator('[data-seat-key="0-3"]');
   await expect(seat).toHaveClass(/--mismatch/);
   for (const theme of ["light", "dark"] as const) {
-    const switchTheme = page.getByRole("button", { name: `Switch to ${theme} theme` });
-    if (await switchTheme.isVisible()) await switchTheme.click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await setAppTheme(page, theme);
     await seat.scrollIntoViewIfNeeded();
     const restingHeight = await seat.evaluate((node) => node.getBoundingClientRect().height);
     for (const target of [null, "0-3", "0-2"]) {
@@ -607,9 +604,7 @@ test("keeps unassigned singers' voice parts visible beside truncated names", asy
   const chip = page.locator(".seating-profile-chip").first();
   await expect(chip).toBeVisible();
   for (const theme of ["light", "dark"] as const) {
-    const switchTheme = page.getByRole("button", { name: `Switch to ${theme} theme` });
-    if (await switchTheme.isVisible()) await switchTheme.click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await setAppTheme(page, theme);
     await expect(chip.locator(".seating-profile-chip__voice")).toHaveText("S2");
     await expect(chip.locator(".seating-profile-chip__name")).not.toHaveAttribute("title");
     const layout = await chip.evaluate((element) => {

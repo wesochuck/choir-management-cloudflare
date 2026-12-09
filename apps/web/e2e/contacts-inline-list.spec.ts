@@ -1,6 +1,7 @@
 import { contactCreateRequestSchema, contactSchema, type ContactList } from "@choir/contracts";
 import { expect, test } from "@playwright/test";
 import { installOrganizationApi } from "./fixtures/apiMocks";
+import { setAppTheme } from "./fixtures/session";
 
 const requestId = "99999999-9999-4999-8999-999999999999";
 const listId = "33333333-3333-4333-8333-333333333333";
@@ -57,8 +58,7 @@ test("creates an inline list with selected contacts in both themes", async ({ pa
   await expect(name).toBeFocused();
   await name.fill("Concert friends");
   for (const theme of ["light", "dark"] as const) {
-    const toggle = page.getByRole("button", { name: `Switch to ${theme} theme` });
-    if (await toggle.isVisible()) await toggle.click();
+    await setAppTheme(page, theme);
     await expect(name).toBeVisible();
     await expect(page.getByRole("button", { name: "Create list and add contacts" })).toBeEnabled();
     const fits = await page.evaluate(
@@ -269,9 +269,7 @@ test("keeps contact summaries compact, places delete left of edit, and opens det
   }
 
   for (const theme of ["light", "dark"] as const) {
-    const toggle = page.getByRole("button", { name: `Switch to ${theme} theme` });
-    if (await toggle.isVisible()) await toggle.click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await setAppTheme(page, theme);
     const interactiveRow =
       testInfo.project.name === "chromium"
         ? visibleContacts.locator("tbody > tr").first()

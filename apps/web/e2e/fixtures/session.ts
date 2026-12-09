@@ -1,4 +1,4 @@
-import type { Page, Route } from "@playwright/test";
+import { expect, type Page, type Route } from "@playwright/test";
 import type { AuthSession } from "@choir/contracts";
 import {
   buildAccountSecurityResponse,
@@ -208,6 +208,28 @@ export async function installSessionShell(
 /** Signed-out variant for login/recovery/confirmation specs. */
 export async function installAnonymousSessionShell(page: Page): Promise<SessionShell> {
   return installSessionShell(page, { initiallySignedIn: false });
+}
+
+export async function setAppTheme(page: Page, theme: "light" | "dark"): Promise<void> {
+  const label = `Switch to ${theme} theme`;
+  const desktopButton = page.getByRole("button", { name: label, exact: true });
+  const oppositeButton = page.getByRole("button", {
+    name: `Switch to ${theme === "light" ? "dark" : "light"} theme`,
+    exact: true,
+  });
+  const accountMenuButton = page.getByRole("button", {
+    name: "Account and preferences",
+    exact: true,
+  });
+  await expect(desktopButton.or(oppositeButton).or(accountMenuButton)).toBeVisible();
+  if ((await page.locator("html").getAttribute("data-theme")) === theme) return;
+  if (await desktopButton.isVisible()) {
+    await desktopButton.click();
+  } else {
+    await accountMenuButton.click();
+    await page.getByRole("menuitem", { name: label, exact: true }).click();
+  }
+  await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
 }
 
 export { defaultFixtureRequestId };

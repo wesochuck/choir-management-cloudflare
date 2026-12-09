@@ -7,6 +7,7 @@ import {
 } from "@choir/contracts";
 import { futureIsoDate } from "@choir/testkit";
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { setAppTheme } from "./fixtures/session";
 
 const requestId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const organizationId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -86,9 +87,8 @@ test("reviews and cancels a stale ticket notification through the interface", as
   await page.addStyleTag({
     content: "*, *::before, *::after { transition: none !important; animation: none !important; }",
   });
-  for (const theme of ["light", "dark"]) {
-    const switchTheme = page.getByRole("button", { name: `Switch to ${theme} theme` });
-    if (await switchTheme.count()) await switchTheme.click();
+  for (const theme of ["light", "dark"] as const) {
+    await setAppTheme(page, theme);
     await page.getByRole("button", { name: "View details", exact: true }).click();
     await expect(dialog.getByText("Test Buyer", { exact: true })).toBeVisible();
     expect(
@@ -1089,10 +1089,8 @@ test("keeps message history rows compact across themes and widths", async ({ pag
   await settings.focus();
   await expect(settings).toBeFocused();
 
-  for (const theme of ["light", "dark"]) {
-    const themeButton = page.getByRole("button", { name: `Switch to ${theme} theme` });
-    if (await themeButton.count()) await themeButton.click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+  for (const theme of ["light", "dark"] as const) {
+    await setAppTheme(page, theme);
     const rowBox = await skipped.boundingBox();
     const headingBox = await heading.boundingBox();
     const settingsBox = await settings.boundingBox();
@@ -1608,10 +1606,8 @@ test("keeps automatic message settings links beside desktop rows and below mobil
     content: "*, *::before, *::after { transition: none !important; animation: none !important; }",
   });
 
-  for (const theme of ["light", "dark"]) {
-    const toggle = page.getByRole("button", { name: `Switch to ${theme} theme` });
-    if (await toggle.count()) await toggle.click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+  for (const theme of ["light", "dark"] as const) {
+    await setAppTheme(page, theme);
     for (const row of await rows.all()) {
       const description = await row.locator("p").boundingBox();
       const link = await row.getByRole("link").boundingBox();
@@ -1718,9 +1714,7 @@ test("wide composer keeps recipient summary, writing, and preview together", asy
   await expect(canvas).toHaveAttribute("data-preview-size", "desktop");
 
   for (const theme of ["light", "dark"] as const) {
-    const toggle = page.getByRole("button", { name: `Switch to ${theme} theme`, exact: true });
-    if (await toggle.isVisible()) await toggle.click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await setAppTheme(page, theme);
     await expect(page.locator("body")).toHaveJSProperty(
       "scrollWidth",
       await page.locator("body").evaluate((node) => node.clientWidth),
@@ -2107,9 +2101,8 @@ test("communications overview supports bookmarkable navigation, drafts, and resp
   await page.addStyleTag({
     content: "*, *::before, *::after { transition: none !important; animation: none !important; }",
   });
-  for (const theme of ["dark", "light"]) {
-    const switchTheme = page.getByRole("button", { name: `Switch to ${theme} theme` });
-    if (await switchTheme.count()) await switchTheme.click();
+  for (const theme of ["dark", "light"] as const) {
+    await setAppTheme(page, theme);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
@@ -2523,10 +2516,8 @@ test("search and dropdown filters keep server pagination, reset the page, and re
   await page.addStyleTag({
     content: "*, *::before, *::after { transition: none !important; animation: none !important; }",
   });
-  for (const theme of ["dark", "light"]) {
-    const toggle = page.getByRole("button", { name: `Switch to ${theme} theme` });
-    if (await toggle.count()) await toggle.click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+  for (const theme of ["dark", "light"] as const) {
+    await setAppTheme(page, theme);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);

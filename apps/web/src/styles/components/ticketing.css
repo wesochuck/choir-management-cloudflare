@@ -1224,7 +1224,8 @@
   }
 
   @media (max-width: 40rem) {
-    .ticket-dashboard__will-call > .ticket-dashboard__section-heading {
+    .ticket-dashboard__will-call:has(> .ticket-mobile-live-header)
+      > .ticket-dashboard__section-heading {
       display: none;
     }
 

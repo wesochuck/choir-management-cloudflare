@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { setAppTheme } from "./fixtures/session";
 
 const requestId = "11111111-1111-4111-8111-111111111111";
 const profileId = "22222222-2222-4222-8222-222222222222";
@@ -213,9 +214,7 @@ test("explains roster automation, On Break timeout, and live preview", async ({
     settings.getByText(/Active performer becomes Inactive after 3 consecutive missed Performances/),
   ).toBeVisible();
   for (const theme of ["light", "dark"] as const) {
-    const toggle = page.getByRole("button", { name: `Switch to ${theme} theme`, exact: true });
-    if (await toggle.isVisible()) await toggle.click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await setAppTheme(page, theme);
     await page.screenshot({
       path: testInfo.outputPath(`roster-automation-guidance-${theme}.png`),
       fullPage: true,
