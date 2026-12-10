@@ -5,13 +5,15 @@ import { messageColumns, type MessageRow } from "./communicationStore/contracts"
 import { upcomingCommunications } from "./communicationStore/upcoming";
 
 const inputSchema = z.object({ organizationId: z.string().min(1).max(128) });
-type NotificationSource = "ticket" | "audition" | "checkout_reminder";
+type NotificationSource = "ticket" | "audition" | "checkout_reminder" | "payment";
 interface NotificationRow {
   readonly [column: string]: SqlStorageValue;
   readonly id: string;
   readonly subject: string;
   readonly timestamp: string;
   readonly eventId: string | null;
+  readonly paymentType: string | null;
+  readonly dedupeKey: string | null;
   readonly status: string;
   readonly providerStatus: string | null;
 }
@@ -19,6 +21,8 @@ const sources = {
   ticket: {
     subject: "COALESCE(rendered_subject,subject)",
     event: "event_id",
+    paymentType: "NULL",
+    dedupeKey: "NULL",
     table: "ticket_notifications",
     state: "status",
     time: "COALESCE(sent_at,scheduled_for)",
@@ -30,6 +34,8 @@ const sources = {
   audition: {
     subject: "subject",
     event: "NULL",
+    paymentType: "NULL",
+    dedupeKey: "NULL",
     table: "audition_notifications",
     state: "status",
     time: "COALESCE(sent_at,scheduled_for)",
@@ -41,6 +47,8 @@ const sources = {
   checkout_reminder: {
     subject: "'Incomplete checkout reminder'",
     event: "NULL",
+    paymentType: "NULL",
+    dedupeKey: "NULL",
     table: "checkout_reminders",
     state: "state",
     time: "COALESCE(sent_at,due_at)",
@@ -48,6 +56,19 @@ const sources = {
     pending: "scheduled",
     processing: "sending",
     due: "due_at",
+  },
+  payment: {
+    subject: "subject",
+    event: "NULL",
+    paymentType: "payment_type",
+    dedupeKey: "dedupe_key",
+    table: "payment_notifications",
+    state: "status",
+    time: "COALESCE(sent_at,scheduled_for)",
+    updated: "updated_at",
+    pending: "queued",
+    processing: "processing",
+    due: "scheduled_for",
   },
 } as const;
 
@@ -198,7 +219,7 @@ function notificationRows(
   return storage.sql
     .exec<NotificationRow>(
       `SELECT id,${config.subject} AS subject,
-    ${timestamp} AS timestamp,${config.event} AS eventId,${config.state} AS status,${source === "checkout_reminder" ? "NULL" : "provider_status"} AS providerStatus
+    ${timestamp} AS timestamp,${config.event} AS eventId,${config.paymentType} AS paymentType,${config.dedupeKey} AS dedupeKey,${config.state} AS status,${source === "checkout_reminder" ? "NULL" : "provider_status"} AS providerStatus
     FROM ${config.table} ${notificationIndex(source, mode)} WHERE ${config.state}='${state}' ${checkoutStatePartition(source, mode)} ${predicate}
     ORDER BY ${timestamp} ${mode === "upcoming" ? "ASC" : "DESC"},id DESC LIMIT ?`,
       ...(mode === "delayed" ? [stale] : mode === "upcoming" ? [now, horizon] : []),
@@ -238,7 +259,8 @@ function notifications(
       subject,
       timestamp: row.timestamp,
       channel: "Email",
-      automatic: true,
+      automatic:
+        source === "payment" ? !(row.dedupeKey ?? "").startsWith("donation-thank-you") : true,
       status: notificationStatus(mode, row.providerStatus),
       projected: false,
       recipientCount: 1,
@@ -247,10 +269,54 @@ function notifications(
           ? `/admin/tickets${row.eventId ? `?eventId=${encodeURIComponent(row.eventId)}` : ""}`
           : source === "audition"
             ? "/admin/auditions"
-            : "/admin/settings?tab=payments",
+            : source === "payment"
+              ? row.paymentType === "dues"
+                ? "/admin/seasons"
+                : "/admin/donations"
+              : "/admin/settings?tab=payments",
       message: null,
     };
   });
+}
+
+function transactionalEmailItems(
+  storage: DurableObjectStorage,
+  mode: "recent" | "failed",
+): CommunicationOverviewItem[] {
+  const index =
+    mode === "recent" ? "transactional_email_overview_sent" : "transactional_email_overview_failed";
+  const status = mode === "recent" ? "sent" : "failed";
+  const timestamp = mode === "recent" ? "sent_at" : "updated_at";
+  const rows = storage.sql
+    .exec<{
+      readonly [column: string]: SqlStorageValue;
+      readonly id: string;
+      readonly subject: string;
+      readonly timestamp: string;
+      readonly recipientCount: number;
+      readonly href: string;
+      readonly automatic: number;
+    }>(
+      `SELECT id, subject, ${timestamp} AS timestamp, recipient_count AS recipientCount, href, automatic
+       FROM transactional_email_logs INDEXED BY ${index}
+       WHERE status='${status}'
+       ORDER BY ${timestamp} DESC, id DESC LIMIT ?`,
+      mode === "recent" ? 6 : 4,
+    )
+    .toArray();
+  return rows.map((row) => ({
+    id: row.id,
+    source: "transactional" as const,
+    subject: row.subject,
+    timestamp: row.timestamp,
+    channel: "Email" as const,
+    automatic: row.automatic === 1,
+    status: mode === "recent" ? ("Sent" as const) : ("Failed" as const),
+    projected: false,
+    recipientCount: row.recipientCount,
+    href: row.href,
+    message: null,
+  }));
 }
 
 function scheduledItems(
@@ -361,7 +427,7 @@ export function readCommunicationOverview(
     if (row) attentionItems.push(messageItem(storage, row, issueTimestamp));
   }
   const upcomingItems = scheduledItems(storage, timestamp, horizon);
-  for (const source of ["ticket", "audition", "checkout_reminder"] as const) {
+  for (const source of ["ticket", "audition", "checkout_reminder", "payment"] as const) {
     recentItems.push(...notifications(storage, source, "recent", timestamp, horizon, stale));
     attentionItems.push(
       ...notifications(storage, source, "failed", timestamp, horizon, stale),
@@ -371,6 +437,8 @@ export function readCommunicationOverview(
       attentionItems.push(...notifications(storage, source, "issues", timestamp, horizon, stale));
     upcomingItems.push(...notifications(storage, source, "upcoming", timestamp, horizon, stale));
   }
+  recentItems.push(...transactionalEmailItems(storage, "recent"));
+  attentionItems.push(...transactionalEmailItems(storage, "failed"));
   for (const state of ["failed", "claimed"] as const) {
     const jobs = storage.sql
       .exec<{ id: string; kind: string; timestamp: string }>(

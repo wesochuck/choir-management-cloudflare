@@ -264,6 +264,22 @@ describe("communications overview RPC and routes", () => {
           "audition_overview_issues",
         ],
         [
+          "SELECT id FROM payment_notifications INDEXED BY payment_overview_sent WHERE status='sent' ORDER BY COALESCE(sent_at,scheduled_for) DESC,id DESC LIMIT 6",
+          "payment_overview_sent",
+        ],
+        [
+          "SELECT id FROM payment_notifications INDEXED BY payment_overview_issues WHERE status='sent' AND provider_status IN ('bounced','failed','rejected','complained') ORDER BY COALESCE(provider_event_at,updated_at) DESC,id DESC LIMIT 4",
+          "payment_overview_issues",
+        ],
+        [
+          "SELECT id FROM transactional_email_logs INDEXED BY transactional_email_overview_sent WHERE status='sent' ORDER BY sent_at DESC,id DESC LIMIT 6",
+          "transactional_email_overview_sent",
+        ],
+        [
+          "SELECT id FROM transactional_email_logs INDEXED BY transactional_email_overview_failed WHERE status='failed' ORDER BY updated_at DESC,id DESC LIMIT 4",
+          "transactional_email_overview_failed",
+        ],
+        [
           "SELECT job_id FROM scheduled_job_outbox WHERE enqueued_at IS NULL AND due_at > '2026-11-01' AND due_at < '2026-11-08' ORDER BY due_at LIMIT 4",
           "idx_scheduled_job_outbox_pending",
         ],
@@ -390,5 +406,167 @@ describe("communications overview RPC and routes", () => {
         )
       ).status,
     ).toBe(400);
+  });
+  it("includes donation thank-you, donation receipt, dues, and direct transactional emails in recent and attention", async () => {
+    const stub = stores.getByName("organization-alpha");
+    const t1 = new Date(Date.now() - 10 * 60_000).toISOString();
+    const t2 = new Date(Date.now() - 8 * 60_000).toISOString();
+    const t3 = new Date(Date.now() - 6 * 60_000).toISOString();
+    const t4 = new Date(Date.now() - 4 * 60_000).toISOString();
+    const t5 = new Date(Date.now() - 2 * 60_000).toISOString();
+    const thankYouId = crypto.randomUUID();
+    const receiptId = crypto.randomUUID();
+    const duesId = crypto.randomUUID();
+    const giftId = crypto.randomUUID();
+    const failedComplianceId = crypto.randomUUID();
+
+    await runInDurableObject<OrganizationStore, undefined>(stub, (_instance, state) => {
+      state.storage.sql.exec(
+        `INSERT INTO payment_notifications
+          (id, payment_type, resource_id, dedupe_key, destination, recipient_name, subject,
+           content_markdown, status, scheduled_for, created_at, updated_at, sent_at)
+         VALUES
+          (?, 'donation', ?, ?, 'donor@example.test', 'Donor', 'Thank you for your donation',
+           'Body', 'sent', ?, ?, ?, ?),
+          (?, 'donation', ?, ?, 'donor2@example.test', 'Donor 2', 'Donation receipt',
+           'Body', 'sent', ?, ?, ?, ?),
+          (?, 'dues', ?, ?, 'member@example.test', 'Member', 'Dues payment received',
+           'Body', 'sent', ?, ?, ?, ?)`,
+        thankYouId,
+        crypto.randomUUID(),
+        `donation-thank-you:${thankYouId}`,
+        t4,
+        t4,
+        t4,
+        t4,
+        receiptId,
+        crypto.randomUUID(),
+        `donation-confirmation:${receiptId}`,
+        t2,
+        t2,
+        t2,
+        t2,
+        duesId,
+        crypto.randomUUID(),
+        `dues-confirmation:${duesId}`,
+        t1,
+        t1,
+        t1,
+        t1,
+      );
+      state.storage.sql.exec(
+        `UPDATE payment_notifications
+         SET provider_status = 'bounced', provider_event_at = ?, updated_at = ?
+         WHERE id = ?`,
+        t5,
+        t5,
+        receiptId,
+      );
+      return undefined;
+    });
+
+    // Rejects cross-tenant transactional email writes.
+    expect(
+      await stub.recordTransactionalEmailLog({
+        automatic: true,
+        href: "/admin/tickets",
+        id: giftId,
+        kind: "ticket_gift",
+        organizationId: "organization-bravo",
+        recipientCount: 1,
+        sentAt: t3,
+        status: "sent",
+        subject: "Wrong org gift",
+      }),
+    ).toEqual({ recorded: false });
+
+    // Records valid sent and failed transactional emails idempotently.
+    expect(
+      await stub.recordTransactionalEmailLog({
+        automatic: true,
+        href: "/admin/tickets",
+        id: giftId,
+        kind: "ticket_gift",
+        organizationId: "organization-alpha",
+        recipientCount: 1,
+        sentAt: t3,
+        status: "sent",
+        subject: "Alex sent you concert tickets",
+      }),
+    ).toEqual({ recorded: true });
+    expect(
+      await stub.recordTransactionalEmailLog({
+        automatic: true,
+        href: "/admin/settings?tab=compliance&task=task-1",
+        id: failedComplianceId,
+        kind: "compliance_reminder",
+        organizationId: "organization-alpha",
+        recipientCount: 2,
+        sentAt: t5,
+        status: "failed",
+        subject: "Action required: Form 990 is due",
+      }),
+    ).toEqual({ recorded: true });
+
+    const overview = await stub.readCommunicationOverview({
+      organizationId: "organization-alpha",
+    });
+    expect(overview?.recent.map((item) => item.id)).toEqual([
+      thankYouId,
+      giftId,
+      receiptId,
+      duesId,
+    ]);
+    expect(overview?.recent[0]).toMatchObject({
+      automatic: false,
+      channel: "Email",
+      href: "/admin/donations",
+      id: thankYouId,
+      recipientCount: 1,
+      source: "payment",
+      status: "Sent",
+      subject: "Thank you for your donation",
+    });
+    expect(overview?.recent[1]).toMatchObject({
+      automatic: true,
+      channel: "Email",
+      href: "/admin/tickets",
+      id: giftId,
+      recipientCount: 1,
+      source: "transactional",
+      status: "Sent",
+      subject: "Alex sent you concert tickets",
+    });
+    expect(overview?.recent[2]).toMatchObject({
+      automatic: true,
+      href: "/admin/donations",
+      id: receiptId,
+      source: "payment",
+      status: "Sent with issues",
+      timestamp: t2,
+    });
+    expect(overview?.recent[3]).toMatchObject({
+      automatic: true,
+      href: "/admin/seasons",
+      id: duesId,
+      source: "payment",
+      status: "Sent",
+    });
+    expect(overview?.attention).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: receiptId,
+          source: "payment",
+          status: "Sent with issues",
+        }),
+        expect.objectContaining({
+          href: "/admin/settings?tab=compliance&task=task-1",
+          id: failedComplianceId,
+          recipientCount: 2,
+          source: "transactional",
+          status: "Failed",
+        }),
+      ]),
+    );
   });
 });

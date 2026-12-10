@@ -111,7 +111,8 @@ async function sendTicketLookupEmail(params: {
   });
   const displayOrg = branding.organizationName || organizationName;
   const deliveryId = crypto.randomUUID();
-  await deliverOrganizationCommunication(env, {
+  const subject = `Your tickets for ${displayOrg}`;
+  const result = await deliverOrganizationCommunication(env, {
     channel: "email",
     contentMarkdown,
     deliveryId,
@@ -125,9 +126,21 @@ async function sendTicketLookupEmail(params: {
     recipientName: orders[0]?.buyerName ?? buyerEmail,
     replyTo: senderConfig.replyTo ?? undefined,
     sendingDomain: senderConfig.sendingDomain ?? undefined,
-    subject: `Your tickets for ${displayOrg}`,
+    subject,
     unsubscribeUrl: null,
   });
+  if (result.status === "sent" || result.status === "failed") {
+    await organizationStoreStub(env, organizationId).recordTransactionalEmailLog({
+      automatic: true,
+      href: "/admin/tickets",
+      id: deliveryId,
+      kind: "ticket_lookup",
+      organizationId,
+      recipientCount: 1,
+      status: result.status,
+      subject,
+    });
+  }
 }
 
 export async function ticketLookup(context: Context<WorkerHonoEnvironment>) {

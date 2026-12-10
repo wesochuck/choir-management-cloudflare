@@ -2770,6 +2770,39 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
     version: 161,
     statements: ["ALTER TABLE communication_deliveries ADD COLUMN rendered_subject TEXT"],
   },
+  {
+    version: 162,
+    statements: [
+      // Recent payment notifications (donation thank-you emails, donation receipts, dues confirmations)
+      // use original send timestamps, never provider-feedback updates.
+      `CREATE INDEX payment_overview_sent
+       ON payment_notifications(COALESCE(sent_at,scheduled_for) DESC,id DESC)
+       WHERE status='sent'`,
+      // Provider failures retain a sent payment_notifications row; this selective partition powers attention previews.
+      `CREATE INDEX payment_overview_issues
+       ON payment_notifications(COALESCE(provider_event_at,updated_at) DESC,id DESC)
+       WHERE status='sent' AND provider_status IN ('bounced','failed','rejected','complained')`,
+      // Direct transactional org emails without a dedicated notification table (ticket gifts, compliance reminders, ticket lookups).
+      `CREATE TABLE transactional_email_logs (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL CHECK (kind IN ('ticket_gift', 'compliance_reminder', 'ticket_lookup')),
+        subject TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('sent', 'failed')),
+        recipient_count INTEGER NOT NULL DEFAULT 1 CHECK (recipient_count >= 1),
+        href TEXT NOT NULL,
+        automatic INTEGER NOT NULL DEFAULT 1 CHECK (automatic IN (0, 1)),
+        sent_at TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT`,
+      `CREATE INDEX transactional_email_overview_sent
+       ON transactional_email_logs(sent_at DESC,id DESC)
+       WHERE status='sent'`,
+      `CREATE INDEX transactional_email_overview_failed
+       ON transactional_email_logs(updated_at DESC,id DESC)
+       WHERE status='failed'`,
+    ],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

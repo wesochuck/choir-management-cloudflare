@@ -518,5 +518,50 @@ describe("communication delivery issue resolution contracts", () => {
         timestamp: "2026-11-11T21:52:00.000Z",
       }).success,
     ).toBe(true);
+    expect(
+      communicationOverviewItemSchema.safeParse({
+        automatic: false,
+        channel: "Email",
+        href: "/admin/donations",
+        id: MESSAGE_ID,
+        message: null,
+        projected: false,
+        recipientCount: 1,
+        source: "payment",
+        status: "Sent",
+        subject: "Thank you for your donation",
+        timestamp: "2026-11-11T21:52:00.000Z",
+      }).success,
+    ).toBe(true);
+    expect(
+      communicationOverviewItemSchema.safeParse({
+        automatic: true,
+        channel: "Email",
+        href: "/admin/tickets",
+        id: MESSAGE_ID,
+        message: null,
+        projected: false,
+        recipientCount: 1,
+        source: "transactional",
+        status: "Sent",
+        subject: "Your tickets for Choir",
+        timestamp: "2026-11-11T21:52:00.000Z",
+      }).success,
+    ).toBe(true);
+    expect(
+      communicationOverviewItemSchema.safeParse({
+        automatic: true,
+        channel: "Email",
+        href: "/admin/tickets",
+        id: MESSAGE_ID,
+        message: null,
+        projected: false,
+        recipientCount: 1,
+        source: "unknown_source",
+        status: "Sent",
+        subject: "Invalid source",
+        timestamp: "2026-11-11T21:52:00.000Z",
+      }).success,
+    ).toBe(false);
   });
 });

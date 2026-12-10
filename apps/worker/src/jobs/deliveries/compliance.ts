@@ -193,6 +193,90 @@ function buildComplianceReminderMarkdown(
   return lines.join("\n");
 }
 
+async function recordComplianceReminderEmailSummary(
+  env: JobConsumerEnv,
+  input: {
+    readonly failedCount: number;
+    readonly jobId: string;
+    readonly organizationId: string;
+    readonly sentCount: number;
+    readonly subject: string;
+    readonly taskId: string;
+  },
+): Promise<void> {
+  if (input.sentCount === 0 && input.failedCount === 0) return;
+  await organizationStoreStub(env, input.organizationId).recordTransactionalEmailLog({
+    automatic: true,
+    href: `/admin/settings?tab=compliance&task=${encodeURIComponent(input.taskId)}`,
+    id: input.jobId,
+    kind: "compliance_reminder",
+    organizationId: input.organizationId,
+    recipientCount: input.sentCount > 0 ? input.sentCount : input.failedCount,
+    status: input.sentCount > 0 ? "sent" : "failed",
+    subject: input.subject,
+  });
+}
+
+async function sendComplianceReminderEmails(
+  env: JobConsumerEnv,
+  input: {
+    readonly branding: Awaited<ReturnType<typeof readOrganizationBrandingConfig>>;
+    readonly contentMarkdown: string;
+    readonly idempotencyKey: string;
+    readonly jobId: string;
+    readonly logoUrl: string | null;
+    readonly organizationId: string;
+    readonly organizationName: string;
+    readonly recipients: ReadonlyMap<string, string>;
+    readonly senderConfig: Awaited<ReturnType<typeof readOrganizationEmailSenderConfig>>;
+    readonly subject: string;
+    readonly taskId: string;
+  },
+): Promise<void> {
+  let sentCount = 0;
+  let failedCount = 0;
+  for (const [email, name] of input.recipients.entries()) {
+    // Provider routes identify one recipient in one occurrence, including across job retries.
+    // Hash the tuple to keep the key bounded and avoid embedding recipient addresses in logs.
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(JSON.stringify([input.organizationId, input.idempotencyKey, email])),
+    );
+    const sourceId = Array.from(new Uint8Array(digest), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
+    const deliveryResult = await deliverOrganizationCommunication(env, {
+      channel: "email",
+      contentMarkdown: input.contentMarkdown,
+      deliveryId: crypto.randomUUID(),
+      destination: email,
+      fromName: input.senderConfig.fromName ?? undefined,
+      messageId: input.jobId,
+      organizationId: input.organizationId,
+      organizationLogoUrl: input.logoUrl,
+      organizationName: input.organizationName,
+      physicalAddress: input.branding.physicalAddress,
+      recipientName: name,
+      replyTo: input.senderConfig.replyTo ?? undefined,
+      sendingDomain: input.senderConfig.sendingDomain ?? undefined,
+      sourceId,
+      sourceKind: "compliance_reminder",
+      subject: input.subject,
+      unsubscribeUrl: null,
+    });
+    if (deliveryResult.status === "sent") sentCount += 1;
+    else if (deliveryResult.status === "failed") failedCount += 1;
+  }
+  await recordComplianceReminderEmailSummary(env, {
+    failedCount,
+    jobId: input.jobId,
+    organizationId: input.organizationId,
+    sentCount,
+    subject: input.subject,
+    taskId: input.taskId,
+  });
+}
+
 export async function deliverComplianceReminderJob(
   env: JobConsumerEnv,
   job: DeliveryJob,
@@ -247,34 +331,17 @@ export async function deliverComplianceReminderJob(
     });
   }
 
-  for (const [email, name] of adminRecipients.recipients.entries()) {
-    // Provider routes identify one recipient in one occurrence, including across job retries.
-    // Hash the tuple to keep the key bounded and avoid embedding recipient addresses in logs.
-    const digest = await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(JSON.stringify([job.organizationId, job.idempotencyKey, email])),
-    );
-    const sourceId = Array.from(new Uint8Array(digest), (byte) =>
-      byte.toString(16).padStart(2, "0"),
-    ).join("");
-    await deliverOrganizationCommunication(env, {
-      channel: "email",
-      contentMarkdown,
-      deliveryId: crypto.randomUUID(),
-      destination: email,
-      fromName: senderConfig.fromName ?? undefined,
-      messageId: job.jobId,
-      organizationId: job.organizationId,
-      organizationLogoUrl: logoUrl,
-      organizationName,
-      physicalAddress: branding.physicalAddress,
-      recipientName: name,
-      replyTo: senderConfig.replyTo ?? undefined,
-      sendingDomain: senderConfig.sendingDomain ?? undefined,
-      sourceId,
-      sourceKind: "compliance_reminder",
-      subject,
-      unsubscribeUrl: null,
-    });
-  }
+  await sendComplianceReminderEmails(env, {
+    branding,
+    contentMarkdown,
+    idempotencyKey: job.idempotencyKey,
+    jobId: job.jobId,
+    logoUrl,
+    organizationId: job.organizationId,
+    organizationName,
+    recipients: adminRecipients.recipients,
+    senderConfig,
+    subject,
+    taskId: task.id,
+  });
 }

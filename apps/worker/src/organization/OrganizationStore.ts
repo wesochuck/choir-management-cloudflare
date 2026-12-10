@@ -7,6 +7,7 @@ import {
 } from "./profileActivityStore";
 import { queryCommunicationHistoryFromStore } from "./communicationStore/historyQueries";
 import { readCommunicationOverview } from "./communicationOverview";
+import { recordTransactionalEmailLog as recordTransactionalEmailLogInStore } from "./transactionalEmailLogStore";
 import {
   resolveCommunicationDeliveryEmailInStore,
   reviewCommunicationIssuesInStore,
@@ -371,6 +372,10 @@ export class OrganizationStore extends DurableObject {
 
   readCommunicationOverview(input: Parameters<typeof readCommunicationOverview>[1]) {
     return readCommunicationOverview(this.ctx.storage, input);
+  }
+
+  recordTransactionalEmailLog(input: Parameters<typeof recordTransactionalEmailLogInStore>[1]) {
+    return recordTransactionalEmailLogInStore(this.ctx.storage, input);
   }
 
   reviewCommunicationIssues(input: Parameters<typeof reviewCommunicationIssuesInStore>[1]) {

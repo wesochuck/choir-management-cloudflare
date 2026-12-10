@@ -3,7 +3,15 @@ import { communicationChannelSchema, communicationMessageSchema } from "./commun
 
 export const communicationOverviewItemSchema = z.object({
   id: z.string().min(1).max(256),
-  source: z.enum(["message", "ticket", "audition", "checkout_reminder", "scheduler"]),
+  source: z.enum([
+    "message",
+    "ticket",
+    "audition",
+    "checkout_reminder",
+    "payment",
+    "transactional",
+    "scheduler",
+  ]),
   subject: z.string().max(500),
   timestamp: z.iso.datetime(),
   channel: communicationChannelSchema,

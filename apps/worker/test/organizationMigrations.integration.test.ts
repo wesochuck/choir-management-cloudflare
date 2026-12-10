@@ -604,6 +604,76 @@ const populatedUpgrades = [
       expect(updated.renderedSubject).toBe("Performance details for: Advent Window Lighting");
     },
   },
+  {
+    version: 162,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      const now = "2026-12-09T12:00:00.000Z";
+      sql.exec(
+        `INSERT INTO payment_notifications
+          (id, payment_type, resource_id, dedupe_key, destination, recipient_name, subject,
+           content_markdown, status, scheduled_for, created_at, updated_at, sent_at, provider_status)
+         VALUES
+          ('11111111-1111-4111-8111-111111111620', 'donation', '11111111-1111-4111-8111-111111111621', 'donation-thank-you:don-1',
+           'donor@example.test', 'Donor', 'Thank you', 'Body', 'sent', ?, ?, ?, ?, 'delivered'),
+          ('11111111-1111-4111-8111-111111111622', 'dues', '11111111-1111-4111-8111-111111111623', 'dues-confirmation:dues-1',
+           'member@example.test', 'Member', 'Dues receipt', 'Body', 'sent', ?, ?, ?, ?, 'bounced')`,
+        now,
+        now,
+        now,
+        now,
+        now,
+        now,
+        now,
+        now,
+      );
+
+      upgrade();
+
+      const existingCount = sql
+        .exec<{ readonly count: number }>(
+          `SELECT COUNT(*) AS count FROM payment_notifications
+           WHERE id IN ('11111111-1111-4111-8111-111111111620', '11111111-1111-4111-8111-111111111622')`,
+        )
+        .one().count;
+      expect(existingCount).toBe(2);
+
+      sql.exec(
+        `INSERT INTO transactional_email_logs
+          (id, kind, subject, status, recipient_count, href, automatic, sent_at, created_at, updated_at)
+         VALUES ('11111111-1111-4111-8111-111111111624', 'ticket_lookup', 'Your tickets for Alpha', 'sent', 1, '/admin/tickets', 1, ?, ?, ?)`,
+        now,
+        now,
+        now,
+      );
+      const logged = sql
+        .exec<{ readonly subject: string }>(
+          "SELECT subject FROM transactional_email_logs WHERE id = '11111111-1111-4111-8111-111111111624'",
+        )
+        .one();
+      expect(logged.subject).toBe("Your tickets for Alpha");
+
+      const indexes = sql
+        .exec<{ readonly name: string }>(
+          `SELECT name FROM sqlite_master
+           WHERE type = 'index'
+             AND name IN (
+               'payment_overview_sent',
+               'payment_overview_issues',
+               'transactional_email_overview_sent',
+               'transactional_email_overview_failed'
+             )
+           ORDER BY name`,
+        )
+        .toArray()
+        .map(({ name }) => name);
+      expect(indexes).toEqual([
+        "payment_overview_issues",
+        "payment_overview_sent",
+        "transactional_email_overview_failed",
+        "transactional_email_overview_sent",
+      ]);
+    },
+  },
 ];
 
 afterEach(async () => {

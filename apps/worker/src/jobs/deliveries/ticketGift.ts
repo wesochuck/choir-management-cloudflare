@@ -17,6 +17,22 @@ function destinationForGift(gift: Gift, verifying: boolean, nonce: string | unde
   if (verifying) return nonce && nonce === gift.nonce ? gift.claimEmail : null;
   return gift.mode === "email" ? gift.email : null;
 }
+function buildTicketGiftContent(gift: Gift, url: string, verifying: boolean): string {
+  if (verifying) {
+    return `Confirm this address for future ticket recovery.\n\n[Verify email](${url})`;
+  }
+  return [
+    `You have ${String(gift.quantity)} concert ${gift.quantity === 1 ? "ticket" : "tickets"} from ${escapeMarkdown(gift.sender)}.`,
+    escapeMarkdown(gift.title),
+    formatCommunicationEventDate(gift.startsAt, gift.timezone),
+    escapeMarkdown(gift.venue),
+    escapeMarkdown(gift.message),
+    `[Open my gift](${url})`,
+    "No account needed. Save this email or use Find my tickets later.",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
 export async function deliverTicketGift(env: JobConsumerEnv, job: DeliveryJob) {
   const [kind, purchaseId, nonce] = job.idempotencyKey.split(":");
   if (!purchaseId) throw new Error("Invalid ticket gift job");
@@ -41,19 +57,10 @@ export async function deliverTicketGift(env: JobConsumerEnv, job: DeliveryJob) {
     gift.startsAt,
     verifying ? nonce : undefined,
   );
-  const contentMarkdown = verifying
-    ? `Confirm this address for future ticket recovery.\n\n[Verify email](${url})`
-    : [
-        `You have ${String(gift.quantity)} concert ${gift.quantity === 1 ? "ticket" : "tickets"} from ${escapeMarkdown(gift.sender)}.`,
-        escapeMarkdown(gift.title),
-        formatCommunicationEventDate(gift.startsAt, gift.timezone),
-        escapeMarkdown(gift.venue),
-        escapeMarkdown(gift.message),
-        `[Open my gift](${url})`,
-        "No account needed. Save this email or use Find my tickets later.",
-      ]
-        .filter(Boolean)
-        .join("\n\n");
+  const contentMarkdown = buildTicketGiftContent(gift, url, verifying);
+  const subject = verifying
+    ? "Verify your gift ticket email"
+    : `${gift.sender.replace(/[\r\n]/g, " ")} sent you concert tickets`;
   const result = await deliverOrganizationCommunication(env, {
     channel: "email",
     contentMarkdown,
@@ -70,10 +77,20 @@ export async function deliverTicketGift(env: JobConsumerEnv, job: DeliveryJob) {
     sendingDomain: sender.sendingDomain ?? undefined,
     sourceId: `gift:${job.jobId}`,
     sourceKind: "ticket_notification",
-    subject: verifying
-      ? "Verify your gift ticket email"
-      : `${gift.sender.replace(/[\r\n]/g, " ")} sent you concert tickets`,
+    subject,
     unsubscribeUrl: null,
   });
+  if (result.status === "sent" || result.status === "failed") {
+    await organizationStoreStub(env, job.organizationId).recordTransactionalEmailLog({
+      automatic: true,
+      href: "/admin/tickets",
+      id: job.jobId,
+      kind: "ticket_gift",
+      organizationId: job.organizationId,
+      recipientCount: 1,
+      status: result.status,
+      subject,
+    });
+  }
   if (result.status === "failed") throw new Error("Ticket gift delivery failed");
 }
