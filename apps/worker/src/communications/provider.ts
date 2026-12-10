@@ -84,6 +84,11 @@ export interface ConfiguredEmailSender {
   readonly fromName: string | null;
 }
 
+function nonEmptyTrimmed(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : null;
+}
+
 const DEFAULT_PLATFORM_EMAIL_FROM_NAME = "Choir Management";
 
 export function configuredPlatformEmailSender(
@@ -486,7 +491,11 @@ async function deliverOrganizationEmail(
   const senderEmail = delivery.sendingDomain
     ? `announcements@${delivery.sendingDomain}`
     : (sender.fromEmail ?? required(config.PLATFORM_EMAIL_FROM, "email sender"));
-  const senderName = delivery.fromName ?? sender.fromName ?? DEFAULT_PLATFORM_EMAIL_FROM_NAME;
+  const senderName =
+    nonEmptyTrimmed(delivery.fromName) ??
+    nonEmptyTrimmed(delivery.organizationName) ??
+    sender.fromName ??
+    DEFAULT_PLATFORM_EMAIL_FROM_NAME;
   const replyTo = delivery.replyTo ? { email: delivery.replyTo, name: senderName } : undefined;
   const contents = emailContents(
     delivery.subject,

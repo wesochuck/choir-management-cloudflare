@@ -374,6 +374,7 @@ describe("Organization communication provider", () => {
       {
         ...delivery,
         fromName: "Seattle Men's Chorus",
+        organizationName: "Seattle Chorus Legal Name",
         replyTo: "director@seattlechorus.org",
         sendingDomain: "mail.seattlechorus.org",
       },
@@ -385,6 +386,29 @@ describe("Organization communication provider", () => {
       replyTo: { email: "director@seattlechorus.org", name: "Seattle Men's Chorus" },
       subject: "Rehearsal",
       to: "singer@example.test",
+    });
+  });
+
+  it("falls back to organizationName for the sender display name when fromName is unset", async () => {
+    const email = platformEmailBinding();
+    await deliverOrganizationCommunication(
+      {
+        EXTERNAL_EFFECTS_MODE: "sandbox",
+        PLATFORM_EMAIL: email,
+        PLATFORM_EMAIL_FROM: "communications@mail.staging.example.com",
+        PLATFORM_EMAIL_MODE: "sandbox",
+      },
+      {
+        ...delivery,
+        organizationName: "Lancaster Men's Chorus",
+        replyTo: "boxoffice@lancasterchorus.org",
+      },
+    );
+
+    const sent = email.send.mock.calls[0]?.[0];
+    expect(sent).toMatchObject({
+      from: { email: "communications@mail.staging.example.com", name: "Lancaster Men's Chorus" },
+      replyTo: { email: "boxoffice@lancasterchorus.org", name: "Lancaster Men's Chorus" },
     });
   });
 
