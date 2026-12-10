@@ -147,6 +147,6 @@ describe("PublicDonations", () => {
     });
 
     expect(await screen.findByRole("heading", { name: "Program ad artwork" })).toBeInTheDocument();
-    expect(screen.getByText("Test Sponsor")).toBeInTheDocument();
+    expect(await screen.findByText("Test Sponsor")).toBeInTheDocument();
   });
 });
