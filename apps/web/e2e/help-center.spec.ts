@@ -98,6 +98,42 @@ async function openHelpFromHeader(page: Page): Promise<void> {
   await page.getByRole("menuitem", { name: "Help Center" }).click();
 }
 
+test("finds the visual message editor instructions from Communications", async ({ page }) => {
+  await installOrganizationApi(page, { role: "administrator", strict: false });
+  await page.goto("/admin/communications?tab=compose");
+  await openHelpFromHeader(page);
+  const drawer = page.locator(".sheet--help");
+  await expect(
+    drawer.getByText(/Choose Show Markdown to edit the formatting syntax/),
+  ).toBeVisible();
+  await drawer.getByRole("link", { name: "Help Center", exact: true }).click();
+  await page.getByRole("link", { name: /All guides/i }).click();
+  await page.getByRole("searchbox").fill("visual editor");
+  await page.getByRole("link", { name: "Communications, Custom Email Domains & Polls" }).click();
+  await page.getByRole("link", { name: "Compose Communication", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/communications\?tab=compose$/);
+  await expect(page.getByRole("button", { name: "Show Markdown" })).toBeVisible();
+});
+
+test("finds audition warning instructions from the Auditions page and Help Center search", async ({
+  page,
+}) => {
+  await installOrganizationApi(page, { role: "administrator", strict: false });
+  await page.goto("/admin/auditions");
+  await openHelpFromHeader(page);
+  const drawer = page.locator(".sheet--help");
+  await expect(
+    drawer.getByRole("heading", { name: "Resolve migrated audition notification recipients" }),
+  ).toBeVisible();
+  await drawer.getByRole("link", { name: "Help Center", exact: true }).click();
+  await page.getByRole("link", { name: /All guides/i }).click();
+  await page.getByRole("searchbox").fill("audition notification warning");
+  await page.getByRole("link", { name: "Invitations, Team Access, Contacts & Auditions" }).click();
+  await page.getByRole("link", { name: "Open Roster", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/roster$/);
+  await expect(page.getByRole("heading", { name: "Roster", exact: true })).toBeVisible();
+});
+
 test("member help omits unavailable related guides and offers the center on unmatched pages", async ({
   page,
 }) => {

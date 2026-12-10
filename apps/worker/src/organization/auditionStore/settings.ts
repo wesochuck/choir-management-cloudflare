@@ -6,6 +6,7 @@ import {
 } from "@choir/contracts";
 import { areAuditionDatesPassed } from "@choir/domain";
 import { z } from "zod";
+import { primaryRosterContactSql } from "../organizationStore/rosterContact";
 
 import type {
   AuditionActor,
@@ -15,6 +16,72 @@ import type {
 import { defaultAuditionSettings } from "./contracts";
 import { insertAudit } from "./records";
 import { publicAuditionRosterOptions } from "./helpers";
+
+function readPendingMigrationReviews(storage: DurableObjectStorage) {
+  return storage.sql
+    .exec<{
+      readonly id: string;
+      readonly email: string;
+      readonly reason: "unmatched" | "ambiguous";
+      readonly eligibleEmail: string | null;
+    }>(
+      `SELECT r.id, r.email, r.reason, (
+         SELECT c.email FROM contacts c
+         JOIN profiles p ON p.id = c.profile_id
+         WHERE c.normalized_email = r.email AND c.id = ${primaryRosterContactSql}
+           AND p.global_status = 'Active' AND p.receive_audition_notifications = 1
+           AND p.do_not_email = 0 AND p.provider_email_suppressed = 0
+       ) AS eligibleEmail
+       FROM audition_migration_reviews r
+       WHERE r.dismissed_at IS NULL
+       ORDER BY r.email ASC`,
+    )
+    .toArray()
+    .filter(({ eligibleEmail }) => !z.email().safeParse(eligibleEmail).success)
+    .map(({ id, email, reason }) => ({ id, email, reason }));
+}
+
+export function dismissAuditionMigrationReviewInStore(
+  storage: DurableObjectStorage,
+  input: AuditionActor & { readonly organizationId: string; readonly reviewId: string },
+): boolean {
+  const identity = storage.sql
+    .exec<{ readonly organizationId: string }>(
+      "SELECT organization_id AS organizationId FROM organization_metadata LIMIT 1",
+    )
+    .toArray()
+    .at(0);
+  if (identity?.organizationId !== input.organizationId) return false;
+
+  return storage.transactionSync(() => {
+    const review = storage.sql
+      .exec<{ readonly dismissedAt: string | null }>(
+        "SELECT dismissed_at AS dismissedAt FROM audition_migration_reviews WHERE id = ?",
+        input.reviewId,
+      )
+      .toArray()
+      .at(0);
+    if (!review) return false;
+    if (review.dismissedAt !== null) return true;
+
+    const now = new Date().toISOString();
+    storage.sql.exec(
+      "UPDATE audition_migration_reviews SET dismissed_at = ? WHERE id = ?",
+      now,
+      input.reviewId,
+    );
+    insertAudit(
+      storage,
+      input,
+      "audition.migration_review_dismissed",
+      input.reviewId,
+      {},
+      now,
+      "audition_migration_review",
+    );
+    return true;
+  });
+}
 
 export function syncAuditionSettingsExpiration(
   storage: DurableObjectStorage,
@@ -85,12 +152,7 @@ export function readAuditionSettingsFromStore(
   const parsed = organizationAuditionSettingsSchema.safeParse(raw);
   const initialSettings = parsed.success ? parsed.data : defaultAuditionSettings;
   const settings = syncAuditionSettingsExpiration(storage, organizationId, initialSettings, now);
-  const migrationReviews = storage.sql
-    .exec<{ readonly email: string; readonly reason: "unmatched" | "ambiguous" }>(
-      "SELECT email, reason FROM audition_migration_reviews ORDER BY email ASC",
-    )
-    .toArray();
-  return Response.json({ ...settings, migrationReviews });
+  return Response.json({ ...settings, migrationReviews: readPendingMigrationReviews(storage) });
 }
 
 export function readPublicAuditionSettingsFromStore(
@@ -181,7 +243,7 @@ export function updateAuditionSettingsInStore(
   if (row?.organizationId !== organizationId) {
     return Response.json({ code: "organization_identity_conflict" }, { status: 409 });
   }
-  let validatedSettings = settings;
+  let validatedSettings: OrganizationAuditionSettings = { ...settings, migrationReviews: [] };
   const rehearsalVenueIds = new Set(
     validatedSettings.rehearsalSchedule.flatMap((session) =>
       session.venueId ? [session.venueId] : [],
@@ -262,7 +324,10 @@ export function updateAuditionSettingsInStore(
       now,
     );
   });
-  return Response.json(validatedSettings);
+  return Response.json({
+    ...validatedSettings,
+    migrationReviews: readPendingMigrationReviews(storage),
+  });
 }
 
 export function readAuditionNotificationJobFromStore(

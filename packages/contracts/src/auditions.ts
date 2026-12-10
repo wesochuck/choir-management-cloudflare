@@ -164,6 +164,7 @@ export const auditionSlotInputSchema = z.object({
 
 export const auditionMigrationReviewSchema = z.object({
   email: z.string(),
+  id: z.uuid().optional(),
   reason: z.enum(["unmatched", "ambiguous"]),
 });
 

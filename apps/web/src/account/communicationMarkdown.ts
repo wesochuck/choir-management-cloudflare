@@ -86,14 +86,15 @@ function renderMarkdownText(value: string): string {
 
 const INLINE_TOKEN_PATTERN = /(\[([^\]]+)\]\(([^)]+)\))|(\{\{POLL_LINK:[0-9a-f-]{36}\}\})/gi;
 
-function renderInline(value: string): string {
+function renderInline(value: string, preview = true): string {
   let cursor = 0;
   let rendered = "";
   for (const match of value.matchAll(INLINE_TOKEN_PATTERN)) {
     rendered += renderMarkdownText(value.slice(cursor, match.index));
     if (match[4]) {
-      rendered +=
-        '<span class="communication-poll-link-placeholder">Respond Here (No login required)</span>';
+      rendered += preview
+        ? '<span class="communication-poll-link-placeholder">Respond Here (No login required)</span>'
+        : escapeHtml(match[4]);
     } else {
       const rawLink = match[1] ?? "";
       const label = match[2] ?? "Open link";
@@ -111,6 +112,11 @@ function renderInline(value: string): string {
     cursor = match.index + match[0].length;
   }
   return rendered + renderMarkdownText(value.slice(cursor));
+}
+
+export function renderCommunicationEditorInline(value: string): string {
+  const source = value.replace(/\{\{[\w:-]+\}\}/g, (tag) => tag.replaceAll("_", "\\_"));
+  return restoreMarkdownEscapedHtml(renderInline(protectMarkdownEscapes(source), false));
 }
 
 const SAMPLE_COMMUNICATION_EVENT_DATE = "Thursday, August 20, 2026 at 7:00 PM";

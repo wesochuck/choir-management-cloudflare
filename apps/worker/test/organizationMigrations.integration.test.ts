@@ -674,6 +674,26 @@ const populatedUpgrades = [
       ]);
     },
   },
+  {
+    version: 163,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      sql.exec(`INSERT INTO audition_migration_reviews (id, email, reason, created_at)
+        VALUES ('existing-review', 'old@example.test', 'unmatched', '2026-01-01')`);
+      const readLegacyReview = () =>
+        sql
+          .exec(
+            "SELECT id, email, reason FROM audition_migration_reviews WHERE id = 'existing-review'",
+          )
+          .one();
+      const before = readLegacyReview();
+      upgrade();
+      expect(
+        sql.exec("SELECT dismissed_at FROM audition_migration_reviews").one().dismissed_at,
+      ).toBeNull();
+      sql.exec("UPDATE audition_migration_reviews SET dismissed_at = '2026-01-02'");
+      expect(readLegacyReview()).toEqual(before);
+    },
+  },
 ];
 
 afterEach(async () => {

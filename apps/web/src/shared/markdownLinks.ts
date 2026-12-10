@@ -23,6 +23,11 @@ export function normalizeEditorLinkUrl(value: string): string | null {
   );
 }
 
+export function normalizeCommunicationLinkUrl(value: string): string | null {
+  const url = normalizeEditorLinkUrl(value);
+  return url && /^https?:\/\//i.test(url) ? url.replace(/\(/g, "%28").replace(/\)/g, "%29") : null;
+}
+
 export function markdownLinkLabel(label: string): string {
   return label.replace(/\\([\\[\]])/g, "$1");
 }
@@ -43,12 +48,13 @@ export function markdownLinkSelection(value: string, start: number, end: number)
   return { start, end, text: value.slice(start, end), url: "", newTab: false, existing: false };
 }
 
-export function formatMarkdownLink(text: string, url: string, newTab: boolean): string {
+export function formatMarkdownLink(text: string, url: string, newTab?: boolean): string {
   const label = text
     .replace(/\\/g, "\\\\")
     .replace(/\[/g, "\\[")
     .replace(/\]/g, "\\]")
     .replace(/\r?\n/g, " ");
   const destination = url.replace(/\(/g, "%28").replace(/\)/g, "%29");
-  return `[${label}](${destination}){target="${newTab ? "_blank" : "_self"}"}`;
+  const target = newTab === undefined ? "" : `{target="${newTab ? "_blank" : "_self"}"}`;
+  return `[${label}](${destination})${target}`;
 }

@@ -167,6 +167,7 @@ describe("Closed RSVP link warning in MessageComposer", () => {
     await user.click(within(warning).getByRole("button", { name: "Remove {{RSVP_LINKS}}" }));
 
     expect(screen.queryByRole("status", { name: "Closed RSVP link warning" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Show Markdown" }));
     expect(screen.getByRole("textbox", { name: "Message body" })).toHaveValue(
       "Hello {recipientName},\n\nSee you there!",
     );

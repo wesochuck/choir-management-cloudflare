@@ -1,3 +1,4 @@
+import "../../styles/components/markdown-editor-controls.css";
 import { MarkdownImageAction } from "./MarkdownImageAction";
 import { MarkdownDocumentPicker } from "./MarkdownDocumentPicker";
 import type { PublicWebsiteDocument } from "@choir/contracts";
@@ -115,6 +116,7 @@ export function MarkdownToolbar({
           onClick={() => {
             applyHeading("## ");
           }}
+          title="Heading 2"
           type="button"
         >
           H2
@@ -125,6 +127,7 @@ export function MarkdownToolbar({
           onClick={() => {
             applyHeading("### ");
           }}
+          title="Heading 3"
           type="button"
         >
           H3

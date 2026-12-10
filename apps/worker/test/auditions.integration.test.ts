@@ -8,6 +8,7 @@ import {
   publicAuditionSettingsSchema,
 } from "@choir/contracts";
 import { env, exports } from "cloudflare:workers";
+import { runInDurableObject } from "cloudflare:test";
 import {
   organizationRequest,
   readEmailOneTimeCode,
@@ -55,6 +56,98 @@ afterEach(async () => {
 });
 
 describe("Auditions integration", () => {
+  it("resolves configured migration recipients and dismisses obsolete warnings within one Organization", async () => {
+    const cookie = await signIn();
+    const reviewId = "6028cf95-320e-4b60-b6a1-f9d4e301742e";
+    const obsoleteId = "f645a890-07f7-4ff8-a2bb-91dcccba816a";
+    const email = "audition.reviewer@example.test";
+    const obsoleteEmail = "obsolete.reviewer@example.test";
+    const settingsPath = "/api/organization/audition-settings";
+    const dismissPath = `${settingsPath}/dismiss-migration-review`;
+    const stub = stores.getByName("organization-alpha");
+    await runInDurableObject(stub, (_instance, { storage }) => {
+      storage.sql.exec(
+        `INSERT INTO audition_migration_reviews (id, email, reason, created_at)
+         VALUES (?, ?, 'unmatched', '2026-01-01'), (?, ?, 'ambiguous', '2026-01-01')`,
+        reviewId,
+        email,
+        obsoleteId,
+        obsoleteEmail,
+      );
+      storage.sql.exec(
+        `INSERT INTO profiles (id, display_name, global_status, created_at, updated_at)
+         VALUES ('reviewer', 'Audition Reviewer', 'Active', '2026-01-01', '2026-01-01')`,
+      );
+      storage.sql.exec(
+        `INSERT INTO contacts (id, email, normalized_email, created_at, updated_at)
+         VALUES ('reviewer-contact', ?, ?, '2026-01-01', '2026-01-01')`,
+        email,
+        email,
+      );
+    });
+
+    const dismiss = (host: string, input: unknown = { reviewId: obsoleteId }) =>
+      post(host, dismissPath, cookie, input);
+    expect((await post("alpha.localhost", dismissPath, "", { reviewId: obsoleteId })).status).toBe(
+      401,
+    );
+    await database
+      .prepare("UPDATE member SET role = 'member' WHERE userId = ?")
+      .bind("calendar-manager")
+      .run();
+    expect((await dismiss("alpha.localhost")).status).toBe(403);
+    await database
+      .prepare("UPDATE member SET role = 'owner' WHERE userId = ?")
+      .bind("calendar-manager")
+      .run();
+    expect((await dismiss("alpha.localhost", {})).status).toBe(400);
+    expect((await dismiss("bravo.localhost")).status).toBe(404);
+
+    const pending = async () =>
+      organizationAuditionSettingsResponseSchema.parse(
+        await (await exports.default.fetch(api("alpha.localhost", settingsPath, cookie))).json(),
+      ).migrationReviews;
+    expect(await pending()).toEqual([
+      { id: reviewId, email, reason: "unmatched" },
+      { id: obsoleteId, email: obsoleteEmail, reason: "ambiguous" },
+    ]);
+
+    await runInDurableObject(stub, (_instance, { storage }) => {
+      storage.sql.exec("UPDATE contacts SET profile_id = 'reviewer' WHERE id = 'reviewer-contact'");
+    });
+    expect(await pending()).toHaveLength(2);
+    await runInDurableObject(stub, (_instance, { storage }) => {
+      storage.sql.exec(
+        "UPDATE profiles SET receive_audition_notifications = 1, do_not_email = 1 WHERE id = 'reviewer'",
+      );
+    });
+    expect(await pending()).toHaveLength(2);
+    await runInDurableObject(stub, (_instance, { storage }) => {
+      storage.sql.exec("UPDATE profiles SET do_not_email = 0 WHERE id = 'reviewer'");
+    });
+    expect(await pending()).toEqual([
+      { id: obsoleteId, email: obsoleteEmail, reason: "ambiguous" },
+    ]);
+
+    expect((await dismiss("alpha.localhost")).status).toBe(204);
+    expect((await dismiss("alpha.localhost")).status).toBe(204);
+    expect(await pending()).toEqual([]);
+    await runInDurableObject(stub, (_instance, { storage }) => {
+      expect(
+        storage.sql
+          .exec(
+            "SELECT target_id FROM audit_events WHERE action = 'audition.migration_review_dismissed'",
+          )
+          .toArray(),
+      ).toEqual([{ target_id: obsoleteId }]);
+      expect(
+        storage.sql
+          .exec("SELECT receive_audition_notifications FROM profiles WHERE id = 'reviewer'")
+          .one().receive_audition_notifications,
+      ).toBe(1);
+    });
+  });
+
   it("covers the authorized audition settings and lifecycle routes with tenant isolation", async () => {
     const cookie = await signIn();
     await database

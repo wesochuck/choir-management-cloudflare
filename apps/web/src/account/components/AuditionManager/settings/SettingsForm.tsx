@@ -430,7 +430,7 @@ export function SettingsForm({
         />
       )}
 
-      <AdminNotificationsSection migrationReviews={draft.migrationReviews} />
+      <AdminNotificationsSection migrationReviews={initial.migrationReviews} />
 
       <div className="form-actions">
         <button className="button button--secondary" onClick={onCancel} type="button">

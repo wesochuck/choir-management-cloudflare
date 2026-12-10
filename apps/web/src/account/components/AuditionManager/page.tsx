@@ -182,7 +182,13 @@ export function AuditionManager({ enabled }: Props) {
 
   async function saveSettings(next: OrganizationAuditionSettings) {
     const saved = await updateOrganizationAuditionSettings(next);
-    queryClient.setQueryData(queryKeys.organization.auditionSettings, saved);
+    queryClient.setQueryData<OrganizationAuditionSettings>(
+      queryKeys.organization.auditionSettings,
+      (current) => ({
+        ...saved,
+        migrationReviews: current?.migrationReviews ?? saved.migrationReviews,
+      }),
+    );
     setNotice("Audition settings saved.");
   }
 

@@ -46,26 +46,6 @@
     flex: 1;
     min-width: 0;
   }
-  .website-document-picker {
-    list-style: none;
-    padding: 0;
-    display: grid;
-    gap: var(--spacing-sm);
-  }
-  .website-document-picker button {
-    width: 100%;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    justify-content: stretch;
-    text-align: start;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .website-document-picker span {
-    color: var(--color-text-muted);
-    font-size: var(--font-size-sm);
-  }
-
   .website-editor-view-toggle {
     display: none;
     margin-bottom: var(--spacing-md);
@@ -230,33 +210,6 @@
   .preview-footer-link {
     color: var(--color-text-muted);
     font-size: var(--font-size-sm);
-  }
-
-  .markdown-toolbar {
-    display: flex;
-    gap: var(--spacing-2xs);
-    margin-bottom: var(--spacing-2xs);
-  }
-
-  .markdown-toolbar__button {
-    padding: var(--spacing-3xs) var(--spacing-xs);
-    font-size: var(--font-size-xs);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-control);
-    background: var(--color-surface-raised);
-    cursor: pointer;
-  }
-
-  .markdown-toolbar__button:hover {
-    background: var(--color-surface-hover);
-  }
-
-  .markdown-toolbar__button--bold {
-    font-weight: var(--font-weight-bold);
-  }
-
-  .markdown-toolbar__button--italic {
-    font-style: italic;
   }
 
   .image-field-preview {

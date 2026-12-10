@@ -18,5 +18,5 @@ export function capitalizeDay(day: string): string {
 }
 
 export function auditionSettingsKey(settings: OrganizationAuditionSettings): string {
-  return JSON.stringify(settings);
+  return JSON.stringify({ ...settings, migrationReviews: [] });
 }

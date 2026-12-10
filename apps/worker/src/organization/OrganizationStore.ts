@@ -88,6 +88,7 @@ import {
   updatePublicWebsiteDocumentInStore,
 } from "./publicDocumentStore";
 import { readShellBootstrapFromStore } from "./shellBootstrapStore";
+import { dismissAuditionMigrationReviewInStore } from "./auditionStore/settings";
 import { DurableObject } from "cloudflare:workers";
 import type { z } from "zod";
 
@@ -296,6 +297,12 @@ export class OrganizationStore extends DurableObject {
 
   readShellBootstrap(input: Parameters<typeof readShellBootstrapFromStore>[1]) {
     return readShellBootstrapFromStore(this.ctx.storage, input);
+  }
+
+  dismissAuditionMigrationReview(
+    input: Parameters<typeof dismissAuditionMigrationReviewInStore>[1],
+  ) {
+    return dismissAuditionMigrationReviewInStore(this.ctx.storage, input);
   }
 
   canMemberReadPrivateFile(

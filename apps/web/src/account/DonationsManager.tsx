@@ -9,7 +9,7 @@ import type {
 } from "@choir/contracts";
 import { Tabs, TabsContent, TabsList, TabsTrigger, useConfirmation } from "@choir/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   createManualOrganizationDonation,
@@ -48,6 +48,7 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
   const [tab, setTab] = useState<DonationTab>(() =>
     new URLSearchParams(window.location.search).get("view") === "patrons" ? "patrons" : "history",
   );
+  const jumpToPublication = useRef(false);
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const { confirm, confirmationDialog } = useConfirmation();
 
@@ -377,6 +378,10 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
             deleteLevel={deleteLevel}
             editLevel={openEditLevel}
             newLevel={openNewLevel}
+            onViewPublication={() => {
+              jumpToPublication.current = true;
+              setTab("pageSettings");
+            }}
             settingsState={settingsState}
           />
         </TabsContent>
@@ -392,7 +397,21 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
           id="donation-page-settings-panel"
           value="pageSettings"
         >
-          <PublicationSettings />
+          <div
+            aria-label="Publication settings"
+            className="scroll-mt-24"
+            role="region"
+            tabIndex={-1}
+            ref={(element) => {
+              if (element && jumpToPublication.current) {
+                jumpToPublication.current = false;
+                element.focus({ preventScroll: true });
+                element.scrollIntoView({ block: "start" });
+              }
+            }}
+          >
+            <PublicationSettings />
+          </div>
           <DonationPageSettingsTab
             busy={busy}
             checkoutDonationDescription={checkoutDonationDescription}

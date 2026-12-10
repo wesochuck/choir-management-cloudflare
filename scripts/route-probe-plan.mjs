@@ -73,6 +73,10 @@ export const probePlan = new Map([
   ["POST /api/organization/tickets/scan", { expected: 400, kind: "validation" }],
   ["PUT /api/organization/audition-settings", { expected: 400, kind: "validation" }],
   [
+    "POST /api/organization/audition-settings/dismiss-migration-review",
+    { expected: 400, kind: "validation" },
+  ],
+  [
     "PUT /api/organization/members/:membershipId/box-office-access",
     { expected: 400, kind: "validation" },
   ],

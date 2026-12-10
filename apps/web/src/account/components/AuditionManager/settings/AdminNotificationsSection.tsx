@@ -1,45 +1,101 @@
-import type { AuditionMigrationReview } from "@choir/contracts";
-import { AppLink } from "../../AuthenticatedShell/navigation";
+import type { AuditionMigrationReview, OrganizationAuditionSettings } from "@choir/contracts";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
+import { AuthApiError, dismissAuditionMigrationReview, queryKeys } from "../../../../api";
 
 export function AdminNotificationsSection({
   migrationReviews = [],
 }: {
   readonly migrationReviews?: readonly AuditionMigrationReview[];
 }) {
+  const queryClient = useQueryClient();
+  const heading = useRef<HTMLLegendElement>(null);
+  const activeButton = useRef<HTMLButtonElement>(null);
+  const dismiss = useMutation({
+    mutationFn: dismissAuditionMigrationReview,
+    onSuccess: async (_result, reviewId) => {
+      const queryKey = queryKeys.organization.auditionSettings;
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      if (document.activeElement === activeButton.current) heading.current?.focus();
+      queryClient.setQueryData<OrganizationAuditionSettings>(
+        queryKey,
+        (current) =>
+          current && {
+            ...current,
+            migrationReviews: current.migrationReviews.filter(({ id }) => id !== reviewId),
+          },
+      );
+    },
+  });
+
   return (
     <fieldset className="surface-card organization-settings-panel form-stack">
-      <legend>Audition notifications</legend>
+      <legend ref={heading} tabIndex={-1}>
+        Audition notifications
+      </legend>
       <p className="field-help">
-        Audition inquiry notifications are sent to roster members who have “Audition notices”
-        enabled in their Profile settings. Configure recipients on the{" "}
-        <AppLink
-          href="/admin/roster"
-          onNavigate={(href) => {
-            window.location.assign(href);
-          }}
-        >
+        To receive new inquiry alerts, an active profile needs a contact email and “Audition
+        notices” enabled under{" "}
+        <a className="text-link underline" href="/admin/roster">
           Roster
-        </AppLink>{" "}
-        page.
+        </a>{" "}
+        → Email &amp; notifications.
       </p>
       {migrationReviews.length > 0 ? (
-        <div className="notice notice--warning form-stack" role="status">
+        <div className="notice notice--warning form-stack">
           <p>
-            <strong>Review migrated notification recipients:</strong> The following email addresses
-            from previous settings could not be matched automatically to a single roster profile.
-            Please review the roster to enable audition notices for these individuals:
+            <strong>Review migrated notification recipients</strong>
+          </p>
+          <p>
+            Check the address in <a href="/admin/contacts">Contacts</a> and link it to the correct
+            roster profile. This warning clears when that profile can receive notices at the listed
+            address. If you no longer use the address, or set up notices at a different address,
+            dismiss its warning here.
           </p>
           <ul className="account-list">
             {migrationReviews.map((review) => (
-              <li className="flex items-center justify-between gap-2" key={review.email}>
-                <span>{review.email}</span>
-                <span className="status-pill status-pill--warning">
-                  {review.reason === "ambiguous" ? "Multiple profiles match" : "No profile match"}
-                </span>
+              <li className="flex flex-wrap items-center justify-between gap-2" key={review.email}>
+                <div className="min-w-0 [overflow-wrap:anywhere]">
+                  <div>{review.email}</div>
+                  <small>
+                    {review.reason === "ambiguous"
+                      ? "Multiple matches at migration"
+                      : "No match at migration"}
+                  </small>
+                </div>
+                {review.id ? (
+                  <button
+                    className="button button--secondary button--small"
+                    type="button"
+                    aria-label={`Dismiss warning for ${review.email}`}
+                    aria-disabled={dismiss.isPending || undefined}
+                    onClick={(event) => {
+                      if (dismiss.isPending || !review.id) return;
+                      activeButton.current = event.currentTarget;
+                      dismiss.mutate(review.id);
+                    }}
+                  >
+                    {dismiss.isPending && dismiss.variables === review.id
+                      ? "Dismissing…"
+                      : "Dismiss warning"}
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>
         </div>
+      ) : null}
+      {dismiss.isError ? (
+        <p className="notice notice--error" role="alert">
+          {dismiss.error instanceof AuthApiError
+            ? dismiss.error.message
+            : "The warning could not be dismissed. Try again."}
+        </p>
+      ) : null}
+      {dismiss.isSuccess ? (
+        <p className="field-help" role="status">
+          Migration warning dismissed.
+        </p>
       ) : null}
     </fieldset>
   );

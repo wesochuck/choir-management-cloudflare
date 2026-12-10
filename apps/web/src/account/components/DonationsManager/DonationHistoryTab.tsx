@@ -328,14 +328,19 @@ function thankYouFilterFromValue(value: string): ThankYouFilter | null {
 
 function emptyDonationsMessage(
   totalCount: number,
-  matchingCount: number,
+  matchingDonations: readonly DonationRecord[],
   filteredCount: number,
 ): string {
   if (totalCount === 0) return "No donations recorded yet.";
-  if (matchingCount > 0 && filteredCount === 0) {
+  if (matchingDonations.length === 0 || filteredCount > 0)
+    return "No donations match these filters.";
+  if (matchingDonations.every(({ status }) => status === "refunded")) {
     return "All donations matching these filters are refunded.";
   }
-  return "No donations match these filters.";
+  if (matchingDonations.every(({ status }) => status === "expired")) {
+    return "All matching checkouts expired. Select Show expired to see them.";
+  }
+  return "Matching donations are hidden. Select Show refunded or Show expired to see them.";
 }
 
 export function DonationHistoryTab({
@@ -381,6 +386,7 @@ export function DonationHistoryTab({
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [showRefunded, setShowRefunded] = useState(false);
+  const [showExpired, setShowExpired] = useState(false);
   const [thankYouFilter, setThankYouFilter] = useState<ThankYouFilter>("all");
   const [paymentSourceFilter, setPaymentSourceFilter] = useState<"all" | "online" | "manual">(
     "all",
@@ -428,10 +434,11 @@ export function DonationHistoryTab({
   ]);
   const filteredDonations = useMemo(
     () =>
-      showRefunded
-        ? matchingDonations
-        : matchingDonations.filter((donation) => donation.status !== "refunded"),
-    [matchingDonations, showRefunded],
+      matchingDonations.filter(
+        ({ status }) =>
+          (showRefunded || status !== "refunded") && (showExpired || status !== "expired"),
+      ),
+    [matchingDonations, showExpired, showRefunded],
   );
   const eligiblePendingEmailDonations = useMemo(
     () =>
@@ -791,21 +798,33 @@ export function DonationHistoryTab({
             </select>
           </label>
         </div>
-        <label className="checkbox-row">
-          <input
-            checked={showRefunded}
-            onChange={(event) => {
-              setShowRefunded(event.target.checked);
-            }}
-            type="checkbox"
-          />
-          Show refunded
-        </label>
+        <div className="flex flex-wrap gap-x-md gap-y-xs">
+          <label className="checkbox-row">
+            <input
+              checked={showRefunded}
+              onChange={(event) => {
+                setShowRefunded(event.target.checked);
+              }}
+              type="checkbox"
+            />
+            Show refunded
+          </label>
+          <label className="checkbox-row">
+            <input
+              checked={showExpired}
+              onChange={(event) => {
+                setShowExpired(event.target.checked);
+              }}
+              type="checkbox"
+            />
+            Show expired
+          </label>
+        </div>
         <DataTable
           columns={donationColumns}
           emptyMessage={emptyDonationsMessage(
             donations.length,
-            matchingDonations.length,
+            matchingDonations,
             filteredDonations.length,
           )}
           initialSort={{ columnId: "date", direction: "desc" }}

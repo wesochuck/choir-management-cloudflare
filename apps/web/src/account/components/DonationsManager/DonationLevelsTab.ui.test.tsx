@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import { describe, expect, it, vi } from "vitest";
@@ -7,7 +7,7 @@ import { DonationLevelDialog } from "./DonationLevelDialog";
 import { DonationLevelsTab } from "./DonationLevelsTab";
 
 describe("DonationLevelsTab and DonationLevelDialog", () => {
-  it("renders donation levels table with Program ad column and ad badges", () => {
+  it("groups program ads and year-round giving when there is no current publication", () => {
     const editLevel = vi.fn();
     const deleteLevel = vi.fn();
     const newLevel = vi.fn();
@@ -18,6 +18,7 @@ describe("DonationLevelsTab and DonationLevelDialog", () => {
         deleteLevel={deleteLevel}
         editLevel={editLevel}
         newLevel={newLevel}
+        onViewPublication={vi.fn()}
         settingsState={{
           settings: {
             buttonText: "Donate",
@@ -47,9 +48,17 @@ describe("DonationLevelsTab and DonationLevelDialog", () => {
       />,
     );
 
-    expect(screen.getByRole("columnheader", { name: "Program ad" })).toBeInTheDocument();
-    expect(screen.getByText("Includes ad")).toBeInTheDocument();
-    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "No current publication" })).toBeInTheDocument();
+    expect(screen.getByText(/Program ad levels are hidden on Donate/)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Program ad levels" })).getByText(
+        "Corporate Sponsor",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Year-round giving" })).getByText("Friend"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Custom amount")).toBeInTheDocument();
   });
 
   it("toggles Includes a program advertisement and shows artwork instructions in DonationLevelDialog", async () => {
@@ -128,6 +137,7 @@ describe("DonationLevelsTab and DonationLevelDialog", () => {
         deleteLevel={deleteLevel}
         editLevel={editLevel}
         newLevel={newLevel}
+        onViewPublication={vi.fn()}
         settingsState={{
           settings: {
             buttonText: "Donate",

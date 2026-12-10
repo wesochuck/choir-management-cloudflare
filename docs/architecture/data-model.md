@@ -199,7 +199,10 @@ queries filter out expired records immediately.
 
 Audition recipient configuration migrates from manual settings email addresses and administrator
 flags to an explicit roster Profile flag `receive_audition_notifications`. Unresolved or ambiguous
-destinations at cutover are preserved in `audition_migration_reviews` for administrator review.
+destinations at cutover are preserved in `audition_migration_reviews` for administrator review. The
+settings view shows undismissed reviews until the listed address is the primary Contact email for a
+Profile eligible for audition notices. An administrator dismissal records `dismissed_at` and an
+audit event in the same transaction and leaves the historical review and recipient settings intact.
 Organization metadata tracks `inbox_start_at` and `audition_cutover_completed_at` to prevent
 historical replay and ensure idempotent migration.
 

@@ -64,6 +64,8 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
         heading: "Sending Campaigns & Personalized Magic Links",
         body: [
           "Compose Email and SMS announcements targeted to roster segments, event RSVPs, or Contact Lists. Embed Personalized Magic Links so {performers} can RSVP, vote in an Engagement Poll, or open practice tracks in one tap.",
+          "While composing an email, format your message with the controls above **Message**. To add a link, select the words you want to link, choose **Link**, enter the website address, and choose **Apply link**. Place the cursor inside an existing link and choose **Link** to edit or remove it.",
+          "Choose **Show Markdown** to edit the formatting syntax, or **Visual editor** to return to formatted editing. Use **Insert placeholder** for personalized content and check the **Message preview** before sending. SMS messages use a plain-text field.",
         ],
         actionLinks: [
           {
@@ -72,7 +74,7 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
           },
           {
             label: "Compose Communication",
-            target: { kind: "feature", featureId: "communications", query: "action=compose" },
+            target: { kind: "feature", featureId: "communications", query: "tab=compose" },
           },
           { label: "Open Polls Dashboard", target: { kind: "feature", featureId: "polls" } },
         ],
@@ -162,6 +164,8 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
         body: [
           "To configure nonprofit tax acknowledgment wording (optional legal name, Tax ID / EIN, and 501(c)(3) statement), open **Donations → Page settings**, enable **Include nonprofit tax-deductible acknowledgment in thank-you emails**, enter your organization's details, and save. You can customize the reusable **Donation Thank-You** email template in **Communications → Templates** (separate from the automatic **Donation Payment Receipt** sent immediately after online payment).",
           "From **Donations → Donation History**, select **Send email** on any paid donation with a donor email address to preview the email, optionally add a personal note or customize the full subject and message, and queue delivery. Select **Email pending** to batch-send thank-you emails to all filtered pending paid donations with an email address on file.",
+          "In **Donations → Donor levels**, see which publication is accepting ads and when artwork is due. Select **View publication** to open publication setup in **Page settings**. Program ad levels are offered only during the artwork window. Year-round levels and custom gifts stay available.",
+          "In the **Donations register**, select **Show expired** to view checkouts that expired before payment. **Export CSV** includes those records even when the register hides them.",
           "When recording an offline check, cash, or bank transfer gift in **Record donation**, enter the donor's email address and select **Send a thank-you email now** to queue the thank-you immediately. For donors without an email address or when you send a physical card, use **Mark sent** to track manual acknowledgments.",
           "Delivery status appears directly in the **Thank-you** column (**Email queued**, **Emailed**, **Delivered**, or an error badge if a delivery fails, bounces, or is suppressed). Use **Retry email** or **Resend** if you need to email again, or **Mark manual** / **Undo** to adjust the record.",
         ],

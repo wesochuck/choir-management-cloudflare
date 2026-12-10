@@ -1,13 +1,18 @@
+import { Suspense } from "react";
+import { lazyWithRetry } from "../../../offline/chunkRecovery";
 import { CommunicationOverview } from "./CommunicationOverview";
 import { OrganizationTimezoneBoundary } from "../OrganizationTimezoneStatus";
 import { CommunicationReviewDialog } from "./CommunicationReviewDialog";
 import { CommunicationTestDialog } from "./CommunicationTestDialog";
 import { SaveAsTemplateDialog } from "./SaveAsTemplateDialog";
-import { MessageComposer } from "./MessageComposer";
 import { MessagesPanel } from "./MessagesPanel";
 import { TemplatesPanel } from "./TemplatesPanel";
 import { CommunicationSettingsPanel } from "./CommunicationSettingsPanel";
 import type { CommunicationCenterControllerModel, CommunicationSection } from "./types";
+
+const MessageComposer = lazyWithRetry(() =>
+  import("./MessageComposer").then((module) => ({ default: module.MessageComposer })),
+);
 
 function deliveryModeLabel(environment: string, externalEffectsMode: string): string {
   if (environment === "production") return "Live";
@@ -228,39 +233,41 @@ export function CommunicationCenterView({
                     {successNotice}
                   </p>
                 ) : null}
-                <MessageComposer
-                  audience={audience}
-                  audienceOptions={audienceOptions}
-                  busy={busy}
-                  channel={channel}
-                  contactLists={contactLists}
-                  contentMarkdown={contentMarkdown}
-                  contextIssues={contextIssues}
-                  eventPromotion={eventPromotion}
-                  events={events}
-                  nowMs={nowMs}
-                  onChannelChange={setChannel}
-                  onContentChange={setContentMarkdown}
-                  onOpenReview={() => void openReviewAndSend()}
-                  onOpenSaveTemplate={openSaveAsTemplate}
-                  onOpenTestEmail={openTestEmail}
-                  onSendTestEmail={sendTestEmail}
-                  testEmailError={error}
-                  onRemoveConflictingPlaceholder={removeConflictingPlaceholder}
-                  onSaveDraft={() => void saveDraft()}
-                  onSubjectChange={setSubject}
-                  onToggleRecipientsExpanded={setRecipientsExpanded}
-                  onUpdateAudience={updateAudience}
-                  reachState={reachState}
-                  recipientsExpanded={recipientsExpanded}
-                  rosterConfiguration={rosterConfiguration}
-                  selectedEvent={selectedEvent}
-                  subject={subject}
-                  timezone={timezone}
-                  branding={branding}
-                  templates={templates}
-                  venues={venues}
-                />
+                <Suspense fallback={<p role="status">Loading message editor…</p>}>
+                  <MessageComposer
+                    audience={audience}
+                    audienceOptions={audienceOptions}
+                    busy={busy}
+                    channel={channel}
+                    contactLists={contactLists}
+                    contentMarkdown={contentMarkdown}
+                    contextIssues={contextIssues}
+                    eventPromotion={eventPromotion}
+                    events={events}
+                    nowMs={nowMs}
+                    onChannelChange={setChannel}
+                    onContentChange={setContentMarkdown}
+                    onOpenReview={() => void openReviewAndSend()}
+                    onOpenSaveTemplate={openSaveAsTemplate}
+                    onOpenTestEmail={openTestEmail}
+                    onSendTestEmail={sendTestEmail}
+                    testEmailError={error}
+                    onRemoveConflictingPlaceholder={removeConflictingPlaceholder}
+                    onSaveDraft={() => void saveDraft()}
+                    onSubjectChange={setSubject}
+                    onToggleRecipientsExpanded={setRecipientsExpanded}
+                    onUpdateAudience={updateAudience}
+                    reachState={reachState}
+                    recipientsExpanded={recipientsExpanded}
+                    rosterConfiguration={rosterConfiguration}
+                    selectedEvent={selectedEvent}
+                    subject={subject}
+                    timezone={timezone}
+                    branding={branding}
+                    templates={templates}
+                    venues={venues}
+                  />
+                </Suspense>
               </div>
             ) : (
               <MessagesPanel

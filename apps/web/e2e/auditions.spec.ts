@@ -387,6 +387,10 @@ test("admin manages auditions: list, edit, and save", async ({ page }, testInfo)
     updatedAt: "2026-07-24T19:00:00.000Z",
   };
   let savedSettingsBody: Record<string, unknown> | null = null;
+  const reviewId = "f645a890-07f7-4ff8-a2bb-91dcccba816a";
+  const oldAddress = "old-recipient@example.test";
+  let dismissalAttempts = 0;
+  let warningDismissed = false;
 
   await page.route("**/api/health", async (route) => {
     await route.fulfill({
@@ -502,6 +506,9 @@ test("admin manages auditions: list, edit, and save", async ({ page }, testInfo)
         confirmationMessage: "We will be in touch.",
         defaultPerformanceId: null,
         enabled: true,
+        migrationReviews: warningDismissed
+          ? []
+          : [{ id: reviewId, email: oldAddress, reason: "unmatched" }],
         mode: "open_inquiry",
         rehearsalNotes: "",
         rehearsalSchedule: [],
@@ -514,6 +521,28 @@ test("admin manages auditions: list, edit, and save", async ({ page }, testInfo)
       status: 200,
     });
   });
+  await page.route(
+    "**/api/organization/audition-settings/dismiss-migration-review",
+    async (route) => {
+      expect(route.request().method()).toBe("POST");
+      expect(route.request().postDataJSON()).toEqual({ reviewId });
+      dismissalAttempts += 1;
+      if (dismissalAttempts === 1) {
+        await fulfillJson(
+          route,
+          {
+            code: "service_unavailable",
+            message: "The audition migration warning could not be dismissed. Try again.",
+            requestId,
+          },
+          503,
+        );
+        return;
+      }
+      warningDismissed = true;
+      await route.fulfill({ status: 204 });
+    },
+  );
   await page.route("**/api/organization/venues", async (route) => {
     if (route.request().method() === "POST") {
       await route.fulfill({
@@ -664,6 +693,24 @@ test("admin manages auditions: list, edit, and save", async ({ page }, testInfo)
   await page.getByLabel("Start Date / First Rehearsal Date").fill("2026-09-08");
   await page.getByRole("button", { name: "Add regular rehearsal day" }).click({ force: true });
   const saveBar = page.locator(".floating-save-bar");
+  await expect(saveBar).toBeVisible();
+  const notifications = page.getByRole("group", { name: "Audition notifications" });
+  await expect(notifications.getByRole("link", { name: "Contacts" })).toHaveAttribute(
+    "href",
+    "/admin/contacts",
+  );
+  await expect(notifications.getByRole("link", { name: "Roster" })).toHaveAttribute(
+    "href",
+    "/admin/roster",
+  );
+  const dismiss = notifications.getByRole("button", { name: `Dismiss warning for ${oldAddress}` });
+  await dismiss.focus();
+  await dismiss.press("Enter");
+  await expect(notifications.getByRole("alert")).toContainText("could not be dismissed");
+  await dismiss.press("Enter");
+  await expect(notifications.getByRole("status")).toHaveText("Migration warning dismissed.");
+  await expect(dismiss).toHaveCount(0);
+  await expect(page.getByLabel("Start Date / First Rehearsal Date")).toHaveValue("2026-09-08");
   await expect(saveBar).toBeVisible();
   const saveButton = saveBar.getByRole("button", { name: "Save changes" });
   await saveButton.focus();

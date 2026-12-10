@@ -175,6 +175,7 @@ describe("Upcoming performances placeholder in MessageComposer", () => {
     const personalize = screen.getByRole("region", { name: "Personalize message" });
     await user.click(within(personalize).getByRole("button", { name: /Upcoming performances/i }));
 
+    await user.click(screen.getByRole("button", { name: "Show Markdown" }));
     expect(screen.getByRole("textbox", { name: "Message body" })).toHaveValue(
       "{{UPCOMING_PERFORMANCES}} ",
     );

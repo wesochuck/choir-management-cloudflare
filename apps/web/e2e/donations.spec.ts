@@ -1,5 +1,6 @@
 import { donationPublicationMutationSchema } from "@choir/contracts";
 import { expect, test } from "@playwright/test";
+import { futureDateString } from "@choir/testkit";
 import { publicDonationProjection } from "./support/donationFixtures";
 import { mockHealth } from "./support/testWorld";
 
@@ -357,6 +358,65 @@ test("filters donations by thank-you status and payment source", async ({ page }
   await expect(visibleRegister.getByText("Marcus Meadows")).toBeVisible();
 });
 
+test("loads the shared Markdown toolbar and document picker when Donations opens directly", async ({
+  page,
+}) => {
+  const downloadPath = "/documents/mail-in-donation.pdf";
+  await page.route("**/api/organization/website/documents", (route) =>
+    route.fulfill({
+      json: {
+        documents: [
+          {
+            id: "22222222-2222-4222-8222-222222222222",
+            fileId: "33333333-3333-4333-8333-333333333333",
+            title: "Mail-in donation form",
+            downloadPath,
+            fileName: "mail-in-donation.pdf",
+            slug: "mail-in-donation",
+            sizeBytes: 2048,
+            contentType: "application/pdf",
+            sortOrder: 0,
+            createdAt: "2026-07-21T20:00:00Z",
+            updatedAt: "2026-07-21T20:00:00Z",
+          },
+        ],
+        requestId,
+      },
+    }),
+  );
+  await page.goto("/admin/donations");
+  await page.getByRole("tab", { name: "Page settings", exact: true }).click();
+  const settings = page.getByRole("tabpanel", { name: "Page settings" });
+  const toolbar = settings.getByRole("toolbar", { name: "Text formatting" });
+  await expect(toolbar).toHaveCSS("display", "flex");
+  await expect(toolbar).toHaveCSS("flex-wrap", "wrap");
+  const heading = toolbar.getByRole("button", { name: "Heading 2" });
+  await expect(heading).toHaveCSS("border-top-width", "1px");
+  await expect(toolbar.getByRole("button", { name: "Italic text" })).toHaveCSS(
+    "font-style",
+    "italic",
+  );
+
+  const description = settings.getByRole("textbox", { name: "Portal description" });
+  await description.fill("Support our music");
+  await heading.focus();
+  await heading.press("Enter");
+  await expect(description).toHaveValue("## Support our music");
+  await description.fill("## Support our music\n");
+  await description.evaluate((input: HTMLTextAreaElement) => {
+    input.setSelectionRange(input.value.length, input.value.length);
+  });
+
+  await toolbar.getByRole("button", { name: "Insert document" }).click();
+  const picker = page.getByRole("dialog", { name: "Insert document" });
+  const documentButton = picker.getByRole("button", { name: /Mail-in donation form/ });
+  await expect(picker.getByRole("list")).toHaveCSS("display", "grid");
+  await documentButton.click();
+  await expect(description).toHaveValue(
+    `## Support our music\n[Mail-in donation form](${downloadPath}){target="_self"}`,
+  );
+});
+
 test("keeps the populated donations register inside the viewport", async ({ page }) => {
   await page.setViewportSize({ width: 951, height: 862 });
   await page.goto("/admin/donations");
@@ -396,9 +456,27 @@ test("keeps the populated donations register inside the viewport", async ({ page
     .toBeGreaterThan(0);
 });
 
-test("hides refunded donations by default without changing summary totals or the full CSV", async ({
-  page,
-}) => {
+test("hides refunded and expired donations by default and keeps the full CSV", async ({ page }) => {
+  const expiredDonation = {
+    ...donation({
+      buyerEmail: "expired@example.test",
+      buyerName: "Expired Checkout Donor",
+      id: "ffffffff-ffff-4fff-8fff-fffffffffffe",
+      paymentMethod: "stripe",
+      paymentReference: "Ticket checkout",
+      thankYouSentAt: null,
+    }),
+    status: "expired",
+    expiredAt: "2026-07-21T20:30:00.000Z",
+  };
+  const pendingDonation = {
+    ...expiredDonation,
+    buyerEmail: "pending@example.test",
+    buyerName: "Pending Checkout Donor",
+    id: "ffffffff-ffff-4fff-8fff-fffffffffffd",
+    status: "pending",
+    expiredAt: null,
+  };
   await page.route("**/api/organization/donations", async (route) => {
     if (route.request().method() !== "GET") {
       await route.fallback();
@@ -406,7 +484,13 @@ test("hides refunded donations by default without changing summary totals or the
     }
     await route.fulfill({
       body: JSON.stringify({
-        donations: [...listedDonations, refundedRegisterDonation, refundRequestedRegisterDonation],
+        donations: [
+          ...listedDonations,
+          refundedRegisterDonation,
+          refundRequestedRegisterDonation,
+          expiredDonation,
+          pendingDonation,
+        ],
         requestId,
       }),
       contentType: "application/json",
@@ -418,8 +502,12 @@ test("hides refunded donations by default without changing summary totals or the
   const historyPanel = page.getByRole("tabpanel", { name: /history/i });
   const visibleRegister = historyPanel.locator(".data-table:visible, .data-table-cards:visible");
   const refundedToggle = historyPanel.getByRole("checkbox", { name: "Show refunded" });
+  const expiredToggle = historyPanel.getByRole("checkbox", { name: "Show expired" });
   await expect(refundedToggle).not.toBeChecked();
+  await expect(expiredToggle).not.toBeChecked();
   await expect(visibleRegister.getByText("Refunded Donor")).toHaveCount(0);
+  await expect(visibleRegister.getByText("Expired Checkout Donor")).toHaveCount(0);
+  await expect(visibleRegister.getByText("Pending Checkout Donor")).toBeVisible();
   await expect(visibleRegister.getByText("Refund Requested Donor")).toBeVisible();
   await expect(visibleRegister.getByText("Refund requested", { exact: true })).toBeVisible();
 
@@ -430,9 +518,24 @@ test("hides refunded donations by default without changing summary totals or the
   expect(exportHref).not.toBeNull();
   const exportPayload = decodeURIComponent(exportHref?.split(",", 2)[1] ?? "");
   expect(exportPayload).toContain("Refunded Donor");
+  expect(exportPayload).toContain("Expired Checkout Donor");
 
   await refundedToggle.check();
   await expect(visibleRegister.getByText("Refunded Donor")).toBeVisible();
+  await expect(visibleRegister.getByText("Expired Checkout Donor")).toHaveCount(0);
+  await refundedToggle.uncheck();
+
+  const search = historyPanel.getByRole("searchbox", { name: "Search" });
+  await search.fill("Expired Checkout");
+  await expect(
+    historyPanel.getByText("All matching checkouts expired. Select Show expired to see them."),
+  ).toBeVisible();
+  await expiredToggle.focus();
+  await expiredToggle.press("Space");
+  await expect(expiredToggle).toBeChecked();
+  await expect(visibleRegister.getByText("Expired Checkout Donor")).toBeVisible();
+  await search.clear();
+  await expect(visibleRegister.getByText("Refunded Donor")).toHaveCount(0);
   await expect(summaryCount.locator("strong")).toHaveText("3");
   await expect(exportLink).toHaveAttribute("href", exportHref ?? "");
 
@@ -1261,4 +1364,68 @@ test("reviews late gifts for a later publication and configures the next publica
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
+});
+
+test("shows the ad window on Donor levels and jumps to publication setup", async ({
+  page,
+}, testInfo) => {
+  const publication = {
+    id: requestId,
+    name: "Spring Program",
+    recognitionDate: null,
+    artworkDate: futureDateString({ days: 30 }),
+    timezone: "America/New_York",
+    revision: 1,
+  };
+  await page.route("**/api/organization/donation-settings", (route) =>
+    route.fulfill({
+      json: {
+        buttonText: "Give now",
+        description: "Support our choir.",
+        requestId,
+        publication,
+        levels: [
+          {
+            id: "half-page",
+            label: "Half Page Ad",
+            amountCents: 5000,
+            benefit: "Half-page ad",
+            includesProgramAd: true,
+          },
+          {
+            id: "friend",
+            label: "Friend",
+            amountCents: 2500,
+            benefit: "",
+            includesProgramAd: false,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/organization/donation-publications*", (route) =>
+    route.fulfill({
+      json: { publications: [publication], current: publication, nextCursor: null },
+    }),
+  );
+  await page.goto("/admin/donations");
+  await page.getByRole("tab", { name: "Donor levels" }).click();
+  const panel = page.getByRole("tabpanel", { name: "Donor levels" });
+  await expect(panel.getByText("Accepting ads")).toBeVisible();
+  await expect(panel.getByText(/^Artwork due /)).toBeVisible();
+  await expect(
+    panel.getByRole("region", { name: "Program ad levels" }).getByText("Half Page Ad"),
+  ).toBeVisible();
+  await expect(
+    panel.getByRole("region", { name: "Year-round giving" }).getByText("Friend"),
+  ).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("donor-levels.png") });
+  await panel.getByRole("button", { name: "View publication" }).press("Enter");
+  await expect(page.getByRole("tab", { name: "Page settings" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  const section = page.getByRole("region", { name: "Publication settings", exact: true });
+  await expect(section).toBeFocused();
+  await expect(section.getByLabel("Publication name")).toHaveValue("Spring Program");
 });

@@ -112,6 +112,24 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
           { label: "Review Auditions", target: { kind: "feature", featureId: "auditions" } },
         ],
       },
+      {
+        id: "audition-notification-warnings",
+        heading: "Resolve migrated audition notification recipients",
+        body: [
+          "In **Auditions & Inquiries → Settings → Audition notifications**, look for **Review migrated notification recipients**. An Organization Owner or Administrator can resolve each listed address.",
+          "Search for the address in **Contacts**. If the contact belongs to the intended recipient, open it, choose **Edit contact**, set **Linked Organization Profile**, and select **Save changes**. If there is no existing contact, enter the address in **Contact email** on the recipient's roster profile.",
+          "Open the active profile in **Roster → Email & notifications**. Enable **Audition notices**, verify **Do not email** is off, and choose **Save Profile**. Return to Audition settings to confirm the warning clears when the listed address is eligible for delivery.",
+          "If the address is obsolete or you configured notices at a different email, select **Dismiss warning** next to it. This saves immediately and leaves recipient preferences intact.",
+        ],
+        actionLinks: [
+          {
+            label: "Open Auditions & Inquiries",
+            target: { kind: "feature", featureId: "auditions" },
+          },
+          { label: "Open Contacts", target: { kind: "feature", featureId: "contacts" } },
+          { label: "Open Roster", target: { kind: "feature", featureId: "roster" } },
+        ],
+      },
     ],
   },
   {

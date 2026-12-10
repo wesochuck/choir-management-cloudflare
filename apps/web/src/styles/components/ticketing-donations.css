@@ -596,6 +596,17 @@
     display: flex;
     justify-content: flex-start;
   }
+  @media (max-width: 40rem) {
+    .data-table.donation-level-table {
+      display: table;
+      min-width: 0;
+    }
+
+    .donation-level-table td:last-child .table-actions {
+      flex-wrap: wrap;
+    }
+  }
+
   @media (max-width: 48rem) {
     .donation-levels-heading {
       align-items: end;

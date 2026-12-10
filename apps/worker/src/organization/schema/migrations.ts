@@ -2803,6 +2803,10 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
        WHERE status='failed'`,
     ],
   },
+  {
+    version: 163,
+    statements: ["ALTER TABLE audition_migration_reviews ADD COLUMN dismissed_at TEXT"],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

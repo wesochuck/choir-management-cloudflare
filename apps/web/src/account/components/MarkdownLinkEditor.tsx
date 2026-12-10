@@ -3,19 +3,67 @@ import { Dialog, DialogClose } from "@choir/ui";
 import { useEffect, useId, useState } from "react";
 
 import { listOrganizationPublicDocuments } from "../../api";
-import { normalizeEditorLinkUrl, type markdownLinkSelection } from "../../shared/markdownLinks";
+import {
+  normalizeCommunicationLinkUrl,
+  normalizeEditorLinkUrl,
+  type markdownLinkSelection,
+} from "../../shared/markdownLinks";
 
 type LinkSelection = ReturnType<typeof markdownLinkSelection>;
+
+const websiteOptions = {
+  normalize: normalizeEditorLinkUrl,
+  description: "Choose the text, destination, and how the link opens.",
+  error: "Enter link text and a valid website address, email link, page path, or page anchor.",
+  placeholder: "https://example.org or /history",
+};
+const communicationOptions = {
+  normalize: normalizeCommunicationLinkUrl,
+  description: "Enter the text and website address for the link.",
+  error: "Enter link text and a valid website address.",
+  placeholder: "https://example.org",
+};
+
+function linkFieldFeedback(id: string, error: string | null, valid: boolean) {
+  return {
+    "aria-describedby": error ? `${id}-error` : undefined,
+    "aria-invalid": Boolean(error) && !valid,
+  };
+}
+
+function useHostedDocuments(
+  enabled: boolean,
+  initial: readonly PublicWebsiteDocument[] | undefined,
+) {
+  const [fetched, setFetched] = useState<readonly PublicWebsiteDocument[]>([]);
+  useEffect(() => {
+    if (!enabled || initial) return;
+    let active = true;
+    void listOrganizationPublicDocuments()
+      .then((docs) => {
+        if (active) setFetched(docs);
+      })
+      .catch(() => {
+        // Hosted documents are optional in this dialog.
+      });
+    return () => {
+      active = false;
+    };
+  }, [enabled, initial]);
+  return initial ?? fetched;
+}
 
 export function MarkdownLinkEditor({
   selection,
   hostedDocuments: initialHostedDocuments,
+  forCommunication = false,
   onApply,
   onRemove,
   onClose,
 }: {
   readonly selection: LinkSelection;
   readonly hostedDocuments?: readonly PublicWebsiteDocument[] | undefined;
+  readonly forCommunication?: boolean;
   readonly onApply: (text: string, url: string, newTab: boolean) => void;
   readonly onRemove: (text: string) => void;
   readonly onClose: () => void;
@@ -25,33 +73,13 @@ export function MarkdownLinkEditor({
   const [url, setUrl] = useState(selection.url);
   const [newTab, setNewTab] = useState(selection.newTab);
   const [error, setError] = useState<string | null>(null);
-  const [fetchedDocuments, setFetchedDocuments] = useState<readonly PublicWebsiteDocument[]>([]);
-  const hostedDocuments = initialHostedDocuments ?? fetchedDocuments;
-
-  useEffect(() => {
-    if (initialHostedDocuments) {
-      return;
-    }
-    let active = true;
-    void listOrganizationPublicDocuments()
-      .then((docs) => {
-        if (active) setFetchedDocuments(docs);
-      })
-      .catch(() => {
-        // Gracefully ignore if not authenticated or not supported in current context
-      });
-    return () => {
-      active = false;
-    };
-  }, [initialHostedDocuments]);
-
-  const destination = normalizeEditorLinkUrl(url);
+  const hostedDocuments = useHostedDocuments(!forCommunication, initialHostedDocuments);
+  const options = forCommunication ? communicationOptions : websiteOptions;
+  const destination = options.normalize(url);
 
   function apply() {
     if (!text.trim() || !destination) {
-      setError(
-        "Enter link text and a valid website address, email link, page path, or page anchor.",
-      );
+      setError(options.error);
       return;
     }
     onApply(text.trim(), destination, newTab);
@@ -62,7 +90,7 @@ export function MarkdownLinkEditor({
   return (
     <Dialog
       className="markdown-link-dialog"
-      description="Choose the text, destination, and how the link opens."
+      description={options.description}
       dirty={text !== selection.text || url !== selection.url || newTab !== selection.newTab}
       footer={
         <>
@@ -130,8 +158,7 @@ export function MarkdownLinkEditor({
         <label className="field" htmlFor={`${id}-text`}>
           Link text
           <input
-            aria-describedby={error ? `${id}-error` : undefined}
-            aria-invalid={Boolean(error) && !text.trim()}
+            {...linkFieldFeedback(id, error, Boolean(text.trim()))}
             id={`${id}-text`}
             maxLength={1000}
             onChange={(event) => {
@@ -145,8 +172,8 @@ export function MarkdownLinkEditor({
         <label className="field" htmlFor={`${id}-url`}>
           Link address
           <input
-            aria-describedby={error ? `${id}-error` : undefined}
-            aria-invalid={Boolean(error) && !destination}
+            {...linkFieldFeedback(id, error, destination !== null)}
+            autoFocus={forCommunication && Boolean(selection.text)}
             id={`${id}-url`}
             maxLength={2048}
             onChange={(event) => {
@@ -159,21 +186,23 @@ export function MarkdownLinkEditor({
                 apply();
               }
             }}
-            placeholder="https://example.org or /history"
+            placeholder={options.placeholder}
             value={url}
           />
         </label>
 
-        <label className="checkbox-row">
-          <input
-            checked={newTab}
-            onChange={(event) => {
-              setNewTab(event.target.checked);
-            }}
-            type="checkbox"
-          />
-          Open in new tab
-        </label>
+        {!forCommunication ? (
+          <label className="checkbox-row">
+            <input
+              checked={newTab}
+              onChange={(event) => {
+                setNewTab(event.target.checked);
+              }}
+              type="checkbox"
+            />
+            Open in new tab
+          </label>
+        ) : null}
 
         {destination ? (
           <p className="field-help">

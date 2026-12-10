@@ -394,4 +394,59 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       );
     }
   });
+
+  router.post("/api/organization/audition-settings/dismiss-migration-review", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    const requestId = context.get("requestId");
+    if (!authorization.ok) {
+      return context.json({ ...authorization, requestId }, authorization.status);
+    }
+
+    const body = z
+      .object({ reviewId: z.uuid() })
+      .safeParse(await context.req.json<unknown>().catch(() => null));
+    if (!body.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "A valid audition migration warning is required.",
+          requestId,
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+
+    try {
+      const { organizationId, userId } = authorization;
+      const dismissed = await organizationStoreStub(
+        context.env,
+        organizationId,
+      ).dismissAuditionMigrationReview({
+        organizationId,
+        actorUserId: userId,
+        requestId,
+        reviewId: body.data.reviewId,
+      });
+      return dismissed
+        ? context.body(null, 204)
+        : context.json(
+            {
+              code: "audition_migration_review_not_found",
+              message:
+                "This audition migration warning could not be found. Refresh the settings and try again.",
+              requestId,
+            } satisfies ProblemDetails,
+            404,
+          );
+    } catch {
+      return context.json(
+        {
+          code: "service_unavailable",
+          message: "The audition migration warning could not be dismissed. Try again.",
+          requestId,
+        } satisfies ProblemDetails,
+        503,
+      );
+    }
+  });
 }

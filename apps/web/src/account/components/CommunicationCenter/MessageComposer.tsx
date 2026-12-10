@@ -19,13 +19,15 @@ import {
   type RsvpClosedCommunicationWarning,
 } from "@choir/domain";
 import { useConfirmation } from "@choir/ui";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   SAMPLE_COMMUNICATION_RECIPIENT_NAME,
   communicationPreviewValues,
   populateCommunicationPreview,
   renderCommunicationMarkdownPreview,
 } from "../../communicationMarkdown";
+import { CommunicationMessageEditor } from "./CommunicationMessageEditor";
+import { MessagePlaceholderInsertContext } from "./messagePlaceholderInsertContext";
 import { RecipientContextPanel } from "./RecipientContextPanel";
 import type { CommunicationAudienceTarget, CommunicationReachState } from "./types";
 import { eventLabel } from "./utils";
@@ -73,56 +75,6 @@ function handlePlaceholderKeyDown(event: KeyboardEvent<HTMLDetailsElement>): voi
   event.preventDefault();
   event.currentTarget.open = false;
   event.currentTarget.querySelector("summary")?.focus();
-}
-
-function replaceSelection(
-  textarea: HTMLTextAreaElement,
-  value: string,
-  start: number,
-  end: number,
-  replacement: string,
-  onChange: (next: string) => void,
-): void {
-  const next = `${value.slice(0, start)}${replacement}${value.slice(end)}`;
-  onChange(next);
-  requestAnimationFrame(() => {
-    textarea.focus();
-    const cursor = start + replacement.length;
-    textarea.setSelectionRange(cursor, cursor);
-  });
-}
-
-function insertAtSelection(
-  textarea: HTMLTextAreaElement,
-  value: string,
-  replacement: string,
-  onChange: (next: string) => void,
-): void {
-  const start = textarea.selectionStart;
-  const end = textarea.selectionEnd;
-  const selected = value.slice(start, end);
-  replaceSelection(
-    textarea,
-    value,
-    start,
-    end,
-    replacement.replace("$SELECTION", selected || "text"),
-    onChange,
-  );
-}
-
-function insertListItemAtSelection(
-  textarea: HTMLTextAreaElement,
-  value: string,
-  onChange: (next: string) => void,
-): void {
-  const start = textarea.selectionStart;
-  const end = textarea.selectionEnd;
-  const selected = value.slice(start, end);
-  const currentLineStart = value.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
-  const currentLinePrefix = value.slice(currentLineStart, start);
-  const lineBreak = currentLinePrefix.trim().length > 0 ? "\n" : "";
-  replaceSelection(textarea, value, start, end, `${lineBreak}- ${selected || "text"}`, onChange);
 }
 
 function communicationSendDisabled({
@@ -274,7 +226,7 @@ function PersonalizeSection({
   audience,
   events,
   needsEvent,
-  onInsert,
+  onInserted,
   onUpdateAudience,
   placeholderGroups,
   selectedEvent,
@@ -284,7 +236,7 @@ function PersonalizeSection({
   readonly audience: CommunicationAudienceRequest;
   readonly events: readonly OrganizationEvent[];
   readonly needsEvent: boolean;
-  readonly onInsert: (tag: string) => void;
+  readonly onInserted: () => void;
   readonly onUpdateAudience: (
     updater: (current: CommunicationAudienceRequest) => CommunicationAudienceRequest,
   ) => void;
@@ -296,6 +248,7 @@ function PersonalizeSection({
   readonly timezone?: string | null | undefined;
   readonly idPrefix: string;
 }) {
+  const insert = useContext(MessagePlaceholderInsertContext);
   return (
     <section aria-label="Personalize message" className="communication-personalize-section">
       <div className="communication-personalize-section__header">
@@ -311,7 +264,8 @@ function PersonalizeSection({
                 <PlaceholderButton
                   key={placeholder.tag}
                   onInsert={() => {
-                    onInsert(`${placeholder.tag} `);
+                    onInserted();
+                    insert(`${placeholder.tag} `);
                   }}
                   placeholder={placeholder}
                 />
@@ -646,7 +600,6 @@ export function MessageComposer({
   const [isTestOpen, setIsTestOpen] = useState(false);
   const [previewSize, setPreviewSize] = useState<"desktop" | "mobile">("desktop");
   const placeholderPickerRef = useRef<HTMLDetailsElement | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [fallbackNowMs] = useState(() => Date.now());
   const nowMs = nowMsProp ?? fallbackNowMs;
@@ -686,21 +639,6 @@ export function MessageComposer({
     !audience.eventId &&
     !eventPromotion?.eventId &&
     hasEventDependentCommunicationPlaceholders(audience, channel, "standard");
-
-  function insert(replacement: string) {
-    if (!textareaRef.current) return;
-    insertAtSelection(textareaRef.current, contentMarkdown, replacement, onContentChange);
-  }
-
-  function insertPlaceholder(tag: string): void {
-    insert(tag);
-    if (placeholderPickerRef.current) placeholderPickerRef.current.open = false;
-  }
-
-  function insertListItem() {
-    if (!textareaRef.current) return;
-    insertListItemAtSelection(textareaRef.current, contentMarkdown, onContentChange);
-  }
 
   async function handleTemplateSelect(templateId: string) {
     if (!templateId) {
@@ -818,54 +756,12 @@ export function MessageComposer({
             </div>
           ) : null}
 
-          <div className="field">
-            <label htmlFor={`${idPrefix}-body-textarea`}>Message</label>
-            <div aria-label="Formatting tools" className="communication-composer__toolbar">
-              <button
-                onClick={() => {
-                  insert("**$SELECTION**");
-                }}
-                title="Bold"
-                type="button"
-              >
-                <strong>B</strong>
-              </button>
-              <button
-                onClick={() => {
-                  insert("*$SELECTION*");
-                }}
-                title="Italic"
-                type="button"
-              >
-                <em>I</em>
-              </button>
-              <button
-                onClick={() => {
-                  insert("[$SELECTION](https://)");
-                }}
-                title="Link"
-                type="button"
-              >
-                Link
-              </button>
-              <button
-                onClick={() => {
-                  insertListItem();
-                }}
-                title="Bulleted list"
-                type="button"
-              >
-                List
-              </button>
-              <button
-                onClick={() => {
-                  insert("## $SELECTION");
-                }}
-                title="Heading"
-                type="button"
-              >
-                H
-              </button>
+          <CommunicationMessageEditor
+            id={`${idPrefix}-body-textarea`}
+            markdown={contentMarkdown}
+            onChange={onContentChange}
+            plainText={channel === "SMS"}
+            placeholderPicker={
               <details
                 className="communication-insert-placeholder"
                 onKeyDown={handlePlaceholderKeyDown}
@@ -878,7 +774,9 @@ export function MessageComposer({
                     events={events}
                     idPrefix={idPrefix}
                     needsEvent={needsEvent}
-                    onInsert={insertPlaceholder}
+                    onInserted={() => {
+                      if (placeholderPickerRef.current) placeholderPickerRef.current.open = false;
+                    }}
                     onUpdateAudience={onUpdateAudience}
                     placeholderGroups={placeholderGroups}
                     selectedEvent={selectedEvent}
@@ -886,25 +784,8 @@ export function MessageComposer({
                   />
                 </div>
               </details>
-            </div>
-            <textarea
-              aria-label="Message body"
-              className="communication-composer__textarea"
-              id={`${idPrefix}-body-textarea`}
-              maxLength={100_000}
-              onChange={(e) => {
-                onContentChange(e.target.value);
-              }}
-              placeholder="Write your message here… Markdown formatting is supported."
-              ref={textareaRef}
-              required
-              rows={12}
-              value={contentMarkdown}
-            />
-            <p className="field-help">
-              Markdown formatting is supported. Use the live preview to verify how it will look.
-            </p>
-          </div>
+            }
+          />
         </div>
 
         {/* Right Column: Live Formatted Preview */}

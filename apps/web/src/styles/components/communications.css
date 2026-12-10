@@ -950,7 +950,8 @@
     cursor: pointer;
   }
 
-  .communication-composer__toolbar button:hover {
+  .communication-composer__toolbar button:hover,
+  .communication-composer__toolbar button[aria-pressed="true"] {
     border-color: var(--color-accent);
     color: var(--color-text);
   }
@@ -973,6 +974,34 @@
     border-color: var(--color-accent);
     outline: 2px solid var(--color-accent);
     outline-offset: -1px;
+  }
+
+  .communication-composer__visual {
+    cursor: text;
+    overflow-wrap: anywhere;
+    resize: none;
+  }
+
+  .communication-composer__visual ul {
+    list-style: disc;
+    padding-inline-start: var(--spacing-lg);
+  }
+
+  .communication-composer__visual blockquote {
+    border-inline-start: 2px solid var(--color-border);
+    padding-inline-start: var(--spacing-sm);
+  }
+
+  .communication-composer__visual h1,
+  .communication-composer__visual h2,
+  .communication-composer__visual h3 {
+    font-size: var(--font-size-lg);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .communication-composer__visual a {
+    color: var(--color-primary);
+    text-decoration: underline;
   }
 
   .communication-composer-editor-col {

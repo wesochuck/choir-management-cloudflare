@@ -434,7 +434,7 @@ test("opens an attendee email with the event and Yes response selected", async (
   await eventPicker.press("Tab");
   await expect(rsvpPicker).toBeFocused();
   await expect(page.getByLabel("Subject", { exact: true })).toHaveValue("");
-  await expect(page.getByRole("textbox", { name: "Message body" })).toHaveValue("");
+  await expect(page.getByRole("textbox", { name: "Message body" })).toHaveText("");
   await expect
     .poll(() => previewBodies.at(-1))
     .toMatchObject({
@@ -757,21 +757,61 @@ test("prepares an event promotion with past buyers and Contacts through shared C
   expect(draftBodies[0]?.messageId).toMatch(/^[0-9a-f-]{36}$/i);
 });
 
-test("starts each toolbar list item on a new line", async ({ page }) => {
-  const previewBodies: unknown[] = [];
-  await page.route("**/api/**", (route) => handleRoute(route, previewBodies));
-
+test("formats a bulleted list visually and exposes its Markdown", async ({ page }) => {
+  await page.route("**/api/**", (route) => handleRoute(route, []));
   await page.goto("/admin/communications?tab=compose");
 
   const message = page.getByRole("textbox", { name: "Message body" });
-  const listButton = page.getByRole("button", { name: "List" });
-  await message.fill("- one");
+  await message.fill("one");
+  await page.getByRole("button", { name: "Bulleted list" }).click();
   await message.press("End");
+  await message.press("Enter");
+  await page.keyboard.insertText("two");
+  await expect(message.getByRole("listitem")).toHaveText(["one", "two"]);
 
-  await listButton.click();
-  await expect(message).toHaveValue("- one\n- text");
-  await listButton.click();
-  await expect(message).toHaveValue("- one\n- text\n- text");
+  await page.getByRole("button", { name: "Show Markdown" }).click();
+  await expect(message).toHaveValue("- one\n- two");
+  await page.getByRole("button", { name: "Visual editor" }).click();
+  await expect(message.getByRole("listitem")).toHaveText(["one", "two"]);
+});
+
+test("inserts and edits a link in the visual editor", async ({ page }) => {
+  await page.route("**/api/**", (route) => handleRoute(route, []));
+  await page.goto("/admin/communications?tab=compose");
+
+  const message = page.getByRole("textbox", { name: "Message body" });
+  await message.fill("Read concert details");
+  await message.press("ControlOrMeta+a");
+  await page.getByRole("button", { name: "Bold", exact: true }).click();
+  await expect(message.locator("strong")).toHaveText("Read concert details");
+  await page.getByRole("button", { name: "Link", exact: true }).click();
+
+  const insert = page.getByRole("dialog", { name: "Insert link" });
+  await expect(insert.getByLabel("Link text")).toHaveValue("Read concert details");
+  await insert.getByLabel("Link address").fill("javascript:alert(1)");
+  await insert.getByRole("button", { name: "Apply link" }).click();
+  await expect(insert.getByRole("alert")).toContainText("valid website address");
+  await insert.getByLabel("Link address").fill("https://example.test/concert");
+  await insert.getByLabel("Link address").press("Enter");
+  const linkedText = message.getByRole("link", { name: "Read concert details" });
+  await expect(linkedText).toHaveAttribute("href", "https://example.test/concert");
+  await expect(linkedText.locator("strong")).toHaveText("Read concert details");
+  await expect(page.getByLabel("Live formatted message preview").getByRole("link")).toHaveAttribute(
+    "href",
+    "https://example.test/concert",
+  );
+
+  await page.getByRole("button", { name: "Link", exact: true }).click();
+  const edit = page.getByRole("dialog", { name: "Edit link" });
+  await expect(edit.getByLabel("Link address")).toHaveValue("https://example.test/concert");
+  await edit.getByLabel("Link address").fill("example.org/rehearsal");
+  await edit.getByRole("button", { name: "Apply link" }).click();
+  await expect(linkedText).toHaveAttribute("href", "https://example.org/rehearsal");
+
+  await page.getByRole("button", { name: "Show Markdown" }).click();
+  await expect(message).toHaveValue("[**Read concert details**](https://example.org/rehearsal)");
+  await page.getByRole("button", { name: "Visual editor" }).click();
+  await expect(linkedText).toHaveAttribute("href", "https://example.org/rehearsal");
 });
 
 test.describe("Organization timezone previews", () => {
@@ -822,7 +862,7 @@ test.describe("Organization timezone previews", () => {
     await expect
       .poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth))
       .toBe(100);
-    await expect(message).toHaveValue(/\{organizationLogo\}/);
+    await expect(message).toHaveText(/\{organizationLogo\}/);
 
     await page.getByLabel("Subject").fill("{organizationName}: Rehearsal update on {eventDate}");
     await expect(page.locator(".preview-subject")).toContainText("Preview Choir: Rehearsal update");
@@ -869,7 +909,7 @@ test("uses the same recipient name placeholder for ticket buyers and mixed audie
   const message = page.getByRole("textbox", { name: "Message body" });
   await message.fill("");
   await recipientButton.click();
-  await expect(message).toHaveValue("{recipientName} ");
+  await expect(message).toHaveText("{recipientName}");
   await expect(page.locator(".communication-composer-preview-col .preview-body")).toContainText(
     "Johann Sebastian Bach",
   );
@@ -1157,7 +1197,7 @@ test("allows queued messages to be edited or canceled", async ({ page }) => {
   await queuedRow.getByRole("button", { name: "Edit & requeue" }).click();
 
   await expect(page.getByLabel("Subject")).toHaveValue("Queued announcement");
-  await expect(page.getByRole("textbox", { name: "Message body" })).toHaveValue(
+  await expect(page.getByRole("textbox", { name: "Message body" })).toHaveText(
     "Hello queued recipients.",
   );
 
@@ -1238,7 +1278,7 @@ test("shows conflict warning when audience becomes incompatible with placeholder
   // Click Remove placeholder action in the banner
   await conflictBanner.getByRole("button", { name: "Remove {{RSVP_LINKS}}" }).click();
   await expect(conflictBanner).toHaveCount(0);
-  await expect(message).toHaveValue("Please RSVP here:");
+  await expect(message).toHaveText("Please RSVP here:");
 });
 
 test("searches and filters the template list in the dedicated Templates panel", async ({
@@ -1694,9 +1734,11 @@ test("wide composer keeps recipient summary, writing, and preview together", asy
   await expect(page.getByLabel("Delivery channel", { exact: true })).toHaveCount(0);
   const message = page.getByRole("textbox", { name: "Message body" });
   await page.getByLabel("Subject", { exact: true }).fill("A few notes before our next rehearsal");
+  await page.getByRole("button", { name: "Show Markdown" }).click();
   await message.fill(
     "Hi {recipientName},\n\nJust a few notes before our next rehearsal:\n\n- Please arrive 10 minutes early to settle in.\n- Bring your music folder and a pencil.\n- We’ll be working on **Gloria** and **Sure on This Shining Night**.\n\nLooking forward to seeing you there!\n\n— The Choir Team",
   );
+  await page.getByRole("button", { name: "Visual editor" }).click();
   const placeholderToggle = page.getByText("Insert placeholder", { exact: true });
   await placeholderToggle.focus();
   await placeholderToggle.press("Enter");
@@ -1764,7 +1806,7 @@ test("wide composer keeps recipient summary, writing, and preview together", asy
   await page.getByLabel("Delivery channel", { exact: true }).selectOption("SMS");
   await page.getByRole("button", { name: "Done editing", exact: true }).click();
   await expect(page.getByLabel("Subject", { exact: true })).toHaveCount(0);
-  await expect(message).toHaveValue(/Hi \{recipientName\}/);
+  await expect(message).toHaveText(/Hi \{recipientName\}/);
   await expect(page.locator(".communication-recipient-summary")).toContainText("SMS");
   await editRecipients(page);
   await page.getByLabel("Delivery channel", { exact: true }).selectOption("Email");
@@ -1941,8 +1983,8 @@ test("inserts upcoming performances placeholder, filters by audience, and previe
   const personalize = page.getByRole("region", { name: "Personalize message" });
   await personalize.getByRole("button", { name: /Upcoming performances/i }).click();
 
-  await expect(page.getByRole("textbox", { name: "Message body" })).toHaveValue(
-    "{{UPCOMING_PERFORMANCES}} ",
+  await expect(page.getByRole("textbox", { name: "Message body" })).toHaveText(
+    "{{UPCOMING_PERFORMANCES}}",
   );
   const preview = page.getByLabel("Live formatted message preview");
   await expect(preview).toContainText("Private School Outreach");
@@ -2379,7 +2421,7 @@ test("overview creates, saves, and resumes a composer draft without losing its c
   await expect(page.getByRole("textbox", { name: "Subject", exact: true })).toHaveValue(
     "Saved from Overview",
   );
-  await expect(page.getByRole("textbox", { name: "Message body", exact: true })).toHaveValue(
+  await expect(page.getByRole("textbox", { name: "Message body", exact: true })).toHaveText(
     "Keep these concert details.",
   );
 });

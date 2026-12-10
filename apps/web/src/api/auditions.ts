@@ -41,6 +41,13 @@ export async function updateOrganizationAuditionSettings(
   return organizationAuditionSettingsResponseSchema.parse(await response.json());
 }
 
+export async function dismissAuditionMigrationReview(reviewId: string): Promise<void> {
+  await request("/api/organization/audition-settings/dismiss-migration-review", {
+    body: JSON.stringify({ reviewId }),
+    method: "POST",
+  });
+}
+
 export async function createOrganizationAudition(
   audition: OrganizationAuditionCreateRequest,
 ): Promise<OrganizationAudition> {
