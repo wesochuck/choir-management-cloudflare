@@ -676,10 +676,9 @@ async function assertBreakpointSpecificLayout(
     await expect(donationRegister.locator("legend")).toHaveText("Donations register");
     await expect(donationRegister.locator("h3")).toHaveCount(0);
     await page.getByRole("tab", { name: "Donor levels", exact: true }).click();
-    const donorLevels = page.getByRole("group", { name: "Donor levels" });
-    await expect(donorLevels).toBeVisible();
-    await expect(donorLevels.locator("legend")).toHaveText("Donor levels");
-    await expect(donorLevels.locator("h3")).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 2, name: "Donor levels" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 3, name: "Program ad levels" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 3, name: "Year-round giving" })).toBeVisible();
     await page.getByRole("tab", { name: "Donation History", exact: true }).click();
     await page.getByRole("tab", { name: "Public portal", exact: true }).click();
     const publicDonationPage = page.getByRole("group", { name: "Public donation page" });
