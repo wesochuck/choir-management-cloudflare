@@ -750,7 +750,7 @@
   }
 
   @media (max-width: 48rem) {
-    .cash-dues-actions {
+    .sticky-form-actions.cash-dues-actions {
       bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
     }
 

@@ -130,6 +130,10 @@ test("collects rehearsal cash from Attendance, retries only unresolved payments,
   await expect(panel.getByRole("checkbox", { name: first.displayName, exact: true })).toBeChecked();
   await panel.getByRole("searchbox").fill(second.displayName);
   await panel.getByRole("checkbox", { name: second.displayName, exact: true }).check();
+  const actions = panel.locator(".cash-dues-actions");
+  await expect(actions).toHaveCSS("position", "sticky");
+  await expect(actions).toHaveCSS("border-radius", "0px");
+  await expect(actions).toHaveCSS("backdrop-filter", "none");
   await panel.getByRole("button", { name: "Review 2 payments · $40.00" }).click();
   expect(writes).toHaveLength(0);
   await panel.getByRole("button", { name: "Record 2 payments · $40.00" }).click();
