@@ -967,12 +967,23 @@ export function WillCallPanel({
               renderExpandedRow={(order, presentation) => {
                 const detailsId = `ticket-order-details-${order.id}-${presentation}`;
                 const status = ticketOrderStatusDisplay(order);
+                const recipientName = order.recipientName?.trim();
+                const recipientEmail = order.recipientEmail?.trim();
                 return (
                   <div className="ticket-sales-details" id={detailsId}>
                     <dl className="ticket-sales-details__item">
-                      <dt>Full email</dt>
+                      <dt>Buyer email</dt>
                       <dd className="ticket-sales-details__email">{order.buyerEmail}</dd>
                     </dl>
+                    {order.giftMode && (recipientName || recipientEmail) ? (
+                      <dl className="ticket-sales-details__item">
+                        <dt>Gift recipient</dt>
+                        {recipientName ? <dd>{recipientName}</dd> : null}
+                        {recipientEmail ? (
+                          <dd className="ticket-sales-details__email">{recipientEmail}</dd>
+                        ) : null}
+                      </dl>
+                    ) : null}
                     <dl className="ticket-sales-details__item">
                       <dt>{order.bundleId !== null ? "Bundle" : "Performance"}</dt>
                       <dd>{order.bundleTitle || order.eventTitle}</dd>

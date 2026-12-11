@@ -735,7 +735,8 @@ describe("WillCallPanel refund confirmation dialog", () => {
 });
 
 describe("WillCallPanel gift recipients", () => {
-  it("shows the gift recipient name in the collapsed list without searching", () => {
+  it("shows the gift recipient's email under their name in expanded details", async () => {
+    const user = userEvent.setup();
     const giftOrder = ticketOrder({
       buyerName: "Wes Buyer2",
       giftMode: "email",
@@ -761,6 +762,17 @@ describe("WillCallPanel gift recipients", () => {
     expect(within(table).queryByText("recipient@example.test")).not.toBeInTheDocument();
     expect(within(table).getAllByText(/^Gift for\b/)).toHaveLength(1);
     expect(within(table).getAllByText("Gift")).toHaveLength(2);
+
+    await user.click(within(table).getByRole("button", { name: "Show details for Wes Buyer2" }));
+    const recipient = within(table).getByText("Gift recipient", { exact: true }).parentElement;
+    expect(recipient?.querySelectorAll("dd")[0]).toHaveTextContent("Wes Gift2");
+    expect(recipient?.querySelectorAll("dd")[1]).toHaveTextContent("recipient@example.test");
+    expect(
+      within(table).getByText("Buyer email", { exact: true }).nextElementSibling,
+    ).toHaveTextContent(giftOrder.buyerEmail);
+
+    await user.click(within(table).getByRole("button", { name: "Show details for Share Buyer" }));
+    expect(within(table).queryByText("Gift recipient", { exact: true })).not.toBeInTheDocument();
   });
 
   it("shows will-call, revenue metrics, CSV export, and resend while hiding refunds and edit settings in Box Office mode", async () => {

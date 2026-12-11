@@ -150,14 +150,20 @@ test.describe("admin ticket management", () => {
     });
     const discountedOrderDetails = visibleOrders.locator(".ticket-sales-details");
     await expect(expandedOrderDisclosure).toHaveAttribute("aria-expanded", "true");
-    await expect(discountedOrderDetails.getByText("Full email", { exact: true })).toBeVisible();
+    await expect(discountedOrderDetails.getByText("Buyer email", { exact: true })).toBeVisible();
     await expect(
       discountedOrderDetails.getByText("jane@example.test", { exact: true }),
     ).toBeVisible();
     await expect(discountedOrderDetails.getByText("Discount code", { exact: true })).toBeVisible();
     await expect(discountedOrderDetails).toContainText("SPRING10");
+    await expect(discountedOrderDetails.getByText("Gift recipient", { exact: true })).toBeVisible();
+    await expect(discountedOrderDetails.getByText("Jamie Rivera", { exact: true })).toBeVisible();
+    await expect(
+      discountedOrderDetails.getByText("jamie@example.test", { exact: true }),
+    ).toBeVisible();
     await expandedOrderDisclosure.click();
     await expect(discountedOrderDisclosure).toHaveAttribute("aria-expanded", "false");
+    await expect(visibleOrders.getByText("jamie@example.test", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("status")).toContainText("Updates automatically every 5 seconds.");
     await expect(
       page.locator(".ticket-dashboard__metric--sold").getByText("Spring Concert", { exact: true }),
