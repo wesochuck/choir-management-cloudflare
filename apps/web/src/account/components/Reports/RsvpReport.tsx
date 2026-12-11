@@ -1,11 +1,15 @@
 import { type OrganizationAttendanceRow, type OrganizationEvent } from "@choir/contracts";
-import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import { DataTable } from "@choir/ui";
-import { listOrganizationEventAttendance } from "../../../api";
+import { listOrganizationEventAttendance, queryKeys } from "../../../api";
 import { EventPicker, Status, type LoadState } from "./shared";
 import { downloadCsv, reportEvents } from "./reportHelpers";
 import { getLastName } from "../../nameFormatting";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
+
+type RsvpFilter = "All" | OrganizationAttendanceRow["rsvp"];
+
 export function RsvpReport({
   events,
   onChange,
@@ -18,50 +22,42 @@ export function RsvpReport({
   readonly selectedId: string;
 }) {
   const { partLabel } = useOrganizationTerminology();
-  const [state, setState] = useState<LoadState>("ready");
-  const [rows, setRows] = useState<readonly OrganizationAttendanceRow[]>([]);
+  const [filter, setFilter] = useState<RsvpFilter>("All");
   const performances = useMemo(() => reportEvents(events), [events]);
   const selected = events.find((event) => event.id === selectedId);
-  useEffect(() => {
-    if (!selectedId) {
-      // Reset the async report when the picker is cleared.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setRows([]);
-      setState("ready");
-      return;
-    }
-    const controller = new AbortController();
-    setState("loading");
-    listOrganizationEventAttendance(selectedId, controller.signal)
-      .then((next) => {
-        if (!controller.signal.aborted) {
-          setRows(next);
-          setState("ready");
-        }
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) setState("error");
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [selectedId]);
-  const counts = {
-    No: rows.filter((row) => row.rsvp === "No").length,
-    Pending: rows.filter((row) => row.rsvp === "Pending").length,
-    Yes: rows.filter((row) => row.rsvp === "Yes").length,
-  };
+  const attendanceQuery = useQuery({
+    enabled: Boolean(selected),
+    queryFn: ({ signal }) => listOrganizationEventAttendance(selectedId, signal),
+    queryKey: queryKeys.organization.attendance(selectedId),
+  });
+  const state: LoadState = attendanceQuery.isError
+    ? "error"
+    : attendanceQuery.isPending
+      ? "loading"
+      : "ready";
+  const rows = attendanceQuery.data ?? [];
+  const counts = { All: rows.length, Yes: 0, No: 0, Pending: 0 };
+  for (const row of rows) counts[row.rsvp] += 1;
+  const visibleRows = filter === "All" ? rows : rows.filter((row) => row.rsvp === filter);
+
   return (
     <>
       <div className="reports-toolbar">
-        <EventPicker events={performances} onChange={onChange} selectedId={selectedId} />
+        <EventPicker
+          events={performances}
+          onChange={(id) => {
+            setFilter("All");
+            onChange(id);
+          }}
+          selectedId={selectedId}
+        />
         <button
           className="button button--secondary button--control-height"
-          disabled={!selected || rows.length === 0}
+          disabled={!selected || state !== "ready" || visibleRows.length === 0}
           onClick={() => {
             downloadCsv("rsvp-report.csv", [
               ["Name", "Last Name", performerLabel, "RSVP", "Performance Attendance"],
-              ...rows.map((row) => [
+              ...visibleRows.map((row) => [
                 row.displayName,
                 getLastName(row.displayName),
                 row.voicePart,
@@ -77,72 +73,75 @@ export function RsvpReport({
       </div>
       {!selected ? (
         <Status state="ready" empty="Choose a performance to view RSVP responses." />
-      ) : null}
-      {selected && state !== "ready" ? <Status state={state} /> : null}
-      {selected && state === "ready" ? (
+      ) : state !== "ready" ? (
+        <Status state={state} />
+      ) : (
         <>
           <fieldset className="reports-summary-fieldset">
             <legend>RSVP summary</legend>
             <div className="reports-kpi-grid reports-kpi-grid--compact">
-              <div className="reports-kpi">
-                <strong>{rows.length}</strong>
-                <span>Total responses</span>
-              </div>
-              <div className="reports-kpi">
-                <strong>{counts.Yes}</strong>
-                <span>Yes</span>
-              </div>
-              <div className="reports-kpi">
-                <strong>{counts.No}</strong>
-                <span>No</span>
-              </div>
-              <div className="reports-kpi">
-                <strong>{counts.Pending}</strong>
-                <span>Pending</span>
-              </div>
+              {(["All", "Yes", "No", "Pending"] as const).map((value) => (
+                <button
+                  aria-pressed={filter === value}
+                  className="reports-kpi reports-kpi--filter"
+                  key={value}
+                  onClick={() => {
+                    setFilter(value);
+                  }}
+                  type="button"
+                >
+                  <strong>{counts[value]}</strong>
+                  <span>{value === "All" ? "Total responses" : value}</span>
+                </button>
+              ))}
             </div>
           </fieldset>
-          {rows.length === 0 ? (
-            <Status state="ready" empty="No roster profiles are available for this event." />
-          ) : (
-            <DataTable
-              columns={[
-                {
-                  header: "Name",
-                  id: "name",
-                  render: (row) => <strong>{row.displayName}</strong>,
-                  sortValue: (row) => row.displayName,
-                },
-                {
-                  header: partLabel,
-                  id: "voicePart",
-                  render: (row) => row.voicePart || "—",
-                  sortValue: (row) => row.voicePart,
-                },
-                {
-                  header: "RSVP",
-                  id: "rsvp",
-                  render: (row) => (
-                    <span className={`status-pill status-pill--${row.rsvp.toLowerCase()}`}>
-                      {row.rsvp}
-                    </span>
-                  ),
-                  sortValue: (row) => row.rsvp,
-                },
-                {
-                  header: "Performance Attendance",
-                  id: "attendance",
-                  render: (row) => row.attendance,
-                  sortValue: (row) => row.attendance,
-                },
-              ]}
-              initialSort={{ columnId: "name", direction: "asc" }}
-              keySelector={(row) => row.profileId}
-              rows={rows}
-            />
-          )}
+          <p className="sr-only" role="status">
+            Showing {visibleRows.length} of {rows.length} roster profiles
+            {filter === "All" ? "." : ` with RSVP ${filter}.`}
+          </p>
+          <DataTable
+            emptyMessage={
+              rows.length === 0
+                ? "No roster profiles are available for this event."
+                : `No ${filter} RSVP responses for this performance.`
+            }
+            columns={[
+              {
+                header: "Name",
+                id: "name",
+                render: (row) => <strong>{row.displayName}</strong>,
+                sortValue: (row) => row.displayName,
+              },
+              {
+                header: partLabel,
+                id: "voicePart",
+                render: (row) => row.voicePart || "—",
+                sortValue: (row) => row.voicePart,
+              },
+              {
+                header: "RSVP",
+                id: "rsvp",
+                render: (row) => (
+                  <span className={`status-pill status-pill--${row.rsvp.toLowerCase()}`}>
+                    {row.rsvp}
+                  </span>
+                ),
+                sortValue: (row) => row.rsvp,
+              },
+              {
+                header: "Performance Attendance",
+                id: "attendance",
+                render: (row) => row.attendance,
+                sortValue: (row) => row.attendance,
+              },
+            ]}
+            initialSort={{ columnId: "name", direction: "asc" }}
+            keySelector={(row) => row.profileId}
+            rows={visibleRows}
+          />
         </>
-      ) : null}
+      )}
     </>
   );
 }

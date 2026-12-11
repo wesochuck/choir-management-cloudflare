@@ -4,14 +4,13 @@ import { useMemo, useState } from "react";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger, useConfirmation } from "@choir/ui";
 
-import { listOrganizationDonations, listOrganizationTicketOrders, queryKeys } from "../api";
 import {
   organizationEventsQueryOptions,
   organizationMusicQueryOptions,
   organizationProfilesQueryOptions,
   organizationRosterConfigurationQueryOptions,
 } from "./hooks/organizationQueries";
-import { CommerceReport } from "./components/Reports/CommerceReport";
+import { CommerceReportPanel } from "./components/Reports/CommerceReportPanel";
 import { AttendanceReport } from "./components/Reports/AttendanceReport";
 import { RepertoireReport } from "./components/Reports/RepertoireReport";
 import { RosterReport } from "./components/Reports/RosterReport";
@@ -51,24 +50,10 @@ export function ReportsView({
     enabled,
   });
 
-  const commerceEnabled = enabled && tab === "donations-tickets";
-  const donationsQuery = useQuery({
-    enabled: commerceEnabled,
-    queryFn: ({ signal }) => listOrganizationDonations(signal),
-    queryKey: queryKeys.organization.donations,
-  });
-  const ticketOrdersQuery = useQuery({
-    enabled: commerceEnabled,
-    queryFn: ({ signal }) => listOrganizationTicketOrders(signal),
-    queryKey: queryKeys.organization.ticketOrders,
-  });
-
   const events = useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]);
   const profiles = useMemo(() => profilesQuery.data ?? [], [profilesQuery.data]);
   const pieces = useMemo(() => musicQuery.data ?? [], [musicQuery.data]);
   const performerLabel = rosterConfigQuery.data?.performerLabel ?? "Performer";
-  const donations = useMemo(() => donationsQuery.data ?? [], [donationsQuery.data]);
-  const ticketOrders = useMemo(() => ticketOrdersQuery.data ?? [], [ticketOrdersQuery.data]);
 
   const defaultPerformanceId = useMemo(() => {
     const nextPerformances = reportEvents(events);
@@ -88,10 +73,6 @@ export function ReportsView({
     profilesQuery,
     musicQuery,
     rosterConfigQuery,
-  ]);
-  const commerceState = deriveCombinedLoadState(commerceEnabled, [
-    donationsQuery,
-    ticketOrdersQuery,
   ]);
 
   if (!enabled) {
@@ -177,7 +158,7 @@ export function ReportsView({
           id="report-donations-tickets-panel"
           value="donations-tickets"
         >
-          <CommerceReport donations={donations} state={commerceState} ticketOrders={ticketOrders} />
+          <CommerceReportPanel events={events} />
         </TabsContent>
         <TabsContent
           aria-labelledby="report-music-folders-tab"

@@ -1,6 +1,6 @@
-import { type DonationRecord, type OrganizationTicketOrder } from "@choir/contracts";
+import { type CommerceReportDonation, type CommerceReportTicketOrder } from "@choir/contracts";
 import { calculatePaymentFinancialSummary } from "@choir/domain";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { DataTable } from "@choir/ui";
 import { Status, type CommerceFilter, type LoadState } from "./shared";
 import {
@@ -23,15 +23,34 @@ import {
   money,
 } from "./reportHelpers";
 export function CommerceReport({
+  closeoutControls,
+  dateControls,
   donations,
+  rangeInvalid = false,
   state,
   ticketOrders,
+  timezone,
 }: {
-  readonly donations: readonly DonationRecord[];
+  readonly closeoutControls?: ReactNode;
+  readonly dateControls?: ReactNode;
+  readonly donations: readonly CommerceReportDonation[];
+  readonly rangeInvalid?: boolean;
   readonly state: LoadState;
-  readonly ticketOrders: readonly OrganizationTicketOrder[];
+  readonly ticketOrders: readonly CommerceReportTicketOrder[];
+  readonly timezone?: string | undefined;
 }) {
   const [filter, setFilter] = useState<CommerceFilter>("all");
+  const dateFormatter = useMemo(
+    () =>
+      timezone
+        ? new Intl.DateTimeFormat(undefined, {
+            dateStyle: "medium",
+            timeStyle: "short",
+            timeZone: timezone,
+          })
+        : null,
+    [timezone],
+  );
   const rows = useMemo(
     () => commerceRows(donations, ticketOrders, filter),
     [donations, filter, ticketOrders],
@@ -72,10 +91,10 @@ export function CommerceReport({
   }, [rows]);
   const emptyMessage =
     filter === "donations"
-      ? "No donations have been recorded."
+      ? "No donations match this date range."
       : filter === "tickets"
-        ? "No ticket sales have been recorded."
-        : "No donations or ticket sales have been recorded.";
+        ? "No ticket sales match this date range."
+        : "No donations or ticket sales match this date range.";
   return (
     <>
       <div className="reports-toolbar">
@@ -103,6 +122,7 @@ export function CommerceReport({
             ))}
           </div>
         </div>
+        {dateControls}
         <button
           className="button button--secondary button--control-height"
           disabled={!rows.length || state !== "ready"}
@@ -154,7 +174,8 @@ export function CommerceReport({
           Export CSV
         </button>
       </div>
-      {state !== "ready" ? (
+      {closeoutControls}
+      {rangeInvalid ? null : state !== "ready" ? (
         <Status state={state} />
       ) : rows.length === 0 ? (
         <Status state="ready" empty={emptyMessage} />
@@ -270,7 +291,9 @@ export function CommerceReport({
               {
                 header: "Date",
                 id: "date",
-                render: (row) => formatDate(commerceRowDate(row), true),
+                render: (row) =>
+                  dateFormatter?.format(new Date(commerceRowDate(row))) ??
+                  formatDate(commerceRowDate(row), true),
                 sortValue: (row) => commerceRowDate(row),
               },
             ]}

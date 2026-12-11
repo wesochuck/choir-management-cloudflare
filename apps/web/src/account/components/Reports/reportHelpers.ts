@@ -1,16 +1,16 @@
 import { getLastName, timestampedExportFilename } from "@choir/domain";
 import {
-  type DonationRecord,
+  type CommerceReportDonation,
+  type CommerceReportTicketOrder,
   type OrganizationAttendanceRow,
   type OrganizationEvent,
-  type OrganizationTicketOrder,
 } from "@choir/contracts";
 
 import type { CommerceFilter, CommerceRow, ReportTab, SingerAttendance } from "./shared";
 export type { CommerceRow } from "./shared";
 
 export const TAB_LABELS: readonly { id: ReportTab; label: string }[] = [
-  { id: "attendance", label: "Attendance" },
+  { id: "attendance", label: "Rehearsal Attendance" },
   { id: "rsvp", label: "RSVP" },
   { id: "repertoire", label: "Repertoire" },
   { id: "roster", label: "Roster" },
@@ -133,8 +133,8 @@ export function commerceRowType(row: CommerceRow): string {
 }
 
 export function commerceRows(
-  donations: readonly DonationRecord[],
-  ticketOrders: readonly OrganizationTicketOrder[],
+  donations: readonly CommerceReportDonation[],
+  ticketOrders: readonly CommerceReportTicketOrder[],
   filter: CommerceFilter,
 ): readonly CommerceRow[] {
   const rows: CommerceRow[] = [];

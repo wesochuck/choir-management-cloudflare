@@ -100,6 +100,10 @@ export const queryKeys = {
     seatingConfiguration: ["organization", "seating-configuration"] as const,
     setupChecklist: ["organization", "setup-checklist"] as const,
     ticketBundles: ["organization", "ticket-bundles"] as const,
+    commerceReport: (from: string, before: string) =>
+      ["organization", "commerce-report", from, before] as const,
+    commerceReportFirstSale: (kind: string, id: string) =>
+      ["organization", "commerce-report-first-sale", kind, id] as const,
     ticketConfirmationSettings: ["organization", "ticket-confirmation-settings"] as const,
     ticketOrders: ["organization", "ticket-orders"] as const,
     venues: ["organization", "venues"] as const,

@@ -99,7 +99,10 @@ describe("AttendanceReport UI", () => {
       />,
     );
 
-    expect(screen.getByText("Choose a performance to view attendance.")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Linked performance" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Choose a performance to see attendance for its linked rehearsals."),
+    ).toBeInTheDocument();
     expect(reportSpy).not.toHaveBeenCalled();
   });
 
@@ -145,7 +148,7 @@ describe("AttendanceReport UI", () => {
     });
 
     // KPI verification
-    expect(screen.getByText("Attendance summary")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Rehearsal attendance summary" })).toBeInTheDocument();
     expect(screen.getByText("Profiles tracked")).toBeInTheDocument();
     expect(screen.getByText("Profiles tracked").parentElement).toHaveTextContent("2");
     expect(screen.getByText("50.0%")).toBeInTheDocument();

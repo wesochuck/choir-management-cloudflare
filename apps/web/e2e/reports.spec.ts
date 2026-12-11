@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 const requestId = "99999999-9999-4999-8999-999999999999";
@@ -6,6 +7,7 @@ const firstEventId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const secondEventId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const donationId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const ticketOrderId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const ticketBundleId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 const selectedEventIds = [firstEventId, secondEventId];
 
 const currentSession = {
@@ -67,6 +69,7 @@ function performanceOption(
 }
 
 test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-10T18:00:00.000Z"));
   await page.route("**/api/health", async (route) => {
     await route.fulfill({
       body: JSON.stringify({
@@ -228,34 +231,14 @@ test.beforeEach(async ({ page }) => {
             type: "Performance",
             updatedAt: "2026-07-20T20:00:00.000Z",
           },
-        ],
-        requestId,
-      }),
-      contentType: "application/json",
-      status: 200,
-    });
-  });
-  await page.route("**/api/organization/donations", async (route) => {
-    await route.fulfill({
-      body: JSON.stringify({
-        donations: [
           {
-            amountCents: 2500,
-            anonymous: false,
-            buyerEmail: "donor@example.test",
-            buyerName: "Dana Donor",
-            createdAt: "2026-07-21T20:00:00.000Z",
-            expiredAt: null,
-            feeCents: 50,
-            id: donationId,
-            marketingConsent: false,
-            patronId: null,
-            refundRequested: false,
-            status: "paid",
-            tributeName: "In honor of the choir",
-            tributeNotifyEmail: "",
-            tributeType: "honor",
-            updatedAt: "2026-07-21T20:00:00.000Z",
+            createdAt: "2026-07-20T20:00:00.000Z",
+            id: secondEventId,
+            isCanceled: false,
+            startsAt: "2026-04-01T23:00:00.000Z",
+            title: "Community Concert",
+            type: "Performance",
+            updatedAt: "2026-07-20T20:00:00.000Z",
           },
         ],
         requestId,
@@ -264,49 +247,93 @@ test.beforeEach(async ({ page }) => {
       status: 200,
     });
   });
-  await page.route("**/api/organization/tickets/orders", async (route) => {
-    await route.fulfill({
-      body: JSON.stringify({
-        orders: [
+  await page.route("**/api/organization/calendar-settings", (route) =>
+    route.fulfill({ json: { requestId, timezone: "America/New_York" } }),
+  );
+  await page.route("**/api/organization/reports/commerce?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const source = query.get("source");
+    const from = query.get("from") ?? "";
+    const before = query.get("before") ?? "";
+    const donation = {
+      amountCents: 2500,
+      anonymous: false,
+      buyerEmail: "donor@example.test",
+      buyerName: "Dana Donor",
+      createdAt: "2026-12-10T04:59:59.999Z",
+      feeCents: 50,
+      id: donationId,
+      status: "paid",
+      tributeName: "In honor of the choir",
+    };
+    const order = {
+      amountPaidCents: 3000,
+      bundleTitle: "",
+      buyerEmail: "buyer@example.test",
+      buyerName: "Beatrice Buyer",
+      checkoutMode: "fake",
+      createdAt: "2026-12-10T05:00:00.000Z",
+      eventTitle: "Spring Concert",
+      feeCents: 75,
+      id: ticketOrderId,
+      quantity: 2,
+      status: "paid",
+    };
+    const rows =
+      source === "donations"
+        ? [
+            donation,
+            {
+              ...donation,
+              buyerName: "Earlier Donor",
+              id: "44444444-4444-4444-8444-444444444444",
+              createdAt: "2026-09-11T20:00:00.000Z",
+            },
+          ]
+        : [order];
+    const matches = rows.filter((row) => row.createdAt >= from && row.createdAt < before);
+    const cursorId = query.get("cursorId");
+    const next = cursorId
+      ? matches.slice(matches.findIndex((row) => row.id === cursorId) + 1)
+      : matches;
+    const row = next[0];
+    return route.fulfill({
+      json: {
+        source,
+        rows: row ? [row] : [],
+        nextCursor: row && next.length > 1 ? { createdAt: row.createdAt, id: row.id } : null,
+        requestId,
+      },
+    });
+  });
+  await page.route("**/api/organization/reports/commerce/first-sale?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const firstSaleAt =
+      query.get("kind") === "bundle" && query.get("id") === ticketBundleId
+        ? "2026-12-01T18:00:00.000Z"
+        : query.get("kind") === "concert" && query.get("id") === firstEventId
+          ? "2026-12-10T05:00:00.000Z"
+          : null;
+    return route.fulfill({ json: { firstSaleAt, requestId } });
+  });
+  await page.route("**/api/organization/tickets/bundles", (route) =>
+    route.fulfill({
+      json: {
+        bundles: [
           {
-            amountPaidCents: 3000,
-            bundleId: null,
-            bundleTitle: "",
-            buyerEmail: "buyer@example.test",
-            buyerName: "Beatrice Buyer",
-            checkoutMode: "fake",
-            createdAt: "2026-07-22T20:00:00.000Z",
-            currency: "usd",
-            discountAmountCents: 0,
-            discountCode: null,
-            discountType: null,
-            discountValue: null,
-            discountedSubtotalCents: 3000,
-            eventId: firstEventId,
-            eventStartsAt: "2026-05-01T23:00:00.000Z",
-            eventTitle: "Spring Concert",
-            feeCents: 75,
-            id: ticketOrderId,
-            includedEvents: [],
-            marketingOptIn: false,
-            originalSubtotalCents: 3000,
-            originalUnitPriceCents: 1500,
-            providerPaymentId: "payment-test",
-            providerSessionId: "session-test",
-            quantity: 2,
-            refundRequested: false,
-            status: "paid",
-            timezone: "America/New_York",
-            unitPriceCents: 1500,
-            updatedAt: "2026-07-22T20:00:00.000Z",
+            id: ticketBundleId,
+            title: "Two Concerts",
+            eventIds: [firstEventId, secondEventId],
+            saleEndAt: "2026-12-10T22:00:00.000Z",
+            priceCents: 6000,
+            createdAt: "2026-12-01T16:00:00.000Z",
+            updatedAt: "2026-12-01T16:00:00.000Z",
           },
         ],
         requestId,
-      }),
-      contentType: "application/json",
-      status: 200,
-    });
-  });
+      },
+    }),
+  );
   await page.route("**/api/organization/reports/music-folders/query", async (route) => {
     const body: unknown = route.request().postDataJSON();
     const eventIds =
@@ -454,6 +481,82 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test("filters RSVP rows and CSV exports from the summary cards", async ({ page }) => {
+  await page.route("**/api/organization/events/*/attendance", async (route) => {
+    const eventId = new URL(route.request().url()).pathname.split("/").at(-2);
+    const profiles = [
+      { displayName: "Ada Adams", profileId, rsvp: "Yes" },
+      {
+        displayName: "Bea Brown",
+        profileId: "22222222-2222-4222-8222-222222222222",
+        rsvp: "No",
+      },
+      {
+        displayName: "Cora Clark",
+        profileId: "33333333-3333-4333-8333-333333333333",
+        rsvp: "Pending",
+      },
+    ];
+    await route.fulfill({
+      json: {
+        eventId,
+        requestId,
+        rows: (eventId === firstEventId ? profiles : profiles.slice(0, 1)).map((profile) => ({
+          ...profile,
+          attendance: "Pending",
+          updatedAt: null,
+          voicePart: "S1",
+        })),
+      },
+    });
+  });
+
+  await page.goto("/admin/reports");
+  await page.getByRole("tab", { name: "RSVP", exact: true }).click();
+  const panel = page.getByRole("tabpanel", { name: "RSVP", exact: true });
+  const summary = panel.getByRole("group", { name: "RSVP summary" });
+  const visibleNames = panel.locator(".data-table-container strong:visible");
+  const all = summary.getByRole("button", { name: "3 Total responses" });
+  const yes = summary.getByRole("button", { name: "1 Yes" });
+  await expect(all).toHaveAttribute("aria-pressed", "true");
+  await expect(visibleNames).toHaveText(["Ada Adams", "Bea Brown", "Cora Clark"]);
+
+  await yes.press("Enter");
+  await expect(yes).toBeFocused();
+  await expect(yes).toHaveAttribute("aria-pressed", "true");
+  await expect(all).toHaveAttribute("aria-pressed", "false");
+  await expect(visibleNames).toHaveText(["Ada Adams"]);
+  const downloadEvent = page.waitForEvent("download");
+  const exportButton = panel.getByRole("button", { name: "Export CSV" });
+  await exportButton.click();
+  const download = await downloadEvent;
+  const csv = await readFile(await download.path(), "utf8");
+  expect(csv).toContain("Ada Adams");
+  expect(csv).not.toContain("Bea Brown");
+  expect(csv).not.toContain("Cora Clark");
+
+  await summary.getByRole("button", { name: "1 No" }).click();
+  await expect(visibleNames).toHaveText(["Bea Brown"]);
+  const pending = summary.getByRole("button", { name: "1 Pending" });
+  await pending.click();
+  await expect(visibleNames).toHaveText(["Cora Clark"]);
+  await all.click();
+  await expect(visibleNames).toHaveText(["Ada Adams", "Bea Brown", "Cora Clark"]);
+
+  await pending.click();
+  await panel
+    .getByRole("combobox", { name: "Performance", exact: true })
+    .selectOption(secondEventId);
+  await expect(summary.getByRole("button", { name: "1 Total responses" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(visibleNames).toHaveText(["Ada Adams"]);
+  await summary.getByRole("button", { name: "0 Pending" }).click();
+  await expect(panel.getByText("No Pending RSVP responses for this performance.")).toBeVisible();
+  await expect(exportButton).toBeDisabled();
+});
+
 test("combines donations and ticket sales and filters each source", async ({ page }) => {
   await page.goto("/admin/reports");
   const commerceTab = page.getByRole("tab", { name: "Donations & Ticket Sales" });
@@ -477,11 +580,80 @@ test("combines donations and ticket sales and filters each source", async ({ pag
   await expect(page.locator("strong:visible", { hasText: "Beatrice Buyer" }).first()).toBeVisible();
 });
 
+test("filters the commerce summary, rows, and CSV by inclusive organization dates", async ({
+  page,
+}) => {
+  await page.goto("/admin/reports?tab=donations-tickets");
+  const panel = page.getByRole("tabpanel", { name: "Donations & Ticket Sales" });
+  const from = panel.getByLabel("From", { exact: true });
+  const through = panel.getByLabel("Through", { exact: true });
+  const names = panel.locator(".data-table-container strong:visible");
+  const summary = panel.getByRole("group", { name: "Transaction summary" });
+  const transactions = summary.locator(".reports-kpi").filter({ hasText: "Transactions" });
+  await expect(from).toHaveValue("2026-09-12");
+  await expect(through).toHaveValue("2026-12-10");
+  await expect(names).toHaveText(["Beatrice Buyer", "Dana Donor"]);
+  await expect(transactions.locator("strong")).toHaveText("2");
+
+  const target = panel.getByRole("combobox", { name: "Concert or ticket bundle", exact: true });
+  const shortcut = panel.getByRole("button", { name: "Use first sale" });
+  await target.selectOption(`concert:${secondEventId}`);
+  await expect(panel.getByText("No completed ticket sales were found.")).toBeVisible();
+  await expect(shortcut).toBeDisabled();
+  await target.selectOption(`concert:${firstEventId}`);
+  await shortcut.click();
+  await expect(from).toHaveValue("2026-12-10");
+  await expect(through).toHaveValue("2026-12-10");
+  await expect(names).toHaveText(["Beatrice Buyer"]);
+  await expect(transactions.locator("strong")).toHaveText("1");
+
+  const downloadEvent = page.waitForEvent("download");
+  await panel.getByRole("button", { name: "Export CSV" }).click();
+  const csv = await readFile(await (await downloadEvent).path(), "utf8");
+  expect(csv).toContain("Beatrice Buyer");
+  expect(csv).not.toContain("Dana Donor");
+
+  await from.fill("2026-09-11");
+  await through.fill("2026-12-09");
+  await expect(names).toHaveText(["Dana Donor", "Earlier Donor"]);
+  await from.fill("2026-12-10");
+  await expect(panel.getByText("Enter a From date on or before the Through date.")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Export CSV" })).toBeDisabled();
+  await panel.getByRole("button", { name: "Last 90 days" }).click();
+  await expect(names).toHaveText(["Beatrice Buyer", "Dana Donor"]);
+
+  await target.selectOption(`bundle:${ticketBundleId}`);
+  await shortcut.click();
+  await expect(from).toHaveValue("2026-12-01");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    await page.evaluate(() => window.innerWidth),
+  );
+});
+
+test("links the Donations & Ticket Sales report to its date filter help", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.goto("/admin/reports?tab=donations-tickets");
+  await page.getByRole("button", { name: "Open help" }).click();
+  const drawer = page.locator(".sheet--help");
+  await expect(
+    drawer.getByRole("heading", { name: "Filter and export Donations & Ticket Sales" }),
+  ).toBeVisible();
+  const link = drawer.getByRole("link", { name: "Open Donations & Ticket Sales" });
+  await expect(link).toHaveAttribute("href", "/admin/reports?tab=donations-tickets");
+  await link.click();
+  await expect(page.getByRole("tabpanel", { name: "Donations & Ticket Sales" })).toBeVisible();
+});
+
 test("supports multi-Performance history, staged edits, and immediate return updates", async ({
   page,
 }) => {
   await page.goto("/admin/reports");
   await expect(page.getByRole("heading", { name: "Reports" })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("tab", { name: "Rehearsal Attendance" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("combobox", { name: "Linked performance" })).toBeVisible();
   await expect(page.locator(".reports-intro")).toHaveCount(0);
   const [pageHeadingBox, tabsBox] = await Promise.all([
     page.locator(".page-heading").boundingBox(),

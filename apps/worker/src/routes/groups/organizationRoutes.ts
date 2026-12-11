@@ -9,6 +9,7 @@ import { registerRoutes as registerOrganizationAuditionsRoutes } from "../organi
 import { registerRoutes as registerOrganizationBrandingRoutes } from "../organizationBranding";
 import { registerRoutes as registerOrganizationCalendarSettingsRoutes } from "../organizationCalendarSettings";
 import { registerRoutes as registerOrganizationCommerceSettingsRoutes } from "../organizationCommerceSettings";
+import { registerRoutes as registerOrganizationCommerceReportRoutes } from "../organizationCommerceReports";
 import { registerRoutes as registerOrganizationCommunicationsRoutes } from "../organizationCommunications";
 import { registerRoutes as registerOrganizationComplianceRoutes } from "../organizationCompliance";
 import { registerRoutes as registerOrganizationContactsRoutes } from "../organizationContacts";
@@ -62,6 +63,7 @@ export function registerOrganizationGroupRoutes(router: Hono<WorkerHonoEnvironme
   registerOrganizationAuditionsRoutes(router);
   registerOrganizationBrandingRoutes(router);
   registerOrganizationCalendarSettingsRoutes(router);
+  registerOrganizationCommerceReportRoutes(router);
   registerOrganizationCommerceSettingsRoutes(router);
   registerOrganizationCommunicationsRoutes(router);
   registerOrganizationComplianceRoutes(router);

@@ -21,6 +21,14 @@ export function identity(storage: DurableObjectStorage): IdentityRow | undefined
     .at(0);
 }
 
+export function ticketPurchaseCheckoutMode(providerSessionId: string) {
+  return providerSessionId.startsWith("free_session_")
+    ? "free"
+    : providerSessionId.startsWith("fake_session_")
+      ? "fake"
+      : "stripe";
+}
+
 // eslint-disable-next-line complexity -- maps the immutable checkout snapshot to public/admin DTOs.
 export function purchaseResult(row: TicketPurchaseRow) {
   const parsedIncludedEvents = (() => {
@@ -100,11 +108,7 @@ export function purchaseResult(row: TicketPurchaseRow) {
     buyerName: row.buyerName,
     bundleId: row.bundleId,
     bundleTitle: row.bundleTitle,
-    checkoutMode: row.providerSessionId.startsWith("free_session_")
-      ? "free"
-      : row.providerSessionId.startsWith("fake_session_")
-        ? "fake"
-        : "stripe",
+    checkoutMode: ticketPurchaseCheckoutMode(row.providerSessionId),
     currency: row.currency,
     createdAt: row.createdAt,
     discountAmountCents: hasDiscountSnapshot

@@ -202,6 +202,20 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
           { label: "Seasons & Dues", target: { kind: "feature", featureId: "seasons-dues" } },
         ],
       },
+      {
+        id: "transaction-date-range",
+        heading: "Filter and export Donations & Ticket Sales",
+        body: [
+          "Open **Reports → Donations & Ticket Sales**. The report opens to **Last 90 days**, including today. Set **From** and **Through** to change the date range in your Organization Timezone. The summary, transaction list, and **Export CSV** use the same dates and **Show** selection.",
+          "For concert closeout, select a **Concert or ticket bundle** and choose **Use first sale** to set **From** to the first completed ticket order's report date. Completed orders that were later refunded still qualify. You can enter an earlier date to include gifts received before ticket sales, and the date range can include gifts unrelated to the concert or bundle.",
+        ],
+        actionLinks: [
+          {
+            label: "Open Donations & Ticket Sales",
+            target: { kind: "feature", featureId: "reports", query: "tab=donations-tickets" },
+          },
+        ],
+      },
     ],
   },
   {

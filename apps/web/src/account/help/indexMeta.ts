@@ -406,6 +406,7 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       { pathname: "/admin/ticketing", prefix: true },
       { pathname: "/admin/donations", prefix: true },
       { pathname: "/admin/seasons", prefix: true },
+      { pathname: "/admin/reports", queryKey: "tab", queryValue: "donations-tickets" },
     ],
     keywords: [
       "stripe",
@@ -414,6 +415,9 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       "scanner",
       "will-call",
       "donations",
+      "donations and ticket sales report",
+      "concert closeout",
+      "transaction date range",
       "checkout donation",
       "add-on donation",
       "ticket donation",

@@ -19,6 +19,7 @@ export * from "./exports";
 export * from "./player";
 export * from "./memberDashboard";
 export * from "./musicFolderReports";
+export * from "./commerceReports";
 export * from "./search";
 export * from "./contacts";
 export * from "./contactImports";

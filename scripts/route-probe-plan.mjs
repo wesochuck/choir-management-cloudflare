@@ -19,6 +19,26 @@ export const probePlan = new Map([
   ["GET /api/organization/audition-settings", { expected: 200, kind: "read-auth" }],
   ["GET /api/organization/auditions", { expected: 200, kind: "read-auth" }],
   ["GET /api/organization/donations", { expected: 200, kind: "read-auth" }],
+  [
+    "GET /api/organization/reports/commerce",
+    {
+      expected: 200,
+      kind: "read-auth",
+      query: {
+        source: "donations",
+        from: "2026-01-01T00:00:00.000Z",
+        before: "2026-01-02T00:00:00.000Z",
+      },
+    },
+  ],
+  [
+    "GET /api/organization/reports/commerce/first-sale",
+    {
+      expected: 200,
+      kind: "read-auth",
+      query: { kind: "concert", id: "00000000-0000-4000-8000-000000000000" },
+    },
+  ],
   ["GET /api/organization/donation-publications", { expected: 200, kind: "read-auth" }],
   ["GET /api/organization/donation-publication-review", { expected: 200, kind: "read-auth" }],
   ["GET /api/organization/donation-recognition", { expected: 200, kind: "read-auth" }],

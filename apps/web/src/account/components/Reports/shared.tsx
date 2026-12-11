@@ -1,4 +1,8 @@
-import type { DonationRecord, OrganizationEvent, OrganizationTicketOrder } from "@choir/contracts";
+import type {
+  CommerceReportDonation,
+  CommerceReportTicketOrder,
+  OrganizationEvent,
+} from "@choir/contracts";
 import type { ReactNode } from "react";
 
 import { eventLabel } from "./reportHelpers";
@@ -9,8 +13,8 @@ export type LoadState = "loading" | "ready" | "error";
 export type CommerceFilter = "all" | "donations" | "tickets";
 
 export type CommerceRow =
-  | { readonly kind: "donation"; readonly record: DonationRecord }
-  | { readonly kind: "ticket"; readonly record: OrganizationTicketOrder };
+  | { readonly kind: "donation"; readonly record: CommerceReportDonation }
+  | { readonly kind: "ticket"; readonly record: CommerceReportTicketOrder };
 
 export interface SingerAttendance {
   readonly absences: number;
@@ -37,16 +41,18 @@ export function Status({
 
 export function EventPicker({
   events,
+  label = "Performance",
   selectedId,
   onChange,
 }: {
   readonly events: readonly OrganizationEvent[];
+  readonly label?: string;
   readonly onChange: (id: string) => void;
   readonly selectedId: string;
 }): ReactNode {
   return (
     <label className="field reports-controls__event">
-      <span>Performance</span>
+      <span>{label}</span>
       <select
         onChange={(event) => {
           onChange(event.target.value);

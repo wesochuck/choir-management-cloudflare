@@ -1,4 +1,5 @@
 import { readTicketGift, requestGiftClaim, confirmGiftClaim } from "./ticketGiftStore";
+import { readCommerceReportFirstSale, readCommerceReportPage } from "./commerceReportStore";
 import { lookupUpcomingTicketsByEmail } from "./ticketLookupStore";
 import { claimTicketWalletPass, finishTicketWalletPass } from "./ticketWalletStore";
 import {
@@ -277,6 +278,14 @@ export class OrganizationStore extends DurableObject {
 
   async commerceRpc(call: OrganizationRpcCall<"commerce">): Promise<OrganizationRpcResult> {
     return this.dispatchRpcCall(call);
+  }
+
+  readCommerceReportPage(input: Parameters<typeof readCommerceReportPage>[1]) {
+    return readCommerceReportPage(this.ctx.storage, input);
+  }
+
+  readCommerceReportFirstSale(input: Parameters<typeof readCommerceReportFirstSale>[1]) {
+    return readCommerceReportFirstSale(this.ctx.storage, input);
   }
 
   async fileRpc(call: OrganizationRpcCall<"file">): Promise<OrganizationRpcResult> {

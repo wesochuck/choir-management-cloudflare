@@ -72,7 +72,12 @@ export function AttendanceReport({
   return (
     <>
       <div className="reports-toolbar">
-        <EventPicker events={performances} onChange={onChange} selectedId={selectedId} />
+        <EventPicker
+          events={performances}
+          label="Linked performance"
+          onChange={onChange}
+          selectedId={selectedId}
+        />
         <button
           className="button button--secondary button--control-height"
           disabled={!selected || rows.length === 0}
@@ -103,12 +108,17 @@ export function AttendanceReport({
           Export CSV
         </button>
       </div>
-      {!selected ? <Status state="ready" empty="Choose a performance to view attendance." /> : null}
+      {!selected ? (
+        <Status
+          state="ready"
+          empty="Choose a performance to see attendance for its linked rehearsals."
+        />
+      ) : null}
       {selected ? (
         <>
           <fieldset className="reports-summary-fieldset">
-            <legend>Attendance summary</legend>
-            <div className="reports-kpi-grid" aria-label="Attendance summary">
+            <legend>Rehearsal attendance summary</legend>
+            <div className="reports-kpi-grid">
               <div className="reports-kpi">
                 <strong>{rehearsals.length}</strong>
                 <span>Rehearsals</span>
