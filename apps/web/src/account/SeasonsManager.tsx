@@ -18,6 +18,7 @@ import {
   organizationProfilesQueryOptions,
 } from "./hooks/organizationQueries";
 import { DeleteSeasonDialog } from "./components/SeasonsManager/DeleteSeasonDialog";
+import { CashDuesDialog } from "./components/SeasonsManager/CashDuesDialog";
 import { DuesTab } from "./components/SeasonsManager/DuesTab";
 import { SeasonDialog } from "./components/SeasonsManager/SeasonDialog";
 import { SeasonsTab } from "./components/SeasonsManager/SeasonsTab";
@@ -36,8 +37,10 @@ import {
 export function SeasonsManager({
   enabled,
   onOpenProfile,
+  initialCashEntry,
 }: {
   readonly enabled: boolean;
+  readonly initialCashEntry?: boolean;
   readonly onOpenProfile: (profileId: string) => void;
 }) {
   const queryClient = useQueryClient();
@@ -317,7 +320,19 @@ export function SeasonsManager({
               >
                 Add season
               </button>
-            ) : null}
+            ) : (
+              <CashDuesLauncher
+                profilesState={profilesState}
+                seasonState={seasonState}
+                selectedSeason={selectedDuesSeasonId}
+                initialOpen={initialCashEntry}
+                onOpenProfile={onOpenProfile}
+                retry={() => {
+                  void profilesQuery.refetch();
+                  void seasonsQuery.refetch();
+                }}
+              />
+            )}
           </div>
           <TabsContent
             aria-labelledby="season-settings-tab"
@@ -391,6 +406,64 @@ export function SeasonsManager({
         removeSeason={removeSeason}
         seasonBusy={seasonBusy}
       />
+    </>
+  );
+}
+
+function CashDuesLauncher({
+  profilesState,
+  seasonState,
+  selectedSeason,
+  initialOpen,
+  onOpenProfile,
+  retry,
+}: {
+  profilesState: ProfilesState;
+  seasonState: SeasonState;
+  selectedSeason: string | null;
+  initialOpen: boolean | undefined;
+  onOpenProfile: (id: string) => void;
+  retry: () => void;
+}) {
+  const [open, setOpen] = useState(initialOpen ?? false);
+  if (profilesState.status === "error" || seasonState.status === "error")
+    return (
+      <p role="alert">
+        Could not load the roster or seasons.{" "}
+        <button className="text-button" onClick={retry}>
+          Retry
+        </button>
+      </p>
+    );
+  if (profilesState.status !== "ready" || seasonState.status !== "ready")
+    return (
+      <button className="button button--primary" disabled>
+        Record cash dues
+      </button>
+    );
+  const activeSeason = seasonState.seasons.find((s) => s.isActive)?.id ?? "";
+  return (
+    <>
+      <button
+        className="button button--primary"
+        disabled={!seasonState.seasons.length}
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        Record cash dues
+      </button>
+      {open && (
+        <CashDuesDialog
+          profiles={profilesState.profiles}
+          seasons={seasonState.seasons}
+          initialSeasonId={selectedSeason === "" ? activeSeason : (selectedSeason ?? activeSeason)}
+          onClose={() => {
+            setOpen(false);
+          }}
+          onOpenProfile={onOpenProfile}
+        />
+      )}
     </>
   );
 }

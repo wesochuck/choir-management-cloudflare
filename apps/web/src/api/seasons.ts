@@ -1,4 +1,7 @@
 import {
+  cashDuesBatchRequestSchema,
+  cashDuesBatchResultSchema,
+  type CashDuesBatchRequest,
   duesRecordSchema,
   duesRecordsResponseSchema,
   duesCashPaymentRequestSchema,
@@ -113,4 +116,14 @@ export async function markOrganizationDuesPaidInCash(
     method: "POST",
   });
   return duesRecordSchema.parse(await response.json());
+}
+
+export async function cashDuesBatch(input: CashDuesBatchRequest, signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(15000);
+  const response = await request("/api/organization/dues/cash-batch", {
+    method: "POST",
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    body: JSON.stringify(cashDuesBatchRequestSchema.parse(input)),
+  });
+  return cashDuesBatchResultSchema.parse(await response.json()).rows;
 }

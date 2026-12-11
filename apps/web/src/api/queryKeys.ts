@@ -73,6 +73,8 @@ export const queryKeys = {
     donationThankYouPreview: (donationId: string, personalNote: string) =>
       ["organization", "donations", "thank-you-preview", donationId, personalNote] as const,
     donations: ["organization", "donations"] as const,
+    cashDues: (seasonId: string, profiles: readonly string[]) =>
+      ["organization", "cash-dues", seasonId, profiles] as const,
     dues: ["organization", "dues"] as const,
     emailSettings: ["organization", "email-settings"] as const,
     events: ["organization", "events"] as const,

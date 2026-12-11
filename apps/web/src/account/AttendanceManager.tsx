@@ -320,8 +320,10 @@ function AttendanceControlsComponent({
 export function AttendanceManager({
   enabled,
   initialTab = "attendance",
+  onCashDues,
 }: {
   readonly enabled: boolean;
+  readonly onCashDues?: (() => void) | undefined;
   readonly initialTab?: "attendance" | "automation";
 }) {
   const { partLabel, performerLabel, performerLabelPlural } = useOrganizationTerminology();
@@ -458,6 +460,7 @@ export function AttendanceManager({
           id="attendance-events-panel"
           value="attendance"
         >
+          <CashDuesShortcut onOpen={onCashDues} />
           <OrganizationTimezoneBoundary
             timezone={timezone}
             failed={timezoneQuery.isError}
@@ -668,5 +671,16 @@ export function AttendanceManager({
         </TabsContent>
       </Tabs>
     </section>
+  );
+}
+
+function CashDuesShortcut({ onOpen }: { onOpen: (() => void) | undefined }) {
+  if (!onOpen) return null;
+  return (
+    <div className="page-toolbar">
+      <button className="button button--secondary" onClick={onOpen}>
+        Record cash dues
+      </button>
+    </div>
   );
 }

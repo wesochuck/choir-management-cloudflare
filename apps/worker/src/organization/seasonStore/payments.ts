@@ -386,6 +386,7 @@ function validateCashPaymentPreconditions(
 export function markDuesCashPaid(
   storage: DurableObjectStorage,
   operation: z.infer<typeof cashPaymentOperationSchema>,
+  batch?: { readonly entryId: string; readonly batchId: string },
 ): Response {
   const profile = storage.sql
     .exec<{ readonly id: string }>(
@@ -415,7 +416,7 @@ export function markDuesCashPaid(
   if (preconditionError) return preconditionError;
 
   const occurredAt = new Date().toISOString();
-  const duesId = existing?.id ?? crypto.randomUUID();
+  const duesId = existing?.id ?? batch?.entryId ?? crypto.randomUUID();
   storage.transactionSync(() => {
     if (existing) {
       storage.sql.exec(
@@ -455,7 +456,7 @@ export function markDuesCashPaid(
         (id, actor_type, actor_id, action, target_type, target_id,
          request_id, change_summary, occurred_at)
        VALUES (?, 'organization_member', ?, ?, 'dues', ?, ?, ?, ?)`,
-      `dues-cash-paid:${operation.requestId}`,
+      batch ? `dues-batch-paid:${batch.entryId}` : `dues-cash-paid:${operation.requestId}`,
       operation.actorUserId,
       operation.cashPayment.cancelPendingOnlineCheckout
         ? "dues.converted_to_cash"
@@ -463,6 +464,7 @@ export function markDuesCashPaid(
       duesId,
       operation.requestId,
       JSON.stringify({
+        ...(batch ? { batchId: batch.batchId } : {}),
         amountCents: existing?.amountCents ?? season.duesAmountCents,
         paymentMethod: "cash",
         priorPaymentMethod: existing?.paymentMethod ?? null,

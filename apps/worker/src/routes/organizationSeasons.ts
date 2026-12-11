@@ -1,4 +1,8 @@
-import { duesCashPaymentRequestSchema, type ProblemDetails } from "@choir/contracts";
+import {
+  cashDuesBatchRequestSchema,
+  duesCashPaymentRequestSchema,
+  type ProblemDetails,
+} from "@choir/contracts";
 import { z } from "zod";
 import {
   activateSeason,
@@ -9,6 +13,7 @@ import {
   refundDues,
   SeasonError,
 } from "../organization/organizationSeasons";
+import { organizationStoreStub } from "../organization/rpc/client";
 
 import type { Hono } from "hono";
 
@@ -162,6 +167,31 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         503,
       );
     }
+  });
+
+  router.post("/api/organization/dues/cash-batch", async (context) => {
+    const auth = await authorizeCalendarRoute(context, true);
+    const requestId = context.get("requestId");
+    if (!auth.ok) return context.json({ ...auth, requestId }, auth.status);
+    const parsed = cashDuesBatchRequestSchema.safeParse(
+      await context.req.json<unknown>().catch(() => null),
+    );
+    if (!parsed.success)
+      return context.json(
+        { code: "validation_failed", message: "Invalid cash dues request.", requestId },
+        400,
+      );
+    const store = organizationStoreStub(context.env, auth.organizationId);
+    const result = await store.cashDuesBatch(
+      { organizationId: auth.organizationId, actorUserId: auth.userId, requestId },
+      parsed.data,
+    );
+    if ("error" in result)
+      return context.json(
+        { code: "cash_dues_conflict", message: result.error, requestId },
+        result.status,
+      );
+    return context.json({ ...result, requestId });
   });
 
   router.post("/api/organization/dues/cash", async (context) => {

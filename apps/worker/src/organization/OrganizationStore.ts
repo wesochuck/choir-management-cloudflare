@@ -1,3 +1,4 @@
+import { manageCashBatch } from "./seasonStore/cashBatch";
 import { readTicketGift, requestGiftClaim, confirmGiftClaim } from "./ticketGiftStore";
 import { readCommerceReportFirstSale, readCommerceReportPage } from "./commerceReportStore";
 import { lookupUpcomingTicketsByEmail } from "./ticketLookupStore";
@@ -244,6 +245,13 @@ export class OrganizationStore extends DurableObject {
       migrateOrganization(state.storage);
       return Promise.resolve();
     });
+  }
+
+  cashDuesBatch(
+    actor: Parameters<typeof manageCashBatch>[1],
+    input: Parameters<typeof manageCashBatch>[2],
+  ) {
+    return manageCashBatch(this.ctx.storage, actor, input);
   }
 
   override async fetch(request: Request): Promise<Response> {

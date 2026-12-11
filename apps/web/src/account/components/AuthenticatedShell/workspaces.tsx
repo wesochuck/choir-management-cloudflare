@@ -436,6 +436,7 @@ function OrganizationWorkspacePage({
     canManageEvents,
     canManageTicketing,
     access.context.role,
+    cashDuesShortcut(access.modules, navigate),
   );
   return (
     page ?? (
@@ -660,4 +661,11 @@ export function WorkspacePage({
       route={route}
     />
   );
+}
+
+function cashDuesShortcut(modules: readonly ModuleState[], navigate: (href: string) => void) {
+  if (!routeHasModule({ module: "dues" }, modules)) return undefined;
+  return () => {
+    navigate("/admin/seasons?action=cash-dues");
+  };
 }

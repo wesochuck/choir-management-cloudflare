@@ -119,6 +119,7 @@ export const probePlan = new Map([
   ["POST /api/public/tickets/quote", { expected: 400, kind: "validation" }],
   ["POST /api/organization/tickets/discount-codes", { expected: 400, kind: "validation" }],
   ["POST /api/public/unsubscribe", { expected: 400, kind: "validation" }],
+  ["POST /api/organization/dues/cash-batch", { expected: 400, kind: "validation" }],
   ["POST /api/singer/dues/checkout", { expected: 400, kind: "validation" }],
   ["POST /api/setup/progress", { expected: 400, kind: "validation" }],
   ["POST /api/organization/music/credits/rename", { expected: 400, kind: "validation" }],

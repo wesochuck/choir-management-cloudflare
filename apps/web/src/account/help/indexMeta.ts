@@ -421,6 +421,8 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       "checkout donation",
       "add-on donation",
       "ticket donation",
+      "record cash dues",
+      "correct cash entry",
       "manual donation",
       "expired donation checkout",
       "thank-you email",

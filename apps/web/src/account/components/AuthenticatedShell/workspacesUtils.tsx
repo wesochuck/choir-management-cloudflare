@@ -363,6 +363,7 @@ export function renderOrganizationPage(
   canManageEvents = true,
   canManageTicketing = true,
   actorRole: OrganizationAuthStatusResponse["role"] = "administrator",
+  onCashDues?: () => void,
 ) {
   const focusedEnabled = enabled && manager;
   const { pathname } = routeState;
@@ -379,7 +380,13 @@ export function renderOrganizationPage(
   const reportTab = reportTabFromSearch(routeState.search);
   const route = resolveOrganizationRouteKey(pathname);
   const pages: Record<string, ReactNode> = {
-    "/admin/attendance": <AttendanceManager enabled={focusedEnabled} initialTab={attendanceTab} />,
+    "/admin/attendance": (
+      <AttendanceManager
+        onCashDues={onCashDues}
+        enabled={focusedEnabled}
+        initialTab={attendanceTab}
+      />
+    ),
     "/admin/auditions": <AuditionManager enabled={focusedEnabled} />,
     "/admin/communications": (
       <CommunicationCenter
@@ -420,6 +427,7 @@ export function renderOrganizationPage(
     "/admin/resources": <OrganizationResources enabled={enabled} manager={manager} />,
     "/admin/seasons": (
       <SeasonsManager
+        initialCashEntry={routeParams.get("action") === "cash-dues"}
         enabled={focusedEnabled}
         onOpenProfile={(profileId) => {
           const search = new URLSearchParams({ profileId, tab: "dues" });
