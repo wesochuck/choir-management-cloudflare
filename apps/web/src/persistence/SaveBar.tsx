@@ -20,7 +20,7 @@ export function SaveBar() {
   if (!coordinator) return null;
 
   const { discardAll, saveAll } = coordinator;
-  if (!isDirty && !isSaving) return null;
+  if (!coordinator.showSaveBar) return null;
 
   const handleSave = async () => {
     setSaveError(null);

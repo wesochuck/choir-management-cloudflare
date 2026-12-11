@@ -30,6 +30,7 @@ export function SaveCoordinatorProvider({ children }: { readonly children: React
       if (
         existing?.dirty === registration.dirty &&
         existing.busy === registration.busy &&
+        Boolean(existing.save) === Boolean(registration.save) &&
         existing.resourceKey === registration.resourceKey
       ) {
         return current;
@@ -65,6 +66,8 @@ export function SaveCoordinatorProvider({ children }: { readonly children: React
   );
 
   const isDirty = dirtyRegistrations.length > 0;
+  const showSaveBar =
+    saving || Object.values(registrations).some(({ save, dirty, busy }) => save && (dirty || busy));
   const isBusy = saving || Object.values(registrations).some(({ busy }) => busy);
 
   const discardAll = useCallback(() => {
@@ -81,7 +84,10 @@ export function SaveCoordinatorProvider({ children }: { readonly children: React
     success: boolean;
   }> => {
     if (isBusy) return { errors: ["Save already in progress."], success: false };
-    const dirtyItems = Object.values(registrationsRef.current).filter(({ dirty }) => dirty);
+    const dirtyItems = Object.values(registrationsRef.current).filter(
+      (registration): registration is SaveRegistration & { save: () => Promise<boolean> } =>
+        registration.dirty && registration.save !== undefined,
+    );
     if (dirtyItems.length === 0) return { errors: [], success: true };
 
     setSaving(true);
@@ -170,11 +176,12 @@ export function SaveCoordinatorProvider({ children }: { readonly children: React
       discardAll,
       isDirty,
       isSaving: isBusy,
+      showSaveBar,
       register,
       requestLeave,
       saveAll,
     }),
-    [dirtyRegistrations, discardAll, isBusy, isDirty, register, requestLeave, saveAll],
+    [dirtyRegistrations, discardAll, isBusy, isDirty, register, requestLeave, saveAll, showSaveBar],
   );
 
   return (

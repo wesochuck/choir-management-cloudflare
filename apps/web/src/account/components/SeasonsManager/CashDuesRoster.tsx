@@ -5,8 +5,8 @@ import { useOrganizationTerminology } from "../../organizationTerminologyContext
 function label(row: CashDuesRow | undefined) {
   if (!row) return "Not paid";
   if (row.status === "paid") return row.paymentMethod === "online" ? "Paid online" : "Paid · Cash";
-  if (row.status === "pending" && row.paymentMethod === "online") return "Online checkout pending";
-  return row.status === "refunded" ? "Refunded" : "Review individual record";
+  if (row.status === "pending" && row.paymentMethod === "online") return "Checkout pending";
+  return row.status === "refunded" ? "Refunded" : "Review record";
 }
 export function CashDuesRoster({
   profiles,
@@ -87,22 +87,34 @@ export function CashDuesRoster({
               <h3>{group}</h3>
               {members.map((p) => {
                 const row = records.get(p.id);
+                const isSelected = checked.has(p.id);
                 return (
                   <div key={p.id} className="attendance-row">
                     <div className="attendance-row__surface cash-dues-row">
                       <label className="attendance-row__toggle">
-                        <input
-                          type="checkbox"
-                          aria-label={p.displayName}
-                          checked={checked.has(p.id)}
-                          disabled={!checked.has(p.id) && (Boolean(row) || amount === 0)}
-                          onChange={() => {
-                            onToggle(p);
-                          }}
-                        />
+                        <span className="cash-dues-selection">
+                          <input
+                            type="checkbox"
+                            aria-label={p.displayName}
+                            aria-describedby={`cash-dues-status-${p.id}`}
+                            checked={isSelected}
+                            disabled={!isSelected && (Boolean(row) || amount === 0)}
+                            onChange={() => {
+                              onToggle(p);
+                            }}
+                          />
+                          <span className="attendance-row__indicator" aria-hidden="true">
+                            {isSelected ? "✓" : ""}
+                          </span>
+                        </span>
                         <span className="attendance-row__identity">
                           <strong>{p.displayName}</strong>
-                          <span>{label(row)}</span>
+                        </span>
+                        <span
+                          className="status-pill cash-dues-status"
+                          id={`cash-dues-status-${p.id}`}
+                        >
+                          {label(row)}
                         </span>
                         <strong className="cash-dues-amount">
                           {money(row?.amountCents ?? amount)}

@@ -76,8 +76,22 @@ test("collects rehearsal cash from Attendance, retries only unresolved payments,
   await expect(page).toHaveURL(/\/admin\/seasons\?tab=cash-dues$/);
   const panel = page.getByRole("tabpanel", { name: "Cash dues" });
   await expect(panel.getByRole("heading", { name: "Record cash dues" })).toBeVisible();
+  await expect(panel.getByText("Not paid", { exact: true })).toHaveCount(2);
   await panel.getByRole("button", { name: "All members" }).click();
   await expect(panel.getByRole("checkbox", { name: pending.displayName })).toBeDisabled();
+  await expect(panel.getByText("Checkout pending", { exact: true })).toBeVisible();
+  const unpaidRow = panel.locator(".cash-dues-row").filter({ hasText: first.displayName });
+  const coordinates = await unpaidRow.evaluate((row) => {
+    const name = row.querySelector(".attendance-row__identity")?.getBoundingClientRect();
+    const pill = row.querySelector(".cash-dues-status")?.getBoundingClientRect();
+    const amount = row.querySelector(".cash-dues-amount")?.getBoundingClientRect();
+    return {
+      inOrder: Boolean(
+        name && pill && amount && name.right <= pill.left && pill.right <= amount.left,
+      ),
+    };
+  });
+  expect(coordinates.inOrder).toBe(true);
   await expect(panel.locator(".cash-dues-amount")).toHaveCount(3);
   const rightEdges = await panel
     .locator(".cash-dues-amount")
@@ -85,9 +99,34 @@ test("collects rehearsal cash from Attendance, retries only unresolved payments,
   expect(new Set(rightEdges).size).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(panel.getByRole("combobox")).toHaveValue(seasonId);
-  await panel.getByRole("checkbox", { name: first.displayName, exact: true }).check();
+  const firstChoice = panel.getByRole("checkbox", { name: first.displayName, exact: true });
+  await firstChoice.focus();
+  await firstChoice.press("Space");
+  await expect(firstChoice).toBeChecked();
+  const indicator = panel.locator("input:checked + .attendance-row__indicator");
+  await expect(indicator).toHaveCSS("border-radius", "50%");
+  await expect(indicator).toHaveText("✓");
   await page.getByRole("tab", { name: "Dues records" }).click();
+  const leave = page.getByRole("dialog", { name: "Leave with unsaved changes?" });
+  await expect(leave).toBeVisible();
+  await leave.getByRole("button", { name: "Cancel" }).click();
+  await expect(panel.getByRole("checkbox", { name: first.displayName, exact: true })).toBeChecked();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))),
+    )
+    .toBe(false);
+  await page.getByRole("tab", { name: "Dues records" }).click();
+  await leave.getByRole("button", { name: "Discard changes" }).click();
   await page.getByRole("tab", { name: "Cash dues" }).click();
+  await expect(
+    panel.getByRole("checkbox", { name: first.displayName, exact: true }),
+  ).not.toBeChecked();
+  expect(writes).toHaveLength(0);
+  await panel.getByRole("checkbox", { name: first.displayName, exact: true }).check();
+  await page.getByRole("banner").locator('a[href="/admin"]').click();
+  await expect(leave).toBeVisible();
+  await leave.getByRole("button", { name: "Cancel" }).click();
   await expect(panel.getByRole("checkbox", { name: first.displayName, exact: true })).toBeChecked();
   await panel.getByRole("searchbox").fill(second.displayName);
   await panel.getByRole("checkbox", { name: second.displayName, exact: true }).check();
@@ -97,6 +136,11 @@ test("collects rehearsal cash from Attendance, retries only unresolved payments,
   await expect(panel.getByText("Recorded 1 payment · $20.00")).toBeVisible();
   await panel.getByRole("button", { name: "Retry unresolved entries" }).click();
   await expect(panel.getByText("Recorded 2 payments · $40.00")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))),
+    )
+    .toBe(true);
   expect(writes).toHaveLength(3);
   const retried = writes.filter((write) => write.profileId === second.id);
   expect(retried).toHaveLength(2);

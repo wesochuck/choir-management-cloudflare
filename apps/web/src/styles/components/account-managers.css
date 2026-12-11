@@ -690,6 +690,10 @@
     margin-block-start: var(--spacing-md);
   }
 
+  .cash-dues-panel .attendance-manager {
+    --attendance-row-min-height: 3rem;
+  }
+
   .attendance-row__surface.cash-dues-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -700,13 +704,43 @@
     white-space: normal;
   }
 
+  .cash-dues-selection {
+    position: relative;
+    flex: none;
+  }
+
+  .cash-dues-selection > input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+
+  .cash-dues-selection > input:focus-visible + .attendance-row__indicator {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  .cash-dues-selection > input:disabled + .attendance-row__indicator {
+    opacity: 0.5;
+  }
+
   .cash-dues-row > .text-button {
     justify-self: start;
     margin: 0 var(--spacing-sm) var(--spacing-sm);
   }
 
-  .cash-dues-amount {
+  .cash-dues-row .cash-dues-status {
     margin-inline-start: auto;
+    padding: var(--spacing-3xs) var(--spacing-xs);
+    font-size: var(--font-size-xs);
+    white-space: nowrap;
+  }
+
+  .cash-dues-amount {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }

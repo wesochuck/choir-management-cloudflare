@@ -406,6 +406,7 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       { pathname: "/admin/ticketing", prefix: true },
       { pathname: "/admin/donations", prefix: true },
       { pathname: "/admin/seasons", prefix: true },
+      { pathname: "/admin/seasons", queryKey: "tab", queryValue: "cash-dues" },
       { pathname: "/admin/reports", queryKey: "tab", queryValue: "donations-tickets" },
     ],
     keywords: [
@@ -423,6 +424,8 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       "ticket donation",
       "record cash dues",
       "correct cash entry",
+      "cash payment receipt",
+      "retry unresolved entries",
       "manual donation",
       "expired donation checkout",
       "thank-you email",

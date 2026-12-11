@@ -8,6 +8,7 @@ import { DataTable, Dialog, useConfirmation } from "@choir/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AuthApiError, cashDuesBatch, queryKeys } from "../../../api";
+import { useSaveRegistration } from "../../../persistence";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
 import { money } from "./types";
 import { CashDuesRoster } from "./CashDuesRoster";
@@ -198,6 +199,14 @@ type Model = ReturnType<typeof useCashDues>;
 
 export function CashDuesPanel(props: Props) {
   const model = useCashDues(props);
+  useSaveRegistration({
+    id: "cash-dues",
+    resourceKey: "cash-dues",
+    busy: model.busy,
+    dirty: model.entries.some(({ status }) => status === "selected") || model.hasRetry,
+    discard: model.resetBatch,
+    save: undefined,
+  });
   const {
     busy,
     correct,

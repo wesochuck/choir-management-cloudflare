@@ -2,6 +2,7 @@ import type { DuesRecord, Season } from "@choir/contracts";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@choir/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
+import { requestGlobalLeave } from "../persistence";
 
 import {
   activateOrganizationSeason,
@@ -294,7 +295,22 @@ export function SeasonsManager({
             {message}
           </p>
         ) : null}
-        <Tabs onValueChange={setTab} value={tab}>
+        <Tabs
+          onValueChange={(next) => {
+            if (next === tab) return;
+            if (tab !== "cash-dues") {
+              setTab(next);
+              return;
+            }
+            void requestGlobalLeave({
+              reason: "navigate",
+              action: () => {
+                setTab(next);
+              },
+            });
+          }}
+          value={tab}
+        >
           <div className="seasons-manager-controls">
             <TabsList
               aria-label="Seasons and dues views"

@@ -457,7 +457,8 @@
     font-weight: var(--font-weight-black);
   }
 
-  .attendance-row--present .attendance-row__indicator {
+  .attendance-row--present .attendance-row__indicator,
+  .cash-dues-selection > input:checked + .attendance-row__indicator {
     border-color: var(--color-success);
     background: var(--color-success);
   }

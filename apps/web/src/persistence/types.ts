@@ -32,7 +32,7 @@ export interface SaveRegistration {
   readonly discard: () => void;
   readonly id: string;
   readonly resourceKey: string;
-  readonly save: () => Promise<boolean>;
+  readonly save: (() => Promise<boolean>) | undefined;
 }
 
 export interface LeaveOptions {
@@ -43,6 +43,7 @@ export interface LeaveOptions {
 }
 
 export interface SaveCoordinatorContextValue {
+  readonly showSaveBar: boolean;
   readonly saveLabel?: string | undefined;
   readonly dirtyCount: number;
   readonly discardAll: () => void;

@@ -7,6 +7,7 @@ import type { SaveCoordinatorContextValue } from "./types";
 describe("SaveBar", () => {
   const baseCoordinator: SaveCoordinatorContextValue = {
     dirtyCount: 0,
+    showSaveBar: false,
     discardAll: vi.fn(),
     isDirty: false,
     isSaving: false,
@@ -30,6 +31,7 @@ describe("SaveBar", () => {
         value={{
           ...baseCoordinator,
           dirtyCount: 1,
+          showSaveBar: true,
           isDirty: true,
         }}
       >
@@ -49,6 +51,7 @@ describe("SaveBar", () => {
         value={{
           ...baseCoordinator,
           dirtyCount: 1,
+          showSaveBar: true,
           isDirty: true,
           isSaving: true,
         }}
