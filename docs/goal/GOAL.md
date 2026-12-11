@@ -11,6 +11,13 @@ staging. Do not launch production without explicit authorization and an updated 
 
 ## Authorized Production Promotion
 
+The user approved promoting staging release `9bbde80ffa2ab6462d38a0f9ff21109e32d74067` to the
+existing production environment. Promotion depends on passing authenticated staging qualification,
+verifying the retained staging artifact and lockfile, and completing the production preflight in the
+[production runbook](../runbooks/production-deployment.md). Retain the prior production Worker
+version and verify the promoted build, health, and readiness. Permanent staging remains the default
+deployment target.
+
 On December 2, 2026, the user approved promoting staging release
 `1023e53261ea87a07d5bf8eaf561b764c4c83fae` to the existing production environment. The production
 runbook's qualification and preflight requirements apply to this promotion. Use the retained staging
