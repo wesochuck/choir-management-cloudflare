@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { futureIsoDate } from "@choir/testkit";
 import { buildRosterConfigurationResponse } from "./fixtures/builders";
+import { setAppTheme } from "./fixtures/session";
 
 // Responsive audit: renders key signed-in pages at the breakpoint ladder and
 // asserts the document never overflows horizontally. API responses are mocked
@@ -336,6 +337,7 @@ const responsiveManagerResponses: Record<string, unknown> = {
   },
   "/api/organization/roster-configuration": buildRosterConfigurationResponse(),
   "/api/organization/members": { memberships: [], truncated: false, requestId },
+  "/api/organization/auditions": { auditions: [], requestId },
   "/api/organization/calendar-settings": { requestId, timezone: "America/New_York" },
   "/api/organization/transaction-fee-settings": {
     fixedCents: 30,
@@ -933,6 +935,39 @@ test("signed-in pages never overflow horizontally at any breakpoint", async ({
         audit.overflow,
         `${label} @ ${String(width)}px overflows horizontally: ${audit.offenders.join(", ")}`,
       ).toBe(false);
+    }
+  }
+});
+
+test("underlined tabs use the Roster gap in both themes", async ({ page }) => {
+  await page.route("**/api/**", async (route) => {
+    if (await handleShellRoute(route)) return;
+    if (await handleDataRoute(route)) return;
+    await fulfillJson(route, { requestId });
+  });
+
+  for (const [path, label] of [
+    ["/admin/roster", "Roster sections"],
+    ["/admin/seasons", "Seasons and dues views"],
+    ["/admin/auditions", "Audition sections"],
+  ] as const) {
+    await page.goto(path);
+    const tabList = page.getByRole("tablist", { name: label });
+    const tabs = tabList.getByRole("tab");
+    for (const theme of ["light", "dark"] as const) {
+      await setAppTheme(page, theme);
+      await expect(tabList).toHaveCSS("column-gap", "6px");
+      const firstTab = await tabs.nth(0).boundingBox();
+      const secondTab = await tabs.nth(1).boundingBox();
+      if (!firstTab || !secondTab) throw new Error(`${label}: expected adjacent visible tabs`);
+      expect(secondTab.x - (firstTab.x + firstTab.width)).toBeCloseTo(6, 1);
+    }
+    if (path === "/admin/seasons") {
+      await tabs.nth(0).focus();
+      await tabs.nth(0).press("ArrowRight");
+      await expect(tabs.nth(1)).toBeFocused();
+      await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+      await expect(tabs.nth(1)).toHaveCSS("outline-style", "solid");
     }
   }
 });

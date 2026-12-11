@@ -16,7 +16,7 @@
     flex: 1 1 auto;
     display: flex;
     flex-wrap: wrap;
-    gap: var(--spacing-sm);
+    row-gap: var(--spacing-sm);
     margin-bottom: 0;
     border-bottom: 0;
   }
@@ -343,7 +343,7 @@
   .audition-tabs {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--spacing-3xs) var(--spacing-2xs);
+    gap: var(--spacing-3xs) var(--underlined-tab-gap);
     margin: 0 0 var(--spacing-lg);
     border-bottom: 1px solid var(--color-border);
   }

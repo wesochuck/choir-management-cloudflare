@@ -39,6 +39,7 @@
     --control-height-sm: 2rem;
     --choice-size: 1rem;
     --choice-size-lg: 1.125rem;
+    --underlined-tab-gap: var(--spacing-2xs);
     --border: var(--color-border);
     --card: var(--color-surface);
     --muted-foreground: var(--color-text-muted);

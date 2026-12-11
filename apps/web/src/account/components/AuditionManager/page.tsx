@@ -339,24 +339,22 @@ export function AuditionManager({ enabled }: Props) {
           }}
           value={activeTab}
         >
-          <div className="audition-tabs">
-            <TabsList aria-label="Audition sections">
-              <TabsTrigger
-                aria-controls="audition-inquiries-panel"
-                id="audition-inquiries-tab"
-                value="inquiries"
-              >
-                Inquiries
-              </TabsTrigger>
-              <TabsTrigger
-                aria-controls="audition-settings-panel"
-                id="audition-settings-tab"
-                value="settings"
-              >
-                Settings
-              </TabsTrigger>
-            </TabsList>
-          </div>
+          <TabsList aria-label="Audition sections" className="audition-tabs">
+            <TabsTrigger
+              aria-controls="audition-inquiries-panel"
+              id="audition-inquiries-tab"
+              value="inquiries"
+            >
+              Inquiries
+            </TabsTrigger>
+            <TabsTrigger
+              aria-controls="audition-settings-panel"
+              id="audition-settings-tab"
+              value="settings"
+            >
+              Settings
+            </TabsTrigger>
+          </TabsList>
           {confirmationDialog}
           <TabsContent
             aria-labelledby="audition-settings-tab"

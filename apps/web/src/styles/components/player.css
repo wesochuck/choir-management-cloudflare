@@ -110,7 +110,7 @@
   .practice-player__tabs-list {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--spacing-xs);
+    row-gap: var(--spacing-xs);
     margin-bottom: var(--spacing-sm);
   }
 

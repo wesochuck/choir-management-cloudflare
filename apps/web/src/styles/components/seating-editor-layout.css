@@ -366,7 +366,7 @@
 
   .seating-tabs {
     display: flex;
-    gap: var(--spacing-3xs);
+    gap: var(--spacing-3xs) var(--underlined-tab-gap);
     border-bottom: 1px solid var(--color-border);
   }
 
