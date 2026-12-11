@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readCapturedPlatformEmailsForTest } from "../src/auth/platformEmail";
 import { processDeliveryBatch } from "../src/jobs/consumer";
 import type { DeliveryJob } from "../src/jobs/contracts";
+import { scheduledEventTemplateIds } from "../src/jobs/deliveries/shared";
 import type { OrganizationStore } from "../src/organization/OrganizationStore";
 import {
   requireIntegrationBinding,
@@ -684,16 +685,37 @@ describe("Event reminder rendered Communications history (#172)", () => {
     expect(sentEmails[0]?.text).not.toContain("Set list not published");
   });
 
-  it("includes internal event details in automated roster reminders and omits the heading when blank", async () => {
+  it("shows event details once in automated reminders and omits the heading when blank", async () => {
     const alphaStub = stores.get(stores.idFromName("organization-alpha"));
     const now = new Date().toISOString();
     const memberProfileId = crypto.randomUUID();
     const memberUserId = crypto.randomUUID();
     const nowMs = Date.now();
-    const rehearsalWithDetailsId = crypto.randomUUID();
-    const rehearsalWithDetailsJobId = crypto.randomUUID();
-    const rehearsalWithoutDetailsId = crypto.randomUUID();
-    const rehearsalWithoutDetailsJobId = crypto.randomUUID();
+    const performanceDetails = "- Park in the east lot.\n- Bring black folders.";
+    const events = [
+      {
+        id: crypto.randomUUID(),
+        title: "Dress Rehearsal",
+        type: "Rehearsal",
+        details: "Enter via north stage door. Bring black folders.",
+      },
+      {
+        id: crypto.randomUUID(),
+        title: "Sectional Rehearsal",
+        type: "Rehearsal",
+        details: "",
+      },
+      {
+        id: crypto.randomUUID(),
+        title: "Winter Concert",
+        type: "Performance",
+        details: performanceDetails,
+      },
+    ].map((event) => ({
+      ...event,
+      jobId: crypto.randomUUID(),
+      idempotencyKey: `event-reminder:organization-alpha:${event.id}`,
+    }));
 
     await database.batch([
       database
@@ -712,6 +734,11 @@ describe("Event reminder rendered Communications history (#172)", () => {
 
     await runInDurableObject<OrganizationStore, null>(alphaStub, (_instance, state) => {
       state.storage.sql.exec(
+        "UPDATE communication_templates SET content_markdown = ? WHERE id = ?",
+        "Hi {recipientName},\n\n## Performance reminder: {eventTitle}\n\n- **Call time:** {eventCallTime}\n- **Performance:** {eventDate}\n- **Location:** {eventLocation}\n- **Details:**: {eventDetails}\n\n{{RSVP_LINKS}}\n\n### Event details\n\n{eventInternalDetails}\n\n{{upcoming_performances}}",
+        scheduledEventTemplateIds.performanceReminder,
+      );
+      state.storage.sql.exec(
         `INSERT INTO profiles (id, display_name, phone, voice_part, global_status,
            show_in_directory, receive_rehearsal_reminders, created_at, updated_at)
          VALUES (?, 'Taylor Tenor', '+15550000001', 'T1', 'Active', 1, 1, ?, ?)`,
@@ -719,20 +746,13 @@ describe("Event reminder rendered Communications history (#172)", () => {
         now,
         now,
       );
-      for (const [id, title, details, jobId] of [
-        [
-          rehearsalWithDetailsId,
-          "Dress Rehearsal",
-          "Enter via north stage door. Bring black folders.",
-          rehearsalWithDetailsJobId,
-        ],
-        [rehearsalWithoutDetailsId, "Sectional Rehearsal", "", rehearsalWithoutDetailsJobId],
-      ] as const) {
+      for (const { id, title, type, details, jobId, idempotencyKey } of events) {
         state.storage.sql.exec(
-          `INSERT INTO events (id, title, type, starts_at, details, created_at, updated_at)
-           VALUES (?, ?, 'Rehearsal', ?, ?, ?, ?)`,
+          `INSERT INTO events (id, title, type, starts_at, call_time, location, details, created_at, updated_at)
+           VALUES (?, ?, ?, ?, '17:30', 'Main Hall', ?, ?, ?)`,
           id,
           title,
+          type,
           futureIsoDate({ days: 2 }),
           details,
           now,
@@ -750,7 +770,7 @@ describe("Event reminder rendered Communications history (#172)", () => {
           `INSERT INTO scheduled_job_outbox (job_id, kind, idempotency_key, due_at, created_at)
            VALUES (?, 'event_reminder', ?, ?, ?)`,
           jobId,
-          `event-reminder:organization-alpha:${id}`,
+          idempotencyKey,
           now,
           now,
         );
@@ -758,34 +778,22 @@ describe("Event reminder rendered Communications history (#172)", () => {
       return null;
     });
 
-    const batch = createMessageBatch("choir-management-jobs-local", [
-      {
+    const batch = createMessageBatch(
+      "choir-management-jobs-local",
+      events.map(({ jobId, idempotencyKey }) => ({
         attempts: 1,
         body: {
           attempt: 1,
-          idempotencyKey: `event-reminder:organization-alpha:${rehearsalWithDetailsId}`,
-          jobId: rehearsalWithDetailsJobId,
+          idempotencyKey,
+          jobId,
           kind: "event_reminder",
           organizationId: "organization-alpha",
           version: 1,
         } satisfies DeliveryJob,
-        id: `reminder-${rehearsalWithDetailsJobId}`,
+        id: `reminder-${jobId}`,
         timestamp: new Date(),
-      },
-      {
-        attempts: 1,
-        body: {
-          attempt: 1,
-          idempotencyKey: `event-reminder:organization-alpha:${rehearsalWithoutDetailsId}`,
-          jobId: rehearsalWithoutDetailsJobId,
-          kind: "event_reminder",
-          organizationId: "organization-alpha",
-          version: 1,
-        } satisfies DeliveryJob,
-        id: `reminder-${rehearsalWithoutDetailsJobId}`,
-        timestamp: new Date(),
-      },
-    ]);
+      })),
+    );
     await processDeliveryBatch(batch, {
       CONTROL_DB: database,
       EXTERNAL_EFFECTS_MODE: "fake",
@@ -795,10 +803,7 @@ describe("Event reminder rendered Communications history (#172)", () => {
       SIGNED_LINK_SECRET: env.SIGNED_LINK_SECRET,
     });
     expect(await getQueueResult(batch, createExecutionContext())).toMatchObject({
-      explicitAcks: [
-        `reminder-${rehearsalWithDetailsJobId}`,
-        `reminder-${rehearsalWithoutDetailsJobId}`,
-      ],
+      explicitAcks: events.map(({ jobId }) => `reminder-${jobId}`),
     });
 
     const messages = await runInDurableObject<
@@ -825,5 +830,15 @@ describe("Event reminder rendered Communications history (#172)", () => {
     expect(withoutDetails?.contentMarkdown).not.toContain("### Event details");
     expect(withoutDetails?.contentMarkdown).not.toContain("{eventInternalDetails}");
     expect(withoutDetails?.contentMarkdown).not.toContain("{eventDetails}");
+
+    const performance = messages.find((m) => m.subject === "Performance reminder: Winter Concert");
+    expect(performance?.contentMarkdown).toContain("- **Call time:** 5:30 PM");
+    expect(performance?.contentMarkdown).toMatch(
+      /- \*\*Location:\*\* Main Hall[^\n]*\n\n\{\{RSVP_LINKS\}\}/,
+    );
+    expect(performance?.contentMarkdown).toContain(
+      `### Event details\n\n${performanceDetails}\n\n{{upcoming_performances}}`,
+    );
+    expect(performance?.contentMarkdown.match(/Park in the east lot\./g)).toHaveLength(1);
   });
 });

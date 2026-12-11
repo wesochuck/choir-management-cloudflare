@@ -352,7 +352,7 @@ describe("Upcoming performances communication placeholder", () => {
           voiceParts: [],
         },
         channel: "Email",
-        contentMarkdown: "Hi {recipientName},\n\n{{UPCOMING_PERFORMANCES}}",
+        contentMarkdown: "Hi {recipientName},\n\n{{upcoming_performances}}",
         subject: "Season schedule for members",
       },
     );
@@ -423,7 +423,7 @@ describe("Upcoming performances communication placeholder", () => {
     expect(membersDelivered.text).toContain("Set list: 1. A Cappella Opener");
     expect(membersDelivered.text).not.toContain("Unapproved Draft Piece");
     expect(membersDelivered.text.match(/Practice player:/g)).toHaveLength(1);
-    expect(membersDelivered.text).toContain("Internal performance notes");
+    expect(membersDelivered.text).toContain("Notes: Internal performance notes");
     expect(membersDelivered.text).not.toContain("Public concert program description");
     expect(membersDelivered.text).not.toContain("Alpha Canceled Concert");
     expect(membersDelivered.text).not.toContain("Alpha Past Concert");
@@ -471,7 +471,7 @@ describe("Upcoming performances communication placeholder", () => {
       .parse(await bulletinRes.json());
     const memberBulletin = bulletinJson.bulletins.find((b) => b.id === membersMessage.id);
     if (!memberBulletin) throw new Error("Missing member bulletin");
-    expect(memberBulletin.contentMarkdown).not.toContain("{{UPCOMING_PERFORMANCES}}");
+    expect(memberBulletin.contentMarkdown).not.toContain("{{upcoming_performances}}");
     expect(memberBulletin.contentMarkdown).toContain("Alpha Internal Assembly");
     expect(memberBulletin.contentMarkdown).toContain("Internal performance notes");
     expect(memberBulletin.contentMarkdown).toContain(

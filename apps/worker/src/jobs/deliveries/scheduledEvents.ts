@@ -75,6 +75,21 @@ async function automatedRecipients(
   });
 }
 
+function omitDuplicatePerformanceDetailsBullet(content: string): string {
+  const detailsSection =
+    /^#{1,6}[ \t]+(?:Event|Internal) details[ \t]*\r?\n(?:[ \t]*\r?\n)*[ \t]*\{\{?(?:eventInternalDetails|eventDetails)\}\}?[ \t]*$/m.exec(
+      content,
+    );
+  if (!detailsSection) return content;
+
+  const summary = content.slice(0, detailsSection.index);
+  const summaryWithoutDetails = summary.replace(
+    /^[ \t]*[-*+][ \t]+\*\*Details:?\*\*:?[ \t]*\{\{?(?:eventInternalDetails|eventDetails)\}\}?[ \t]*\r?\n/m,
+    "",
+  );
+  return summaryWithoutDetails + content.slice(detailsSection.index);
+}
+
 export async function deliverScheduledEventCommunication(
   env: JobConsumerEnv,
   job: DeliveryJob,
@@ -123,8 +138,12 @@ export async function deliverScheduledEventCommunication(
     ...eventValues,
     eventLocation: formatCommunicationEventLocation(locationInput, { includeMapLink: false }),
   });
+  const contentMarkdown =
+    templateId === scheduledEventTemplateIds.performanceReminder
+      ? omitDuplicatePerformanceDetailsBullet(template.contentMarkdown)
+      : template.contentMarkdown;
   const renderedContent = renderCommunicationTemplate(
-    template.contentMarkdown,
+    contentMarkdown,
     "{recipientName}",
     eventValues,
   );
