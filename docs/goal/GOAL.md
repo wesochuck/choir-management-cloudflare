@@ -18,6 +18,9 @@ verifying the retained staging artifact and lockfile, and completing the product
 version and verify the promoted build, health, and readiness. Permanent staging remains the default
 deployment target.
 
+For `9bbde80f`, the user approved using the existing production Stripe configuration. A distinct
+live Stripe v2 Event Destination signing secret is not configured on the production Worker.
+
 On December 2, 2026, the user approved promoting staging release
 `1023e53261ea87a07d5bf8eaf561b764c4c83fae` to the existing production environment. The production
 runbook's qualification and preflight requirements apply to this promotion. Use the retained staging
