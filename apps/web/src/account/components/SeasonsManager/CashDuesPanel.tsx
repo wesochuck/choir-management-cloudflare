@@ -4,7 +4,7 @@ import {
   type OrganizationProfile,
   type Season,
 } from "@choir/contracts";
-import { DataTable, Dialog, DialogClose } from "@choir/ui";
+import { DataTable, Dialog, useConfirmation } from "@choir/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AuthApiError, cashDuesBatch, queryKeys } from "../../../api";
@@ -23,7 +23,7 @@ interface Props {
   seasons: readonly Season[];
   profiles: readonly OrganizationProfile[];
   initialSeasonId: string;
-  onClose: () => void;
+  active: boolean;
   onOpenProfile: (id: string) => void;
 }
 
@@ -51,10 +51,10 @@ async function recordEntry(
   return { status: "retry", message: "Result unconfirmed. Retry this entry." };
 }
 
-function useCashDues({ seasons, profiles, initialSeasonId }: Props) {
+function useCashDues({ seasons, profiles, initialSeasonId, active }: Props) {
   const client = useQueryClient();
   const [seasonId, setSeasonId] = useState(initialSeasonId);
-  const [batchId] = useState(() => crypto.randomUUID());
+  const [batchId, setBatchId] = useState(() => crypto.randomUUID());
   const [entries, setEntries] = useState<Entry[]>([]);
   const [step, setStep] = useState<"select" | "review" | "receipt">("select");
   const [correction, setCorrection] = useState<{ row: CashDuesRow; name: string } | null>(null);
@@ -67,7 +67,7 @@ function useCashDues({ seasons, profiles, initialSeasonId }: Props) {
   const queryKey = useMemo(() => queryKeys.organization.cashDues(seasonId, ids), [seasonId, ids]);
   const lookup = useQuery({
     queryKey,
-    enabled: Boolean(seasonId),
+    enabled: active && Boolean(seasonId),
     queryFn: async ({ signal }) => {
       const rows: CashDuesRow[] = [];
       for (let start = 0; start < ids.length; start += CASH_DUES_LOOKUP_LIMIT)
@@ -162,7 +162,14 @@ function useCashDues({ seasons, profiles, initialSeasonId }: Props) {
     setReason("");
     setCorrection({ row, name });
   }
+  function resetBatch() {
+    setBatchId(crypto.randomUUID());
+    setEntries([]);
+    setAnnouncement("");
+    setStep("select");
+  }
   return {
+    resetBatch,
     busy,
     count,
     correction,
@@ -189,52 +196,58 @@ function useCashDues({ seasons, profiles, initialSeasonId }: Props) {
 }
 type Model = ReturnType<typeof useCashDues>;
 
-export function CashDuesDialog(props: Props) {
+export function CashDuesPanel(props: Props) {
   const model = useCashDues(props);
   const {
     busy,
     correct,
     correction,
-    entries,
     reason,
     season,
     step,
-    savingRef,
+    setCorrection,
     setReason,
     announcement,
   } = model;
-  const { onClose } = props;
   const { performerLabel } = useOrganizationTerminology();
-  const title = correction
-    ? "Correct cash entry"
-    : {
-        select: "Record cash dues",
-        review: "Review cash payments",
-        receipt: "Cash payment receipt",
-      }[step];
   return (
-    <Dialog
-      open
-      onClose={() => {
-        if (!savingRef.current) onClose();
-      }}
-      dirty={
-        !busy &&
-        (Boolean(reason.trim()) || (entries.length > 0 && step !== "receipt") || model.hasRetry)
-      }
-      title={title}
-      description={
-        correction
-          ? correction.name
-          : step === "select"
-            ? `Select each ${performerLabel.toLowerCase()} who paid in cash.`
-            : (season?.name ?? "Season dues")
-      }
-      footer={<CashDuesFooter model={model} />}
-    >
+    <section className="cash-dues-panel" aria-labelledby="cash-dues-heading">
+      <h2 id="cash-dues-heading">
+        {
+          {
+            select: "Record cash dues",
+            review: "Review cash payments",
+            receipt: "Cash payment receipt",
+          }[step]
+        }
+      </h2>
+      <p className="seasons-manager-description">
+        {step === "select"
+          ? `Select each ${performerLabel.toLowerCase()} who paid in cash.`
+          : (season?.name ?? "Season dues")}
+      </p>
       {announcement && <p role="status">{announcement}</p>}
-      {correction ? (
-        <>
+      {step === "select" ? (
+        <CashSelection model={model} {...props} />
+      ) : (
+        <CashReview model={model} />
+      )}
+      <div className="sticky-form-actions cash-dues-actions">
+        <CashDuesFooter model={model} />
+      </div>
+      {correction && (
+        <Dialog
+          open
+          onClose={() => {
+            if (busy) return;
+            setCorrection(null);
+            setReason("");
+          }}
+          dirty={!busy && Boolean(reason.trim())}
+          title="Correct cash entry"
+          description={correction.name}
+          footer={<CashDuesFooter model={model} inCorrection />}
+        >
           <p>
             Remove this {money(correction.row.amountCents)} cash entry and mark the dues unpaid. The
             audit history will keep the original payment and your reason.
@@ -250,21 +263,16 @@ export function CashDuesDialog(props: Props) {
             />
           </label>
           {correct.isError && <p role="alert">{correct.error.message}</p>}
-        </>
-      ) : step === "select" ? (
-        <CashSelection model={model} {...props} />
-      ) : (
-        <CashReview model={model} />
+        </Dialog>
       )}
-    </Dialog>
+    </section>
   );
 }
-function CashDuesFooter({ model }: { model: Model }) {
+function CashDuesFooter({ model, inCorrection }: { model: Model; inCorrection?: boolean }) {
   const {
     busy,
     count,
     correct,
-    correction,
     hasRetry,
     savingRef,
     reason,
@@ -276,9 +284,24 @@ function CashDuesFooter({ model }: { model: Model }) {
     step,
     summary,
   } = model;
+  const { confirm, confirmationDialog } = useConfirmation();
+  async function finishReceipt() {
+    if (
+      hasRetry &&
+      !(await confirm({
+        title: "Start a new batch?",
+        description:
+          "This receipt has unconfirmed entries. Check their payment status before recording them again.",
+        confirmLabel: "Start new batch",
+      }))
+    )
+      return;
+    model.resetBatch();
+  }
+  if (model.correction && !inCorrection) return null;
   return (
     <>
-      {correction ? (
+      {inCorrection ? (
         <>
           <button
             className="button button--secondary"
@@ -320,11 +343,16 @@ function CashDuesFooter({ model }: { model: Model }) {
         </>
       ) : (
         <>
-          <DialogClose asChild>
-            <button className="button button--secondary" disabled={busy}>
-              {step === "receipt" ? (hasRetry ? "Close receipt" : "Done") : "Cancel"}
+          {step === "receipt" && (
+            <button
+              className="button button--secondary"
+              disabled={busy}
+              onClick={() => void finishReceipt()}
+            >
+              Record another batch
             </button>
-          </DialogClose>
+          )}
+          {confirmationDialog}
           {step === "select" ? (
             <button
               className="button button--primary"

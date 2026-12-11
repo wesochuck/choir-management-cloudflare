@@ -18,7 +18,7 @@ import {
   organizationProfilesQueryOptions,
 } from "./hooks/organizationQueries";
 import { DeleteSeasonDialog } from "./components/SeasonsManager/DeleteSeasonDialog";
-import { CashDuesDialog } from "./components/SeasonsManager/CashDuesDialog";
+import { CashDuesPanel } from "./components/SeasonsManager/CashDuesPanel";
 import { DuesTab } from "./components/SeasonsManager/DuesTab";
 import { SeasonDialog } from "./components/SeasonsManager/SeasonDialog";
 import { SeasonsTab } from "./components/SeasonsManager/SeasonsTab";
@@ -37,10 +37,10 @@ import {
 export function SeasonsManager({
   enabled,
   onOpenProfile,
-  initialCashEntry,
+  showCashDues,
 }: {
   readonly enabled: boolean;
-  readonly initialCashEntry?: boolean;
+  readonly showCashDues?: boolean;
   readonly onOpenProfile: (profileId: string) => void;
 }) {
   const queryClient = useQueryClient();
@@ -114,7 +114,9 @@ export function SeasonsManager({
   const [refundId, setRefundId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [tab, setTab] = useState<"settings" | "dues">("dues");
+  const [tab, setTab] = useState<"settings" | "dues" | "cash-dues">(() =>
+    showCashDues ? "cash-dues" : "dues",
+  );
   const [selectedDuesSeasonId, setSelectedDuesSeasonId] = useState<string | null>(null);
 
   const saveSeasonMutation = useMutation({
@@ -302,6 +304,9 @@ export function SeasonsManager({
               <TabsTrigger aria-controls="dues-records-panel" id="dues-records-tab" value="dues">
                 Dues records
               </TabsTrigger>
+              <TabsTrigger aria-controls="cash-dues-panel" id="cash-dues-tab" value="cash-dues">
+                Cash dues
+              </TabsTrigger>
               <TabsTrigger
                 aria-controls="season-settings-panel"
                 id="season-settings-tab"
@@ -320,19 +325,7 @@ export function SeasonsManager({
               >
                 Add season
               </button>
-            ) : (
-              <CashDuesLauncher
-                profilesState={profilesState}
-                seasonState={seasonState}
-                selectedSeason={selectedDuesSeasonId}
-                initialOpen={initialCashEntry}
-                onOpenProfile={onOpenProfile}
-                retry={() => {
-                  void profilesQuery.refetch();
-                  void seasonsQuery.refetch();
-                }}
-              />
-            )}
+            ) : null}
           </div>
           <TabsContent
             aria-labelledby="season-settings-tab"
@@ -374,6 +367,23 @@ export function SeasonsManager({
               setRefundId={setRefundId}
             />
           </TabsContent>
+          <TabsContent
+            aria-labelledby="cash-dues-tab"
+            id="cash-dues-panel"
+            value="cash-dues"
+            forceMount
+          >
+            <CashDuesContent
+              active={tab === "cash-dues"}
+              profilesState={profilesState}
+              seasonState={seasonState}
+              onOpenProfile={onOpenProfile}
+              retry={() => {
+                void profilesQuery.refetch();
+                void seasonsQuery.refetch();
+              }}
+            />
+          </TabsContent>
         </Tabs>
       </section>
 
@@ -410,22 +420,19 @@ export function SeasonsManager({
   );
 }
 
-function CashDuesLauncher({
+function CashDuesContent({
+  active,
   profilesState,
   seasonState,
-  selectedSeason,
-  initialOpen,
   onOpenProfile,
   retry,
 }: {
+  active: boolean;
   profilesState: ProfilesState;
   seasonState: SeasonState;
-  selectedSeason: string | null;
-  initialOpen: boolean | undefined;
   onOpenProfile: (id: string) => void;
   retry: () => void;
 }) {
-  const [open, setOpen] = useState(initialOpen ?? false);
   if (profilesState.status === "error" || seasonState.status === "error")
     return (
       <p role="alert">
@@ -436,34 +443,15 @@ function CashDuesLauncher({
       </p>
     );
   if (profilesState.status !== "ready" || seasonState.status !== "ready")
-    return (
-      <button className="button button--primary" disabled>
-        Record cash dues
-      </button>
-    );
-  const activeSeason = seasonState.seasons.find((s) => s.isActive)?.id ?? "";
+    return <p role="status">Loading roster and seasons…</p>;
+  if (!seasonState.seasons.length) return <p>Create a season to record cash dues.</p>;
   return (
-    <>
-      <button
-        className="button button--primary"
-        disabled={!seasonState.seasons.length}
-        onClick={() => {
-          setOpen(true);
-        }}
-      >
-        Record cash dues
-      </button>
-      {open && (
-        <CashDuesDialog
-          profiles={profilesState.profiles}
-          seasons={seasonState.seasons}
-          initialSeasonId={selectedSeason === "" ? activeSeason : (selectedSeason ?? activeSeason)}
-          onClose={() => {
-            setOpen(false);
-          }}
-          onOpenProfile={onOpenProfile}
-        />
-      )}
-    </>
+    <CashDuesPanel
+      active={active}
+      profiles={profilesState.profiles}
+      seasons={seasonState.seasons}
+      onOpenProfile={onOpenProfile}
+      initialSeasonId={seasonState.seasons.find((season) => season.isActive)?.id ?? ""}
+    />
   );
 }

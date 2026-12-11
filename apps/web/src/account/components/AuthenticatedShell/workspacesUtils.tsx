@@ -427,7 +427,9 @@ export function renderOrganizationPage(
     "/admin/resources": <OrganizationResources enabled={enabled} manager={manager} />,
     "/admin/seasons": (
       <SeasonsManager
-        initialCashEntry={routeParams.get("action") === "cash-dues"}
+        showCashDues={
+          routeParams.get("tab") === "cash-dues" || routeParams.get("action") === "cash-dues"
+        }
         enabled={focusedEnabled}
         onOpenProfile={(profileId) => {
           const search = new URLSearchParams({ profileId, tab: "dues" });

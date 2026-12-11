@@ -89,7 +89,7 @@ export function CashDuesRoster({
                 const row = records.get(p.id);
                 return (
                   <div key={p.id} className="attendance-row">
-                    <div className="attendance-row__surface">
+                    <div className="attendance-row__surface cash-dues-row">
                       <label className="attendance-row__toggle">
                         <input
                           type="checkbox"
@@ -104,7 +104,9 @@ export function CashDuesRoster({
                           <strong>{p.displayName}</strong>
                           <span>{label(row)}</span>
                         </span>
-                        <strong>{money(row?.amountCents ?? amount)}</strong>
+                        <strong className="cash-dues-amount">
+                          {money(row?.amountCents ?? amount)}
+                        </strong>
                       </label>
                       {row?.correctable ? (
                         <button

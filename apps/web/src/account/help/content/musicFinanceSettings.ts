@@ -185,7 +185,7 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
         id: "tickets-donations-seasons",
         heading: "Ticketing, Donations & Season Dues",
         body: [
-          "For cash dues, open **Seasons & Dues → Dues records → Record cash dues**. Choose the season, search by name or {part}, and select each {performer} who paid. Choose **Review**, compare the cash total with the money collected, then choose **Record**. The receipt shows confirmed payments and any entries that need attention. **Retry unresolved entries** checks the original payment before retrying.",
+          "For cash dues, open **Seasons & Dues → Cash dues**. Choose the season, search by name or {part}, and select each {performer} who paid. Choose **Review**, compare the cash total with the money collected, then choose **Record**. The receipt shows confirmed payments and any entries that need attention. **Retry unresolved entries** checks the original payment before retrying.",
           "Use **All members** to check a paid or pending record. For a mistaken batch entry, choose **Correct entry** on the receipt or beside the paid {performer} in **All members**. Enter a reason to return just that payment to unpaid. The original entry and correction are retained in the audit history.",
           "Manage ticket tiers, discount codes, will-call lists, and door QR scanning in Ticketing. Record offline checks or cash as Manual Donations, send emailed thank-yous or track manual acknowledgments, and manage [[Donation Recognition Publication]] deadlines in Donations. Define your Active Season and dues obligations in Seasons & Dues.",
         ],
@@ -202,6 +202,10 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
           },
           { label: "Donations", target: { kind: "feature", featureId: "donations" } },
           { label: "Seasons & Dues", target: { kind: "feature", featureId: "seasons-dues" } },
+          {
+            label: "Cash dues",
+            target: { kind: "feature", featureId: "seasons-dues", query: "tab=cash-dues" },
+          },
         ],
       },
       {

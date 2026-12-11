@@ -9,6 +9,12 @@ test("collects rehearsal cash from Attendance, retries only unresolved payments,
   const api = await installOrganizationApi(page, { role: "administrator", strict: false });
   const [first, second] = api.profiles.get();
   if (!first || !second) throw new Error("Missing roster fixtures");
+  const pending = {
+    ...first,
+    id: crypto.randomUUID(),
+    displayName: "Singer with a longer name and a pending checkout",
+  };
+  api.profiles.set([first, second, pending]);
   const seasonId = crypto.randomUUID(),
     requestId = crypto.randomUUID(),
     at = new Date().toISOString();
@@ -31,6 +37,14 @@ test("collects rehearsal cash from Attendance, retries only unresolved payments,
   );
   await page.route("**/api/organization/dues", (r) => fulfillJson(r, { requestId, dues: [] }));
   const rows = new Map<string, CashDuesRow>();
+  rows.set(pending.id, {
+    id: crypto.randomUUID(),
+    profileId: pending.id,
+    amountCents: 2000,
+    status: "pending",
+    paymentMethod: "online",
+    correctable: false,
+  });
   const writes: { entryId: string; profileId: string }[] = [];
   let lostResponse = false;
   await page.route("**/api/organization/dues/cash-batch", async (route) => {
@@ -59,26 +73,40 @@ test("collects rehearsal cash from Attendance, retries only unresolved payments,
   });
   await page.goto("/admin/attendance");
   await page.getByRole("button", { name: "Record cash dues" }).click();
-  const modal = page.getByRole("dialog");
-  await expect(modal.getByRole("combobox")).toHaveValue(seasonId);
-  await modal.getByRole("checkbox", { name: first.displayName, exact: true }).check();
-  await modal.getByRole("searchbox").fill(second.displayName);
-  await modal.getByRole("checkbox", { name: second.displayName, exact: true }).check();
-  await modal.getByRole("button", { name: "Review 2 payments · $40.00" }).click();
+  await expect(page).toHaveURL(/\/admin\/seasons\?tab=cash-dues$/);
+  const panel = page.getByRole("tabpanel", { name: "Cash dues" });
+  await expect(panel.getByRole("heading", { name: "Record cash dues" })).toBeVisible();
+  await panel.getByRole("button", { name: "All members" }).click();
+  await expect(panel.getByRole("checkbox", { name: pending.displayName })).toBeDisabled();
+  await expect(panel.locator(".cash-dues-amount")).toHaveCount(3);
+  const rightEdges = await panel
+    .locator(".cash-dues-amount")
+    .evaluateAll((amounts) => amounts.map((amount) => amount.getBoundingClientRect().right));
+  expect(new Set(rightEdges).size).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(panel.getByRole("combobox")).toHaveValue(seasonId);
+  await panel.getByRole("checkbox", { name: first.displayName, exact: true }).check();
+  await page.getByRole("tab", { name: "Dues records" }).click();
+  await page.getByRole("tab", { name: "Cash dues" }).click();
+  await expect(panel.getByRole("checkbox", { name: first.displayName, exact: true })).toBeChecked();
+  await panel.getByRole("searchbox").fill(second.displayName);
+  await panel.getByRole("checkbox", { name: second.displayName, exact: true }).check();
+  await panel.getByRole("button", { name: "Review 2 payments · $40.00" }).click();
   expect(writes).toHaveLength(0);
-  await modal.getByRole("button", { name: "Record 2 payments · $40.00" }).click();
-  await expect(modal.getByText("Recorded 1 payment · $20.00")).toBeVisible();
-  await modal.getByRole("button", { name: "Retry unresolved entries" }).click();
-  await expect(modal.getByText("Recorded 2 payments · $40.00")).toBeVisible();
+  await panel.getByRole("button", { name: "Record 2 payments · $40.00" }).click();
+  await expect(panel.getByText("Recorded 1 payment · $20.00")).toBeVisible();
+  await panel.getByRole("button", { name: "Retry unresolved entries" }).click();
+  await expect(panel.getByText("Recorded 2 payments · $40.00")).toBeVisible();
   expect(writes).toHaveLength(3);
   const retried = writes.filter((write) => write.profileId === second.id);
   expect(retried).toHaveLength(2);
   expect(retried[0]?.entryId).toBe(retried[1]?.entryId);
-  await modal.getByRole("button", { name: "Correct entry" }).first().click();
-  await modal.getByLabel("Reason for correction").fill("Selected the wrong singer");
-  await modal.getByRole("button", { name: "Correct entry" }).click();
-  await expect(modal.getByText("Recorded 1 payment · $20.00")).toBeVisible();
-  await modal.getByRole("button", { name: "Done" }).click();
+  await panel.getByRole("button", { name: "Correct entry" }).first().click();
+  const correction = page.getByRole("dialog", { name: "Correct cash entry" });
+  await correction.getByLabel("Reason for correction").fill("Selected the wrong singer");
+  await correction.getByRole("button", { name: "Correct entry" }).click();
+  await expect(panel.getByText("Recorded 1 payment · $20.00")).toBeVisible();
+  await panel.getByRole("button", { name: "Record another batch" }).click();
   const help = page.getByRole("button", { name: "Open help" });
   if (await help.isVisible()) {
     await help.click();
@@ -92,6 +120,6 @@ test("collects rehearsal cash from Attendance, retries only unresolved payments,
   await page.getByRole("link", { name: /All guides/i }).click();
   await page.getByRole("searchbox").fill("record cash dues");
   await page.getByRole("link", { name: "Payments, Ticketing, Donations & Season Dues" }).click();
-  await page.getByRole("link", { name: "Seasons & Dues", exact: true }).last().click();
-  await expect(page.getByRole("button", { name: "Record cash dues" })).toBeEnabled();
+  await page.getByRole("link", { name: "Cash dues", exact: true }).click();
+  await expect(panel.getByRole("heading", { name: "Record cash dues" })).toBeVisible();
 });

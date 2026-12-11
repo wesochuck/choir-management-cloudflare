@@ -666,6 +666,6 @@ export function WorkspacePage({
 function cashDuesShortcut(modules: readonly ModuleState[], navigate: (href: string) => void) {
   if (!routeHasModule({ module: "dues" }, modules)) return undefined;
   return () => {
-    navigate("/admin/seasons?action=cash-dues");
+    navigate("/admin/seasons?tab=cash-dues");
   };
 }

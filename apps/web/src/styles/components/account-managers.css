@@ -680,3 +680,48 @@
     flex-shrink: 0;
   }
 }
+
+@layer components {
+  .cash-dues-panel > .field {
+    margin-block-start: var(--spacing-md);
+  }
+
+  .cash-dues-panel .attendance-manager__controls {
+    margin-block-start: var(--spacing-md);
+  }
+
+  .attendance-row__surface.cash-dues-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cash-dues-row .attendance-row__identity strong {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .cash-dues-row > .text-button {
+    justify-self: start;
+    margin: 0 var(--spacing-sm) var(--spacing-sm);
+  }
+
+  .cash-dues-amount {
+    margin-inline-start: auto;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .cash-dues-actions {
+    flex-wrap: wrap;
+  }
+
+  @media (max-width: 48rem) {
+    .cash-dues-actions {
+      bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    .cash-dues-actions > .button {
+      flex: 1 1 auto;
+    }
+  }
+}
