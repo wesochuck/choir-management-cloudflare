@@ -156,6 +156,82 @@
     overflow: hidden;
   }
 
+  @media (width > 40rem) {
+    /* Share the first row with the optional dues shortcut. The remaining
+       controls and the roster still use the full panel width. */
+    #attendance-events-panel {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 0;
+    }
+
+    #attendance-events-panel > * {
+      grid-column: 1 / -1;
+    }
+
+    #attendance-events-panel > .page-toolbar {
+      grid-column: 1;
+      grid-row: 1;
+      align-self: start;
+      z-index: 1;
+      margin: 0 var(--spacing-md) 0 0;
+      min-height: 3rem;
+      align-items: center;
+    }
+
+    .attendance-manager__sticky-header {
+      display: grid;
+      grid-row: 1;
+      grid-template-columns: subgrid;
+      align-items: center;
+      row-gap: var(--spacing-sm);
+    }
+
+    .attendance-manager__intro {
+      display: contents;
+    }
+
+    .attendance-manager__count {
+      grid-column: 3;
+      grid-row: 1;
+      display: flex;
+      align-items: baseline;
+      gap: var(--spacing-2xs);
+      margin-left: var(--spacing-sm);
+    }
+
+    .attendance-manager__count strong {
+      font-size: var(--font-size-2xl);
+    }
+
+    .attendance-manager__controls,
+    .attendance-manager__toolbar {
+      grid-column: 1 / -1;
+    }
+
+    .attendance-manager .attendance-manager__controls,
+    .attendance-manager .attendance-manager__toolbar,
+    .attendance-manager .attendance-undo-slot {
+      margin-top: 0;
+    }
+
+    /* Keep the roster stationary while Undo temporarily replaces sync status. */
+    .attendance-manager__sync-container,
+    .attendance-undo-slot {
+      grid-column: 2;
+      grid-row: 1;
+      min-width: 0;
+    }
+
+    .attendance-undo-slot--empty {
+      pointer-events: none;
+    }
+
+    .attendance-manager__sticky-header:has(.attendance-undo-slot:not(.attendance-undo-slot--empty))
+      .attendance-manager__sync-container {
+      visibility: hidden;
+    }
+  }
+
   .attendance-undo-bar {
     box-sizing: border-box;
     display: flex;

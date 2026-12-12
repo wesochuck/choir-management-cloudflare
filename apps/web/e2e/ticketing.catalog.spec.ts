@@ -544,6 +544,9 @@ test.describe("admin ticket management", () => {
     // 1. Verify Ticketing Setup Guide is rendered above tabs
     const setupGuide = page.locator(".ticketing-setup-guide");
     await expect(setupGuide).toBeVisible();
+    if (await page.evaluate(() => window.matchMedia("(max-width: 32rem)").matches)) {
+      await setupGuide.getByRole("button", { name: "Show ticket setup" }).click();
+    }
     await expect(setupGuide.getByText("Want to sell tickets for a concert?")).toBeVisible();
     const setupGuideLink = setupGuide.getByRole("link", { name: "Set Up Ticket Sales →" });
     await expect(setupGuideLink).toBeVisible();

@@ -1,10 +1,14 @@
+import { useState } from "react";
 import { AppLink } from "../AuthenticatedShell/navigation";
 
 export function TicketingSetupGuide({
+  configured,
   navigate,
 }: {
+  readonly configured: boolean;
   readonly navigate?: ((href: string) => void) | undefined;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const returnToPath =
     typeof window !== "undefined" && window.location.pathname.startsWith("/admin/ticketing")
       ? "/admin/ticketing"
@@ -16,6 +20,18 @@ export function TicketingSetupGuide({
 
   return (
     <aside aria-label="Ticket sales setup guidance" className="ticketing-setup-guide">
+      {configured ? (
+        <button
+          type="button"
+          className="button button--secondary ticketing-setup-guide__toggle"
+          aria-expanded={expanded}
+          onClick={() => {
+            setExpanded(!expanded);
+          }}
+        >
+          {expanded ? "Hide ticket setup" : "Show ticket setup"}
+        </button>
+      ) : null}
       <div className="ticketing-setup-guide__main">
         <div aria-hidden="true" className="ticketing-setup-guide__icon">
           <svg

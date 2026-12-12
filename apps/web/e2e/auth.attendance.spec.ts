@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { installOrganizationApi } from "./fixtures/apiMocks";
 import { buildAttendanceRow, buildOrganizationEvent } from "./fixtures/builders";
 
@@ -31,6 +31,16 @@ test("keeps the attendance heading close to its manager and removes the explaine
   api.assertNoUnexpectedRequests();
 });
 
+async function expectCompactDesktopControls(page: Page) {
+  const sync = await page.locator(".attendance-manager__sync").boundingBox();
+  const toolbar = await page.locator(".attendance-manager__toolbar").boundingBox();
+  const roster = await page.locator(".attendance-list").boundingBox();
+  const cash = await page.getByRole("button", { name: "Record cash dues" }).boundingBox();
+  if (!sync || !toolbar || !roster || !cash) throw new Error("Missing attendance controls");
+  expect(Math.abs(sync.y + sync.height / 2 - (cash.y + cash.height / 2))).toBeLessThan(3);
+  expect(roster.y - toolbar.y - toolbar.height).toBeLessThanOrEqual(16);
+}
+
 test("keeps the list compact before check-in and does not obscure rows across undo bar states", async ({
   page,
 }, testInfo) => {
@@ -57,6 +67,9 @@ test("keeps the list compact before check-in and does not obscure rows across un
     const slotBox = await undoSlot.boundingBox();
     expect(slotBox).toBeDefined();
     expect(slotBox?.height).toBeCloseTo(48, 1);
+    await expectCompactDesktopControls(page);
+    await page.setViewportSize({ width: 1617, height: 1054 });
+    await expectCompactDesktopControls(page);
   }
 
   // Measure relative distance from sticky controls to first row
@@ -67,6 +80,7 @@ test("keeps the list compact before check-in and does not obscure rows across un
     });
 
   const initialOffset = await getRowOffsetFromHeader();
+  const initialTop = (await firstRow.boundingBox())?.y;
 
   // Tap row to change status
   const toggleButton = firstRow.locator(".attendance-row__toggle");
@@ -75,7 +89,8 @@ test("keeps the list compact before check-in and does not obscure rows across un
   const undoButton = undoSlot.getByRole("button", { name: /^Undo/ });
   await expect(undoButton).toBeVisible();
 
-  // 1. Undo is part of the sticky mobile header; desktop keeps its reserved slot.
+  // Desktop reuses the sync row so the roster does not shift.
+  if (!isMobile) expect((await firstRow.boundingBox())?.y).toBe(initialTop);
   const activeOffset = await getRowOffsetFromHeader();
   expect(activeOffset).toBeCloseTo(initialOffset, 1);
 
@@ -111,7 +126,7 @@ test("keeps the list compact before check-in and does not obscure rows across un
   await undoButton.click();
   await expect(undoSlot).toHaveClass(/attendance-undo-slot--empty/);
 
-  // 5. Verify the mobile gap collapses again after undo; desktop keeps its reserved slot.
+  // The gap between controls and roster stays consistent after undo.
   const restoredOffset = await getRowOffsetFromHeader();
   expect(restoredOffset).toBeCloseTo(initialOffset, 1);
 

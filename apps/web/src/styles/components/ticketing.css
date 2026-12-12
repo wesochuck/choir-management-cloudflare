@@ -1064,17 +1064,124 @@
     word-break: normal;
   }
 
-  /* Six metrics become too narrow for ticket counts and currency values
-   * once the pinned navigation reduces the content column. */
-  @media (max-width: 64rem) {
-    .ticket-dashboard:not(.donation-dashboard) .ticket-dashboard__metrics {
+  /* Measure the space left after navigation and dashboard padding. */
+  .ticket-dashboard:not(.donation-dashboard) {
+    container: will-call / inline-size;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ticket-dashboard__metrics:not(.donation-dashboard__metrics) .ticket-dashboard__metric {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .ticket-dashboard__metrics:not(.donation-dashboard__metrics) .ticket-dashboard__metric strong {
+    font-size: clamp(var(--font-size-xl), var(--metric-size, 1.9cqi), var(--font-size-4xl));
+  }
+
+  @container will-call (width < 67rem) {
+    .ticket-dashboard__metrics {
+      --metric-size: 4cqi;
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
 
-  @media (max-width: 40rem) {
-    .ticket-dashboard:not(.donation-dashboard) .ticket-dashboard__metrics {
+  @container will-call (width < 38rem) {
+    .ticket-dashboard__metrics {
+      --metric-size: 6cqi;
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @container will-call (width < 25rem) {
+    .ticket-dashboard__metrics {
+      --metric-size: 12cqi;
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .ticket-dashboard__financial-details {
+    display: contents;
+  }
+
+  .button.ticket-dashboard__toggle,
+  .button.ticket-dashboard__jump,
+  .button.ticketing-setup-guide__toggle {
+    display: none;
+  }
+
+  @media (max-width: 32rem) {
+    .button.ticket-dashboard__toggle,
+    .button.ticket-dashboard__jump,
+    .button.ticketing-setup-guide__toggle {
+      display: flex;
+      width: 100%;
+      min-height: var(--control-height);
+    }
+
+    .ticketing-setup-guide:has(.ticketing-setup-guide__toggle[aria-expanded="false"]) {
+      padding: 0;
+      border: 0;
+      margin-bottom: var(--spacing-xs);
+    }
+
+    .ticketing-setup-guide__toggle[aria-expanded="false"] ~ *,
+    .ticket-dashboard__toggle[aria-expanded="false"] + .ticket-dashboard__financial-details,
+    .ticket-dashboard__metrics:has(.ticket-dashboard__toggle[aria-expanded="false"])
+      + .ticket-dashboard__helper-text {
+      display: none;
+    }
+
+    .ticket-dashboard__will-call {
+      scroll-margin-top: calc(var(--signed-in-header-height, 4rem) + var(--spacing-md));
+    }
+
+    .ticket-dashboard__metrics:not(.donation-dashboard__metrics) {
+      --metric-size: 7cqi;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--spacing-xs);
+    }
+
+    .ticket-dashboard__metrics:not(.donation-dashboard__metrics) > .summary-card {
+      padding: var(--spacing-xs);
+    }
+
+    .ticket-dashboard__toggle,
+    .ticket-dashboard__financial-details {
+      grid-column: 1 / -1;
+      order: 1;
+    }
+
+    .ticket-dashboard__financial-details {
+      display: grid;
+    }
+
+    .ticket-dashboard__financial-details .summary-card {
+      grid-row: auto;
+      grid-template-rows: auto;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: var(--spacing-xs);
+      padding: var(--spacing-xs) 0;
+      background: transparent;
+      border: 0;
+      border-radius: 0;
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .ticket-dashboard__financial-details .summary-card__label {
+      text-transform: none;
+      letter-spacing: normal;
+    }
+
+    .ticket-dashboard__financial-details small {
+      grid-column: 1 / -1;
+    }
+
+    .ticket-dashboard__metrics:not(.donation-dashboard__metrics)
+      .ticket-dashboard__financial-details
+      strong {
+      font-size: var(--font-size-md);
     }
   }
 
@@ -1188,10 +1295,6 @@
     .ticket-dashboard__source-button {
       justify-content: space-between;
       min-height: var(--control-height);
-    }
-
-    .ticket-dashboard__metrics {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .ticket-dashboard__filters {

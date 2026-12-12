@@ -1,7 +1,7 @@
 import type { OrganizationEvent, OrganizationTicketOrder } from "@choir/contracts";
 import type { PaymentFinancialSummary } from "@choir/domain";
 import { DataTable, useConfirmation } from "@choir/ui";
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
   buyerLastName,
   canRefundTicketOrder,
@@ -152,6 +152,24 @@ function WillCallPerformanceMetrics({
   readonly sourceTicketCounts: WillCallSourceTicketCounts;
   readonly ticketSoldLabel: string;
 }) {
+  const preferenceKey = "will-call:financial-details";
+  const [expanded, setExpanded] = useState(() => {
+    try {
+      return window.localStorage.getItem(preferenceKey) === "open";
+    } catch {
+      return false;
+    }
+  });
+
+  function toggleDetails() {
+    setExpanded(!expanded);
+    try {
+      window.localStorage.setItem(preferenceKey, expanded ? "closed" : "open");
+    } catch {
+      // The disclosure still works when browser storage is disabled.
+    }
+  }
+
   const processorFeeDisplay =
     financialSummary.unreconciledProcessorFeeCount > 0
       ? "Pending"
@@ -190,32 +208,43 @@ function WillCallPerformanceMetrics({
           <span className="ticket-dashboard__metric-breakdown">{soldBreakdownLabel}</span>
         </small>
       </article>
-      <article className="summary-card ticket-dashboard__metric ticket-dashboard__metric--gross">
-        <span className="summary-card__label">Gross charged</span>
-        <strong>{money(financialSummary.grossChargedCents)}</strong>
-        <small>{grossSubtitle}</small>
-      </article>
-      <article className="summary-card ticket-dashboard__metric ticket-dashboard__metric--refunds">
-        <span className="summary-card__label">Refunds</span>
-        <strong>
-          {financialSummary.refundCents > 0 ? `-${money(financialSummary.refundCents)}` : "$0.00"}
-        </strong>
-        <small>Returned to buyers</small>
-      </article>
-      <article className="summary-card ticket-dashboard__metric ticket-dashboard__metric--fees">
-        <span className="summary-card__label">Customer fees collected</span>
-        <strong>{money(financialSummary.customerFeeCents)}</strong>
-        <small>Checkout service fees</small>
-      </article>
-      <article className="summary-card ticket-dashboard__metric ticket-dashboard__metric--processor-fees">
-        <span className="summary-card__label">Stripe processing fees paid by Organization</span>
-        <strong>{processorFeeDisplay}</strong>
-        <small>
-          {financialSummary.unreconciledProcessorFeeCount > 0
-            ? "Stripe fee reconciliation pending"
-            : "Retained by Stripe"}
-        </small>
-      </article>
+      <button
+        type="button"
+        className="button button--secondary ticket-dashboard__toggle"
+        aria-expanded={expanded}
+        aria-controls="will-call-financial-details"
+        onClick={toggleDetails}
+      >
+        {expanded ? "Hide financial details" : "Show financial details"}
+      </button>
+      <div id="will-call-financial-details" className="ticket-dashboard__financial-details">
+        <article className="summary-card ticket-dashboard__metric ticket-dashboard__metric--gross">
+          <span className="summary-card__label">Gross charged</span>
+          <strong>{money(financialSummary.grossChargedCents)}</strong>
+          <small>{grossSubtitle}</small>
+        </article>
+        <article className="summary-card ticket-dashboard__metric ticket-dashboard__metric--refunds">
+          <span className="summary-card__label">Refunds</span>
+          <strong>
+            {financialSummary.refundCents > 0 ? `-${money(financialSummary.refundCents)}` : "$0.00"}
+          </strong>
+          <small>Returned to buyers</small>
+        </article>
+        <article className="summary-card ticket-dashboard__metric ticket-dashboard__metric--fees">
+          <span className="summary-card__label">Customer fees collected</span>
+          <strong>{money(financialSummary.customerFeeCents)}</strong>
+          <small>Checkout service fees</small>
+        </article>
+        <article className="summary-card ticket-dashboard__metric ticket-dashboard__metric--processor-fees">
+          <span className="summary-card__label">Stripe processing fees paid by Organization</span>
+          <strong>{processorFeeDisplay}</strong>
+          <small>
+            {financialSummary.unreconciledProcessorFeeCount > 0
+              ? "Stripe fee reconciliation pending"
+              : "Retained by Stripe"}
+          </small>
+        </article>
+      </div>
       <article className="summary-card ticket-dashboard__metric ticket-dashboard__metric--net">
         <span className="summary-card__label">Net Organization proceeds</span>
         <strong>{netProceedsDisplay}</strong>
@@ -622,6 +651,7 @@ export function WillCallPanel({
   readonly willCallSearch: string;
   readonly showRefunded: boolean;
 }) {
+  const checklist = useRef<HTMLFieldSetElement>(null);
   const { confirm, confirmationDialog } = useConfirmation();
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
 
@@ -665,6 +695,16 @@ export function WillCallPanel({
         id="ticketing-willcall-panel"
         role={boxOfficeOnly ? undefined : "tabpanel"}
       >
+        <button
+          type="button"
+          className="button button--secondary ticket-dashboard__jump"
+          onClick={() => {
+            checklist.current?.focus({ preventScroll: true });
+            checklist.current?.scrollIntoView({ block: "start" });
+          }}
+        >
+          Jump to checklist
+        </button>
         <fieldset className="ticket-dashboard">
           <legend>Performance summary</legend>
           <div className="ticket-dashboard__intro">
@@ -707,7 +747,7 @@ export function WillCallPanel({
           </p>
         </fieldset>
       </div>
-      <fieldset className="ticket-dashboard__will-call">
+      <fieldset ref={checklist} tabIndex={-1} className="ticket-dashboard__will-call">
         <legend>Will call checklist</legend>
         <WillCallMobileLiveStrip
           busy={busy}
