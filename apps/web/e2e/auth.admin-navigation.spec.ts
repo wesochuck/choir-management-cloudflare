@@ -284,7 +284,7 @@ test("enrolls, verifies, and safely manages an Organization MFA policy", async (
   );
   await attendancePage.getByRole("searchbox", { name: "Find a performer" }).fill("Unexpected");
   await expect(unexpectedSinger).toBeVisible();
-  await expect(unexpectedSinger).toContainText("Not currently RSVP'd");
+  await expect(unexpectedSinger).toContainText("No response");
   await expect(
     attendancePage.getByRole("separator", { name: "Not currently RSVP'd" }),
   ).toBeVisible();
@@ -298,7 +298,7 @@ test("enrolls, verifies, and safely manages an Organization MFA policy", async (
   await expect(rescueConfirmation).toContainText("will RSVP them Yes");
   await rescueConfirmation.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(rescueConfirmation).toBeHidden();
-  await expect(unexpectedSinger).toContainText("Not currently RSVP'd");
+  await expect(unexpectedSinger).toContainText("No response");
   await unexpectedSinger.click();
   await rescueConfirmation
     .getByRole("button", { name: "Mark present and RSVP", exact: true })

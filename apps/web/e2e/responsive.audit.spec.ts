@@ -1271,9 +1271,7 @@ test("member schedule uses Yes and No buttons for RSVP choices", async ({ page }
   await declineNote.fill("Travel conflict");
   await declineDialog.getByRole("button", { name: "Decline rehearsal" }).click();
   await expect(page.getByRole("status")).toContainText("Your RSVP was updated.");
-  await expect(scheduleRehearsal.locator(".schedule-rsvp .schedule-card__badge")).toContainText(
-    "Declined",
-  );
+  await expect(scheduleRehearsal.locator(".member-rsvp-badge")).toContainText("Declined");
   await expect(scheduleRehearsal.locator(".schedule-rsvp__note")).toContainText("Travel conflict");
 });
 
