@@ -41,7 +41,7 @@
     margin: var(--spacing-lg) 0 0;
   }
   .auth-layout:has(> .join-card) {
-    padding-block-start: clamp(1rem, 3vw, 2.5rem);
+    padding-block-start: clamp(var(--spacing-md), 3vw, 2.5rem);
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -74,6 +74,7 @@
   }
 
   .join-schedule {
+    --join-schedule-icon-size: 1.125rem;
     margin-top: var(--spacing-lg);
     padding-inline: var(--spacing-md);
     background: var(--color-info-surface);
@@ -102,8 +103,8 @@
 
   .join-schedule svg {
     flex: none;
-    width: 1.125rem;
-    height: 1.125rem;
+    width: var(--join-schedule-icon-size);
+    height: var(--join-schedule-icon-size);
     margin-top: 0.15em;
     color: var(--color-accent);
   }
@@ -123,7 +124,7 @@
     }
 
     .join-schedule dd {
-      padding-inline-start: calc(1.125rem + var(--spacing-xs));
+      padding-inline-start: calc(var(--join-schedule-icon-size) + var(--spacing-xs));
     }
   }
 
