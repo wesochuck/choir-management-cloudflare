@@ -68,6 +68,45 @@ const perf2Rehearsal: OrganizationEvent = organizationEventSchema.parse({
   type: "Rehearsal",
 });
 
+describe("report performance defaults", () => {
+  const winter = { ...basePerformance2, startsAt: "2026-12-15T19:00:00Z" };
+  const beforeFall = Date.parse("2026-10-10T19:00:00Z");
+
+  it("skips canceled rehearsals only for attendance and keeps all performances selectable", () => {
+    const events = [winter, basePerformance, canceledRehearsal, perf2Rehearsal];
+    expect(reportHelpers.reportPerformanceDefaults(events, beforeFall)).toEqual({
+      attendance: winter.id,
+      rsvp: basePerformance.id,
+    });
+    expect(reportHelpers.reportEvents(events)).toEqual([basePerformance, winter]);
+  });
+
+  it("prefers the next linked performance and falls back to the latest linked past one", () => {
+    const events = [winter, basePerformance, linkedRehearsal1, perf2Rehearsal];
+    expect(reportHelpers.reportPerformanceDefaults(events, beforeFall).attendance).toBe(
+      basePerformance.id,
+    );
+    const afterFall = Date.parse("2026-11-15T19:00:00Z");
+    expect(reportHelpers.reportPerformanceDefaults(events, afterFall).attendance).toBe(winter.id);
+    expect(
+      reportHelpers.reportPerformanceDefaults(
+        [winter, basePerformance, linkedRehearsal1],
+        afterFall,
+      ),
+    ).toEqual({ attendance: basePerformance.id, rsvp: winter.id });
+  });
+
+  it("keeps the usual default without links and ignores canceled performances", () => {
+    expect(
+      reportHelpers.reportPerformanceDefaults(
+        [basePerformance, { ...winter, isCanceled: true }, perf2Rehearsal],
+        beforeFall,
+      ).attendance,
+    ).toBe(basePerformance.id);
+    expect(reportHelpers.reportPerformanceDefaults([], beforeFall).attendance).toBe("");
+  });
+});
+
 const sampleRows = [
   {
     absences: 2,

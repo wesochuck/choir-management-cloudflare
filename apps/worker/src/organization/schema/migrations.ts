@@ -2807,6 +2807,13 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
     version: 163,
     statements: ["ALTER TABLE audition_migration_reviews ADD COLUMN dismissed_at TEXT"],
   },
+  {
+    version: 164,
+    // Financial Summary pages settled dues by payment time, including shared checkouts.
+    statements: [
+      "CREATE INDEX dues_report_paid ON dues(paid_at DESC, id DESC) WHERE status IN ('paid', 'refunded')",
+    ],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

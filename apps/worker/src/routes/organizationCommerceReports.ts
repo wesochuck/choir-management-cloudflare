@@ -39,11 +39,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       if (!page) return problem(context, 404, "Organization not found.");
       return context.json(commerceReportPageResponseSchema.parse({ ...page, requestId }));
     } catch {
-      return problem(
-        context,
-        503,
-        "The Donations & Ticket Sales report is temporarily unavailable.",
-      );
+      return problem(context, 503, "The Financial Summary report is temporarily unavailable.");
     }
   });
 

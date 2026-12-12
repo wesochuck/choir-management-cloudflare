@@ -1,5 +1,6 @@
 import type {
   CommerceReportDonation,
+  CommerceReportDues,
   CommerceReportTicketOrder,
   commerceReportFirstSaleRequestSchema,
   commerceReportPageRequestSchema,
@@ -37,12 +38,41 @@ export function readCommerceReportPage(
   input: ReportPageRequest & { readonly organizationId: string },
 ) {
   if (identity(storage)?.organizationId !== input.organizationId) return null;
-  // Both source tables have an index on (created_at DESC, id DESC).
+  // An expired checkout can be paid later in cash. Use the actual payment date.
+  const dateColumn = input.source === "dues" ? "record.paid_at" : "record.created_at";
   const cursor = input.cursorDate && input.cursorId ? [input.cursorDate, input.cursorId] : [];
-  const cursorFilter = cursor.length ? "AND (record.created_at, record.id) < (?, ?)" : "";
-  const pageFilter = `WHERE record.created_at >= ? AND record.created_at < ? ${cursorFilter}
-    ORDER BY record.created_at DESC, record.id DESC LIMIT ?`;
+  const cursorFilter = cursor.length ? `AND (${dateColumn}, record.id) < (?, ?)` : "";
+  const settled = input.source === "dues" ? "record.status IN ('paid', 'refunded') AND " : "";
+  const pageFilter = `WHERE ${settled} ${dateColumn} >= ? AND ${dateColumn} < ? ${cursorFilter}
+    ORDER BY ${dateColumn} DESC, record.id DESC LIMIT ?`;
   const bindings = [input.from, input.before, ...cursor, pageSize + 1];
+
+  if (input.source === "dues") {
+    // A single payment attempt can cover multiple members. Only its primary dues
+    // record carries the checkout's processor fee, even across report pages.
+    const { page, nextCursor } = reportPage(
+      storage.sql
+        .exec<CommerceReportDues>(
+          `SELECT record.id, record.paid_at AS createdAt, record.status,
+          COALESCE(p.display_name, 'Member') AS buyerName,
+          CASE WHEN record.payment_method = 'cash' THEN '' ELSE record.payer_email END AS buyerEmail,
+          s.name AS seasonName, record.amount_cents AS amountCents, record.fee_cents AS feeCents,
+          CASE WHEN record.payment_method = 'cash' THEN 'cash'
+               WHEN substr(record.provider_session_id, 1, 13) = 'fake_session_' THEN 'fake'
+               ELSE 'stripe' END AS paymentMethod,
+          CASE WHEN pa.resource_id <> record.id THEN 0 ELSE pa.processor_fee_cents END AS processorFeeCents
+         FROM dues record
+         JOIN seasons s ON s.id = record.season_id
+         LEFT JOIN profiles p ON p.id = record.profile_id
+         LEFT JOIN payment_attempts pa ON pa.provider_session_id = record.provider_session_id
+           AND pa.payment_type = 'dues' AND record.payment_method = 'online'
+         ${pageFilter}`,
+          ...bindings,
+        )
+        .toArray(),
+    );
+    return { source: input.source, rows: page, nextCursor };
+  }
 
   if (input.source === "donations") {
     const { page, nextCursor } = reportPage(

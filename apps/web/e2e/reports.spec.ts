@@ -290,7 +290,22 @@ test.beforeEach(async ({ page }) => {
               createdAt: "2026-09-11T20:00:00.000Z",
             },
           ]
-        : [order];
+        : source === "dues"
+          ? [
+              {
+                id: "b2b0f490-256e-4a53-a9d7-e86d707475ee",
+                buyerName: "Morgan Member",
+                buyerEmail: "",
+                seasonName: "Fall",
+                amountCents: 5000,
+                feeCents: 0,
+                processorFeeCents: null,
+                paymentMethod: "cash",
+                status: "paid",
+                createdAt: "2026-12-02T17:00:00.000Z",
+              },
+            ]
+          : [order];
     const matches = rows.filter((row) => row.createdAt >= from && row.createdAt < before);
     const cursorId = query.get("cursorId");
     const next = cursorId
@@ -481,6 +496,55 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test("defaults attendance to the next linked performance and honors manual choices", async ({
+  page,
+}) => {
+  const performance = {
+    createdAt: "2026-07-20T20:00:00.000Z",
+    updatedAt: "2026-07-20T20:00:00.000Z",
+    type: "Performance",
+    isCanceled: false,
+    id: firstEventId,
+    title: "Parade",
+    startsAt: "2026-12-12T18:00:00.000Z",
+  };
+  await page.route("**/api/organization/events", (route) =>
+    route.fulfill({
+      json: {
+        requestId,
+        events: [
+          performance,
+          {
+            ...performance,
+            id: secondEventId,
+            title: "Concert",
+            startsAt: "2026-12-18T18:00:00.000Z",
+          },
+          {
+            ...performance,
+            id: "33333333-3333-4333-8333-333333333333",
+            type: "Rehearsal",
+            title: "Dress rehearsal",
+            parentPerformanceId: secondEventId,
+            startsAt: "2026-12-09T18:00:00.000Z",
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/organization/events/*/attendance-report", (route) =>
+    route.fulfill({ json: { requestId, eventId: secondEventId, rows: [], totalRehearsals: 1 } }),
+  );
+  await page.goto("/admin/reports");
+  const picker = page.getByRole("combobox", { name: "Linked performance" });
+  await expect(picker).toHaveValue(secondEventId);
+  await picker.selectOption(firstEventId);
+  await expect(page.getByText("No rehearsals are linked to this performance.")).toBeVisible();
+  await page.getByRole("tab", { name: "Roster", exact: true }).click();
+  await page.getByRole("tab", { name: "Rehearsal Attendance" }).click();
+  await expect(picker).toHaveValue(firstEventId);
+});
+
 test("filters RSVP rows and CSV exports from the summary cards", async ({ page }) => {
   await page.route("**/api/organization/events/*/attendance", async (route) => {
     const eventId = new URL(route.request().url()).pathname.split("/").at(-2);
@@ -557,19 +621,29 @@ test("filters RSVP rows and CSV exports from the summary cards", async ({ page }
   await expect(exportButton).toBeDisabled();
 });
 
-test("combines donations and ticket sales and filters each source", async ({ page }) => {
+test("combines donations, dues and ticket sales and filters each source", async ({ page }) => {
   await page.goto("/admin/reports");
-  const commerceTab = page.getByRole("tab", { name: "Donations & Ticket Sales" });
+  const commerceTab = page.getByRole("tab", { name: "Financial Summary" });
   await expect(commerceTab).toHaveAttribute("aria-controls", "report-donations-tickets-panel");
   await commerceTab.click();
 
   const filterGroup = page.getByRole("group", { name: "Commerce report source" });
-  await expect(filterGroup.getByRole("button", { name: "Both", exact: true })).toHaveAttribute(
+  await expect(filterGroup.getByRole("button", { name: "All", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   await expect(page.locator("strong:visible", { hasText: "Dana Donor" }).first()).toBeVisible();
   await expect(page.locator("strong:visible", { hasText: "Beatrice Buyer" }).first()).toBeVisible();
+
+  await filterGroup.getByRole("button", { name: "Dues", exact: true }).click();
+  await expect(page.locator(".data-table-container strong:visible")).toHaveText(["Morgan Member"]);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  const csv = await readFile(await (await download).path(), "utf8");
+  expect(csv).toContain("Fall · Cash");
+  expect(csv).toContain("$50.00");
+  expect(csv).not.toContain("Dana Donor");
+  expect(csv).not.toContain("Beatrice Buyer");
 
   await filterGroup.getByRole("button", { name: "Donations", exact: true }).click();
   await expect(page.locator("strong:visible", { hasText: "Dana Donor" }).first()).toBeVisible();
@@ -584,7 +658,7 @@ test("filters the commerce summary, rows, and CSV by inclusive organization date
   page,
 }) => {
   await page.goto("/admin/reports?tab=donations-tickets");
-  const panel = page.getByRole("tabpanel", { name: "Donations & Ticket Sales" });
+  const panel = page.getByRole("tabpanel", { name: "Financial Summary" });
   const from = panel.getByLabel("From", { exact: true });
   const through = panel.getByLabel("Through", { exact: true });
   const names = panel.locator(".data-table-container strong:visible");
@@ -592,8 +666,8 @@ test("filters the commerce summary, rows, and CSV by inclusive organization date
   const transactions = summary.locator(".reports-kpi").filter({ hasText: "Transactions" });
   await expect(from).toHaveValue("2026-09-12");
   await expect(through).toHaveValue("2026-12-10");
-  await expect(names).toHaveText(["Beatrice Buyer", "Dana Donor"]);
-  await expect(transactions.locator("strong")).toHaveText("2");
+  await expect(names).toHaveText(["Beatrice Buyer", "Dana Donor", "Morgan Member"]);
+  await expect(transactions.locator("strong")).toHaveText("3");
 
   const target = panel.getByRole("combobox", { name: "Concert or ticket bundle", exact: true });
   const shortcut = panel.getByRole("button", { name: "Use first sale" });
@@ -615,12 +689,12 @@ test("filters the commerce summary, rows, and CSV by inclusive organization date
 
   await from.fill("2026-09-11");
   await through.fill("2026-12-09");
-  await expect(names).toHaveText(["Dana Donor", "Earlier Donor"]);
+  await expect(names).toHaveText(["Dana Donor", "Morgan Member", "Earlier Donor"]);
   await from.fill("2026-12-10");
   await expect(panel.getByText("Enter a From date on or before the Through date.")).toBeVisible();
   await expect(panel.getByRole("button", { name: "Export CSV" })).toBeDisabled();
   await panel.getByRole("button", { name: "Last 90 days" }).click();
-  await expect(names).toHaveText(["Beatrice Buyer", "Dana Donor"]);
+  await expect(names).toHaveText(["Beatrice Buyer", "Dana Donor", "Morgan Member"]);
 
   await target.selectOption(`bundle:${ticketBundleId}`);
   await shortcut.click();
@@ -630,18 +704,39 @@ test("filters the commerce summary, rows, and CSV by inclusive organization date
   );
 });
 
-test("links the Donations & Ticket Sales report to its date filter help", async ({ page }) => {
+test("rejects incomplete dues data instead of exporting partial financial totals", async ({
+  page,
+}) => {
+  await page.route("**/api/organization/reports/commerce?*", (route) => {
+    if (new URL(route.request().url()).searchParams.get("source") !== "dues")
+      return route.fallback();
+    return route.fulfill({
+      json: { requestId, source: "dues", nextCursor: null, rows: [{ status: "pending" }] },
+    });
+  });
+  await page.goto("/admin/reports?tab=donations-tickets");
+  const panel = page.getByRole("tabpanel", { name: "Financial Summary" });
+  await expect(panel.getByText("This report could not be loaded. Try again.")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Export CSV" })).toBeDisabled();
+});
+
+test("links the Financial Summary report to its date filter help", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto("/admin/reports?tab=donations-tickets");
   await page.getByRole("button", { name: "Open help" }).click();
   const drawer = page.locator(".sheet--help");
   await expect(
-    drawer.getByRole("heading", { name: "Filter and export Donations & Ticket Sales" }),
+    drawer.getByRole("heading", { name: "Filter and export Financial Summary" }),
   ).toBeVisible();
-  const link = drawer.getByRole("link", { name: "Open Donations & Ticket Sales" });
+  const link = drawer.getByRole("link", { name: "Open Financial Summary" });
   await expect(link).toHaveAttribute("href", "/admin/reports?tab=donations-tickets");
-  await link.click();
-  await expect(page.getByRole("tabpanel", { name: "Donations & Ticket Sales" })).toBeVisible();
+  await drawer.getByRole("link", { name: "Help Center", exact: true }).click();
+  await page.getByRole("link", { name: /All guides/i }).click();
+  await page.getByRole("searchbox").fill("financial summary");
+  await page.getByRole("link", { name: "Payments, Ticketing, Donations & Season Dues" }).click();
+  await page.getByRole("link", { name: "Open Financial Summary" }).click();
+
+  await expect(page.getByRole("tabpanel", { name: "Financial Summary" })).toBeVisible();
 });
 
 test("supports multi-Performance history, staged edits, and immediate return updates", async ({
@@ -716,11 +811,11 @@ test("supports multi-Performance history, staged edits, and immediate return upd
 
 test("appends a readable timestamp to report download filenames", async ({ page }) => {
   await page.goto("/admin/reports");
-  await page.getByRole("tab", { name: "Donations & Ticket Sales" }).click();
+  await page.getByRole("tab", { name: "Financial Summary" }).click();
   const downloadEvent = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export CSV", exact: true }).click();
   const download = await downloadEvent;
   expect(download.suggestedFilename()).toMatch(
-    /^donations-and-ticket-sales-report_[0-9]{4}-[A-Z][a-z]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}-(AM|PM)-UTC\.csv$/,
+    /^financial-summary-report_[0-9]{4}-[A-Z][a-z]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}-(AM|PM)-UTC\.csv$/,
   );
 });

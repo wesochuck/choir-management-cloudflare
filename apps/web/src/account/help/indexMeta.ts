@@ -417,6 +417,8 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       "will-call",
       "donations",
       "donations and ticket sales report",
+      "financial summary",
+      "dues payments report",
       "concert closeout",
       "transaction date range",
       "checkout donation",

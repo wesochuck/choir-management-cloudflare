@@ -3,7 +3,7 @@ import { donationRecordSchema } from "./donations";
 import { requestIdSchema } from "./primitives";
 import { organizationTicketOrderSchema } from "./ticketing";
 
-const reportSourceSchema = z.enum(["donations", "tickets"]);
+const reportSourceSchema = z.enum(["donations", "tickets", "dues"]);
 const reportTimestampSchema = z.iso.datetime();
 const reportCursorSchema = z.object({ createdAt: reportTimestampSchema, id: z.uuid() });
 
@@ -55,9 +55,29 @@ const reportTicketOrderSchema = organizationTicketOrderSchema.pick({
   status: true,
 });
 
+const reportDuesSchema = z.object({
+  id: z.uuid(),
+  createdAt: reportTimestampSchema,
+  buyerName: z.string(),
+  buyerEmail: z.string(),
+  seasonName: z.string(),
+  amountCents: z.number().int().nonnegative(),
+  feeCents: z.number().int().nonnegative(),
+  processorFeeCents: z.number().int().nonnegative().nullable(),
+  paymentMethod: z.enum(["cash", "stripe", "fake"]),
+  status: z.enum(["paid", "refunded"]),
+});
+
+export type CommerceReportDues = z.infer<typeof reportDuesSchema>;
+
 const pageFields = { nextCursor: reportCursorSchema.nullable(), requestId: requestIdSchema };
 
 export const commerceReportPageResponseSchema = z.discriminatedUnion("source", [
+  z.object({
+    ...pageFields,
+    source: z.literal("dues"),
+    rows: z.array(reportDuesSchema).max(100),
+  }),
   z.object({
     ...pageFields,
     source: z.literal("donations"),

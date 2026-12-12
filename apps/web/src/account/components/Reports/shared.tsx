@@ -1,5 +1,6 @@
 import type {
   CommerceReportDonation,
+  CommerceReportDues,
   CommerceReportTicketOrder,
   OrganizationEvent,
 } from "@choir/contracts";
@@ -10,9 +11,10 @@ import { eventLabel } from "./reportHelpers";
 export type ReportTab =
   "attendance" | "rsvp" | "repertoire" | "roster" | "donations-tickets" | "music-folders";
 export type LoadState = "loading" | "ready" | "error";
-export type CommerceFilter = "all" | "donations" | "tickets";
+export type CommerceFilter = "all" | "donations" | "tickets" | "dues";
 
 export type CommerceRow =
+  | { readonly kind: "dues"; readonly record: CommerceReportDues }
   | { readonly kind: "donation"; readonly record: CommerceReportDonation }
   | { readonly kind: "ticket"; readonly record: CommerceReportTicketOrder };
 

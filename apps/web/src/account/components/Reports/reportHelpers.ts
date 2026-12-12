@@ -1,6 +1,7 @@
 import { getLastName, timestampedExportFilename } from "@choir/domain";
 import {
   type CommerceReportDonation,
+  type CommerceReportDues,
   type CommerceReportTicketOrder,
   type OrganizationAttendanceRow,
   type OrganizationEvent,
@@ -14,7 +15,7 @@ export const TAB_LABELS: readonly { id: ReportTab; label: string }[] = [
   { id: "rsvp", label: "RSVP" },
   { id: "repertoire", label: "Repertoire" },
   { id: "roster", label: "Roster" },
-  { id: "donations-tickets", label: "Donations & Ticket Sales" },
+  { id: "donations-tickets", label: "Financial Summary" },
   { id: "music-folders", label: "Music Folder Report" },
 ];
 
@@ -59,6 +60,23 @@ export function reportEvents(events: readonly OrganizationEvent[]): readonly Org
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 }
 
+export function reportPerformanceDefaults(
+  events: readonly OrganizationEvent[],
+  referenceTime: number,
+) {
+  const performances = reportEvents(events);
+  const linkedIds = new Set(
+    events
+      .filter((event) => event.type === "Rehearsal" && !event.isCanceled)
+      .map((event) => event.parentPerformanceId),
+  );
+  const linked = performances.filter((event) => linkedIds.has(event.id));
+  const nearest = (options: readonly OrganizationEvent[]) =>
+    options.find((event) => Date.parse(event.startsAt) >= referenceTime) ?? options.at(-1);
+  const rsvp = nearest(performances)?.id ?? "";
+  return { attendance: nearest(linked)?.id ?? rsvp, rsvp };
+}
+
 export function eventLabel(event: OrganizationEvent): string {
   return `${event.title} · ${formatDate(event.startsAt, true)}`;
 }
@@ -96,10 +114,12 @@ export function commerceRowDate(row: CommerceRow): string {
 }
 
 export function commerceRowAmount(row: CommerceRow): number {
-  return row.kind === "donation" ? row.record.amountCents : row.record.amountPaidCents;
+  return row.kind !== "ticket" ? row.record.amountCents : row.record.amountPaidCents;
 }
 
 export function commerceRowDetails(row: CommerceRow): string {
+  if (row.kind === "dues")
+    return `${row.record.seasonName} · ${row.record.paymentMethod === "cash" ? "Cash" : "Online"}`;
   return row.kind === "donation"
     ? row.record.tributeName || "—"
     : `${row.record.eventTitle}${row.record.bundleTitle ? ` · ${row.record.bundleTitle}` : ""}`;
@@ -129,6 +149,7 @@ export function commerceRowQuantity(row: CommerceRow): number | null {
 }
 
 export function commerceRowType(row: CommerceRow): string {
+  if (row.kind === "dues") return "Dues";
   return row.kind === "donation" ? "Donation" : "Ticket sale";
 }
 
@@ -136,13 +157,17 @@ export function commerceRows(
   donations: readonly CommerceReportDonation[],
   ticketOrders: readonly CommerceReportTicketOrder[],
   filter: CommerceFilter,
+  dues: readonly CommerceReportDues[],
 ): readonly CommerceRow[] {
   const rows: CommerceRow[] = [];
-  if (filter !== "tickets") {
+  if (filter === "all" || filter === "donations") {
     rows.push(...donations.map((record) => ({ kind: "donation" as const, record })));
   }
-  if (filter !== "donations") {
+  if (filter === "all" || filter === "tickets") {
     rows.push(...ticketOrders.map((record) => ({ kind: "ticket" as const, record })));
+  }
+  if (filter === "all" || filter === "dues") {
+    rows.push(...dues.map((record) => ({ kind: "dues" as const, record })));
   }
   return rows.toSorted((left, right) =>
     commerceRowDate(right).localeCompare(commerceRowDate(left)),
@@ -150,7 +175,7 @@ export function commerceRows(
 }
 
 export function commerceRowGrossAmount(row: CommerceRow): number {
-  return row.kind === "donation"
+  return row.kind !== "ticket"
     ? row.record.amountCents + row.record.feeCents
     : row.record.amountPaidCents;
 }
@@ -163,7 +188,7 @@ export function commerceRowProcessorFee(row: CommerceRow): number | null {
   if (row.kind === "ticket" && row.record.checkoutMode === "stripe") {
     return row.record.processorFeeCents ?? null;
   }
-  if (row.kind === "donation" && row.record.paymentMethod === "stripe") {
+  if (row.kind !== "ticket" && row.record.paymentMethod === "stripe") {
     return row.record.processorFeeCents ?? null;
   }
   return 0;
@@ -172,17 +197,6 @@ export function commerceRowProcessorFee(row: CommerceRow): number | null {
 export function commerceRowNetProceeds(row: CommerceRow): number | null {
   const gross = commerceRowGrossAmount(row);
   const refund = commerceRowRefundAmount(row);
-  if (row.kind === "ticket" && row.record.checkoutMode === "stripe") {
-    if (typeof row.record.processorFeeCents !== "number") {
-      return null;
-    }
-    return gross - refund - row.record.processorFeeCents;
-  }
-  if (row.kind === "donation" && row.record.paymentMethod === "stripe") {
-    if (typeof row.record.processorFeeCents !== "number") {
-      return null;
-    }
-    return gross - refund - row.record.processorFeeCents;
-  }
-  return gross - refund;
+  const processorFee = commerceRowProcessorFee(row);
+  return processorFee === null ? null : gross - refund - processorFee;
 }

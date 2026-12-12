@@ -16,7 +16,7 @@ import { RepertoireReport } from "./components/Reports/RepertoireReport";
 import { RosterReport } from "./components/Reports/RosterReport";
 import { RsvpReport } from "./components/Reports/RsvpReport";
 import { type LoadState, type ReportTab } from "./components/Reports/shared";
-import { reportEvents, TAB_LABELS } from "./components/Reports/reportHelpers";
+import { reportPerformanceDefaults, TAB_LABELS } from "./components/Reports/reportHelpers";
 import { MusicFolderReport } from "./components/MusicFolderReport/view";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
 
@@ -55,15 +55,10 @@ export function ReportsView({
   const pieces = useMemo(() => musicQuery.data ?? [], [musicQuery.data]);
   const performerLabel = rosterConfigQuery.data?.performerLabel ?? "Performer";
 
-  const defaultPerformanceId = useMemo(() => {
-    const nextPerformances = reportEvents(events);
-    const nearest =
-      nextPerformances.find((event) => new Date(event.startsAt).getTime() >= referenceTime) ??
-      nextPerformances.at(-1);
-    return nearest?.id ?? "";
-  }, [events, referenceTime]);
-
-  const selectedPerformanceId = userSelectedPerformanceId ?? defaultPerformanceId;
+  const defaults = useMemo(
+    () => reportPerformanceDefaults(events, referenceTime),
+    [events, referenceTime],
+  );
   const setSelectedPerformanceId = (nextId: string) => {
     setUserSelectedPerformanceId(nextId);
   };
@@ -120,7 +115,7 @@ export function ReportsView({
             events={events}
             onChange={setSelectedPerformanceId}
             performerLabel={performerLabel}
-            selectedId={selectedPerformanceId}
+            selectedId={userSelectedPerformanceId ?? defaults.attendance}
           />
         </TabsContent>
         <TabsContent
@@ -133,7 +128,7 @@ export function ReportsView({
             events={events}
             onChange={setSelectedPerformanceId}
             performerLabel={performerLabel}
-            selectedId={selectedPerformanceId}
+            selectedId={userSelectedPerformanceId ?? defaults.rsvp}
           />
         </TabsContent>
         <TabsContent

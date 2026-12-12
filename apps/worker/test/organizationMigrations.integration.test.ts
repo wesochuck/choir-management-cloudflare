@@ -694,6 +694,27 @@ const populatedUpgrades = [
       expect(readLegacyReview()).toEqual(before);
     },
   },
+  {
+    version: 164,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      sql.exec(`INSERT INTO seasons (id,name,starts_at,ends_at,dues_amount_cents,created_at,updated_at)
+        VALUES ('season','Fall','2026-09-01','2026-12-31',5000,'2026-09-01','2026-09-01')`);
+      sql.exec(`INSERT INTO dues (id,season_id,profile_id,amount_cents,status,paid_at,created_at,updated_at)
+        VALUES ('payment','season','member',5000,'paid','2026-10-01','2026-09-01','2026-10-01')`);
+      const legacy = () => sql.exec("SELECT * FROM dues WHERE season_id = 'season'").one();
+      const before = legacy();
+      upgrade();
+      expect(
+        sql
+          .exec(
+            `SELECT id FROM dues INDEXED BY dues_report_paid
+        WHERE status IN ('paid','refunded') AND paid_at >= '2026-10-01' ORDER BY paid_at DESC,id DESC`,
+          )
+          .one().id,
+      ).toBe("payment");
+      expect(legacy()).toEqual(before);
+    },
+  },
 ];
 
 afterEach(async () => {

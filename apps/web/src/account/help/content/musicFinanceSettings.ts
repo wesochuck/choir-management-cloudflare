@@ -210,14 +210,15 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
       },
       {
         id: "transaction-date-range",
-        heading: "Filter and export Donations & Ticket Sales",
+        heading: "Filter and export Financial Summary",
         body: [
-          "Open **Reports → Donations & Ticket Sales**. The report opens to **Last 90 days**, including today. Set **From** and **Through** to change the date range in your Organization Timezone. The summary, transaction list, and **Export CSV** use the same dates and **Show** selection.",
-          "For concert closeout, select a **Concert or ticket bundle** and choose **Use first sale** to set **From** to the first completed ticket order's report date. Completed orders that were later refunded still qualify. You can enter an earlier date to include gifts received before ticket sales, and the date range can include gifts unrelated to the concert or bundle.",
+          "Open **Reports → Financial Summary**. The report opens to **Last 90 days**, including today. Set **From** and **Through** to change the date range in your Organization Timezone. The summary, transaction list, and **Export CSV** use the same dates and **Show** selection.",
+          "Choose **All**, **Donations**, **Ticket sales**, or **Dues**. Dues appear by payment date, including cash and refunded payments. Each member has a separate row showing the season and payment method. A shared checkout counts the Stripe fee once, on the first member’s row. If a payment is missing, check the dates and its status in **Seasons & Dues**. Unpaid balances are excluded.",
+          "For concert closeout, select a **Concert or ticket bundle** and choose **Use first sale** to set **From** to the first completed ticket order's report date. Completed orders that were later refunded still qualify. You can enter an earlier date to include gifts received before ticket sales, and the date range can include dues and gifts unrelated to the concert or bundle.",
         ],
         actionLinks: [
           {
-            label: "Open Donations & Ticket Sales",
+            label: "Open Financial Summary",
             target: { kind: "feature", featureId: "reports", query: "tab=donations-tickets" },
           },
         ],

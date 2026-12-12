@@ -169,7 +169,8 @@
   }
 
   .reports-kpi-grid--commerce {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    overflow-wrap: anywhere;
   }
 
   .reports-panel .table-scroll {

@@ -111,7 +111,8 @@ function CommerceCloseout({
         </button>
       </div>
       <p id={messageId} className="field-help">
-        The date range can include gifts unrelated to the selected concert or ticket bundle.
+        The date range can include dues and gifts unrelated to the selected concert or ticket
+        bundle.
       </p>
       {bundles.isError ? <p className="field-help">Ticket bundles could not be loaded.</p> : null}
       {id && saleMessage ? (
@@ -193,6 +194,7 @@ function DatedCommerceReport({
         />
       }
       donations={report.data?.donations ?? []}
+      dues={report.data?.dues ?? []}
       rangeInvalid={!range}
       state={state}
       ticketOrders={report.data?.ticketOrders ?? []}

@@ -525,7 +525,7 @@ export const organizationFeatures: readonly OrganizationFeature[] = [
     href: "/admin/reports",
     requiredModule: "reports",
     label: "Reports",
-    description: "Generate and review attendance, repertoire, and roster reports.",
+    description: "Generate and review attendance, repertoire, roster, and financial reports.",
     iconId: "reports",
     sidebar: {
       position: 0,
@@ -537,7 +537,7 @@ export const organizationFeatures: readonly OrganizationFeature[] = [
       category: "navigation",
       badge: "Page",
       title: "Reports",
-      subtitle: "Generate and review attendance, repertoire, and roster reports.",
+      subtitle: "Generate and review attendance, repertoire, roster, and financial reports.",
     },
     groupId: "insights",
     dashboard: {

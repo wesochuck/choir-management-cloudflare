@@ -1,4 +1,8 @@
-import { type CommerceReportDonation, type CommerceReportTicketOrder } from "@choir/contracts";
+import {
+  type CommerceReportDonation,
+  type CommerceReportDues,
+  type CommerceReportTicketOrder,
+} from "@choir/contracts";
 import { calculatePaymentFinancialSummary } from "@choir/domain";
 import { useMemo, useState, type ReactNode } from "react";
 import { DataTable } from "@choir/ui";
@@ -26,6 +30,7 @@ export function CommerceReport({
   closeoutControls,
   dateControls,
   donations,
+  dues = [],
   rangeInvalid = false,
   state,
   ticketOrders,
@@ -33,6 +38,7 @@ export function CommerceReport({
 }: {
   readonly closeoutControls?: ReactNode;
   readonly dateControls?: ReactNode;
+  readonly dues?: readonly CommerceReportDues[];
   readonly donations: readonly CommerceReportDonation[];
   readonly rangeInvalid?: boolean;
   readonly state: LoadState;
@@ -52,17 +58,15 @@ export function CommerceReport({
     [timezone],
   );
   const rows = useMemo(
-    () => commerceRows(donations, ticketOrders, filter),
-    [donations, filter, ticketOrders],
+    () => commerceRows(donations, ticketOrders, filter, dues),
+    [donations, dues, filter, ticketOrders],
   );
-  const visibleDonations = filter === "tickets" ? [] : donations;
-  const visibleTicketOrders = filter === "donations" ? [] : ticketOrders;
-  const ticketsSold = visibleTicketOrders
-    .filter((order) => order.status === "paid")
-    .reduce((sum, order) => sum + order.quantity, 0);
-  const financialSummary = useMemo(() => {
+  const { counts, financialSummary } = useMemo(() => {
+    const counts = { donation: 0, ticket: 0, dues: 0, ticketsSold: 0 };
     const inputs = rows.map((row) => {
+      counts[row.kind] += 1;
       if (row.kind === "ticket") {
+        if (row.record.status === "paid") counts.ticketsSold += row.record.quantity;
         const linkedDonationCents = row.record.donationAmountCents ?? 0;
         const linkedDonationFeeCents = row.record.donationFeeCents ?? 0;
         return {
@@ -81,20 +85,21 @@ export function CommerceReport({
         checkoutMode:
           row.record.paymentMethod === "stripe" ? ("stripe" as const) : ("fake" as const),
         customerFeeCents: row.record.feeCents,
-        excludeProcessorFeeTracking: Boolean(row.record.ticketPurchaseId),
+        excludeProcessorFeeTracking:
+          row.kind === "donation" && Boolean(row.record.ticketPurchaseId),
         feeCents: row.record.feeCents,
         processorFeeCents: row.record.processorFeeCents,
         status: row.record.status,
       };
     });
-    return calculatePaymentFinancialSummary(inputs);
+    return { counts, financialSummary: calculatePaymentFinancialSummary(inputs) };
   }, [rows]);
-  const emptyMessage =
-    filter === "donations"
-      ? "No donations match this date range."
-      : filter === "tickets"
-        ? "No ticket sales match this date range."
-        : "No donations or ticket sales match this date range.";
+  const emptyMessage = {
+    all: "No transactions match this date range.",
+    donations: "No donations match this date range.",
+    tickets: "No ticket sales match this date range.",
+    dues: "No dues payments match this date range.",
+  }[filter];
   return (
     <>
       <div className="reports-toolbar">
@@ -103,9 +108,10 @@ export function CommerceReport({
           <div className="reports-source-filter__buttons">
             {(
               [
-                ["all", "Both"],
+                ["all", "All"],
                 ["donations", "Donations"],
                 ["tickets", "Ticket sales"],
+                ["dues", "Dues"],
               ] as const
             ).map(([value, label]) => (
               <button
@@ -127,7 +133,7 @@ export function CommerceReport({
           className="button button--secondary button--control-height"
           disabled={!rows.length || state !== "ready"}
           onClick={() => {
-            downloadCsv("donations-and-ticket-sales-report.csv", [
+            downloadCsv("financial-summary-report.csv", [
               [
                 "Type",
                 "Donor / buyer",
@@ -189,16 +195,20 @@ export function CommerceReport({
                 <span>Transactions</span>
               </div>
               <div className="reports-kpi">
-                <strong>{visibleDonations.length}</strong>
+                <strong>{counts.donation}</strong>
                 <span>Donations</span>
               </div>
               <div className="reports-kpi">
-                <strong>{visibleTicketOrders.length}</strong>
+                <strong>{counts.ticket}</strong>
                 <span>Ticket orders</span>
               </div>
               <div className="reports-kpi">
-                <strong>{ticketsSold}</strong>
+                <strong>{counts.ticketsSold}</strong>
                 <span>Tickets sold</span>
+              </div>
+              <div className="reports-kpi">
+                <strong>{counts.dues}</strong>
+                <span>Dues payments</span>
               </div>
               <div className="reports-kpi">
                 <strong>{money(financialSummary.grossChargedCents)}</strong>
@@ -247,7 +257,7 @@ export function CommerceReport({
                 sortValue: (row) => commerceRowType(row),
               },
               {
-                header: "Donor / buyer",
+                header: "Name",
                 id: "person",
                 render: (row) => (
                   <>
@@ -259,7 +269,7 @@ export function CommerceReport({
                 sortValue: (row) => commerceRowName(row),
               },
               {
-                header: "Event / tribute",
+                header: "Details",
                 id: "details",
                 render: (row) => commerceRowDetails(row),
                 sortValue: (row) => commerceRowDetails(row),

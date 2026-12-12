@@ -49,7 +49,79 @@ function request(host: string, cookie: string, target: string) {
   return exports.default.fetch(organizationRequest(host, target, cookie));
 }
 
-describe("Donations & Ticket Sales report", () => {
+describe("Financial Summary report", () => {
+  it("reports settled dues by payment date and assigns a shared Stripe fee once", async () => {
+    const primary = crypto.randomUUID();
+    await runInDurableObject<OrganizationStore, null>(
+      stores.get(stores.idFromName("organization-alpha")),
+      (_instance, state) => {
+        const sql = state.storage.sql;
+        sql.exec(
+          `INSERT INTO seasons (id,name,starts_at,ends_at,dues_amount_cents,created_at,updated_at)
+          VALUES ('season','Fall','2026-09-01','2026-12-31',5000,?,?)`,
+          from,
+          from,
+        );
+        for (const [id, method, status, paidAt] of [
+          [primary, "online", "refunded", from],
+          [crypto.randomUUID(), "online", "refunded", from],
+          [crypto.randomUUID(), "cash", "paid", from],
+          [crypto.randomUUID(), "cash", "paid", before],
+          [crypto.randomUUID(), "online", "pending", null],
+        ] as const) {
+          sql.exec(
+            `INSERT INTO dues (id,season_id,profile_id,amount_cents,status,paid_at,created_at,updated_at,
+            payment_method,provider_session_id,payer_email)
+            VALUES (?, 'season', ?, 5000, ?, ?, ?, ?, ?, ?, 'payer@example.test')`,
+            id,
+            id,
+            status,
+            paidAt,
+            earliestSale,
+            from,
+            method,
+            method === "online" ? "shared" : "",
+          );
+        }
+        sql.exec(
+          `INSERT INTO payment_attempts (id,payment_type,resource_id,checkout_request_id,provider_session_id,
+          status,amount_cents,processor_fee_cents,created_at,updated_at)
+          VALUES ('attempt','dues',?,'checkout','shared','refunded',10000,320,?,?)`,
+          primary,
+          from,
+          from,
+        );
+        return null;
+      },
+    );
+    const target = path + "?" + new URLSearchParams({ source: "dues", from, before }).toString();
+    const response = await request("alpha.localhost", await signIn("alpha.localhost"), target);
+    expect(response.status).toBe(200);
+    const page = commerceReportPageResponseSchema.parse(await response.json());
+    if (page.source !== "dues") throw new Error("Expected dues");
+    expect(page.rows).toHaveLength(3);
+    expect(page.rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: primary,
+          seasonName: "Fall",
+          paymentMethod: "stripe",
+          processorFeeCents: 320,
+          status: "refunded",
+        }),
+        expect.objectContaining({
+          paymentMethod: "stripe",
+          processorFeeCents: 0,
+          buyerEmail: "payer@example.test",
+        }),
+        expect.objectContaining({ paymentMethod: "cash", buyerEmail: "", createdAt: from }),
+      ]),
+    );
+    expect((await request("bravo.localhost", await signIn("bravo.localhost"), target)).status).toBe(
+      403,
+    );
+  });
+
   it("paginates by date and ID, includes the start, and excludes the following day", async () => {
     await runInDurableObject<OrganizationStore, null>(
       stores.get(stores.idFromName("organization-alpha")),

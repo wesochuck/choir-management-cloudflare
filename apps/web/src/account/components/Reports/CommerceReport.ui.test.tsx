@@ -92,6 +92,46 @@ function getKpiCard(label: string): HTMLElement {
 }
 
 describe("CommerceReport financial reconciliation and donations", () => {
+  it("counts cash and refunded dues and retains the shared checkout fee once", () => {
+    const dues = {
+      id: crypto.randomUUID(),
+      seasonName: "Fall",
+      buyerName: "Morgan Member",
+      buyerEmail: "",
+      createdAt: "2026-09-10T00:00:00.000Z",
+      status: "refunded",
+      paymentMethod: "stripe",
+      amountCents: 5000,
+      feeCents: 150,
+      processorFeeCents: 320,
+    } as const;
+    render(
+      <CommerceReport
+        donations={[]}
+        ticketOrders={[]}
+        state="ready"
+        dues={[
+          dues,
+          { ...dues, id: crypto.randomUUID(), processorFeeCents: 0 },
+          {
+            ...dues,
+            id: crypto.randomUUID(),
+            status: "paid",
+            paymentMethod: "cash",
+            feeCents: 0,
+            processorFeeCents: null,
+          },
+        ]}
+      />,
+    );
+    expect(getKpiCard("Dues payments")).toHaveTextContent("3");
+    expect(getKpiCard("Gross charged")).toHaveTextContent("$153.00");
+    expect(getKpiCard("Refunds")).toHaveTextContent("-$103.00");
+    expect(getKpiCard("Customer fees")).toHaveTextContent("$3.00");
+    expect(getKpiCard("Stripe fees")).toHaveTextContent("-$3.20");
+    expect(getKpiCard("Net proceeds")).toHaveTextContent("$46.80");
+  });
+
   it("includes reconciled Stripe donations and tickets in financial summary", () => {
     const ticket = mockTicketOrder({
       amountPaidCents: 5150,
@@ -190,7 +230,7 @@ describe("CommerceReport financial reconciliation and donations", () => {
     expect(call).toBeDefined();
     if (!call) return;
     const [filename, rows] = call;
-    expect(filename).toBe("donations-and-ticket-sales-report.csv");
+    expect(filename).toBe("financial-summary-report.csv");
     const header = rows.at(0);
     expect(header).toEqual(expect.arrayContaining(["Donor / buyer", "Last Name", "Email"]));
     if (!header) return;
