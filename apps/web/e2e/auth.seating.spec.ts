@@ -8,6 +8,40 @@ import {
   buildSeatingChart,
 } from "./fixtures/builders";
 
+test("keeps a single active underline above both seating panels", async ({ page }) => {
+  const api = await installOrganizationApi(page, { role: "administrator", strict: true });
+  const chart = buildSeatingChart();
+  api.seatingCharts.set([chart]);
+  await page.goto(`/admin/seating?eventId=${chart.eventId}&chartId=${chart.id}`);
+  const tabs = page.getByRole("tablist", { name: "Seating tools" });
+  await expect(tabs).toHaveCSS("border-bottom-width", "0px");
+  for (const name of ["Formations", "Chart"]) {
+    const tab = tabs.getByRole("tab", { name, exact: true });
+    await tab.click();
+    await page.mouse.move(0, 0);
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await expect(tab).toHaveCSS("border-bottom-width", "2px");
+    await expect(tab).not.toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)");
+    await expect(page.getByRole("tabpanel", { name, exact: true })).toBeVisible();
+  }
+  api.assertNoUnexpectedRequests();
+});
+
+test("formation order switches between sections and parts", async ({ page }) => {
+  const api = await installOrganizationApi(page, { role: "administrator", strict: true });
+  await page.goto("/admin/seating");
+  await page.getByRole("tab", { name: "Formations" }).click();
+  const formation = page.getByRole("group", { name: "Formation 1", exact: true });
+  const toggle = formation.getByRole("checkbox", { name: "Arrange individual parts" });
+  await expect(formation.getByText("Section order", { exact: true })).toBeVisible();
+  await toggle.check();
+  await expect(formation.getByText("Part order", { exact: true })).toBeVisible();
+  await expect(formation.getByRole("list", { name: "Part order" })).toBeVisible();
+  await toggle.uncheck();
+  await expect(formation.getByRole("list", { name: "Section order" })).toBeVisible();
+  api.assertNoUnexpectedRequests();
+});
+
 test("shows compact Grid assignment guidance and hides it in print", async ({ page }) => {
   const api = await installOrganizationApi(page, { role: "administrator", strict: true });
   const chart = buildSeatingChart();

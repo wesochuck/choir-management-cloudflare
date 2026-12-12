@@ -299,21 +299,6 @@
     line-height: var(--line-height-snug);
   }
 
-  .set-list-transition-help > .field-help {
-    display: inline;
-  }
-
-  .set-list-transition-help > details {
-    display: inline-block;
-    margin-left: var(--spacing-xs);
-    vertical-align: baseline;
-  }
-
-  .set-list-transition-help > details[open] {
-    display: block;
-    margin: var(--spacing-xs) 0 0;
-  }
-
   .set-list-unit {
     color: var(--color-text-muted);
     font-size: var(--font-size-sm);

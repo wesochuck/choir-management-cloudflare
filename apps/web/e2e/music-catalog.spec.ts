@@ -727,6 +727,30 @@ test("keeps the piece editor action buttons on a single row", async ({ page }) =
   }
 });
 
+test("aligns linked performance controls before and during quick add", async ({ page }) => {
+  await installRoutes(page);
+  await page.goto("/admin/library");
+  await page.getByRole("button", { name: "Edit music piece: First Work" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit music piece: First Work" });
+  const mobile = (page.viewportSize()?.width ?? 0) <= 768;
+  if (mobile) {
+    await dialog.getByRole("combobox", { name: "Music section" }).selectOption("performances");
+  } else {
+    await dialog.getByRole("tab", { name: "Linked performances" }).click();
+  }
+  const select = dialog.getByRole("combobox", { name: "Add a performance" });
+  for (const name of ["Quick add performance", "Cancel quick add"]) {
+    const button = dialog.getByRole("button", { name, exact: true });
+    await expect(button).toBeVisible();
+    const [field, action] = await Promise.all([select.boundingBox(), button.boundingBox()]);
+    if (!field || !action) throw new Error("Missing performance controls");
+    expect(field.height).toBe(action.height);
+    if (mobile) expect(field.width).toBe(action.width);
+    else expect(field.y).toBe(action.y);
+    await button.click();
+  }
+});
+
 test("displays the piece title when editing and on practice tracks tab", async ({ page }) => {
   await installRoutes(page);
   await page.goto("/admin/library");

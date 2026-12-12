@@ -104,6 +104,7 @@ function FormationOrderEditor({
   const { partLabel } = useOrganizationTerminology();
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
+  const orderLabel = `${formation.isVoicePartLayout ? partLabel : "Section"} order`;
   const options = formationOrderOptions(formation, roster);
   const optionByValue = new Map(options.map((option) => [option.value, option]));
   const order = formation.sectionOrder;
@@ -123,13 +124,13 @@ function FormationOrderEditor({
   return (
     <div className="formation-order-editor">
       <div className="formation-order-editor__heading">
-        <span>Section or {partLabel.toLowerCase()} order</span>
+        <span>{orderLabel}</span>
         <small>
           Drag the handles to set the order. The highlighted line shows where it will land.
         </small>
       </div>
       <div
-        aria-label={`${formation.isVoicePartLayout ? partLabel : "Section"} order`}
+        aria-label={orderLabel}
         className={`formation-order-list${formation.strategy === "horizontal_row" ? " formation-order-list--rows" : ""}`}
         role="list"
       >
@@ -239,7 +240,7 @@ export function FormationEditor({
   readonly onSaved: (next: SeatingConfiguration) => void;
   readonly roster: OrganizationRosterConfiguration;
 }) {
-  const { performerLabelPlural } = useOrganizationTerminology();
+  const { partLabelPlural } = useOrganizationTerminology();
   const [configuration, setConfiguration] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -275,7 +276,7 @@ export function FormationEditor({
     >
       <div className="section-heading section-heading--compact">
         <h2 id="formation-title">Reusable formations</h2>
-        <p>Choose the section order and placement strategy used by new charts.</p>
+        <p>Choose the order and placement strategy used by new charts.</p>
       </div>
       <div className="form-stack">
         <fieldset className="seating-default-formation" disabled={busy}>
@@ -357,7 +358,7 @@ export function FormationEditor({
                   });
                 }}
               />
-              Arrange individual {performerLabelPlural.toLowerCase()}
+              Arrange individual {partLabelPlural.toLowerCase()}
             </label>
             <FormationOrderEditor
               formation={formation}

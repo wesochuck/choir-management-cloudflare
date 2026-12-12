@@ -415,6 +415,10 @@ test("updates between-song transition time, reflects in timing breakdown, end ti
 
   // Update default transition time to 45 seconds.
   const transitionInput = page.locator("#set-list-transition-seconds");
+  await expect(transitionInput).toHaveAccessibleDescription(
+    "Transition time applies between songs, except within a work or around custom entries.",
+  );
+  await expect(page.locator(".set-list-toolbar details")).toHaveCount(0);
   await expect(transitionInput).toHaveValue("0");
   await transitionInput.fill("45");
 

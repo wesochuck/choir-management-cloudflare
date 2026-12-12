@@ -242,6 +242,7 @@
     gap: var(--spacing-sm);
   }
 
+  .music-piece-performance-actions > .field select,
   .music-piece-performance-actions > .button {
     height: var(--control-height);
     min-height: var(--control-height);

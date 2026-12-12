@@ -114,7 +114,7 @@ describe("SetListManager Practice Player sharing and link stability", () => {
     });
   });
 
-  it("displays helper text for status 'none' when no link exists", async () => {
+  it("keeps sharing available without a placeholder when no link exists", async () => {
     vi.mocked(api.getPublicPlayerLinkStatus).mockResolvedValue({
       active: false,
       eventId: testEvent.id,
@@ -127,10 +127,20 @@ describe("SetListManager Practice Player sharing and link stability", () => {
     await flushAsync();
 
     expect(
-      screen.getByText("A Practice Player link has not been created yet."),
-    ).toBeInTheDocument();
+      screen.queryByText("A Practice Player link has not been created yet."),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy player link" })).toBeEnabled();
     expect(screen.queryByText(/Rotate & copy link/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Renew player link/i)).not.toBeInTheDocument();
+  });
+
+  it("still reports a failed link status check", async () => {
+    vi.mocked(api.getPublicPlayerLinkStatus).mockRejectedValue(new Error("Offline"));
+    render(<SetListManager enabled initialEventId={testEvent.id} />);
+    await flushAsync();
+    expect(
+      screen.getByText("Practice player link status could not be loaded."),
+    ).toBeInTheDocument();
   });
 
   it("displays helper text and exact expiration for active link", async () => {

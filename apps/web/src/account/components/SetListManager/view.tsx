@@ -323,13 +323,11 @@ export function SetListManagerView({
               >
                 Print &amp; Copy
               </button>
-              {practicePlayerUnavailableReason ? (
-                <p className="field-help set-list-player-help">{practicePlayerUnavailableReason}</p>
-              ) : linkStatusError || !linkStatus?.expiresAt ? (
+              {practicePlayerUnavailableReason || linkStatusError ? (
                 <p className="field-help set-list-player-help">
-                  {linkStatusError ?? formatPracticePlayerExpiration(linkStatus)}
+                  {practicePlayerUnavailableReason ?? linkStatusError}
                 </p>
-              ) : (
+              ) : linkStatus?.expiresAt ? (
                 <span
                   className="set-list-player-expiration"
                   tabIndex={0}
@@ -354,7 +352,7 @@ export function SetListManagerView({
                     {formatPracticePlayerExpiration(linkStatus)}
                   </span>
                 </span>
-              )}
+              ) : null}
             </div>
           </>
         ) : null}
@@ -514,20 +512,10 @@ export function SetListManagerView({
                     <span className="set-list-unit">seconds</span>
                   </div>
                 </div>
-                <div className="set-list-transition-help">
-                  <small className="field-help" id="set-list-transition-help">
-                    Between songs, except within a work or around custom entries.
-                  </small>
-                  <details className="set-list-help-disclosure">
-                    <summary aria-label="About between-song time" title="About between-song time">
-                      ⓘ
-                    </summary>
-                    <p className="field-help">
-                      Applied between consecutive songs; omitted within a work or around custom
-                      entries.
-                    </p>
-                  </details>
-                </div>
+                <small className="set-list-transition-help" id="set-list-transition-help">
+                  Transition time applies between songs, except within a work or around custom
+                  entries.
+                </small>
               </>
             ) : null}
           </div>
