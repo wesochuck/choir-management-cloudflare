@@ -474,7 +474,7 @@ test("keeps roster invite fields and actions inside the section in both themes",
   for (const theme of ["light", "dark"] as const) {
     await setAppTheme(page, theme);
     const section = page.getByRole("group", { name: "Invite by link", exact: true });
-    await section.getByLabel("Link label").focus();
+    await section.getByLabel("Link label").click();
     await expect(section.getByLabel("Link label")).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(section.getByLabel("Expiration")).toBeFocused();

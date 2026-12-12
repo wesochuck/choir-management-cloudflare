@@ -839,7 +839,11 @@ export function TicketingManager({
       }}
     >
       <section className="panel" aria-label="Ticket sales and check-in management">
-        <TicketingSetupGuide configured={ticketEvents.length > 0} navigate={navigate} />
+        <TicketingSetupGuide
+          configured={ticketEvents.length > 0}
+          activeTab={activeTab}
+          navigate={navigate}
+        />
         <Tabs onValueChange={selectTicketingTab} value={activeTab}>
           <TabsList aria-label="Ticketing sections" as="nav" className="ticketing-tabs">
             {(

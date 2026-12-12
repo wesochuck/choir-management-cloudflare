@@ -1,10 +1,13 @@
 import { useState } from "react";
+import type { TicketingTab } from "./shared";
 import { AppLink } from "../AuthenticatedShell/navigation";
 
 export function TicketingSetupGuide({
+  activeTab,
   configured,
   navigate,
 }: {
+  readonly activeTab: TicketingTab;
   readonly configured: boolean;
   readonly navigate?: ((href: string) => void) | undefined;
 }) {
@@ -20,7 +23,7 @@ export function TicketingSetupGuide({
 
   return (
     <aside aria-label="Ticket sales setup guidance" className="ticketing-setup-guide">
-      {configured ? (
+      {configured && activeTab === "willcall" ? (
         <button
           type="button"
           className="button button--secondary ticketing-setup-guide__toggle"

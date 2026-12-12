@@ -222,7 +222,7 @@ test.describe("admin ticket management", () => {
     await expect(page.getByRole("heading", { name: "Ticketing" })).toBeVisible();
     await page.getByRole("tab", { name: "Season Bundles" }).click();
     await expect(page.getByText("Season Pass")).toBeVisible();
-    await page.getByRole("button", { name: "Edit" }).click({ force: true });
+    await page.getByRole("button", { name: "Edit bundle", exact: true }).click();
 
     await expect(page.getByRole("dialog", { name: "Edit ticket bundle" })).toBeVisible();
     await expect(page.getByLabel("Bundle title")).toHaveValue("Season Pass");
