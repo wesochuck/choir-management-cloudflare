@@ -1,3 +1,4 @@
+import { completedCheckoutSchema } from "../checkoutTerms";
 import {
   duesCashPaymentRequestSchema,
   duesCheckoutRequestSchema,
@@ -90,6 +91,7 @@ const stripeDuesOperationSchema = organizationContextSchema.extend({
 });
 export const stripeDuesCompletedOperationSchema = stripeDuesOperationSchema.extend({
   action: z.literal("stripe_dues_completed"),
+  ...completedCheckoutSchema.shape,
 });
 export const stripeDuesExpiredOperationSchema = stripeDuesOperationSchema.extend({
   action: z.literal("stripe_dues_expired"),

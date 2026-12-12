@@ -113,6 +113,8 @@ describe("Donation paid transition atomic scheduling and duplicate reconciliatio
       {
         body: JSON.stringify({
           action: "stripe_donation_completed",
+          amountTotalCents: 5000,
+          currency: "usd",
           checkoutRequestId,
           organizationId: ORG_ID,
           providerPaymentId: paymentId,
@@ -228,6 +230,8 @@ describe("Donation paid transition atomic scheduling and duplicate reconciliatio
       {
         body: JSON.stringify({
           action: "stripe_donation_completed",
+          amountTotalCents: 2750,
+          currency: "usd",
           checkoutRequestId,
           organizationId: ORG_ID,
           providerPaymentId: `pi_test_${crypto.randomUUID()}`,
@@ -330,6 +334,8 @@ describe("Donation paid transition atomic scheduling and duplicate reconciliatio
     const firstRes = await stub.fetch("https://organization.internal/internal/donations/manage", {
       body: JSON.stringify({
         action: "stripe_donation_completed",
+        amountTotalCents: 7500,
+        currency: "usd",
         checkoutRequestId,
         organizationId: ORG_ID,
         providerPaymentId: paymentId,
@@ -345,6 +351,8 @@ describe("Donation paid transition atomic scheduling and duplicate reconciliatio
     const replayRes = await stub.fetch("https://organization.internal/internal/donations/manage", {
       body: JSON.stringify({
         action: "stripe_donation_completed",
+        amountTotalCents: 7500,
+        currency: "usd",
         checkoutRequestId,
         organizationId: ORG_ID,
         providerPaymentId: paymentId,
@@ -418,6 +426,8 @@ describe("Donation paid transition atomic scheduling and duplicate reconciliatio
     await stub.fetch("https://organization.internal/internal/donations/manage", {
       body: JSON.stringify({
         action: "stripe_donation_completed",
+        amountTotalCents: 10000,
+        currency: "usd",
         checkoutRequestId,
         organizationId: ORG_ID,
         providerPaymentId: paymentId,
@@ -442,6 +452,8 @@ describe("Donation paid transition atomic scheduling and duplicate reconciliatio
     const replayRes = await stub.fetch("https://organization.internal/internal/donations/manage", {
       body: JSON.stringify({
         action: "stripe_donation_completed",
+        amountTotalCents: 10000,
+        currency: "usd",
         checkoutRequestId,
         organizationId: ORG_ID,
         providerPaymentId: paymentId,
@@ -518,6 +530,8 @@ describe("Donation paid transition atomic scheduling and duplicate reconciliatio
     await stub.fetch("https://organization.internal/internal/donations/manage", {
       body: JSON.stringify({
         action: "stripe_donation_completed",
+        amountTotalCents: 2500,
+        currency: "usd",
         checkoutRequestId,
         organizationId: ORG_ID,
         providerPaymentId: paymentId,
@@ -538,6 +552,8 @@ describe("Donation paid transition atomic scheduling and duplicate reconciliatio
     const replayRes = await stub.fetch("https://organization.internal/internal/donations/manage", {
       body: JSON.stringify({
         action: "stripe_donation_completed",
+        amountTotalCents: 2500,
+        currency: "usd",
         checkoutRequestId,
         organizationId: ORG_ID,
         providerPaymentId: paymentId,

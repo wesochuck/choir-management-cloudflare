@@ -1,3 +1,4 @@
+import { checkoutExpiresAt } from "../checkoutTerms";
 import { cancelCheckoutReminderAfterPayment } from "../checkoutReminderStore";
 import {
   currentDonationPublication,
@@ -202,9 +203,7 @@ export function createDonationCheckout(
         source: "donation",
       });
   const publicationPaidAt = pending ? null : now;
-  const expiresAt = pending
-    ? new Date(new Date(now).getTime() + 30 * 60 * 1_000).toISOString()
-    : null;
+  const expiresAt = pending ? new Date(checkoutExpiresAt(now) * 1000).toISOString() : null;
   const capturedPublicationId = publication?.id ?? null;
   const submittedArtworkAt = artworkUploadedAt ?? now;
   const status = pending ? "pending" : "paid";

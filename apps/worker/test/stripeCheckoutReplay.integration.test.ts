@@ -365,11 +365,8 @@ describe("Stripe dues checkout descriptions", () => {
         Response.json({ id: "cs_dues_with_fee", url: "https://checkout.stripe.test/session" }),
       );
 
-    const checkout = await createDuesCheckoutSession(mockEnv, ORG_ID, ORIGIN, {
-      checkoutRequestId: crypto.randomUUID(),
-      profileIds: [profileId],
-      seasonId,
-    });
+    const input = { checkoutRequestId: crypto.randomUUID(), profileIds: [profileId], seasonId };
+    const checkout = await createDuesCheckoutSession(mockEnv, ORG_ID, ORIGIN, input);
 
     expect(checkout.checkoutMode).toBe("stripe");
     const stripeCall = fetchSpy.mock.calls.find((call) =>
@@ -387,6 +384,70 @@ describe("Stripe dues checkout descriptions", () => {
       "Covers payment processing costs",
     );
     expect(body.get("line_items[1][price_data][unit_amount]")).toBe("91");
+    expect(body.get("metadata[checkout_request_id]")).toBe(input.checkoutRequestId);
+    expect(new Headers(stripeCall?.[1]?.headers).get("idempotency-key")).toBe(
+      `payment-checkout-${input.checkoutRequestId}`,
+    );
+    await runInDurableObject<OrganizationStore, null>(stub, (_instance, state) => {
+      expect(
+        state.storage.sql
+          .exec(
+            "SELECT provider_session_id, status FROM payment_attempts WHERE checkout_request_id = ?",
+            input.checkoutRequestId,
+          )
+          .one(),
+      ).toMatchObject({ provider_session_id: checkout.sessionId, status: "pending" });
+      return null;
+    });
+    fetchSpy.mockResolvedValueOnce(Response.json({ id: checkout.sessionId, url: checkout.url }));
+    expect(await createDuesCheckoutSession(mockEnv, ORG_ID, ORIGIN, input)).toEqual(checkout);
+    expect(
+      fetchSpy.mock.calls.filter((call) => callUrl(call).endsWith("/v1/checkout/sessions")),
+    ).toHaveLength(1);
+    expect(callUrl(fetchSpy.mock.calls.at(-1))).toContain("/v1/checkout/sessions/cs_dues_with_fee");
+    // A failed concurrent request must not expire the attached session.
+    const cleanup = await stub.fetch("https://organization.internal/internal/seasons/manage", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        action: "stripe_dues_expired",
+        organizationId: ORG_ID,
+        checkoutRequestId: input.checkoutRequestId,
+        providerPaymentId: "",
+        providerSessionId: `pending_${input.checkoutRequestId}`,
+        stripeEventId: "checkout-failed:concurrent",
+      }),
+    });
+    expect(cleanup.status).toBe(200);
+    expect(await cleanup.json()).toMatchObject({ dues: [{ status: "pending" }] });
+    const complete = (amountTotalCents: number) =>
+      stub.fetch("https://organization.internal/internal/seasons/manage", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          action: "stripe_dues_completed",
+          organizationId: ORG_ID,
+          checkoutRequestId: input.checkoutRequestId,
+          providerSessionId: checkout.sessionId,
+          providerPaymentId: "pi_dues_match",
+          stripeEventId: "evt_dues_match",
+          amountTotalCents,
+          currency: "usd",
+        }),
+      });
+    expect((await complete(2000)).status).toBe(409);
+    expect((await complete(2091)).status).toBe(200);
+    await runInDurableObject<OrganizationStore, null>(stub, (_instance, state) => {
+      expect(
+        state.storage.sql
+          .exec(
+            "SELECT provider_payment_id, status FROM payment_attempts WHERE checkout_request_id = ?",
+            input.checkoutRequestId,
+          )
+          .one(),
+      ).toMatchObject({ provider_payment_id: "pi_dues_match", status: "paid" });
+      return null;
+    });
   });
 });
 

@@ -354,7 +354,7 @@ describe("Donation Alerts integration", () => {
       STRIPE_WEBHOOK_SECRET: secret,
     };
 
-    const eventBody = JSON.stringify({
+    const event = {
       account: accountId,
       data: {
         object: {
@@ -366,12 +366,43 @@ describe("Donation Alerts integration", () => {
           },
           payment_intent: providerPaymentId,
           payment_status: "paid",
+          amount_total: 12500,
+          currency: "usd",
         },
       },
       id: `evt_donation_alert_${crypto.randomUUID()}`,
       livemode: false,
       type: "checkout.session.completed",
-    });
+    };
+    const eventBody = JSON.stringify(event);
+    for (const changes of [
+      { amount_total: 12499 },
+      { currency: "eur" },
+      { amount_total: null },
+      { id: "cs_other_session" },
+    ]) {
+      const invalidBody = JSON.stringify({
+        ...event,
+        type: "id" in changes ? "checkout.session.async_payment_succeeded" : event.type,
+        data: { object: { ...event.data.object, ...changes } },
+      });
+      const invalidSignature = await stripeSignatureForTest(
+        secret,
+        invalidBody,
+        Math.floor(Date.now() / 1000),
+      );
+      const result = await app.request(
+        "https://example.test/api/webhook/stripe",
+        {
+          body: invalidBody,
+          headers: { "content-type": "application/json", "stripe-signature": invalidSignature },
+          method: "POST",
+        },
+        webhookEnv,
+      );
+      expect(result.status).toBe(409);
+      expect(await result.json()).toMatchObject({ code: "stripe_checkout_mismatch" });
+    }
     const signature = await stripeSignatureForTest(
       secret,
       eventBody,

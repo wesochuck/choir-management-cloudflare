@@ -1,3 +1,4 @@
+import { checkoutMatches, checkoutMismatch } from "../checkoutTerms";
 import { transactionProcessingFeeCents } from "@choir/domain";
 import type { z } from "zod";
 
@@ -112,6 +113,9 @@ export function createDuesCheckout(
       return Response.json({ code: "checkout_request_conflict" }, { status: 409 });
     }
     return Response.json({
+      ...(pendingCheckout
+        ? { createdAt: existingAttempt.createdAt, status: existingAttempt.status, replay: true }
+        : {}),
       checkoutMode: existingAttempt.providerSessionId.startsWith("fake_session_")
         ? "fake"
         : "stripe",
@@ -249,6 +253,7 @@ export function createDuesCheckout(
 
   const url = new URL("/dues?checkout=success", operation.origin);
   return Response.json({
+    ...(pendingCheckout ? { createdAt: now, status: "pending", replay: false } : {}),
     checkoutMode: sessionId.startsWith("fake_session_") ? "fake" : "stripe",
     sessionId,
     url: url.href,
@@ -506,6 +511,9 @@ export function completeStripeDues(
     operation.checkoutRequestId,
   );
   if (rows.length === 0) return Response.json({ code: "dues_not_found" }, { status: 404 });
+  const totalCents = rows.reduce((sum, row) => sum + row.amountCents + row.feeCents, 0);
+  if (!rows.every((row) => checkoutMatches(operation, row.providerSessionId, totalCents)))
+    return checkoutMismatch();
   if (stripeDuesEventWasProcessed(storage, operation.stripeEventId)) {
     return Response.json({ dues: rows.map(duesResult), duplicate: true });
   }
@@ -610,6 +618,13 @@ export function expireStripeDues(
   );
   if (rows.length === 0) return Response.json({ code: "dues_not_found" }, { status: 404 });
   if (stripeDuesEventWasProcessed(storage, operation.stripeEventId)) {
+    return Response.json({ dues: rows.map(duesResult), duplicate: true });
+  }
+  // A concurrent retry may already have attached a real Stripe session.
+  if (
+    operation.providerSessionId.startsWith("pending_") &&
+    rows.some((row) => row.providerSessionId !== operation.providerSessionId)
+  ) {
     return Response.json({ dues: rows.map(duesResult), duplicate: true });
   }
   const occurredAt = new Date().toISOString();

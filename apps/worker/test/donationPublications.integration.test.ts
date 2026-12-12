@@ -215,6 +215,8 @@ describe("donation publication history and review", () => {
     >(stub(), (_instance, state) => {
       completeStripeDonation(state.storage, {
         action: "stripe_donation_completed",
+        amountTotalCents: 2500,
+        currency: "usd",
         organizationId: org,
         providerSessionId: "cs_publication",
         providerPaymentId: "pi_publication",
@@ -366,6 +368,8 @@ describe("donation publication history and review", () => {
     await runInDurableObject<OrganizationStore, null>(stub(), (_instance, state) => {
       completeStripeDonation(state.storage, {
         action: "stripe_donation_completed",
+        amountTotalCents: 2500,
+        currency: "usd",
         organizationId: org,
         providerSessionId: "cs_grandfather",
         providerPaymentId: "pi_grandfather",

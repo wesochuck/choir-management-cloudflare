@@ -121,6 +121,7 @@ describe("Stripe processor fee reconciliation and refund-aware financials", () =
       },
     );
     expect(pendingResponse.status).toBe(201);
+    const { amountPaidCents } = await pendingResponse.json<{ amountPaidCents: number }>();
 
     // 3. Mark payment completed
     const completeResponse = await stub.fetch(
@@ -128,6 +129,8 @@ describe("Stripe processor fee reconciliation and refund-aware financials", () =
       {
         body: JSON.stringify({
           action: "stripe_ticket_completed",
+          amountTotalCents: amountPaidCents,
+          currency: "usd",
           checkoutRequestId,
           organizationId: "organization-alpha",
           providerPaymentId,
@@ -363,6 +366,7 @@ describe("Stripe processor fee reconciliation and refund-aware financials", () =
       method: "POST",
     });
     expect(pendingRes.status).toBe(201);
+    const { amountPaidCents } = await pendingRes.json<{ amountPaidCents: number }>();
 
     // 2. Initial completion
     const firstComplete = await stub.fetch(
@@ -370,6 +374,8 @@ describe("Stripe processor fee reconciliation and refund-aware financials", () =
       {
         body: JSON.stringify({
           action: "stripe_ticket_completed",
+          amountTotalCents: amountPaidCents,
+          currency: "usd",
           checkoutRequestId,
           organizationId: "organization-alpha",
           providerPaymentId,
@@ -401,6 +407,8 @@ describe("Stripe processor fee reconciliation and refund-aware financials", () =
       {
         body: JSON.stringify({
           action: "stripe_ticket_completed",
+          amountTotalCents: amountPaidCents,
+          currency: "usd",
           checkoutRequestId,
           organizationId: "organization-alpha",
           providerPaymentId,
@@ -507,9 +515,12 @@ describe("Stripe processor fee reconciliation and refund-aware financials", () =
       method: "POST",
     });
     expect(pending.status).toBe(201);
+    const { amountPaidCents } = await pending.json<{ amountPaidCents: number }>();
     const completed = await stub.fetch("https://organization.internal/internal/ticketing/manage", {
       body: JSON.stringify({
         action: "stripe_ticket_completed",
+        amountTotalCents: amountPaidCents,
+        currency: "usd",
         checkoutRequestId,
         organizationId: "organization-alpha",
         providerPaymentId,
@@ -563,6 +574,8 @@ describe("Stripe processor fee reconciliation and refund-aware financials", () =
           },
           payment_intent: providerPaymentId,
           payment_status: "paid",
+          amount_total: amountPaidCents,
+          currency: "usd",
         },
       },
       id: "evt_fee_recovery_deferred",
@@ -832,7 +845,7 @@ describe("Stripe processor fee reconciliation and refund-aware financials", () =
     const providerSessionId = `cs_retry_${purchaseId}`;
     const stub = stores.get(stores.idFromName("organization-alpha"));
 
-    await stub.fetch("https://organization.internal/internal/ticketing/manage", {
+    const pending = await stub.fetch("https://organization.internal/internal/ticketing/manage", {
       body: JSON.stringify({
         action: "create_stripe_pending",
         checkout: {
@@ -851,9 +864,12 @@ describe("Stripe processor fee reconciliation and refund-aware financials", () =
       method: "POST",
     });
 
+    const { amountPaidCents } = await pending.json<{ amountPaidCents: number }>();
     await stub.fetch("https://organization.internal/internal/ticketing/manage", {
       body: JSON.stringify({
         action: "stripe_ticket_completed",
+        amountTotalCents: amountPaidCents,
+        currency: "usd",
         checkoutRequestId,
         organizationId: "organization-alpha",
         providerPaymentId,
@@ -972,6 +988,8 @@ describe("Stripe processor fee reconciliation and refund-aware financials", () =
       {
         body: JSON.stringify({
           action: "stripe_donation_completed",
+          amountTotalCents: 10000,
+          currency: "usd",
           checkoutRequestId,
           organizationId: "organization-alpha",
           providerPaymentId,

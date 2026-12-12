@@ -243,6 +243,7 @@ describe("Organization ticketing notifications and reminders", () => {
       },
     );
     expect(pendingResponse.status).toBe(201);
+    const { amountPaidCents } = await pendingResponse.json<{ amountPaidCents: number }>();
 
     // 2. Put Organization alarm sufficiently far in the future
     const distantFutureAlarm = Date.now() + 3_600_000;
@@ -262,6 +263,8 @@ describe("Organization ticketing notifications and reminders", () => {
       {
         body: JSON.stringify({
           action: "stripe_ticket_completed",
+          amountTotalCents: amountPaidCents,
+          currency: "usd",
           checkoutRequestId,
           organizationId: "organization-alpha",
           providerPaymentId,
@@ -362,6 +365,8 @@ describe("Organization ticketing notifications and reminders", () => {
       {
         body: JSON.stringify({
           action: "stripe_ticket_completed",
+          amountTotalCents: amountPaidCents,
+          currency: "usd",
           checkoutRequestId,
           organizationId: "organization-alpha",
           providerPaymentId,

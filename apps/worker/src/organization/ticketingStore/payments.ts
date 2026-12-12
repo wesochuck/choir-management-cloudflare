@@ -1,3 +1,4 @@
+import { checkoutMatches, checkoutMismatch } from "../checkoutTerms";
 import { suppressRefundedTicketNotifications } from "../ticketNotificationManagement";
 import { cancelCheckoutReminderAfterPayment } from "../checkoutReminderStore";
 import type { z } from "zod";
@@ -201,6 +202,9 @@ export function completeStripeTicketPurchase(
       schedulerWorkQueued: false,
     };
   }
+  if (!checkoutMatches(operation, row.providerSessionId, row.amountPaidCents, row.currency)) {
+    return { response: checkoutMismatch(), schedulerWorkQueued: false };
+  }
   if (stripeEventWasProcessed(storage, operation.stripeEventId)) {
     return {
       response: Response.json({ ...purchaseResult(row), duplicate: true }),
@@ -215,8 +219,9 @@ export function completeStripeTicketPurchase(
     if (shouldFulfill) {
       storage.sql.exec(
         `UPDATE ticket_purchases
-         SET status = 'paid', provider_payment_id = ?, fulfilled_at = ?, expired_at = NULL, expires_at = NULL, updated_at = ?
+         SET status = 'paid', provider_session_id = ?, provider_payment_id = ?, fulfilled_at = ?, expired_at = NULL, expires_at = NULL, updated_at = ?
          WHERE id = ? AND status IN ('pending', 'expired')`,
+        operation.providerSessionId,
         operation.providerPaymentId,
         occurredAt,
         occurredAt,

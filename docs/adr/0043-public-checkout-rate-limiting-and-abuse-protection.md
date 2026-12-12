@@ -20,12 +20,17 @@ tokens fail closed without reserving inventory or dispatching external calls. Id
 an already accepted `checkoutRequestId` recover the existing record immediately without consuming
 rate limit quotas or triggering challenges.
 
-Stripe Checkout sessions are explicitly configured with a bounded expiration window (30 minutes),
-and local pending reservations align with this provider lifecycle. Reservations whose expiration
-deadline has passed immediately relinquish inventory upon evaluation and are promptly transitioned
-to expired by scheduled cleanup, with the seven-day cutoff retained as a safety net. Aggregate
-metrics and safe reason codes record rate limit events without logging raw IP addresses, cleartext
-emails, or secret tokens.
+Stripe Checkout sessions and local pending reservations expire 31 minutes after the stored
+reservation creation time. This amends the original 30-minute window. The extra minute allows time
+to submit the request while meeting
+[Stripe's 30-minute minimum](https://docs.stripe.com/api/checkout/sessions/create#create_checkout_session-expires_at).
+Retries reuse the same absolute deadline so the request parameters remain stable for the Stripe
+idempotency key. A retry never extends the hold.
+
+Reservations whose expiration deadline has passed immediately relinquish inventory upon evaluation
+and are promptly transitioned to expired by scheduled cleanup, with the seven-day cutoff retained as
+a safety net. Aggregate metrics and safe reason codes record rate limit events without logging raw
+IP addresses, cleartext emails, or secret tokens.
 
 **Why:** Unauthenticated reservation endpoints are vulnerable to inventory starvation and unbounded
 database/Stripe resource consumption. Tenant-local DO rate limiting preserves strict isolation

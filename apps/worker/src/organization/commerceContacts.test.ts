@@ -668,7 +668,7 @@ describe("commerce contact backfill", () => {
 });
 
 describe("new commerce transactions link contacts", () => {
-  it("links a paid ticket purchase and leaves pending rows for fulfillment", () => {
+  it("links a paid ticket purchase and leaves pending rows for fulfillment", async () => {
     const { db, storage } = createFreshContext();
     const eventId = seedTicketEvent(db);
     const durable = asDurable(storage);
@@ -717,6 +717,8 @@ describe("new commerce transactions link contacts", () => {
 
     const completed = completeStripeTicketPurchase(durable, {
       action: "stripe_ticket_completed",
+      amountTotalCents: (await pending.json<{ amountPaidCents: number }>()).amountPaidCents,
+      currency: "usd",
       organizationId: ORG_ID,
       providerPaymentId: "pay_test_1",
       providerSessionId: "stripe_session_pending_1",
@@ -797,6 +799,8 @@ describe("new commerce transactions link contacts", () => {
     expect(donationContactId(db, uuidFor(407))).toBeNull();
     const completed = completeStripeDonation(durable, {
       action: "stripe_donation_completed",
+      amountTotalCents: 1000,
+      currency: "usd",
       organizationId: ORG_ID,
       providerPaymentId: "pi_test_1",
       providerSessionId: "stripe_dsession_pending_1",

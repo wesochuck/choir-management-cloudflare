@@ -1,3 +1,4 @@
+import { completedCheckoutSchema } from "../organization/checkoutTerms";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { z } from "zod";
 
@@ -280,6 +281,7 @@ async function handleCompleted(
     readonly stripeEventId: string;
     readonly paidAt?: string;
   },
+  session: StripeObject,
   accountId?: string,
 ): Promise<Response> {
   const target = paymentTarget(paymentType);
@@ -290,7 +292,14 @@ async function handleCompleted(
       "Webhook metadata does not identify a supported payment.",
       400,
     );
-  const result = await dispatch(context, organizationId, target, values);
+  const terms = completedCheckoutSchema.safeParse({
+    amountTotalCents: session.amount_total,
+    currency: session.currency,
+    providerPaymentId: values.providerPaymentId,
+  });
+  if (!terms.success)
+    return problem(context, "stripe_checkout_mismatch", "Invalid checkout payment details.", 409);
+  const result = await dispatch(context, organizationId, target, { ...values, ...terms.data });
   if (!result.response.ok) {
     const status: ContentfulStatusCode =
       result.response.status === 404 || result.response.status === 409
@@ -671,6 +680,7 @@ async function dispatchPreparedWebhook(
       prepared.organizationId,
       prepared.paymentType,
       prepared.values,
+      prepared.event.data.object,
       prepared.accountId,
     );
   }
@@ -680,6 +690,7 @@ async function dispatchPreparedWebhook(
       prepared.organizationId,
       prepared.paymentType,
       prepared.values,
+      prepared.event.data.object,
       prepared.accountId,
     );
   }

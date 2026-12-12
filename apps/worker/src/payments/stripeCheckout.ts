@@ -1,3 +1,4 @@
+import { checkoutExpiresAt } from "../organization/checkoutTerms";
 import { z } from "zod";
 import { isSupportedPaidCheckoutAmount } from "@choir/domain";
 import { stripeV1Request, StripeCheckoutError, StripeConnectError } from "./stripeClient";
@@ -33,6 +34,7 @@ export interface StripeCheckoutReconciliationSession {
 }
 
 export interface StripeCheckoutSessionInput {
+  readonly createdAt: string;
   readonly cancelUrl: string;
   readonly currency: "usd";
   readonly metadata: Readonly<Record<string, string>>;
@@ -92,7 +94,7 @@ export async function createStripeCheckoutSession(
     body.set(`line_items[${String(index)}][quantity]`, String(lineItem.quantity));
   });
   if (input.customerEmail) body.set("customer_email", input.customerEmail);
-  body.set("expires_at", String(Math.floor(Date.now() / 1000) + 1800));
+  body.set("expires_at", String(checkoutExpiresAt(input.createdAt)));
   for (const [key, value] of Object.entries(input.metadata)) {
     body.set(`metadata[${key}]`, value);
     body.set(`payment_intent_data[metadata][${key}]`, value);

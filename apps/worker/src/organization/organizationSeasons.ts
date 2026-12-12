@@ -24,6 +24,7 @@ import {
   createStripeCheckoutSession,
   expireStripeCheckoutSession,
   retrieveStripeCheckoutReconciliationSession,
+  retrieveStripeCheckoutSession,
   StripeCheckoutError,
 } from "../payments/stripeConnect";
 import { ticketCheckoutMode } from "../payments/ticketCheckout";
@@ -186,7 +187,7 @@ export async function createDuesCheckoutSession(
   recipientEmail?: string,
 ) {
   const validated = duesCheckoutRequestSchema.parse(checkout);
-  const requestId = crypto.randomUUID();
+  const requestId = validated.checkoutRequestId;
   const organizationStore = organizationStoreStub(env, organizationId);
   let checkoutMode: "fake" | "stripe";
   try {
@@ -306,9 +307,33 @@ export async function createDuesCheckoutSession(
       "The dues checkout could not be reserved.",
     );
   }
+  const reservation = duesCheckoutResponseSchema
+    .extend({
+      createdAt: z.iso.datetime(),
+      status: z.enum(["pending", "expired", "paid", "refunded"]),
+      replay: z.boolean(),
+    })
+    .parse(await pendingResponse.json());
+  if (reservation.status === "paid") return duesCheckoutResponseSchema.parse(reservation);
+  if (reservation.status !== "pending") {
+    throw new SeasonError("dues_checkout_expired", 409, "This checkout is no longer available.");
+  }
+  if (reservation.sessionId.startsWith("cs_")) {
+    const session = await retrieveStripeCheckoutSession(
+      secretKey,
+      stripeStatus.data.accountId,
+      reservation.sessionId,
+    );
+    return duesCheckoutResponseSchema.parse({
+      checkoutMode,
+      sessionId: session.id,
+      url: session.url,
+    });
+  }
   let stripeSession: { readonly id: string; readonly url: string };
   try {
     stripeSession = await createStripeCheckoutSession(secretKey, stripeStatus.data.accountId, {
+      createdAt: reservation.createdAt,
       cancelUrl: new URL("/dues?checkout=cancelled", origin).href,
       currency: "usd",
       metadata: {
@@ -340,7 +365,13 @@ export async function createDuesCheckoutSession(
       successUrl: new URL("/dues?checkout=success", origin).href,
     });
   } catch (error: unknown) {
-    await expirePendingDuesCheckout(organizationStore, organizationId, requestId, pendingSessionId);
+    if (!reservation.replay)
+      await expirePendingDuesCheckout(
+        organizationStore,
+        organizationId,
+        requestId,
+        pendingSessionId,
+      );
     if (error instanceof StripeCheckoutError) {
       throw new SeasonError("stripe_checkout_unavailable", 503, "Stripe checkout is unavailable.");
     }
@@ -361,7 +392,13 @@ export async function createDuesCheckoutSession(
     },
   );
   if (!response.ok) {
-    await expirePendingDuesCheckout(organizationStore, organizationId, requestId, pendingSessionId);
+    if (!reservation.replay)
+      await expirePendingDuesCheckout(
+        organizationStore,
+        organizationId,
+        requestId,
+        pendingSessionId,
+      );
     const code = await storeErrorCode(response, "season_error");
     throw new SeasonError(code, response.status, "The dues checkout could not be created.");
   }

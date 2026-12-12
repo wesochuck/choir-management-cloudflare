@@ -1,3 +1,4 @@
+import { completedCheckoutSchema } from "../checkoutTerms";
 import {
   discountCodeRequestSchema,
   ticketCheckoutQuoteRequestSchema,
@@ -116,6 +117,7 @@ export const reactivateDiscountCodeOperationSchema = bundleActorSchema.extend({
 
 export const stripeTicketCompletedOperationSchema = stripeTicketOperationSchema.extend({
   action: z.literal("stripe_ticket_completed"),
+  ...completedCheckoutSchema.shape,
 });
 export const stripeTicketExpiredOperationSchema = stripeTicketOperationSchema.extend({
   action: z.literal("stripe_ticket_expired"),

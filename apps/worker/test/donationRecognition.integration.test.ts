@@ -460,6 +460,8 @@ describe("year-round donor recognition queue", () => {
     await runInDurableObject(stub(), (_instance, state) => {
       const completed = completeStripeDonation(state.storage, {
         action: "stripe_donation_completed",
+        amountTotalCents: 2500,
+        currency: "usd",
         organizationId: org,
         stripeEventId: "evt_rec_1",
         providerSessionId: "sess-stripe-1",

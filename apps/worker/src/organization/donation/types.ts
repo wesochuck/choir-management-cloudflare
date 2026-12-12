@@ -1,3 +1,4 @@
+import { completedCheckoutSchema } from "../checkoutTerms";
 import { donationCheckoutRequestSchema, manualDonationCreateRequestSchema } from "@choir/contracts";
 import { z } from "zod";
 
@@ -56,6 +57,7 @@ export const stripeDonationOperationSchema = organizationContextSchema.extend({
 });
 export const stripeDonationCompletedOperationSchema = stripeDonationOperationSchema.extend({
   action: z.literal("stripe_donation_completed"),
+  ...completedCheckoutSchema.shape,
   paidAt: z.iso.datetime().optional(),
 });
 export const stripeDonationExpiredOperationSchema = stripeDonationOperationSchema.extend({

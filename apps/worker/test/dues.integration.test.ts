@@ -276,6 +276,8 @@ describe("Organization dues and ticket payment transitions", () => {
     const completed = await stub.fetch("https://organization.internal/internal/ticketing/manage", {
       body: JSON.stringify({
         action: "stripe_ticket_completed",
+        amountTotalCents: 1000,
+        currency: "usd",
         checkoutRequestId,
         organizationId: "organization-alpha",
         providerPaymentId: `pi_${purchaseId}`,
@@ -292,6 +294,8 @@ describe("Organization dues and ticket payment transitions", () => {
       {
         body: JSON.stringify({
           action: "stripe_ticket_completed",
+          amountTotalCents: 1000,
+          currency: "usd",
           checkoutRequestId,
           organizationId: "organization-alpha",
           providerPaymentId: `pi_${purchaseId}`,
@@ -350,6 +354,8 @@ describe("Organization dues and ticket payment transitions", () => {
     const duplicate = await stub.fetch("https://organization.internal/internal/ticketing/manage", {
       body: JSON.stringify({
         action: "stripe_ticket_completed",
+        amountTotalCents: 1000,
+        currency: "usd",
         checkoutRequestId,
         organizationId: "organization-alpha",
         providerPaymentId: `pi_${purchaseId}`,
@@ -613,6 +619,8 @@ describe("Organization dues and ticket payment transitions", () => {
     const completion = await stub.fetch("https://organization.internal/internal/seasons/manage", {
       body: JSON.stringify({
         action: "stripe_dues_completed",
+        amountTotalCents: 4146,
+        currency: "usd",
         checkoutRequestId,
         organizationId: "organization-alpha",
         providerPaymentId: `pi_cash_race_${duesId}`,
@@ -737,6 +745,8 @@ describe("Organization dues and ticket payment transitions", () => {
       {
         body: JSON.stringify({
           action: "stripe_donation_completed",
+          amountTotalCents: 2500,
+          currency: "usd",
           checkoutRequestId: donationCheckoutRequestId,
           organizationId: "organization-alpha",
           providerPaymentId: `pi_donation_${donationId}`,
@@ -786,6 +796,8 @@ describe("Organization dues and ticket payment transitions", () => {
       {
         body: JSON.stringify({
           action: "stripe_donation_completed",
+          amountTotalCents: 1800,
+          currency: "usd",
           organizationId: "organization-alpha",
           providerPaymentId: `pi_expired_${expiredDonationId}`,
           providerSessionId: expiredDonationSessionId,
@@ -812,6 +824,8 @@ describe("Organization dues and ticket payment transitions", () => {
       {
         body: JSON.stringify({
           action: "stripe_dues_completed",
+          amountTotalCents: 5000,
+          currency: "usd",
           checkoutRequestId: duesCheckoutRequestId,
           organizationId: "organization-alpha",
           providerPaymentId: `pi_dues_${duesId}`,
@@ -829,6 +843,8 @@ describe("Organization dues and ticket payment transitions", () => {
       {
         body: JSON.stringify({
           action: "stripe_donation_completed",
+          amountTotalCents: 2500,
+          currency: "usd",
           organizationId: "organization-bravo",
           providerPaymentId: "pi-cross-tenant",
           providerSessionId: donationSessionId,
@@ -1661,6 +1677,8 @@ describe("Organization dues and ticket payment transitions", () => {
     const completed = await stub.fetch("https://organization.internal/internal/seasons/manage", {
       body: JSON.stringify({
         action: "stripe_dues_completed",
+        amountTotalCents: 4000,
+        currency: "usd",
         checkoutRequestId,
         organizationId: "organization-alpha",
         providerPaymentId: `pi_late_${duesId}`,

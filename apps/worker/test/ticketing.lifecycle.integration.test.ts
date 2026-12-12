@@ -818,6 +818,7 @@ describe("Organization ticketing lifecycle", () => {
       },
     );
     expect(pendingResponse.status).toBe(201);
+    const { amountPaidCents } = await pendingResponse.json<{ amountPaidCents: number }>();
     const giftJobs = () =>
       runInDurableObject<OrganizationStore, number>(
         stub,
@@ -876,6 +877,8 @@ describe("Organization ticketing lifecycle", () => {
       {
         body: JSON.stringify({
           action: "stripe_ticket_completed",
+          amountTotalCents: amountPaidCents,
+          currency: "usd",
           checkoutRequestId,
           organizationId: "organization-alpha",
           providerPaymentId: `pi_${pendingPurchaseId}`,

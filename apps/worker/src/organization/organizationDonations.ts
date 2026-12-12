@@ -240,6 +240,7 @@ export async function createDonationCheckoutSession(
     let stripeSession: { readonly id: string; readonly url: string };
     try {
       stripeSession = await createStripeCheckoutSession(secretKey, stripeStatus.data.accountId, {
+        createdAt: pendingDonation.createdAt,
         cancelUrl: new URL("/donate", origin).href,
         currency: "usd",
         customerEmail: pendingDonation.buyerEmail,

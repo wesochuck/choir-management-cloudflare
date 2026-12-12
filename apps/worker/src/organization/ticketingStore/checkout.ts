@@ -1,3 +1,4 @@
+import { checkoutExpiresAt } from "../checkoutTerms";
 import { cancelCheckoutReminderAfterPayment } from "../checkoutReminderStore";
 import { ticketCheckoutQuoteSchema } from "@choir/contracts";
 import {
@@ -489,7 +490,7 @@ export function createFakeCheckout(
         }
       }
       const expiresAt = pending
-        ? new Date(new Date(occurredAt).getTime() + 30 * 60 * 1_000).toISOString()
+        ? new Date(checkoutExpiresAt(occurredAt) * 1000).toISOString()
         : null;
       storage.sql.exec(
         `INSERT INTO ticket_purchases

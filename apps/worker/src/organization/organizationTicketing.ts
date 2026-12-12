@@ -382,6 +382,7 @@ export async function createPublicTicketCheckout(
     let stripeSession: { readonly id: string; readonly url: string };
     try {
       stripeSession = await createStripeCheckoutSession(secretKey, stripeStatus.data.accountId, {
+        createdAt: pendingPurchase.createdAt,
         cancelUrl: new URL("/tickets", origin).href,
         currency: "usd",
         customerEmail: pendingPurchase.buyerEmail,

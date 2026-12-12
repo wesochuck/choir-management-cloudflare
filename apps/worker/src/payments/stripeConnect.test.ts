@@ -28,6 +28,7 @@ describe("Stripe Connect provider contract", () => {
     try {
       await expect(
         createStripeCheckoutSession("sk_test_secret", "acct_test", {
+          createdAt: new Date().toISOString(),
           cancelUrl: "https://choir.example.test/cancel",
           currency: "usd",
           lineItems: [{ productName: "Discounted ticket", quantity: 1, unitAmountCents: 43 }],
@@ -88,6 +89,40 @@ describe("Stripe Connect provider contract", () => {
     );
   });
 
+  it("keeps the same expiry and request body when checkout creation is retried later", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(() =>
+        Promise.resolve(
+          Response.json({ id: "cs_test_retry", url: "https://checkout.stripe.test/retry" }),
+        ),
+      );
+    const clock = vi.spyOn(Date, "now");
+    try {
+      const start = Date.parse("2026-01-01T00:00:00.000Z");
+      const create = () =>
+        createStripeCheckoutSession("sk_test_secret", "acct_test", {
+          createdAt: new Date(start).toISOString(),
+          cancelUrl: "https://example.test/cancel",
+          successUrl: "https://example.test/success",
+          currency: "usd",
+          organizationName: "Choir",
+          metadata: { checkout_request_id: "retry-1" },
+          unitAmountCents: 1000,
+        });
+      clock.mockReturnValue(start);
+      await create();
+      clock.mockReturnValue(start + 20_000);
+      await create();
+      const first = requestBody(fetchSpy.mock.calls[0]?.[1]);
+      expect(new URLSearchParams(first).get("expires_at")).toBe(String(start / 1000 + 31 * 60));
+      expect(requestBody(fetchSpy.mock.calls[1]?.[1])).toBe(first);
+    } finally {
+      clock.mockRestore();
+      fetchSpy.mockRestore();
+    }
+  });
+
   it("creates direct-charge Checkout Sessions with tenant and retry identity", async () => {
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
@@ -96,6 +131,7 @@ describe("Stripe Connect provider contract", () => {
       );
     try {
       const session = await createStripeCheckoutSession("sk_test_secret", "acct_test", {
+        createdAt: new Date().toISOString(),
         cancelUrl: "https://choir.example.test/cancel",
         currency: "usd",
         customerEmail: "singer@example.test",

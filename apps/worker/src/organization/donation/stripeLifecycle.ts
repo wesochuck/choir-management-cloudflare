@@ -1,3 +1,4 @@
+import { checkoutMatches, checkoutMismatch } from "../checkoutTerms";
 import { cancelCheckoutReminderAfterPayment } from "../checkoutReminderStore";
 import { publicationContext } from "../donationPublicationStore";
 import {
@@ -164,6 +165,35 @@ export function attachStripeDonationSession(
     : Response.json({ code: "donation_not_found" }, { status: 404 });
 }
 
+function reconcileDuplicateDonation(
+  storage: DurableObjectStorage,
+  row: DonationRow,
+  occurredAt: string,
+): Response {
+  // Idempotent duplicate reconciliation:
+  // If the event was already processed, repair missing confirmation or contact linkage
+  // without replaying financial fulfillment or double-counting patron aggregates.
+  if (row.status === "paid") {
+    const existingNotification = storage.sql
+      .exec<{ readonly id: string }>(
+        "SELECT id FROM payment_notifications WHERE dedupe_key = ? LIMIT 1",
+        `donation-confirmation:${row.id}`,
+      )
+      .toArray()
+      .at(0);
+    if (!existingNotification) {
+      storage.transactionSync(() => {
+        insertDonationConfirmation(storage, row, occurredAt);
+      });
+    }
+    if (row.contactId === null) {
+      linkPaidDonationContact(storage, row.id);
+    }
+  }
+  const current = donationById(storage, row.id) ?? row;
+  return Response.json({ ...donationResult(current), duplicate: true });
+}
+
 export function completeStripeDonation(
   storage: DurableObjectStorage,
   operation: z.infer<typeof stripeDonationCompletedOperationSchema>,
@@ -176,29 +206,10 @@ export function completeStripeDonation(
   if (!row) return Response.json({ code: "donation_not_found" }, { status: 404 });
   const occurredAt = new Date().toISOString();
 
+  if (!checkoutMatches(operation, row.providerSessionId, row.amountCents + row.feeCents))
+    return checkoutMismatch();
   if (stripeDonationEventWasProcessed(storage, operation.stripeEventId)) {
-    // Idempotent duplicate reconciliation:
-    // If the event was already processed, repair missing confirmation or contact linkage
-    // without replaying financial fulfillment or double-counting patron aggregates.
-    if (row.status === "paid") {
-      const existingNotification = storage.sql
-        .exec<{ readonly id: string }>(
-          "SELECT id FROM payment_notifications WHERE dedupe_key = ? LIMIT 1",
-          `donation-confirmation:${row.id}`,
-        )
-        .toArray()
-        .at(0);
-      if (!existingNotification) {
-        storage.transactionSync(() => {
-          insertDonationConfirmation(storage, row, occurredAt);
-        });
-      }
-      if (row.contactId === null) {
-        linkPaidDonationContact(storage, row.id);
-      }
-    }
-    const current = donationById(storage, row.id) ?? row;
-    return Response.json({ ...donationResult(current), duplicate: true });
+    return reconcileDuplicateDonation(storage, row, occurredAt);
   }
 
   const shouldFulfill = row.status === "pending" || row.status === "expired";
@@ -225,9 +236,10 @@ export function completeStripeDonation(
     if (shouldFulfill) {
       storage.sql.exec(
         `UPDATE donations
-         SET status = 'paid', provider_payment_id = ?, updated_at = ?, expires_at = NULL,
+         SET status = 'paid', provider_session_id = ?, provider_payment_id = ?, updated_at = ?, expires_at = NULL,
              contact_id = COALESCE(contact_id, ?)
          WHERE id = ? AND status IN ('pending', 'expired')`,
+        operation.providerSessionId,
         operation.providerPaymentId,
         occurredAt,
         donationContactId,

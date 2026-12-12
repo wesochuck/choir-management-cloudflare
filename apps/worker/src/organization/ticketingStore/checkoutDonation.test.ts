@@ -233,8 +233,23 @@ describe("ticket checkout add-on donations", () => {
       purchaseId,
     });
 
+    const mismatched = completeStripeTicketPurchase(storage, {
+      action: "stripe_ticket_completed",
+      amountTotalCents: 1499,
+      currency: "usd",
+      checkoutRequestId,
+      organizationId,
+      providerPaymentId: "pi_test_combo_1",
+      providerSessionId: "cs_test_combo_1",
+      stripeEventId: "evt_combo_1",
+    });
+    expect(mismatched.response.status).toBe(409);
+    expect(mismatched.schedulerWorkQueued).toBe(false);
+
     const completed = completeStripeTicketPurchase(storage, {
       action: "stripe_ticket_completed",
+      amountTotalCents: 1500,
+      currency: "usd",
       checkoutRequestId,
       organizationId,
       providerPaymentId: "pi_test_combo_1",

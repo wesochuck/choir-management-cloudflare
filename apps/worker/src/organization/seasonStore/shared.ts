@@ -34,6 +34,7 @@ export function duesByStripeOperation(
 
 export interface DuesPaymentAttemptRow {
   readonly [column: string]: SqlStorageValue;
+  readonly createdAt: string;
   readonly amountCents: number;
   readonly providerSessionId: string;
   readonly status: "expired" | "paid" | "pending" | "refunded";
@@ -45,7 +46,7 @@ export function paymentAttemptByCheckoutRequest(
 ): DuesPaymentAttemptRow | undefined {
   return storage.sql
     .exec<DuesPaymentAttemptRow>(
-      `SELECT amount_cents AS amountCents, provider_session_id AS providerSessionId, status
+      `SELECT created_at AS createdAt, amount_cents AS amountCents, provider_session_id AS providerSessionId, status
        FROM payment_attempts
        WHERE payment_type = 'dues' AND checkout_request_id = ?
        ORDER BY created_at DESC, id DESC LIMIT 1`,
