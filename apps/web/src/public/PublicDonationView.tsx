@@ -1,3 +1,4 @@
+import { useImagePaste } from "../shared/useImagePaste";
 import type { CheckoutRecoveryChoices } from "@choir/contracts";
 import { AuthApiError } from "../api/client";
 import { PublicationNotice } from "./PublicationNotice";
@@ -94,6 +95,7 @@ export function PublicDonationView({
   const [marketingConsent, setMarketingConsent] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
+  const imagePaste = useImagePaste(busy || artworkUploading);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [checkoutRequestId, setCheckoutRequestId] = useState(() => crypto.randomUUID());
@@ -401,6 +403,7 @@ export function PublicDonationView({
                         <label className="button button--secondary button--small public-donation-file-replace-btn">
                           Replace
                           <input
+                            {...imagePaste.inputProps}
                             accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
                             className="sr-only"
                             disabled={busy || artworkUploading}
@@ -428,6 +431,7 @@ export function PublicDonationView({
                     <div className="public-donation-artwork-picker">
                       <label className="public-donation-artwork-dropzone">
                         <input
+                          {...imagePaste.inputProps}
                           accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
                           className="sr-only"
                           disabled={busy || artworkUploading}
@@ -454,6 +458,7 @@ export function PublicDonationView({
                       </p>
                     </div>
                   )}
+                  {imagePaste.button}
                   {artworkError ? (
                     <p className="notice notice--error" role="alert">
                       {artworkError}

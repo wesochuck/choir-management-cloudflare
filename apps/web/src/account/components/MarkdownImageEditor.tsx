@@ -1,3 +1,4 @@
+import { useImagePaste } from "../../shared/useImagePaste";
 import type { WebsiteContentImage } from "@choir/domain";
 import { Dialog, DialogClose } from "@choir/ui";
 import { useEffect, useRef, useState, type RefObject } from "react";
@@ -57,6 +58,7 @@ export function MarkdownImageEditor({
   const [caption, setCaption] = useState(defaults.caption);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const imagePaste = useImagePaste(busy);
   const active = useRef(true);
   useEffect(() => {
     active.current = true;
@@ -157,6 +159,7 @@ export function MarkdownImageEditor({
         <label className="field">
           Choose image
           <input
+            {...imagePaste.inputProps}
             type="file"
             accept="image/jpeg,image/png,image/webp"
             disabled={busy}
@@ -172,6 +175,7 @@ export function MarkdownImageEditor({
             }}
           />
         </label>
+        {imagePaste.button}
         <p className="field-help">JPEG, PNG, or WebP; maximum 5 MB.</p>
         <label className="field">
           Alt text

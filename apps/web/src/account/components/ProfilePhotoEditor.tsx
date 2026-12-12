@@ -1,3 +1,4 @@
+import { useImagePaste } from "../../shared/useImagePaste";
 import type { MemberProfile } from "@choir/contracts";
 import { Dialog, DialogClose, useConfirmation } from "@choir/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -46,6 +47,7 @@ export function ProfilePhotoEditor({
   const [viewerOpen, setViewerOpen] = useState(false);
   const cameraTriggerRef = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const imagePaste = useImagePaste(busy || cameraLoading, fileInputRef);
   const pendingPreviewRef = useRef<string | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -352,11 +354,13 @@ export function ProfilePhotoEditor({
           </div>
           <div>
             <strong>Profile photo</strong>
-            <p className="field-help">Add a photo for this Profile using a file or camera.</p>
+            <p className="field-help">
+              Add a photo for this Profile from a file, the clipboard, or your camera.
+            </p>
           </div>
         </div>
         <input
-          ref={fileInputRef}
+          {...imagePaste.inputProps}
           accept="image/jpeg,image/png,image/webp"
           className="sr-only"
           id={`profile-photo-file-${profile.id}`}
@@ -372,6 +376,7 @@ export function ProfilePhotoEditor({
           >
             Choose photo
           </label>
+          {imagePaste.button}
           <button
             className="button button--secondary button--small"
             disabled={busy || cameraLoading}

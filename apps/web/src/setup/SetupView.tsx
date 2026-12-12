@@ -1,3 +1,4 @@
+import { useImagePaste } from "../shared/useImagePaste";
 import {
   setupProgressRequestSchema,
   type SetupProgressRequest,
@@ -52,13 +53,14 @@ export function SetupView() {
   const [logoFileId, setLogoFileId] = useState<string | null>(null);
   const [physicalAddress, setPhysicalAddress] = useState("");
   const [uploadingLogo, setUploadingLogo] = useState(false);
-  const logoInputRef = useRef<HTMLInputElement | null>(null);
   const [modules, setModules] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(MODULE_DEFINITIONS.map((def) => [def.id, def.defaultEnabled])),
   );
   const [themePrimary, setThemePrimary] = useState("#1a1a2e");
   const [themeAccent, setThemeAccent] = useState("#e94560");
   const [busy, setBusy] = useState(false);
+  const logoInputRef = useRef<HTMLInputElement>(null);
+  const imagePaste = useImagePaste(uploadingLogo || busy, logoInputRef);
   const [message, setMessage] = useState<string | null>(null);
   const [completed, setCompleted] = useState(false);
 
@@ -318,6 +320,7 @@ export function SetupView() {
                   </div>
                   <div>
                     <input
+                      {...imagePaste.inputProps}
                       accept="image/png,image/jpeg,image/webp"
                       disabled={uploadingLogo || busy}
                       id="setup-org-logo-input"
@@ -352,7 +355,6 @@ export function SetupView() {
                             if (logoInputRef.current) logoInputRef.current.value = "";
                           });
                       }}
-                      ref={logoInputRef}
                       style={{ display: "none" }}
                       type="file"
                     />
@@ -367,6 +369,7 @@ export function SetupView() {
                       >
                         {uploadingLogo ? "Uploading…" : logoFileId ? "Change logo" : "Upload logo"}
                       </button>
+                      {imagePaste.button}
                       {logoFileId ? (
                         <button
                           className="button button--secondary button--sm"

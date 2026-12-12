@@ -165,7 +165,7 @@ for (const pathname of ["/", "/performances"] as const) {
         )
         .toBeLessThan(0.01);
       const mapUrl =
-        "https://www.google.com/maps/search/?api=1&query=Community%20Hall%2C%20100%20Main%20St%2C%20Lancaster%2C%20OH";
+        "https://www.google.com/maps/search/?api=1&query=100%20Main%20St%2C%20Lancaster%2C%20OH";
       for (const venueCard of [card, page.locator(`#performance-${freeId}`)]) {
         const mapLink = venueCard.getByRole("link", {
           name: "Community Hall on Google Maps (opens in a new tab)",

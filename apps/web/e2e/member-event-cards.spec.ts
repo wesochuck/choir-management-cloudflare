@@ -25,7 +25,14 @@ const event: SingerEvent = {
   rsvpDeadlinePassed: false,
   rsvpNote: "",
   seating: { status: "not_assigned" },
-  setList: [],
+  setList: [
+    {
+      type: "song",
+      title: "Opening Song",
+      pieceId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+      duration: "2:30",
+    },
+  ],
   practice: {
     sourceEventId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     status: "available",
@@ -54,7 +61,27 @@ for (const path of ["/schedule", "/dashboard"]) {
     api.singerEvents.set([event]);
     await installCalendarFeed(page);
     api.setSingerDashboard(
-      buildSingerDashboardResponse({ events: [event], timezone: "America/New_York" }),
+      buildSingerDashboardResponse({
+        events: [
+          {
+            ...event,
+            directRsvp: "Pending",
+            resolvedRsvp: "Pending",
+            rsvpSelfServiceOpen: false,
+            rsvpDeadlinePassed: true,
+          },
+          {
+            ...event,
+            id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+            type: "Rehearsal",
+            title: "Parade rehearsal",
+            setList: [],
+            details: "Enter through the west door.",
+            seating: { status: "not_published" },
+          },
+        ],
+        timezone: "America/New_York",
+      }),
     );
     for (const width of [1519, 900, 390]) {
       await page.setViewportSize({ width, height: 1036 });
@@ -64,25 +91,45 @@ for (const path of ["/schedule", "/dashboard"]) {
       await expect(card.getByText("Arrive 9:30 AM")).toBeVisible();
       await expect(card.getByText("Starts 10:00 AM EST")).toBeVisible();
       await expect(card.getByText("2 hours")).toBeVisible();
-      await expect(card.getByRole("link", { name: "Seat not assigned" })).toBeVisible();
+      if (path === "/schedule")
+        await expect(card.getByRole("link", { name: "Seat not assigned" })).toBeVisible();
+      else {
+        const button = card.getByRole("button", { name: "View details" });
+        await button.click();
+        const sheet = page.getByRole("dialog", { name: "Event details" });
+        await expect(sheet.getByText("Enter through the west door.")).toBeVisible();
+        await expect(sheet.getByText(event.venueAddress)).toBeVisible();
+        const bounds = await sheet.boundingBox();
+        expect(bounds && Math.round(bounds.x + bounds.width)).toBe(width);
+        if (width === 390) expect(bounds?.x).toBe(0);
+        else expect(bounds?.x).toBeGreaterThan(0);
+        const audit = await new AxeBuilder({ page }).include(".sheet--event-details").analyze();
+        expect(
+          audit.violations.filter(({ impact }) => impact === "serious" || impact === "critical"),
+        ).toEqual([]);
+        await page.keyboard.press("Escape");
+        await expect(button).toBeFocused();
+      }
       const mapLink = card.getByRole("link", {
         name: /Fairfield County Fairgrounds, 157 E Fair Ave, Lancaster, Ohio 43130 on Google Maps/i,
       });
       await expect(mapLink).toBeVisible();
       await expect(mapLink).toHaveAttribute(
         "href",
-        "https://www.google.com/maps/search/?api=1&query=Fairfield%20County%20Fairgrounds%2C%20157%20E%20Fair%20Ave%2C%20Lancaster%2C%20Ohio%2043130",
+        "https://www.google.com/maps/search/?api=1&query=157%20E%20Fair%20Ave%2C%20Lancaster%2C%20Ohio%2043130",
       );
       await expect(mapLink).toHaveAttribute("target", "_blank");
       await expect(mapLink).toHaveAttribute("rel", "noopener noreferrer");
       if (path === "/dashboard") {
+        await expect(page.getByText("RSVP: Pending (closed)")).toBeVisible();
+        await expect(page.getByText("Needs response")).toHaveCount(0);
         const heroMapLink = page.locator(".member-concert-hero").getByRole("link", {
           name: /Fairfield County Fairgrounds on Google Maps/i,
         });
         await expect(heroMapLink).toBeVisible();
         await expect(heroMapLink).toHaveAttribute(
           "href",
-          "https://www.google.com/maps/search/?api=1&query=Fairfield%20County%20Fairgrounds%2C%20157%20E%20Fair%20Ave%2C%20Lancaster%2C%20Ohio%2043130",
+          "https://www.google.com/maps/search/?api=1&query=157%20E%20Fair%20Ave%2C%20Lancaster%2C%20Ohio%2043130",
         );
         await expect(heroMapLink).toHaveAttribute("target", "_blank");
         await expect(heroMapLink).toHaveAttribute("rel", "noopener noreferrer");
@@ -111,7 +158,7 @@ for (const path of ["/schedule", "/dashboard"]) {
           }
         });
         const audit = await new AxeBuilder({ page })
-          .include(path === "/schedule" ? ".account-section--my-schedule" : ".member-event-card")
+          .include(path === "/schedule" ? ".account-section--my-schedule" : ".member-dashboard")
           .analyze();
         expect(
           audit.violations.filter(({ impact }) => impact === "serious" || impact === "critical"),

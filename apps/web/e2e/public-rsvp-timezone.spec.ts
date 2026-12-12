@@ -96,7 +96,7 @@ test("public RSVP formats 24-hour call time, links location to Google Maps, and 
   await expect(mapsLink).toBeVisible();
   await expect(mapsLink).toHaveAttribute(
     "href",
-    "https://www.google.com/maps/search/?api=1&query=First%20United%20Methodist%20Church%20-%20Sanctuary%20Main%20Floor%2C%20163%20E%20Wheeling%20St%20Lancaster%2C%20Ohio%2043130",
+    "https://www.google.com/maps/search/?api=1&query=163%20E%20Wheeling%20St%20Lancaster%2C%20Ohio%2043130",
   );
   await expect(mapsLink).toHaveAttribute("target", "_blank");
 

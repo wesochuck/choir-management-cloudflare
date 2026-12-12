@@ -140,9 +140,33 @@ test("offers published practice and set-list actions before RSVP", async ({ page
   await expect(page.getByRole("heading", { name: /Welcome back/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Open practice player", exact: true }),
+    page.getByRole("button", {
+      name: "Open Practice Player for Published Performance",
+      exact: true,
+    }),
   ).toBeVisible();
-  await expect(page.getByText("View set list (1 items)")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Practice Opening Song/ })).toHaveAttribute(
+    "href",
+    `/practice?eventId=${eventId}&pieceId=eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee`,
+  );
+  const help = page.getByRole("button", { name: "Open help" });
+  if (await help.isVisible()) await help.click();
+  else {
+    await page.getByRole("button", { name: "Account and preferences" }).click();
+    await page.getByRole("menuitem", { name: "Help Center" }).click();
+  }
+  const drawer = page.locator(".sheet--help");
+  await expect(drawer.getByText(/Choose View details for the address/)).toBeVisible();
+  await expect(drawer.getByRole("link", { name: "Open Dashboard", exact: true })).toHaveAttribute(
+    "href",
+    "/dashboard",
+  );
+  await drawer.getByRole("link", { name: "Help Center", exact: true }).click();
+  await page.getByRole("link", { name: /All guides/i }).click();
+  await page.getByRole("searchbox").fill("attire");
+  await page.getByRole("link", { name: "Using the Member Portal" }).click();
+  await page.getByRole("link", { name: "Open Dashboard", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Published Performance" })).toBeVisible();
   api.assertNoUnexpectedRequests();
 });
 

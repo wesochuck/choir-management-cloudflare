@@ -1,3 +1,4 @@
+import { useImagePaste } from "../shared/useImagePaste";
 import type { OrganizationResource, OrganizationResourceRequest } from "@choir/contracts";
 import { DataTable, Dialog, DialogClose, useConfirmation } from "@choir/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -767,6 +768,7 @@ function ResourceDialog({
   readonly title: string;
   readonly url: string;
 }) {
+  const imagePaste = useImagePaste(busy);
   return (
     <Dialog
       description="Share a file or trusted HTTPS link with Organization members."
@@ -815,6 +817,7 @@ function ResourceDialog({
         <label className="field" htmlFor="resource-file">
           {editingResource ? "Replace file (optional)" : "Or upload a file"}
           <input
+            {...imagePaste.inputProps}
             id="resource-file"
             onChange={(event) => {
               setFile(event.target.files?.[0] ?? null);
@@ -823,6 +826,7 @@ function ResourceDialog({
             type="file"
           />
         </label>
+        {imagePaste.button}
         <p className="field-help">
           Choose exactly one source. Leave the file blank when editing a link or keeping the
           existing file.

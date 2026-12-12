@@ -226,7 +226,7 @@ describe("renderTestEmailPayload", () => {
 
     expect(rendered.templatedContent).toContain("- **Call time:** 5:30 PM");
     expect(rendered.templatedContent).toContain(
-      "- **Location:** First United Methodist Church - Sanctuary Main Floor, 163 E Wheeling St, Lancaster, OH 43130 ([Google Maps](https://www.google.com/maps/search/?api=1&query=First%20United%20Methodist%20Church%20-%20Sanctuary%20Main%20Floor%2C%20163%20E%20Wheeling%20St%2C%20Lancaster%2C%20OH%2043130))",
+      "- **Location:** First United Methodist Church - Sanctuary Main Floor, 163 E Wheeling St, Lancaster, OH 43130 ([Google Maps](https://www.google.com/maps/search/?api=1&query=163%20E%20Wheeling%20St%2C%20Lancaster%2C%20OH%2043130))",
     );
     expect(rendered.templatedSubject).toBe(
       "Performance details for: Downtown Christmas Stroll at First United Methodist Church - Sanctuary Main Floor, 163 E Wheeling St, Lancaster, OH 43130",
@@ -592,7 +592,7 @@ describe("handleTestEmailDelivery render budget enforcement (SEC-01)", () => {
     expect(sendEmailMock).toHaveBeenCalledWith(
       expect.objectContaining({
         html: expect.stringContaining(
-          'href="https://www.google.com/maps/search/?api=1&amp;query=First%20United%20Methodist%20Church%20-%20Sanctuary%20Main%20Floor%2C%20100%20Main%20St"',
+          'href="https://www.google.com/maps/search/?api=1&amp;query=100%20Main%20St"',
         ),
       }),
     );

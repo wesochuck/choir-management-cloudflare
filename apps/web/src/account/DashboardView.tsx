@@ -2,7 +2,7 @@ import type { MemberDashboardResponse } from "@choir/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AuthApiError, getMemberDashboard, getMemberPracticeLink, setMyEventRsvp } from "../api";
-import { MemberConcertHero } from "./components/MemberConcertHero";
+
 import {
   DashboardInitialState,
   MemberDashboardAccessState,
@@ -168,20 +168,6 @@ export function DashboardView({
     return "Payment expired";
   }, [dashboard?.activeSeason?.duesStatus]);
 
-  const events = dashboard?.events;
-  const nextConcert = useMemo(
-    () => events?.find((event) => event.type === "Performance") ?? null,
-    [events],
-  );
-
-  const rehearsalsRemainingCount = useMemo(() => {
-    if (!nextConcert || !events) return 0;
-    const concertTime = new Date(nextConcert.startsAt).getTime();
-    return events.filter(
-      (event) => event.type === "Rehearsal" && new Date(event.startsAt).getTime() < concertTime,
-    ).length;
-  }, [events, nextConcert]);
-
   if (!enabled) {
     return <MemberDashboardAccessState accessStatus={accessStatus} navigate={navigate} />;
   }
@@ -197,7 +183,7 @@ export function DashboardView({
     );
   }
   return (
-    <main className="account-layout member-dashboard">
+    <div className="account-layout member-dashboard">
       {error ? (
         <p className="notice notice--warning" role="status">
           {error}
@@ -224,42 +210,30 @@ export function DashboardView({
           {actionMessage}
         </p>
       ) : null}
-      {nextConcert ? (
-        <MemberConcertHero
-          busyEventId={busyEventId}
-          concert={nextConcert}
-          onOpenPractice={(event) => {
-            void openPractice(event);
-          }}
-          rehearsalsRemainingCount={rehearsalsRemainingCount}
-          timezone={dashboard.timezone}
-        />
-      ) : null}
-      <div className="member-dashboard__layout">
-        <DashboardSchedule
-          busyEventId={busyEventId}
-          dashboard={dashboard}
-          navigate={navigate}
-          onDeclineRehearsal={(event) => {
-            setDeclineEvent(event);
-            setDeclineNote(event.rsvpNote || "");
-            setActionError(null);
-            setActionMessage(null);
-          }}
-          onOpenPractice={(event) => {
-            void openPractice(event);
-          }}
-          onRsvp={(event, rsvp) => {
-            void updateRsvp(event, rsvp);
-          }}
-        />
+      <DashboardSchedule
+        busyEventId={busyEventId}
+        dashboard={dashboard}
+        navigate={navigate}
+        onDeclineRehearsal={(event) => {
+          setDeclineEvent(event);
+          setDeclineNote(event.rsvpNote || "");
+          setActionError(null);
+          setActionMessage(null);
+        }}
+        onOpenPractice={(event) => {
+          void openPractice(event);
+        }}
+        onRsvp={(event, rsvp) => {
+          void updateRsvp(event, rsvp);
+        }}
+      >
         <DashboardWidgets
           activeSeasonLabel={activeSeasonLabel}
           dashboard={dashboard}
           navigate={navigate}
           onSelectBulletin={setSelectedBulletinId}
         />
-      </div>
+      </DashboardSchedule>
       <DashboardDialogs
         actionError={actionError}
         busyEventId={busyEventId}
@@ -291,6 +265,6 @@ export function DashboardView({
         }}
         selectedBulletin={selectedBulletin}
       />
-    </main>
+    </div>
   );
 }

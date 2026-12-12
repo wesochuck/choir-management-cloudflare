@@ -1,3 +1,4 @@
+import { useImagePaste } from "../../../shared/useImagePaste";
 import { UnusualTimeInput } from "../../../shared/UnusualTimeInput";
 import type { OrganizationEvent, TicketBundle } from "@choir/contracts";
 import { Dialog, DialogClose, useConfirmation } from "@choir/ui";
@@ -28,6 +29,7 @@ function BundleGraphicField({
   readonly setBundleGraphicFile: Dispatch<SetStateAction<File | null>>;
   readonly setBundleGraphicFileId: Dispatch<SetStateAction<string | null>>;
 }) {
+  const imagePaste = useImagePaste();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [graphicError, setGraphicError] = useState<string | null>(null);
   const [graphicDragging, setGraphicDragging] = useState(false);
@@ -134,6 +136,7 @@ function BundleGraphicField({
               : "PNG, JPG, or WebP images are supported."}
           </span>
           <input
+            {...imagePaste.inputProps}
             accept="image/jpeg,image/png,image/webp"
             aria-describedby={graphicError ? "bundle-graphic-error" : undefined}
             aria-invalid={Boolean(graphicError)}
@@ -146,6 +149,7 @@ function BundleGraphicField({
             type="file"
           />
         </label>
+        {imagePaste.button}
         {graphicError ? (
           <p className="notice notice--error" id="bundle-graphic-error" role="alert">
             {graphicError}

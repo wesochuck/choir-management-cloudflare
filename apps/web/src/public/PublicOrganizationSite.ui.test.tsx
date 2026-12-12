@@ -370,14 +370,14 @@ describe.each(["/", "/performances"])("public performance venue links on %s", (p
       venueAddress: "1965 N Columbus St, Lancaster, OH",
       location: "Sanctuary",
       label: "Fairfield Christian Church",
-      query: "Fairfield Christian Church, 1965 N Columbus St, Lancaster, OH",
+      query: "1965 N Columbus St, Lancaster, OH",
     },
     {
       venueName: "Community Hall",
       venueAddress: "",
       location: "100 Main St",
       label: "Community Hall",
-      query: "Community Hall, 100 Main St",
+      query: "100 Main St",
     },
     {
       venueName: "Community Hall",

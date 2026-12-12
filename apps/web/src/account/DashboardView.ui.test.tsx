@@ -188,7 +188,7 @@ describe("DashboardView", () => {
       });
       expect(mapLink).toHaveAttribute(
         "href",
-        "https://www.google.com/maps/search/?api=1&query=Symphony%20Hall%2C%20123%20Symphony%20St",
+        "https://www.google.com/maps/search/?api=1&query=123%20Symphony%20St",
       );
       expect(mapLink).toHaveAttribute("target", "_blank");
       expect(mapLink).toHaveAttribute("rel", "noopener noreferrer");
@@ -337,6 +337,7 @@ describe("DashboardView", () => {
 
     expect(screen.queryByText("Practice music")).not.toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: "View details" }));
     const seatingLink = screen.getByRole("link", { name: "View assigned seat" });
     expect(seatingLink).toHaveAttribute("href", "/seating/event-perf-5678");
 
@@ -520,7 +521,10 @@ describe("DashboardView", () => {
     expect(attendButton).not.toBeDisabled();
     expect(declineButton).not.toBeDisabled();
 
-    fireEvent.click(declineButton);
+    fireEvent.click(screen.getByRole("button", { name: "View details" }));
+    const details = screen.getByRole("dialog", { name: "Event details" });
+    fireEvent.click(within(details).getByRole("button", { name: "Decline" }));
+    expect(details).not.toBeInTheDocument();
 
     const dialog = screen.getByRole("dialog", { name: "Decline rehearsal" });
     expect(dialog).toBeInTheDocument();
@@ -642,7 +646,11 @@ describe("DashboardView", () => {
             rsvpNote: "",
             rsvpSelfServiceOpen: true,
             seating: { status: "available" },
-            setList: [],
+            setList: Array.from({ length: 5 }, (_, i) => ({
+              type: "song" as const,
+              title: `Song ${String(i + 1)}`,
+              pieceId: `piece-${String(i)}`,
+            })),
             startsAt: "2026-12-06T23:00:00Z",
             title: "Winter Concert",
             type: "Performance",
@@ -666,18 +674,21 @@ describe("DashboardView", () => {
       expect(within(hero).getByText("Next Performance")).toBeInTheDocument();
       expect(within(hero).getByText("Winter Concert")).toBeInTheDocument();
       expect(within(hero).getByText("Riverside Community Hall")).toBeInTheDocument();
-      expect(within(hero).getByText("Rehearsals Remaining")).toBeInTheDocument();
-      // 1 rehearsal before concert
-      expect(within(hero).getAllByText("1").length).toBeGreaterThanOrEqual(1);
-      expect(within(hero).getByText("Rehearsal")).toBeInTheDocument();
-
+      expect(screen.getAllByRole("heading", { name: "Winter Concert" })).toHaveLength(1);
+      expect(screen.queryByText("Song 5")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Show all 5 items" }));
+      expect(screen.getByText("Song 5")).toBeInTheDocument();
+      const song = screen.queryByRole("link", { name: "Practice Song 5" });
+      if (published)
+        expect(song).toHaveAttribute("href", "/practice?eventId=concert-1&pieceId=piece-4");
+      else expect(song).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
+      expect(screen.queryByText("Song 5")).not.toBeInTheDocument();
       const practiceButton = within(hero).queryByRole("button", { name: /Open Practice Player/ });
       if (published) expect(practiceButton).toBeInTheDocument();
       else expect(practiceButton).not.toBeInTheDocument();
       // Another event's practice stays available without supplying a fallback for the hero.
-      expect(screen.getAllByRole("button", { name: "Open practice player" })).toHaveLength(
-        published ? 2 : 1,
-      );
+      expect(screen.getAllByRole("button", { name: "Open practice player" })).toHaveLength(1);
 
       // Verify background image applied from publicGraphicFileId
       expect(hero).toHaveClass("member-concert-hero--has-image");
@@ -779,8 +790,8 @@ describe("DashboardView", () => {
     const hero = screen.getByRole("region", {
       name: "Featured performance: Earth and Sky and Sea",
     });
-    expect(within(hero).getByText("Your Attendance")).toBeInTheDocument();
-    expect(within(hero).getByText("Declined")).toBeInTheDocument();
+
+    expect(within(hero).getByText("RSVP: Declined (closed)")).toBeInTheDocument();
     expect(
       within(hero).getByText(
         "You are marked as not attending this performance cycle. Linked rehearsals are excluded from your schedule.",

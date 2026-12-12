@@ -40,6 +40,93 @@
   .public-audition-card > .notice {
     margin: var(--spacing-lg) 0 0;
   }
+  .auth-layout:has(> .join-card) {
+    padding-block-start: clamp(1rem, 3vw, 2.5rem);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .join-card {
+    overflow-wrap: anywhere;
+    padding-block-start: var(--spacing-2xl);
+  }
+
+  .auth-card.join-card h1 {
+    display: flex;
+    font-size: clamp(2rem, 5vw, 3rem);
+    line-height: 1.12;
+  }
+
+  .join-card__staff {
+    position: relative;
+    flex: 1 0 0;
+    margin-inline-end: calc(-1 * clamp(var(--spacing-xl), 5vw, 3rem));
+    pointer-events: none;
+  }
+
+  .join-card__staff svg {
+    position: absolute;
+    inset: 50% 0 auto auto;
+    transform: translateY(-55%);
+    width: min(100%, 15rem);
+    max-height: 1.8em;
+    opacity: 0.16;
+    mask-image: linear-gradient(to right, transparent, black 75%);
+  }
+
+  .join-schedule {
+    margin-top: var(--spacing-lg);
+    padding-inline: var(--spacing-md);
+    background: var(--color-info-surface);
+    border-radius: var(--radius-control);
+    border-inline-start: 3px solid var(--color-accent);
+    line-height: var(--line-height-normal);
+  }
+
+  .join-schedule__row {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr);
+    gap: var(--spacing-sm);
+    padding-block: var(--spacing-sm);
+  }
+
+  .join-schedule__row + .join-schedule__row {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .join-schedule dt {
+    display: flex;
+    align-items: start;
+    gap: var(--spacing-xs);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .join-schedule svg {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin-top: 0.15em;
+    color: var(--color-accent);
+  }
+
+  .join-schedule dd {
+    white-space: pre-line;
+  }
+
+  @media (max-width: 40rem) {
+    .join-card__staff {
+      margin-inline-end: calc(-1 * var(--spacing-lg));
+    }
+
+    .join-schedule__row {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--spacing-3xs);
+    }
+
+    .join-schedule dd {
+      padding-inline-start: calc(1.125rem + var(--spacing-xs));
+    }
+  }
+
   .audition-event-details {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -375,7 +375,7 @@ describe("Organization communications", () => {
         venueName: "First United Methodist Church - Choir Room (Upstairs)",
       }),
     ).toBe(
-      "First United Methodist Church - Choir Room (Upstairs), 163 E Wheeling St Lancaster, OH 43130 ([Google Maps](https://www.google.com/maps/search/?api=1&query=First%20United%20Methodist%20Church%20-%20Choir%20Room%20%28Upstairs%29%2C%20163%20E%20Wheeling%20St%20Lancaster%2C%20OH%2043130))",
+      "First United Methodist Church - Choir Room (Upstairs), 163 E Wheeling St Lancaster, OH 43130 ([Google Maps](https://www.google.com/maps/search/?api=1&query=163%20E%20Wheeling%20St%20Lancaster%2C%20OH%2043130))",
     );
 
     expect(

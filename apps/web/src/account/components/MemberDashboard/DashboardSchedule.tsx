@@ -1,7 +1,12 @@
 import type { MemberDashboardResponse } from "@choir/contracts";
 
-import { MemberEventCard } from "../../MemberEventCard";
-import { formatRsvpDeadline } from "../../dashboardFormatters";
+import { normalizeSetListDuration } from "@choir/domain";
+import { Sheet } from "@choir/ui";
+import { useRef, useState, type ReactNode } from "react";
+import { MemberConcertHero } from "../MemberConcertHero";
+import { AppLink } from "../AuthenticatedShell/navigation";
+import { EventTiming, EventVenue, MemberEventCard } from "../../MemberEventCard";
+import { formatEventDateTile, formatRsvpDeadline } from "../../dashboardFormatters";
 import { OrganizationFeatureIcon } from "../../organizationFeatures/OrganizationFeatureIcon";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
 
@@ -38,16 +43,39 @@ function DashboardEventHighlights({ event }: { readonly event: DashboardEvent })
   );
 }
 
-function DashboardEventSetList({ event }: { readonly event: DashboardEvent }) {
+function DashboardEventSetList({
+  event,
+  navigate,
+  featured = false,
+}: {
+  readonly event: DashboardEvent;
+  readonly navigate: (href: string) => void;
+  readonly featured?: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const preview = featured && event.setList.length > 4;
+  const visibleItems = preview && !expanded ? event.setList.slice(0, 4) : event.setList;
   if (event.setList.length === 0) return null;
   const hasScores = event.setList.some((item) => Boolean(item.pieceId && item.scoreAvailable));
-  return (
-    <details className="member-dashboard__set-list">
-      <summary>View set list ({String(event.setList.length)} items)</summary>
+  const source = event.practice.status === "available" ? event.practice.sourceEventId : null;
+  const items = (
+    <>
       <ul>
-        {event.setList.map((item, index) => (
+        {visibleItems.map((item, index) => (
           <li key={`${item.title}-${String(index)}`}>
-            <span>{item.title}</span>
+            {item.type === "song" && source && item.pieceId ? (
+              <AppLink
+                onNavigate={navigate}
+                ariaLabel={`Practice ${item.title}`}
+                href={`/practice?eventId=${encodeURIComponent(source)}&pieceId=${encodeURIComponent(item.pieceId)}`}
+              >
+                <span aria-hidden="true">▷ </span>
+                {item.title}
+              </AppLink>
+            ) : (
+              <span>{item.title}</span>
+            )}
+            <span>{normalizeSetListDuration(item.duration)}</span>
             {item.pieceId && item.scoreAvailable ? (
               <a
                 className="member-dashboard__score-link"
@@ -61,6 +89,18 @@ function DashboardEventSetList({ event }: { readonly event: DashboardEvent }) {
           </li>
         ))}
       </ul>
+      {preview ? (
+        <button
+          type="button"
+          className="button button--secondary button--small"
+          aria-expanded={expanded}
+          onClick={() => {
+            setExpanded(!expanded);
+          }}
+        >
+          {expanded ? "Show fewer" : `Show all ${String(event.setList.length)} items`}
+        </button>
+      ) : null}
       {hasScores ? (
         <div className="member-dashboard__set-list-actions">
           <a
@@ -72,6 +112,17 @@ function DashboardEventSetList({ event }: { readonly event: DashboardEvent }) {
           </a>
         </div>
       ) : null}
+    </>
+  );
+  return featured ? (
+    <section className="member-dashboard__set-list">
+      <h2>Set list</h2>
+      {items}
+    </section>
+  ) : (
+    <details className="member-dashboard__set-list">
+      <summary>View set list ({String(event.setList.length)} items)</summary>
+      {items}
     </details>
   );
 }
@@ -203,132 +254,187 @@ function DashboardEventFooter({ event }: { readonly event: DashboardEvent }) {
   return null;
 }
 
-function DashboardEventCard({
-  busyEventId,
-  event,
-  isNextUp = false,
-  navigate,
-  onDeclineRehearsal,
-  onOpenPractice,
-  onRsvp,
-  timezone,
-  userVoicePart,
-}: {
+interface EventControls {
   readonly busyEventId: string | null;
-  readonly event: DashboardEvent;
-  readonly isNextUp?: boolean;
   readonly navigate: (href: string) => void;
   readonly onDeclineRehearsal: (event: DashboardEvent) => void;
   readonly onOpenPractice: (event: DashboardEvent) => void;
   readonly onRsvp: (event: DashboardEvent, rsvp: "No" | "Yes") => void;
-  readonly timezone: string;
-  readonly userVoicePart?: string | null | undefined;
+}
+
+function EventResponse({
+  event,
+  controls,
+}: {
+  readonly event: DashboardEvent;
+  readonly controls: EventControls;
 }) {
-  const rsvpDeadlineFormatted = formatRsvpDeadline(event.rsvpDeadlineDate);
+  if (event.type === "Other" && event.otherEventRsvpMode === "off") return null;
+  const deadline = event.rsvpSelfServiceOpen && formatRsvpDeadline(event.rsvpDeadlineDate);
   return (
-    <MemberEventCard
-      event={event}
-      timezone={timezone}
-      navigate={navigate}
-      status={
-        <>
-          {isNextUp ? <span className="member-dashboard__next-badge">Next up</span> : null}
-          {event.type === "Other" && event.otherEventRsvpMode === "off" ? null : (
-            <span className={`rsvp-status-badge rsvp-status-badge--${event.resolvedRsvp}`}>
-              {rsvpLabel(event.resolvedRsvp)}
-            </span>
-          )}
-        </>
-      }
-      footer={
-        <>
-          <div className="member-event-card__footer-info">
-            {rsvpDeadlineFormatted ? <span>RSVP by {rsvpDeadlineFormatted}</span> : null}
-            {event.type === "Rehearsal" && event.directRsvp === "No" && event.rsvpNote ? (
-              <p className="schedule-rsvp__note">
-                <strong>Decline note:</strong> {event.rsvpNote}
-              </p>
-            ) : null}
-            <DashboardEventFooter event={event} />
-          </div>
-          <div className="member-event-card__buttons">
-            {event.practice.status === "available" && event.practice.sourceEventId ? (
-              <DashboardEventPracticeStrip
-                busy={busyEventId === event.id}
-                event={event}
-                onOpenPractice={onOpenPractice}
-                userVoicePart={userVoicePart}
-              />
-            ) : null}
-            <DashboardEventActions
-              busyEventId={busyEventId}
-              event={event}
-              onDeclineRehearsal={onDeclineRehearsal}
-              onRsvp={onRsvp}
-            />
-          </div>
-        </>
-      }
-    >
-      <DashboardEventHighlights event={event} />
-      <DashboardEventSetList event={event} />
-    </MemberEventCard>
+    <>
+      <div className="member-event-card__footer-info">
+        {event.rsvpSelfServiceOpen ? (
+          <span className={`rsvp-status-badge rsvp-status-badge--${event.resolvedRsvp}`}>
+            {rsvpLabel(event.resolvedRsvp)}
+          </span>
+        ) : null}
+        {deadline ? <span>RSVP by {deadline}</span> : null}
+        {event.type === "Rehearsal" && event.directRsvp === "No" && event.rsvpNote ? (
+          <p className="schedule-rsvp__note">
+            <strong>Decline note:</strong> {event.rsvpNote}
+          </p>
+        ) : null}
+        <DashboardEventFooter event={event} />
+      </div>
+      <DashboardEventActions event={event} {...controls} />
+    </>
   );
 }
 
 export function DashboardSchedule({
-  busyEventId,
   dashboard,
-  navigate,
-  onDeclineRehearsal,
-  onOpenPractice,
-  onRsvp,
-}: {
-  readonly busyEventId: string | null;
+  children,
+  ...controls
+}: EventControls & {
   readonly dashboard: MemberDashboardResponse;
-  readonly navigate: (href: string) => void;
-  readonly onDeclineRehearsal: (event: DashboardEvent) => void;
-  readonly onOpenPractice: (event: DashboardEvent) => void;
-  readonly onRsvp: (event: DashboardEvent, rsvp: "No" | "Yes") => void;
+  readonly children: ReactNode;
 }) {
-  const nextEvent = dashboard.events[0] ?? null;
-  const remainingEvents = dashboard.events.slice(1);
-  const userVoicePart = dashboard.profile?.voicePart ?? null;
+  const { timezone, events } = dashboard;
+  const { busyEventId, navigate, onOpenPractice } = controls;
+  const concert = events.find((event) => event.type === "Performance");
+  const upcoming = events.filter((event) => event !== concert);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = events.find((event) => event.id === selectedId);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const detailsButton = (event: DashboardEvent) => (
+    <button
+      type="button"
+      className="button button--secondary"
+      aria-haspopup="dialog"
+      onClick={(e) => {
+        trigger.current = e.currentTarget;
+        setSelectedId(event.id);
+      }}
+    >
+      View details
+    </button>
+  );
   return (
-    <fieldset className="member-dashboard__events">
-      <legend className="member-dashboard__section-legend">Upcoming events</legend>
-      {dashboard.events.length === 0 ? (
-        <p className="empty-state">No upcoming events.</p>
-      ) : (
-        <div className="member-dashboard__event-list">
-          {nextEvent ? (
-            <DashboardEventCard
-              busyEventId={busyEventId}
-              event={nextEvent}
-              isNextUp
-              navigate={navigate}
-              onDeclineRehearsal={onDeclineRehearsal}
-              onOpenPractice={onOpenPractice}
-              onRsvp={onRsvp}
-              timezone={dashboard.timezone}
-              userVoicePart={userVoicePart}
-            />
+    <>
+      {concert ? (
+        <MemberConcertHero
+          concert={concert}
+          busyEventId={busyEventId}
+          onOpenPractice={onOpenPractice}
+          timezone={timezone}
+          details={detailsButton(concert)}
+        >
+          <DashboardEventHighlights event={concert} />
+          <EventResponse event={concert} controls={controls} />
+        </MemberConcertHero>
+      ) : null}
+      <div className="member-dashboard__layout">
+        <div className="member-dashboard__events">
+          {concert ? (
+            <DashboardEventSetList key={concert.id} event={concert} navigate={navigate} featured />
           ) : null}
-          {remainingEvents.map((event) => (
-            <DashboardEventCard
-              busyEventId={busyEventId}
-              event={event}
-              key={event.id}
-              navigate={navigate}
-              onDeclineRehearsal={onDeclineRehearsal}
-              onOpenPractice={onOpenPractice}
-              onRsvp={onRsvp}
-              timezone={dashboard.timezone}
-              userVoicePart={userVoicePart}
-            />
-          ))}
+          {upcoming.length || !concert ? (
+            <section>
+              <h2>Upcoming events</h2>
+              {!upcoming.length ? <p className="empty-state">No upcoming events.</p> : null}
+              <div className="member-dashboard__event-list">
+                {upcoming.map((event) => (
+                  <MemberEventCard
+                    key={event.id}
+                    compact
+                    event={event}
+                    timezone={timezone}
+                    navigate={navigate}
+                    status={
+                      event === events[0] ? (
+                        <span className="member-dashboard__next-badge">Next up</span>
+                      ) : null
+                    }
+                    footer={
+                      <>
+                        <div className="member-event-card__buttons">
+                          {detailsButton(event)}
+                          {event.practice.status === "available" && event.practice.sourceEventId ? (
+                            <DashboardEventPracticeStrip
+                              busy={busyEventId === event.id}
+                              event={event}
+                              onOpenPractice={onOpenPractice}
+                              userVoicePart={dashboard.profile?.voicePart}
+                            />
+                          ) : null}
+                        </div>
+                        <EventResponse event={event} controls={controls} />
+                      </>
+                    }
+                  >
+                    <DashboardEventHighlights event={event} />
+                    <DashboardEventSetList event={event} navigate={navigate} />
+                  </MemberEventCard>
+                ))}
+              </div>
+            </section>
+          ) : null}
+          {events.length ? (
+            <AppLink href="/schedule" onNavigate={navigate}>
+              View full schedule →
+            </AppLink>
+          ) : null}
         </div>
-      )}
-    </fieldset>
+        {children}
+      </div>
+      <Sheet
+        open={Boolean(selected)}
+        title="Event details"
+        presentation="mobile-fullscreen"
+        className="sheet--event-details"
+        restoreFocusRef={trigger}
+        onClose={() => {
+          setSelectedId(null);
+        }}
+      >
+        {selected ? (
+          <>
+            <h2>{selected.title}</h2>
+            <time dateTime={selected.startsAt}>
+              {formatEventDateTile(selected.startsAt, timezone).fullLabel}
+            </time>
+            <EventTiming event={selected} timezone={timezone} />
+            <EventVenue event={selected} />
+            {selected.details ? (
+              <section>
+                <h3>Notes &amp; attire</h3>
+                <p>{selected.details}</p>
+              </section>
+            ) : null}
+            <DashboardEventHighlights event={selected} />
+            {selected.type === "Performance" && selected.seating.status === "available" ? (
+              <AppLink href={`/seating/${selected.id}`} onNavigate={navigate}>
+                View assigned seat
+              </AppLink>
+            ) : null}
+            <EventResponse
+              event={selected}
+              controls={{
+                ...controls,
+                onDeclineRehearsal: (event) => {
+                  setSelectedId(null);
+                  controls.onDeclineRehearsal(event);
+                },
+                onRsvp: (event, rsvp) => {
+                  setSelectedId(null);
+                  controls.onRsvp(event, rsvp);
+                },
+              }}
+            />
+          </>
+        ) : null}
+      </Sheet>
+    </>
   );
 }

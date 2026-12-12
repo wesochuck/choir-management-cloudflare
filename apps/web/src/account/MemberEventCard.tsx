@@ -13,6 +13,7 @@ export function MemberEventCard({
   children,
   navigate,
   className = "",
+  compact = false,
 }: {
   readonly event: SingerEvent;
   readonly timezone: string;
@@ -21,9 +22,11 @@ export function MemberEventCard({
   readonly children?: ReactNode;
   readonly navigate?: ((href: string) => void) | undefined;
   readonly className?: string;
+  readonly compact?: boolean;
 }) {
   const date = formatEventDateTile(event.startsAt, timezone);
   const seatingVisible =
+    !compact &&
     event.type === "Performance" &&
     event.seating.status !== "not_published" &&
     event.seating.status !== "declined";
@@ -46,7 +49,7 @@ export function MemberEventCard({
           <span className="member-event-card__type">{event.type}</span>
         </div>
         <EventTiming event={event} timezone={timezone} />
-        <EventVenue event={event} />
+        <EventVenue event={event} compact={compact} />
       </div>
       <div className="member-event-card__status">
         {status}
@@ -64,9 +67,9 @@ export function MemberEventCard({
           </AppLink>
         ) : null}
       </div>
-      {event.details || children ? (
+      {(!compact && event.details) || children ? (
         <div className="member-event-card__extra">
-          {event.details ? (
+          {!compact && event.details ? (
             <div className="member-event-card__notes">
               <strong>Notes &amp; attire:</strong> {event.details}
             </div>
@@ -79,7 +82,7 @@ export function MemberEventCard({
   );
 }
 
-function EventTiming({
+export function EventTiming({
   event,
   timezone,
 }: {
@@ -109,7 +112,13 @@ function EventTiming({
   );
 }
 
-function EventVenue({ event }: { readonly event: SingerEvent }) {
+export function EventVenue({
+  event,
+  compact = false,
+}: {
+  readonly event: SingerEvent;
+  readonly compact?: boolean;
+}) {
   const venueTitle =
     event.venueName ||
     event.location ||
@@ -129,12 +138,13 @@ function EventVenue({ event }: { readonly event: SingerEvent }) {
           target="_blank"
         >
           <strong>{venueTitle}</strong>
-          {showAddress ? <span>{event.venueAddress}</span> : null}
+          {showAddress && !compact ? <span>{event.venueAddress}</span> : null}
+          <span className="member-event-directions">Get directions ↗</span>
         </a>
       ) : (
         <>
           <strong>{venueTitle}</strong>
-          {showAddress ? <span>{event.venueAddress}</span> : null}
+          {showAddress && !compact ? <span>{event.venueAddress}</span> : null}
         </>
       )}
     </div>

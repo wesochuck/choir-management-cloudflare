@@ -293,7 +293,7 @@ describe("MySchedule event details and seating link (#192)", () => {
     });
     expect(mapLink).toHaveAttribute(
       "href",
-      "https://www.google.com/maps/search/?api=1&query=Symphony%20Hall%2C%20123%20Symphony%20Way",
+      "https://www.google.com/maps/search/?api=1&query=123%20Symphony%20Way",
     );
     expect(mapLink).toHaveAttribute("target", "_blank");
     expect(mapLink).toHaveAttribute("rel", "noopener noreferrer");

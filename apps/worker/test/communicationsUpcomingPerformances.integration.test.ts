@@ -402,7 +402,9 @@ describe("Upcoming performances communication placeholder", () => {
     expect(membersDelivered.text).toContain("Doors open: 6:30 PM");
     expect(membersDelivered.text).toContain("RSVP deadline:");
     expect(membersDelivered.text).toContain("Alpha Symphony Hall, 100 Music Way");
-    expect(membersDelivered.text).toContain("https://www.google.com/maps/search/?api=1&query=");
+    expect(membersDelivered.text).toContain(
+      "https://www.google.com/maps/search/?api=1&query=100%20Music%20Way",
+    );
     expect(membersDelivered.text).toContain(`https://alpha.localhost/tickets/${ticketPathSegment}`);
     expect(membersDelivered.text).toContain(
       "Practice player: Open practice player: https://alpha.localhost/player?token=",

@@ -1,3 +1,4 @@
+import { useImagePaste } from "../../../../shared/useImagePaste";
 import { eventWebsiteVisibility } from "@choir/domain";
 import type { OrganizationEventRequest } from "@choir/contracts";
 import { TabsContent } from "@choir/ui";
@@ -31,6 +32,7 @@ export function PublicSection({
   readonly setGraphicError: (error: string | null) => void;
   readonly tbdInfo: { readonly isTbd: boolean };
 }) {
+  const imagePaste = useImagePaste();
   const detailsRef = useRef<HTMLTextAreaElement | null>(null);
   const publishedOnWebsite = eventWebsiteVisibility(event);
   const ticketingMakesPublic = event.type === "Performance" && event.isTicketingEnabled;
@@ -115,6 +117,7 @@ export function PublicSection({
               : "PNG, JPG, or WebP images are supported."}
           </span>
           <input
+            {...imagePaste.inputProps}
             accept="image/jpeg,image/png,image/webp"
             aria-describedby={graphicError ? "event-graphic-error" : undefined}
             aria-invalid={Boolean(graphicError)}
@@ -127,6 +130,7 @@ export function PublicSection({
             type="file"
           />
         </label>
+        {imagePaste.button}
         {graphicError ? (
           <p className="notice notice--error" id="event-graphic-error" role="alert">
             {graphicError}

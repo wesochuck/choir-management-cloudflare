@@ -1,3 +1,4 @@
+import { buildVenueMapsUrl } from "@choir/domain";
 import { ticketWalletResponseSchema } from "@choir/contracts";
 import type { PublicTicketReceipt } from "@choir/contracts";
 import { renderCommunicationText } from "../communications/provider";
@@ -8,8 +9,6 @@ const MAX_LABEL_CHARS = 64;
 const MAX_FIELD_VALUE_CHARS = 256;
 const MAX_BACK_FIELD_VALUE_CHARS = 2048;
 const EXPIRATION_BUFFER_MS = 24 * 60 * 60 * 1_000;
-const PLACEHOLDER_VENUE_PATTERN =
-  /^(tbd|tba|to be announced|location to be announced|to be determined)$/i;
 
 export function walletApiKey(
   env: Pick<Env, "EXTERNAL_EFFECTS_MODE" | "WALLETWALLET_API_KEY"> & Partial<Pick<Env, "APP_ENV">>,
@@ -31,14 +30,6 @@ function formatDoorsOpenTime(doorsOpenTime: string): string {
   const minutes = trimmed.slice(3, 5);
   if (!Number.isFinite(hour) || minutes.length !== 2) return trimmed;
   return `${String(hour % 12 || 12)}:${minutes} ${hour >= 12 ? "PM" : "AM"}`;
-}
-
-function buildVenueMapsUrl(venueName: string, venueAddress: string): string | null {
-  const parts = [venueName, venueAddress]
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0 && !PLACEHOLDER_VENUE_PATTERN.test(part));
-  if (parts.length === 0) return null;
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(parts.join(", "))}`;
 }
 
 function walletPassExpirationDate(startsAt: string): string | undefined {

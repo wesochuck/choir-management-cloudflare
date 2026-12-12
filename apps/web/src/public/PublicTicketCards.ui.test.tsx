@@ -110,7 +110,7 @@ describe("TicketsContent ticket card purchase areas", () => {
       within(performanceCard).getByRole("link", { name: "View on Google Maps" }),
     ).toHaveAttribute(
       "href",
-      "https://www.google.com/maps/search/?api=1&query=Grace%20Chapel%2C%20456%20Choir%20Blvd%2C%20Columbus%2C%20OH%2043215",
+      "https://www.google.com/maps/search/?api=1&query=456%20Choir%20Blvd%2C%20Columbus%2C%20OH%2043215",
     );
   });
 
@@ -320,7 +320,7 @@ describe("TicketsContent whole-card purchase navigation", () => {
     });
     expect(mapLink).toHaveAttribute(
       "href",
-      "https://www.google.com/maps/search/?api=1&query=Grace%20Chapel%2C%20456%20Choir%20Blvd%2C%20Columbus%2C%20OH%2043215",
+      "https://www.google.com/maps/search/?api=1&query=456%20Choir%20Blvd%2C%20Columbus%2C%20OH%2043215",
     );
     expect(mapLink).toHaveAttribute("target", "_blank");
     expect(mapLink).not.toHaveClass("ticket-card__link");

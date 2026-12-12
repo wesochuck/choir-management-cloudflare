@@ -47,13 +47,8 @@
 
   .member-concert-hero--generic {
     background-image:
-      radial-gradient(ellipse at 85% 30%, rgba(245, 158, 11, 0.35) 0%, transparent 45%),
-      radial-gradient(ellipse at 95% 70%, rgba(220, 38, 38, 0.25) 0%, transparent 45%),
-      radial-gradient(ellipse at 70% 60%, rgba(59, 130, 246, 0.25) 0%, transparent 50%),
-      radial-gradient(circle at 75% 25%, rgba(254, 243, 199, 0.45) 0%, rgba(254, 243, 199, 0) 8%),
-      radial-gradient(circle at 82% 45%, rgba(254, 243, 199, 0.4) 0%, rgba(254, 243, 199, 0) 12%),
-      radial-gradient(circle at 90% 30%, rgba(254, 243, 199, 0.3) 0%, rgba(254, 243, 199, 0) 15%),
-      linear-gradient(90deg, #07111e 0%, #0d1e35 45%, #132742 100%);
+      radial-gradient(ellipse at 90% 15%, #344f79, transparent 58%),
+      linear-gradient(110deg, #07111e, #132742);
   }
 
   .member-concert-hero--has-image {
@@ -79,7 +74,7 @@
 
   .member-concert-hero__title {
     margin: 0;
-    font-family: Georgia, "Times New Roman", serif;
+    overflow-wrap: anywhere;
     font-size: clamp(1.75rem, 3.5vw, 2.5rem);
     font-weight: var(--font-weight-bold);
     line-height: var(--line-height-tight);
@@ -171,144 +166,123 @@
     height: 1.15rem;
   }
 
-  .member-concert-hero__divider {
-    width: 1px;
-    background-color: rgba(255, 255, 255, 0.2);
-    align-self: stretch;
-    flex-shrink: 0;
-    z-index: 1;
+  .member-concert-hero__actions,
+  .member-concert-hero__meta-link,
+  .member-dashboard .member-event-card__venue-link {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    flex-wrap: wrap;
   }
-
   .member-concert-hero__right {
-    flex: 0 0 auto;
-    display: flex;
-    flex-direction: column;
+    display: grid;
     gap: var(--spacing-xs);
-    z-index: 1;
-  }
-
-  .member-concert-hero__countdown-title {
-    margin: 0;
-    font-size: var(--font-size-md);
-    font-weight: var(--font-weight-semibold);
-    color: #ffffff;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-  }
-
-  .member-concert-hero__stats {
-    display: flex;
-    gap: var(--spacing-xs);
-  }
-
-  .member-concert-hero__stat-card {
-    background-color: #ffffff;
-    border-radius: var(--radius-lg);
-    padding: var(--spacing-sm) var(--spacing-md);
-    min-width: 4.5rem;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    box-shadow:
-      0 4px 6px -1px rgba(0, 0, 0, 0.1),
-      0 2px 4px -2px rgba(0, 0, 0, 0.1);
-  }
-
-  .member-concert-hero__stat-value {
-    font-size: 1.75rem;
-    font-weight: var(--font-weight-bold);
-    line-height: 1.1;
-    color: #0066ff;
-  }
-
-  .member-concert-hero__stat-label {
-    font-size: var(--font-size-xs);
-    color: #4b5563;
-    margin-top: var(--spacing-3xs);
-  }
-
-  .member-concert-hero__progress {
-    display: flex;
-    gap: var(--spacing-3xs);
-    margin-top: var(--spacing-2xs);
-    width: 100%;
-  }
-
-  .member-concert-hero__progress-segment {
-    flex: 1;
-    height: 0.4rem;
-    border-radius: var(--radius-full);
-    background-color: rgba(255, 255, 255, 0.35);
-    transition: background-color 0.2s ease;
-  }
-
-  .member-concert-hero__progress-segment.is-active {
-    background-color: #0066ff;
-  }
-
-  .member-concert-hero__declined-card {
-    background-color: var(--color-surface, #ffffff);
-    border-radius: var(--radius-lg);
-    padding: var(--spacing-md);
-    width: 20rem;
-    max-width: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-xs);
-    box-shadow:
-      0 4px 6px -1px rgba(0, 0, 0, 0.1),
-      0 2px 4px -2px rgba(0, 0, 0, 0.1);
-    color: var(--color-text, #1f2937);
-  }
-
-  .member-concert-hero__declined-badge-row {
-    display: flex;
-    align-items: center;
-  }
-
-  .member-concert-hero__declined-message {
-    margin: 0;
+    justify-items: start;
+    max-width: 21rem;
+    min-width: 0;
     font-size: var(--font-size-sm);
-    line-height: var(--line-height-normal);
-    color: var(--color-text, #1f2937);
+    overflow-wrap: anywhere;
   }
-
-  .member-concert-hero__declined-help {
+  .member-concert-hero__right p {
     margin: 0;
-    font-size: var(--font-size-xs);
-    line-height: var(--line-height-normal);
-    color: var(--color-text-muted, #6b7280);
   }
-
-  @media (max-width: 768px) {
+  .member-concert-hero .member-event-card__arrival {
+    color: #ffcc85;
+  }
+  .member-concert-hero .field-help,
+  .member-concert-hero .member-event-card__timing > span,
+  .member-concert-hero .member-event-card__footer-info {
+    color: #edf4ff;
+  }
+  .member-dashboard .rsvp-status-badge,
+  .sheet--event-details .rsvp-status-badge {
+    color: var(--color-text);
+    background: var(--color-surface);
+  }
+  .member-concert-hero__meta-link {
+    overflow-wrap: anywhere;
+    text-decoration: none;
+  }
+  .member-event-card__venue-link .member-event-directions,
+  .member-concert-hero .member-event-directions {
+    color: color-mix(in srgb, var(--color-primary) 65%, var(--color-text));
+    font-weight: var(--font-weight-semibold);
+    font-size: var(--font-size-sm);
+  }
+  .member-concert-hero .member-event-directions {
+    color: #9adaff;
+  }
+  .member-dashboard__events,
+  .sheet.sheet--event-details {
+    display: grid;
+    min-width: 0;
+    gap: var(--spacing-md);
+    align-content: start;
+  }
+  .member-dashboard__events h2 {
+    margin: 0 0 var(--spacing-xs);
+    font-size: var(--font-size-lg);
+  }
+  .member-dashboard__events .member-event-card__buttons {
+    margin: 0;
+    justify-content: start;
+  }
+  .member-dashboard__events .member-event-card__status:empty,
+  .member-dashboard .member-event-card__footer-info:empty {
+    display: none;
+  }
+  .sheet.sheet--event-details {
+    left: auto;
+    right: 0;
+    width: min(29rem, 100vw);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    border-left: 1px solid var(--color-border);
+    box-shadow: var(--shadow-md);
+  }
+  .sheet--event-details h2 {
+    margin: 0;
+    padding-right: 3rem;
+  }
+  .sheet--event-details section {
+    border-block: 1px solid var(--color-border);
+  }
+  .sheet--event-details p {
+    white-space: pre-wrap;
+  }
+  .member-dashboard__widgets {
+    align-content: start;
+    min-width: 0;
+  }
+  @media (max-width: 64rem) {
     .member-concert-hero {
       flex-direction: column;
       align-items: stretch;
-      padding: var(--spacing-lg);
-      gap: var(--spacing-lg);
+      gap: var(--spacing-sm);
+      padding: var(--spacing-md);
     }
-
-    .member-concert-hero__divider {
-      width: 100%;
-      height: 1px;
-    }
-
     .member-concert-hero__right {
-      width: 100%;
-    }
-
-    .member-concert-hero__stats {
-      width: 100%;
-    }
-
-    .member-concert-hero__stat-card {
-      flex: 1;
-      min-width: 0;
-    }
-
-    .member-concert-hero__declined-card {
-      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
       max-width: none;
+    }
+    .member-dashboard .member-dashboard__layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 48rem) {
+    .member-dashboard .member-event-card__buttons > .button,
+    .member-dashboard .member-concert-hero__actions > button {
+      width: auto;
+      flex: 1 1 auto;
+      justify-content: center;
+      padding-inline: var(--spacing-xs);
+      min-height: 2.75rem;
+    }
+    .sheet.sheet--event-details {
+      width: 100vw;
+      inset: 0;
     }
   }
 
@@ -318,7 +292,6 @@
     gap: var(--spacing-md);
   }
 
-  fieldset.member-dashboard__events,
   fieldset.member-dashboard__widget {
     min-width: 0;
     margin: 0;
@@ -574,6 +547,9 @@
     color: var(--color-text-muted);
   }
 
+  .member-dashboard__set-list > button {
+    margin-top: var(--spacing-xs);
+  }
   .member-dashboard__set-list summary {
     cursor: pointer;
     color: var(--color-primary);
@@ -582,15 +558,27 @@
 
   .member-dashboard__set-list ul {
     margin: var(--spacing-xs) 0 0;
-    padding-left: var(--spacing-md);
+    padding: 0 var(--spacing-md);
+    border-radius: var(--radius-card);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
   }
-
+  .member-dashboard__set-list li > :first-child {
+    flex: 1;
+    overflow-wrap: anywhere;
+    font-weight: var(--font-weight-semibold);
+  }
+  .member-dashboard__set-list li + li,
+  .member-dashboard__bulletin-list li + li {
+    border-top: 1px solid var(--color-border);
+  }
   .member-dashboard__set-list li {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--spacing-sm);
-    margin-bottom: var(--spacing-2xs);
+    padding-block: var(--spacing-sm);
+    flex-wrap: wrap;
   }
 
   .member-dashboard__score-link {
@@ -671,13 +659,27 @@
     font-weight: var(--font-weight-bold);
   }
 
+  .member-dashboard__bulletin-list li,
+  .member-dashboard__link-list li {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .member-dashboard__bulletin-list button:hover strong {
+    text-decoration: underline;
+  }
+  .member-dashboard__widget .empty-state {
+    padding: 0;
+    border: 0;
+    margin: 0;
+    text-align: left;
+  }
   .member-dashboard__bulletin-list button {
     display: grid;
     width: 100%;
     gap: var(--spacing-3xs);
-    padding: var(--spacing-sm);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-control);
+    padding: var(--spacing-xs) 0;
+    border: 0;
+    overflow-wrap: anywhere;
     background: transparent;
     color: inherit;
     text-align: left;

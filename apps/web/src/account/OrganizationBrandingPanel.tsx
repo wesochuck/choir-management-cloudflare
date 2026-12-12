@@ -1,3 +1,4 @@
+import { useImagePaste } from "../shared/useImagePaste";
 import { useState, useEffect, useRef } from "react";
 import type { OrganizationBranding } from "@choir/contracts";
 import {
@@ -115,7 +116,6 @@ export function OrganizationBrandingPanel() {
   const [logoBusy, setLogoBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const {
     draft: addressDraft,
@@ -230,6 +230,8 @@ export function OrganizationBrandingPanel() {
   }
 
   const busy = logoBusy || addressSaving;
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const imagePaste = useImagePaste(busy, fileInputRef);
   const effectiveError = error ?? addressError;
   const initials = getInitials(branding?.organizationName);
 
@@ -270,13 +272,13 @@ export function OrganizationBrandingPanel() {
               style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}
             >
               <input
+                {...imagePaste.inputProps}
                 accept={ALLOWED_MIME_TYPES.join(",")}
                 disabled={busy}
                 id="org-logo-upload-input"
                 onChange={(event) => {
                   void handleFileChange(event);
                 }}
-                ref={fileInputRef}
                 style={{ display: "none" }}
                 type="file"
               />
@@ -291,6 +293,7 @@ export function OrganizationBrandingPanel() {
                 >
                   {busy ? "Uploading…" : branding?.logoFileId ? "Change logo" : "Upload logo"}
                 </button>
+                {imagePaste.button}
                 {branding?.logoFileId ? (
                   <button
                     className="button button--secondary button--sm"

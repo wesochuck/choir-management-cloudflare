@@ -176,7 +176,7 @@ describe("RsvpEventBody", () => {
     expect(html).toContain("5:30 PM");
     expect(html).not.toContain("17:30");
     expect(html).toContain(
-      'href="https://www.google.com/maps/search/?api=1&amp;query=First%20United%20Methodist%20Church%20-%20Sanctuary%20Main%20Floor%2C%20163%20E%20Wheeling%20St%20Lancaster%2C%20Ohio%2043130"',
+      'href="https://www.google.com/maps/search/?api=1&amp;query=163%20E%20Wheeling%20St%20Lancaster%2C%20Ohio%2043130"',
     );
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');

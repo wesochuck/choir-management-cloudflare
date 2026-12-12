@@ -470,7 +470,9 @@ function AuthenticatedOrganizationShell({
         <div className="signed-in-body">
           <aside className="signed-in-sidebar" onClick={isCompact ? handleRailClick : undefined}>
             <div className="sidebar-header">
-              {selectedWorkspace !== "organization" && !isCompact ? (
+              {selectedWorkspace !== "organization" &&
+              selectedWorkspace !== "member" &&
+              !isCompact ? (
                 <SidebarWorkspaceHeading
                   workspaceName={workspaceLabel(selectedWorkspace, scopedOrganizationWorkspace)}
                 />
@@ -556,7 +558,11 @@ function AuthenticatedOrganizationShell({
             route.pathname === "/admin/auditions" ||
             route.pathname === "/admin/communications" ? null : (
               <div
-                className={`page-heading${selectedWorkspace === "organization" && ["/admin/tickets", "/admin/ticketing"].includes(route.pathname) ? " page-heading--ticketing" : ""}`}
+                className={
+                  route.pathname === "/dashboard"
+                    ? "sr-only"
+                    : `page-heading${selectedWorkspace === "organization" && ["/admin/tickets", "/admin/ticketing"].includes(route.pathname) ? " page-heading--ticketing" : ""}`
+                }
               >
                 <div>
                   <h1>{pageTitle(route.pathname)}</h1>

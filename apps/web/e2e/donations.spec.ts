@@ -998,6 +998,15 @@ test.describe("public donation checkout", () => {
       await chip.screenshot({ path: testInfo.outputPath(`artwork-${theme}.png`) });
       await chip.getByRole("button", { name: "Remove" }).click();
       await expect(page.getByText("Choose an artwork file")).toBeVisible();
+      const paste = page.getByRole("button", { name: "Paste image" });
+      await paste.focus();
+      await paste.evaluate((button) => {
+        const data = new DataTransfer();
+        data.items.add(new File(["artwork"], "program-ad.png", { type: "image/png" }));
+        button.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true }));
+      });
+      await expect(chip.getByText("program-ad.png")).toBeVisible();
+      await expect(paste).toBeEnabled();
     });
   }
 

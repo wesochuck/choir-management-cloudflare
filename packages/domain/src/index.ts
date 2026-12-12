@@ -498,3 +498,4 @@ export * from "./donationRecognition";
 export * from "./donationThankYou";
 export * from "./checkoutReminders";
 export * from "./checkoutReminderTemplates";
+export { buildVenueMapsUrl } from "./venueMaps";

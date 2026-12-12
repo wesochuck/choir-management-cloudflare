@@ -1,3 +1,4 @@
+import { useImagePaste } from "../../shared/useImagePaste";
 import type { PublicWebsiteSettingsRequest } from "@choir/contracts";
 import { type ChangeEvent, type RefObject } from "react";
 
@@ -54,6 +55,7 @@ export function HomeTabContent({
   readonly onHeroFileChange: (event: ChangeEvent<HTMLInputElement>) => void;
   readonly onRemoveHeroImage: () => void;
 }) {
+  const imagePaste = useImagePaste(busy);
   return (
     <div className="form-stack">
       <div className="field">
@@ -102,12 +104,14 @@ export function HomeTabContent({
           </div>
         ) : null}
         <input
+          {...imagePaste.inputProps}
           accept="image/jpeg,image/png,image/webp"
           disabled={busy}
           id="website-hero-image"
           onChange={onHeroFileChange}
           type="file"
         />
+        {imagePaste.button}
         <p className="field-help">JPEG, PNG, or WebP; maximum 5 MB.</p>
       </div>
 
@@ -164,6 +168,7 @@ export function AppearanceTabContent({
   readonly onLogoFileChange: (event: ChangeEvent<HTMLInputElement>) => void;
   readonly onRemoveLogo: () => void;
 }) {
+  const imagePaste = useImagePaste(busy);
   return (
     <div className="form-stack">
       <div className="field">
@@ -182,12 +187,14 @@ export function AppearanceTabContent({
           </div>
         ) : null}
         <input
+          {...imagePaste.inputProps}
           accept="image/jpeg,image/png,image/webp"
           disabled={busy}
           id="website-logo-image"
           onChange={onLogoFileChange}
           type="file"
         />
+        {imagePaste.button}
         <p className="field-help">JPEG, PNG, or WebP; maximum 5 MB.</p>
       </div>
 

@@ -1,3 +1,4 @@
+import { useImagePaste } from "../shared/useImagePaste";
 import { PublicationNotice } from "./PublicationNotice";
 import type { PublicSponsorDonationResponse } from "@choir/contracts";
 import { useEffect, useState } from "react";
@@ -71,6 +72,7 @@ function SponsorArtworkUploadCard({
   readonly uploadSuccess: string | null;
   readonly uploading: boolean;
 }) {
+  const imagePaste = useImagePaste(uploading);
   return (
     <div className="panel public-sponsor-upload-card">
       <h2>{isReceived ? "Submitted artwork" : "Upload your artwork"}</h2>
@@ -110,6 +112,7 @@ function SponsorArtworkUploadCard({
 
       <label className="public-donation-artwork-dropzone">
         <input
+          {...imagePaste.inputProps}
           accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
           className="sr-only"
           disabled={uploading}
@@ -133,6 +136,7 @@ function SponsorArtworkUploadCard({
           )}
         </span>
       </label>
+      {imagePaste.button}
 
       {uploadError ? (
         <p className="notice notice--error" role="alert">

@@ -3,16 +3,18 @@ import type { MemberDashboardResponse } from "@choir/contracts";
 import { getEventVenueDetails } from "../../../shared/venueDetails";
 import { OrganizationFeatureIcon } from "../../organizationFeatures/OrganizationFeatureIcon";
 
-import { calculateConcertCountdown, formatConcertDateTime } from "./concertHeroUtils";
+import type { ReactNode } from "react";
+import { EventTiming } from "../../MemberEventCard";
+import { formatConcertDate } from "./concertHeroUtils";
 
 type DashboardEvent = MemberDashboardResponse["events"][number];
 
 export interface MemberConcertHeroProps {
   readonly busyEventId: string | null;
   readonly concert: DashboardEvent;
-  readonly now?: Date;
+  readonly children?: ReactNode;
   readonly onOpenPractice: (event: DashboardEvent) => void;
-  readonly rehearsalsRemainingCount: number;
+  readonly details?: ReactNode;
   readonly timezone: string;
 }
 
@@ -23,21 +25,13 @@ function hasPublishedConcertPractice(concert: DashboardEvent): boolean {
 export function MemberConcertHero({
   busyEventId,
   concert,
-  now = new Date(),
+  children,
   onOpenPractice,
-  rehearsalsRemainingCount,
+  details,
   timezone,
 }: MemberConcertHeroProps) {
   const isDeclined = concert.resolvedRsvp === "No";
-  const concertDate = new Date(concert.startsAt);
-  const { dateFormatted, timeFormatted } = formatConcertDateTime(concert.startsAt, timezone);
-  const { weeks, days, rehearsalsRemaining, totalSegments } = calculateConcertCountdown(
-    now,
-    concertDate,
-    rehearsalsRemainingCount,
-    concert.attendanceWarning?.totalRehearsals,
-  );
-
+  const dateFormatted = formatConcertDate(concert.startsAt, timezone);
   const busy = busyEventId === concert.id;
   const hasGraphic = Boolean(concert.publicGraphicFileId);
   const backgroundImageUrl = hasGraphic
@@ -46,7 +40,7 @@ export function MemberConcertHero({
 
   const heroStyle = backgroundImageUrl
     ? {
-        backgroundImage: `linear-gradient(to right, rgba(7, 17, 30, 0.95) 0%, rgba(7, 17, 30, 0.88) 45%, rgba(7, 17, 30, 0.35) 100%), url("${backgroundImageUrl}")`,
+        backgroundImage: `linear-gradient(to right, rgba(7, 17, 30, 0.95) 0%, rgba(7, 17, 30, 0.88) 45%, rgba(7, 17, 30, 0.62) 100%), url("${backgroundImageUrl}")`,
       }
     : undefined;
 
@@ -60,7 +54,7 @@ export function MemberConcertHero({
     >
       <div className="member-concert-hero__left">
         <h2 className="member-concert-hero__title">{concert.title}</h2>
-        <p className="member-concert-hero__description">Next Performance</p>
+        <p className="sr-only">Next Performance</p>
         <div className="member-concert-hero__meta">
           <div className="member-concert-hero__meta-row">
             <svg
@@ -78,15 +72,13 @@ export function MemberConcertHero({
               <line x1="8" x2="8" y1="2" y2="6" />
               <line x1="3" x2="21" y1="10" y2="10" />
             </svg>
-            <span>
-              {dateFormatted}
-              {timeFormatted ? ` • ${timeFormatted}` : ""}
-            </span>
+            <span>{dateFormatted}</span>
           </div>
+          <EventTiming event={concert} timezone={timezone} />
           <HeroVenueMetaRow concert={concert} />
         </div>
-        {hasConcertPractice ? (
-          <div className="member-concert-hero__actions">
+        <div className="member-concert-hero__actions">
+          {hasConcertPractice ? (
             <button
               aria-busy={busy}
               aria-label={`Open Practice Player for ${concert.title}`}
@@ -103,71 +95,26 @@ export function MemberConcertHero({
               />
               <span>{busy ? "Opening…" : "Open Practice Player"}</span>
             </button>
-          </div>
-        ) : null}
+          ) : null}
+          {details}
+        </div>
       </div>
-
-      <div aria-hidden="true" className="member-concert-hero__divider" />
-
-      <div className="member-concert-hero__right">
+      <div className="member-concert-hero__right" role="group" aria-label={concert.title}>
+        {children}
         {isDeclined ? (
           <>
-            <h3 className="member-concert-hero__countdown-title">Your Attendance</h3>
-            <div className="member-concert-hero__declined-card">
-              <div className="member-concert-hero__declined-badge-row">
-                <span className="rsvp-status-badge rsvp-status-badge--No">Declined</span>
-              </div>
-              <p className="member-concert-hero__declined-message">
-                You are marked as not attending this performance cycle. Linked rehearsals are
-                excluded from your schedule.
+            <p>
+              You are marked as not attending this performance cycle. Linked rehearsals are excluded
+              from your schedule.
+            </p>
+            {!concert.rsvpSelfServiceOpen ? (
+              <p>
+                Self-service RSVP is closed for this concert. Contact a director or roster manager
+                if your availability has changed.
               </p>
-              <p className="member-concert-hero__declined-help">
-                {concert.rsvpSelfServiceOpen
-                  ? "You can update your RSVP in the upcoming events list below."
-                  : "Self-service RSVP is closed for this concert. Contact a director or roster manager if your availability has changed."}
-              </p>
-            </div>
+            ) : null}
           </>
-        ) : (
-          <>
-            <h3 className="member-concert-hero__countdown-title">Rehearsals Remaining</h3>
-            <div className="member-concert-hero__stats">
-              <div className="member-concert-hero__stat-card">
-                <span className="member-concert-hero__stat-value">{weeks}</span>
-                <span className="member-concert-hero__stat-label">
-                  {weeks === 1 ? "Week" : "Weeks"}
-                </span>
-              </div>
-              <div className="member-concert-hero__stat-card">
-                <span className="member-concert-hero__stat-value">{days}</span>
-                <span className="member-concert-hero__stat-label">
-                  {days === 1 ? "Day" : "Days"}
-                </span>
-              </div>
-              <div className="member-concert-hero__stat-card">
-                <span className="member-concert-hero__stat-value">{rehearsalsRemaining}</span>
-                <span className="member-concert-hero__stat-label">
-                  {rehearsalsRemaining === 1 ? "Rehearsal" : "Rehearsals"}
-                </span>
-              </div>
-            </div>
-            <div
-              aria-label="Rehearsals remaining progress"
-              aria-valuemax={totalSegments}
-              aria-valuemin={0}
-              aria-valuenow={rehearsalsRemaining}
-              className="member-concert-hero__progress"
-              role="progressbar"
-            >
-              {Array.from({ length: totalSegments }).map((_, idx) => (
-                <span
-                  className={`member-concert-hero__progress-segment${idx < rehearsalsRemaining ? " is-active" : ""}`}
-                  key={idx}
-                />
-              ))}
-            </div>
-          </>
-        )}
+        ) : null}
       </div>
     </section>
   );
@@ -203,7 +150,8 @@ function HeroVenueMetaRow({ concert }: { readonly concert: DashboardEvent }) {
           rel="noopener noreferrer"
           target="_blank"
         >
-          {venueDisplay}
+          <span>{venueDisplay}</span>{" "}
+          <span className="member-event-directions">Get directions ↗</span>
         </a>
       ) : (
         <span>{venueDisplay}</span>

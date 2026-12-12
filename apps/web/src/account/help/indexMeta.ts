@@ -90,7 +90,19 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       { pathname: "/member/resources" },
       { pathname: "/member/polls", prefix: true },
     ],
-    keywords: ["member", "dashboard", "profile", "directory", "resources", "polls", "portal"],
+    keywords: [
+      "member",
+      "dashboard",
+      "profile",
+      "directory",
+      "resources",
+      "polls",
+      "portal",
+      "event details",
+      "attire",
+      "directions",
+      "call time",
+    ],
     quickLinks: [
       {
         label: "My schedule",

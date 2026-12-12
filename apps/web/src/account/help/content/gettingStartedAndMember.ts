@@ -86,6 +86,8 @@ export const gettingStartedAndMemberArticles: readonly HelpArticle[] = [
         heading: "Your Member Dashboard",
         body: [
           "Your Member Dashboard brings together your next rehearsals and performances, open RSVP requests, featured assignments, practice tracks, polls, and dues status in one place.",
+          "Check Arrive for your call time and Starts for the event time. Select the venue for directions. Choose View details for the address, notes, attire, and your assigned seat when available.",
+          "Choose Open Practice Player for the next performance or select a linked song in its set list to practice that piece.",
         ],
         actionLinks: [
           { label: "Open Dashboard", target: { kind: "route", href: "/dashboard" } },

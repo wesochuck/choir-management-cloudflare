@@ -1,3 +1,4 @@
+import { useImagePaste } from "../../../shared/useImagePaste";
 import type { DonationRecord } from "@choir/contracts";
 import { Dialog, DialogClose } from "@choir/ui";
 import { useState, type ChangeEvent } from "react";
@@ -20,6 +21,7 @@ export function SponsorArtworkDialog({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const imagePaste = useImagePaste(busy);
   if (!donation) return null;
 
   async function handleCopyLink(): Promise<void> {
@@ -150,6 +152,7 @@ export function SponsorArtworkDialog({
           >
             {busy ? "Uploading…" : donation.artworkFileId ? "Replace artwork" : "Upload artwork"}
             <input
+              {...imagePaste.inputProps}
               accept="application/pdf,image/png,image/jpeg"
               disabled={busy}
               hidden
@@ -157,6 +160,7 @@ export function SponsorArtworkDialog({
               type="file"
             />
           </label>
+          {imagePaste.button}
         </div>
 
         <div className="dialog__actions">

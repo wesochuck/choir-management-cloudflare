@@ -523,7 +523,7 @@ describe("TicketsContent", () => {
     expect(mapLink).toBeInTheDocument();
     expect(mapLink).toHaveAttribute(
       "href",
-      "https://www.google.com/maps/search/?api=1&query=Symphony%20Hall%2C%20789%20Music%20Ave%2C%20Cincinnati%2C%20OH%2045202",
+      "https://www.google.com/maps/search/?api=1&query=789%20Music%20Ave%2C%20Cincinnati%2C%20OH%2045202",
     );
     expect(mapLink).toHaveAttribute("target", "_blank");
     expect(mapLink).toHaveAttribute("rel", "noopener noreferrer");
@@ -593,7 +593,7 @@ describe("TicketsContent", () => {
     const mapLink = screen.getByRole("link", { name: "View on Google Maps" });
     expect(mapLink).toHaveAttribute(
       "href",
-      "https://www.google.com/maps/search/?api=1&query=Grace%20Chapel%2C%20456%20Choir%20Blvd%2C%20Columbus%2C%20OH%2043215",
+      "https://www.google.com/maps/search/?api=1&query=456%20Choir%20Blvd%2C%20Columbus%2C%20OH%2043215",
     );
     expect(mapLink).toHaveAttribute("target", "_blank");
     expect(mapLink).toHaveAttribute("rel", "noopener noreferrer");
@@ -673,7 +673,7 @@ describe("TicketsContent", () => {
     const mapLink = screen.getByRole("link", { name: "View on Google Maps" });
     expect(mapLink).toHaveAttribute(
       "href",
-      "https://www.google.com/maps/search/?api=1&query=Memorial%20Hall%2C%20100%20Autumn%20Way%2C%20Dayton%2C%20OH%2045402",
+      "https://www.google.com/maps/search/?api=1&query=100%20Autumn%20Way%2C%20Dayton%2C%20OH%2045402",
     );
     expect(mapLink).toHaveAttribute("target", "_blank");
     expect(mapLink).toHaveAttribute("rel", "noopener noreferrer");
@@ -690,7 +690,7 @@ describe("getEventVenueDetails", () => {
     expect(details.displayName).toBe("Lincoln Hall");
     expect(details.venueAddress).toBe("123 Main St, Springfield, IL 62701");
     expect(details.googleMapsUrl).toBe(
-      "https://www.google.com/maps/search/?api=1&query=Lincoln%20Hall%2C%20123%20Main%20St%2C%20Springfield%2C%20IL%2062701",
+      "https://www.google.com/maps/search/?api=1&query=123%20Main%20St%2C%20Springfield%2C%20IL%2062701",
     );
   });
 
@@ -703,7 +703,7 @@ describe("getEventVenueDetails", () => {
     expect(details.displayName).toBe("Community Center");
     expect(details.venueAddress).toBe("456 State St");
     expect(details.googleMapsUrl).toBe(
-      "https://www.google.com/maps/search/?api=1&query=Community%20Center%2C%20456%20State%20St",
+      "https://www.google.com/maps/search/?api=1&query=456%20State%20St",
     );
   });
 

@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 
+import { OrganizationFeatureIcon } from "../account/organizationFeatures/OrganizationFeatureIcon";
 import { areAuditionDatesPassed } from "@choir/domain";
 import {
   getPublicAuditionDetails,
@@ -152,45 +153,119 @@ function formatStartDate(dateStr: string): string {
   }
 }
 
+function InquiryIntroduction({
+  heading,
+  isOpenInquiry,
+}: {
+  readonly heading: string | undefined;
+  readonly isOpenInquiry: boolean;
+}) {
+  return (
+    <>
+      <h1 id="audition-title">
+        <span className="max-w-full">
+          {heading ?? (isOpenInquiry ? "Come sing with us!" : "Audition Inquiry")}
+        </span>
+        {isOpenInquiry && (
+          <span aria-hidden="true" className="join-card__staff">
+            <svg viewBox="0 0 240 90">
+              <g fill="none" stroke="currentColor">
+                {[0, 8, 16, 24, 32].map((offset) => (
+                  <path
+                    key={offset}
+                    transform={`translate(0 ${String(offset)})`}
+                    d="M0 28C95 84 150 -12 250 22"
+                  />
+                ))}
+              </g>
+              <g fill="currentColor">
+                <path d="M97 55V25l39-13v29h-2V18l-35 12v25zM185 40V9h2v31z" />
+                <ellipse cx="93" cy="55" rx="6" ry="4" transform="rotate(-22 93 55)" />
+                <ellipse cx="130" cy="41" rx="6" ry="4" transform="rotate(-22 130 41)" />
+                <ellipse cx="181" cy="40" rx="6" ry="4" transform="rotate(-22 181 40)" />
+              </g>
+            </svg>
+          </span>
+        )}
+      </h1>
+      <p className="auth-card__intro">
+        {isOpenInquiry
+          ? `${heading === "Join" ? "Come sing with us! " : ""}Fill out the form below and we’ll be in touch with rehearsal details.`
+          : "Interested in joining? Fill out the form below and select your preferred audition times."}
+      </p>
+    </>
+  );
+}
+
+function ScheduleRow({
+  icon,
+  label,
+  children,
+}: {
+  readonly icon: "events" | "clock" | "venues" | "music";
+  readonly label: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="join-schedule__row">
+      <dt>
+        {icon === "clock" ? (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3 2" />
+          </svg>
+        ) : (
+          <OrganizationFeatureIcon iconId={icon} />
+        )}
+        {label}
+      </dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
 function RehearsalScheduleCard({ settings }: { readonly settings: PublicAuditionSettings }) {
   if (settings.rehearsalSchedule.length === 0 && !settings.rehearsalNotes && !settings.startDate) {
     return null;
   }
   return (
-    <section aria-label="Regular rehearsal schedule" className="audition-event-details">
-      {settings.startDate && (
-        <div className="audition-event-details__item">
-          <span className="audition-event-details__label">Start Date</span>
-          <strong className="audition-event-details__value">
+    <section aria-label="Regular rehearsal schedule" className="join-schedule">
+      <dl>
+        {settings.startDate && (
+          <ScheduleRow icon="events" label="First rehearsal">
             {formatStartDate(settings.startDate)}
-          </strong>
-        </div>
-      )}
-      {settings.rehearsalSchedule.length > 0 && (
-        <div className="audition-event-details__item">
-          <span className="audition-event-details__label">Regular Rehearsals</span>
-          <strong className="audition-event-details__value">
-            {settings.rehearsalSchedule
-              .map((session) => {
-                const venueText = session.venue
-                  ? ` at ${session.venue.name}${session.venue.address ? `, ${session.venue.address}` : ""}`
-                  : session.locationName
-                    ? ` (${session.locationName})`
-                    : "";
-                return `Every ${capitalizeDay(session.dayOfWeek)} from ${formatTime12h(
-                  session.startTime,
-                )} to ${formatTime12h(session.endTime)}${venueText}`;
-              })
-              .join("; ")}
-          </strong>
-        </div>
-      )}
-      {settings.rehearsalNotes && (
-        <div className="audition-event-details__item">
-          <span className="audition-event-details__label">Schedule Notes</span>
-          <span className="audition-event-details__secondary">{settings.rehearsalNotes}</span>
-        </div>
-      )}
+          </ScheduleRow>
+        )}
+        {settings.rehearsalSchedule.map((session, index) => {
+          const location = session.venue?.name ?? session.locationName;
+          return (
+            <Fragment key={index}>
+              <ScheduleRow icon="clock" label="Regular rehearsals">
+                {capitalizeDay(session.dayOfWeek)}s, {formatTime12h(session.startTime)}–
+                {formatTime12h(session.endTime)}
+              </ScheduleRow>
+              {(location || session.venue?.address) && (
+                <ScheduleRow icon="venues" label="Location">
+                  {location}
+                  {session.venue?.address && <span className="block">{session.venue.address}</span>}
+                </ScheduleRow>
+              )}
+            </Fragment>
+          );
+        })}
+        {settings.rehearsalNotes && (
+          <ScheduleRow icon="music" label="Schedule notes">
+            {settings.rehearsalNotes}
+          </ScheduleRow>
+        )}
+      </dl>
     </section>
   );
 }
@@ -811,15 +886,15 @@ export function PublicAuditionView({
 
   return (
     <AuditionContainer embedded={embedded}>
-      <section className="auth-card public-audition-card" aria-labelledby="audition-title">
-        <h1 id="audition-title">
-          {heading ?? (isOpenInquiry ? "Join Inquiry" : "Audition Inquiry")}
-        </h1>
-        <p className="auth-card__intro">
-          {isOpenInquiry
-            ? "Interested in singing with us? Fill out the form below and we will be in touch with rehearsal details."
-            : "Interested in joining? Fill out the form below and select your preferred audition times."}
-        </p>
+      <section
+        className={
+          isOpenInquiry
+            ? "auth-card public-audition-card join-card"
+            : "auth-card public-audition-card"
+        }
+        aria-labelledby="audition-title"
+      >
+        <InquiryIntroduction heading={heading} isOpenInquiry={isOpenInquiry} />
         {isOpenInquiry ? (
           <RehearsalScheduleCard settings={formSettings} />
         ) : (

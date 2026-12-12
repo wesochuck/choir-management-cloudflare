@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { moduleIdSchema } from "@choir/contracts";
 import { buildModuleStateResponse } from "./fixtures/builders";
 import { fulfillJson } from "./fixtures/session";
@@ -260,7 +261,9 @@ test("shows configured public audition availability and scheduled details", asyn
   await expect(page.getByText(/Scheduled audition:/)).toBeVisible();
 });
 
-test("shows the first rehearsal date and official venue for an open inquiry", async ({ page }) => {
+test("shows the first rehearsal date and official venue for an open inquiry", async ({
+  page,
+}, testInfo) => {
   await page.route("**/api/health", async (route) => {
     await route.fulfill({
       body: JSON.stringify({
@@ -317,12 +320,17 @@ test("shows the first rehearsal date and official venue for an open inquiry", as
 
   await page.goto("/auditions");
 
-  await expect(page.getByRole("heading", { name: "Join Inquiry" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Come sing with us!" })).toBeVisible();
   await expect(page.getByText(/September 8, 2026/)).toBeVisible();
-  await expect(
-    page.getByText(/Every Tuesday from 7:00 PM to 9:30 PM at Rehearsal Hall, 123 Rehearsal Lane/),
-  ).toBeVisible();
+  const schedule = page.getByRole("region", { name: "Regular rehearsal schedule" });
+  await expect(schedule.getByText("First rehearsal")).toBeVisible();
+  await expect(schedule.getByText("Tuesdays, 7:00 PM–9:30 PM")).toBeVisible();
+  await expect(schedule.getByText("Rehearsal Hall")).toBeVisible();
+  await expect(schedule.getByText("123 Rehearsal Lane")).toBeVisible();
   await expect(page.getByText("We welcome singers throughout the season.")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect((await new AxeBuilder({ page }).include(".join-card").analyze()).violations).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath("join-schedule.png"), scale: "css" });
 });
 
 test("shows not-found state for an invalid audition token", async ({ page }) => {

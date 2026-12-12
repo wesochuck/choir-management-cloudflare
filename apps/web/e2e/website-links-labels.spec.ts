@@ -106,9 +106,21 @@ for (const theme of ["light", "dark"] as const) {
           timezone: "UTC",
           performance: null,
           venue: null,
-          rehearsalSchedule: [],
-          rehearsalNotes: "",
-          startDate: null,
+          rehearsalSchedule: [
+            {
+              dayOfWeek: "monday",
+              startTime: "19:30",
+              endTime: "21:00",
+              locationName: "",
+              venueId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+              venue: {
+                name: "First United Methodist Church - Choir Room (Upstairs)",
+                address: "163 E Wheeling St Lancaster, Ohio 43130",
+              },
+            },
+          ],
+          rehearsalNotes: "Shows are May 6, 7 and 8, 2027.",
+          startDate: "2027-01-04",
         },
       }),
     );
@@ -312,6 +324,8 @@ for (const theme of ["light", "dark"] as const) {
     for (const path of ["/auditions", "/join"]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { name: "Join", exact: true })).toBeVisible();
+      await expect(page.getByText(/^Come sing with us!/)).toBeVisible();
+      await expect(page.getByText("Mondays, 7:30 PM–9:00 PM")).toBeVisible();
       const logo = page.getByRole("banner").locator(".public-site-brand img");
       await expect(logo).toBeVisible();
       await expect

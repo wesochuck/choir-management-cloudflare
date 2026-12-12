@@ -153,7 +153,7 @@ describe("upcomingPerformances domain logic", () => {
 
     expect(formatted).toBe(
       [
-        "### Spring Concert\n- **Date and time:** Saturday, May 1, 2027 at 9:00 PM\n- **Doors open:** 8:30 PM\n- **Location:** Community Hall, 12 Main St ([Google Maps](https://www.google.com/maps/search/?api=1&query=Community%20Hall%2C%2012%20Main%20St))\n- **Tickets:** [Buy tickets](https://alpha.example.test/tickets/spring-concert)\n- **Details:** Join us for our spring repertoire. Reception follows.",
+        "### Spring Concert\n- **Date and time:** Saturday, May 1, 2027 at 9:00 PM\n- **Doors open:** 8:30 PM\n- **Location:** Community Hall, 12 Main St ([Google Maps](https://www.google.com/maps/search/?api=1&query=12%20Main%20St))\n- **Tickets:** [Buy tickets](https://alpha.example.test/tickets/spring-concert)\n- **Details:** Join us for our spring repertoire. Reception follows.",
         "### Summer Showcase\n- **Date and time:** Tuesday, June 1, 2027 at 9:00 PM\n- **Location:** Downtown Stage ([Google Maps](https://www.google.com/maps/search/?api=1&query=Downtown%20Stage))",
         "### TBD Venue Concert\n- **Date and time:** Thursday, July 1, 2027 at 9:00 PM\n- **Location:** TBD\n- **Tickets:** [Buy tickets](https://alpha.example.test/tickets/perf-3)",
       ].join("\n\n"),

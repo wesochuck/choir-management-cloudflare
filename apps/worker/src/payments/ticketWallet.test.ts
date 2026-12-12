@@ -87,7 +87,7 @@ describe("wallet ticket issuance", () => {
       {
         label: "Venue & directions",
         value:
-          "Concert Hall\n10 Main St\nhttps://www.google.com/maps/search/?api=1&query=Concert%20Hall%2C%2010%20Main%20St",
+          "Concert Hall\n10 Main St\nhttps://www.google.com/maps/search/?api=1&query=10%20Main%20St",
       },
       {
         label: "Event instructions",

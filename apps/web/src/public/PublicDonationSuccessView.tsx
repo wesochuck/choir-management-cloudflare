@@ -1,3 +1,4 @@
+import { useImagePaste } from "../shared/useImagePaste";
 import { PublicationNotice } from "./PublicationNotice";
 import type { DonationRecord, PublicDonationReceiptResponse } from "@choir/contracts";
 import { useEffect, useState } from "react";
@@ -175,6 +176,7 @@ function DonationProgramAdArtwork({
   readonly onArtworkUploaded: (updated: PublicDonationReceiptResponse) => void;
 }) {
   const [uploading, setUploading] = useState(false);
+  const imagePaste = useImagePaste(uploading);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -251,6 +253,7 @@ function DonationProgramAdArtwork({
               <label className="button button--secondary button--small public-donation-file-replace-btn">
                 {uploading ? "Uploading replacement…" : "Replace artwork"}
                 <input
+                  {...imagePaste.inputProps}
                   accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
                   className="sr-only"
                   disabled={uploading}
@@ -261,6 +264,7 @@ function DonationProgramAdArtwork({
                   type="file"
                 />
               </label>
+              {imagePaste.button}
             </div>
           ) : null}
         </div>
@@ -274,6 +278,7 @@ function DonationProgramAdArtwork({
             <div className="public-donation-artwork-upload">
               <label className="public-donation-artwork-dropzone">
                 <input
+                  {...imagePaste.inputProps}
                   accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
                   className="sr-only"
                   disabled={uploading}
@@ -294,6 +299,7 @@ function DonationProgramAdArtwork({
                   )}
                 </span>
               </label>
+              {imagePaste.button}
               <p className="public-donation-artwork-later-hint">
                 You can also submit your artwork later using this link:{" "}
                 <a href={`/donate/sponsor?token=${encodeURIComponent(donation.sponsorToken)}`}>
