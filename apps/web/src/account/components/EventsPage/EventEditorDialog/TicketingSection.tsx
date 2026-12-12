@@ -1,4 +1,4 @@
-import { ticketSalesPath } from "@choir/domain";
+import { ticketSalesPath, utcToZonedLocalDateTime, zonedLocalDateTimeToUtc } from "@choir/domain";
 import type { OrganizationEventRequest } from "@choir/contracts";
 import { TabsContent } from "@choir/ui";
 import type { Dispatch, MouseEvent, SetStateAction } from "react";
@@ -6,7 +6,7 @@ import type { Dispatch, MouseEvent, SetStateAction } from "react";
 import { dayOfPriceStartLabel } from "../../../eventPricing";
 import { QRCodeShareCard } from "../../../QRCodeShareCard";
 import type { EventsState } from "../types";
-import type { SectionErrors } from "../eventSections";
+import { openingError, type SectionErrors } from "../eventSections";
 import { currencyCentsFromDraft, currencyDraftFromCents, optionalInteger } from "../utils";
 
 function isPrimaryUnmodifiedClick(clickEvent: MouseEvent<HTMLAnchorElement>): boolean {
@@ -114,6 +114,71 @@ function TicketPageShareFieldset({
   );
 }
 
+function TicketOpening({
+  event,
+  setEvent,
+  state,
+  error,
+  showErrorBadges,
+}: {
+  readonly event: OrganizationEventRequest;
+  readonly setEvent: Dispatch<SetStateAction<OrganizationEventRequest>>;
+  readonly state: EventsState;
+  readonly error: string | null;
+  readonly showErrorBadges: boolean;
+}) {
+  const scheduled = event.ticketSalesOpenAt != null;
+  const timezone = state.status === "ready" ? state.timezone : "";
+  const opening = event.ticketSalesOpenAt ?? "";
+  const showOpeningError = Boolean(error && (opening || showErrorBadges));
+  return (
+    <div className="field form-grid__wide">
+      <label className="checkbox-row">
+        <input
+          type="checkbox"
+          checked={scheduled}
+          onChange={(change) => {
+            const next = change.currentTarget.checked ? "" : null;
+            setEvent((current) => ({ ...current, ticketSalesOpenAt: next }));
+          }}
+        />
+        Schedule ticket sales
+      </label>
+      {scheduled ? (
+        <>
+          <label htmlFor="events-page-ticket-opening">Sales open ({timezone})</label>
+          <input
+            id="events-page-ticket-opening"
+            type="datetime-local"
+            required
+            aria-invalid={showOpeningError}
+            aria-describedby={showOpeningError ? "ticket-opening-error" : "ticket-opening-help"}
+            value={
+              opening.endsWith("Z") ? (utcToZonedLocalDateTime(opening, timezone) ?? "") : opening
+            }
+            onChange={(change) => {
+              const local = change.currentTarget.value;
+              const next = zonedLocalDateTimeToUtc(local, timezone) ?? local;
+              setEvent((current) => ({ ...current, ticketSalesOpenAt: next }));
+            }}
+          />
+          {showOpeningError ? (
+            <p className="notice notice--error" role="alert" id="ticket-opening-error">
+              {error}
+            </p>
+          ) : null}
+          <p className="field-help" id="ticket-opening-help">
+            The performance appears on the website when you save. Passes wait for the latest opening
+            among their performances. A past opening time starts sales immediately.
+          </p>
+        </>
+      ) : (
+        <p className="field-help">Leave unchecked to start sales as soon as you save.</p>
+      )}
+    </div>
+  );
+}
+
 export function TicketingSection({
   advancePriceDraft,
   busy = false,
@@ -150,6 +215,8 @@ export function TicketingSection({
   readonly tbdInfo: { readonly isTbd: boolean };
 }) {
   const savedEvent = resolveSavedEvent(state, editingId);
+  const error = openingError(event, eventStart, state);
+  const ticketError = sectionErrors.tickets.find((message) => message !== error);
   const ticketSalesEventId = resolveTicketSalesEventId({
     canManageTicketing,
     editingId,
@@ -191,6 +258,7 @@ export function TicketingSection({
                 setEvent((current) => ({
                   ...current,
                   isTicketingEnabled: change.target.checked,
+                  ticketSalesOpenAt: null,
                   publishOnWebsite: change.target.checked || current.publishOnWebsite,
                 }));
               }}
@@ -219,6 +287,13 @@ export function TicketingSection({
               Enabling ticket sales also enables public website visibility. After saving this event,
               the published website schedule updates automatically.
             </p>
+            <TicketOpening
+              event={event}
+              setEvent={setEvent}
+              state={state}
+              error={error}
+              showErrorBadges={showErrorBadges}
+            />
             {tbdInfo.isTbd ? (
               <p className="notice notice--info form-grid__wide" role="status">
                 <strong>TBD venue:</strong> ticket buyers will see “TBD” without a physical address
@@ -282,9 +357,9 @@ export function TicketingSection({
                   "Choose an event start to confirm when day-of pricing begins."}
               </p>
             ) : null}
-            {sectionErrors.tickets.length > 0 && showErrorBadges ? (
+            {ticketError && showErrorBadges ? (
               <p className="notice notice--error form-grid__wide" role="alert">
-                {sectionErrors.tickets[0]}
+                {ticketError}
               </p>
             ) : null}
             <TicketPageShareFieldset

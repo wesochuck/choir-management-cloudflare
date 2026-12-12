@@ -90,7 +90,24 @@ export function PublicTickets({
   readonly embedded?: boolean;
 }) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
-  const [nowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (state.status !== "ready") return;
+    const openings = state.projection.payload.performances
+      .map((event) => (event.ticketSalesOpenAt ? Date.parse(event.ticketSalesOpenAt) : 0))
+      .filter((opening) => opening > nowMs);
+    if (!openings.length) return;
+    const delay = Math.min(...openings) - Date.now();
+    const timer = window.setTimeout(
+      () => {
+        setNowMs(Date.now());
+      },
+      Math.max(0, Math.min(delay, 2_147_483_647)),
+    );
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [nowMs, state]);
   const recovering = recovery !== undefined;
   useEffect(() => {
     const controller = new AbortController();

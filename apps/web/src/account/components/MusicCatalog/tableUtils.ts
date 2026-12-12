@@ -100,6 +100,7 @@ export function eventRequestFrom(event: OrganizationEvent): OrganizationEventReq
     setListApproved: event.setListApproved,
     setListDefaultTransitionSeconds: event.setListDefaultTransitionSeconds,
     startsAt: event.startsAt,
+    ticketSalesOpenAt: event.ticketSalesOpenAt ?? null,
     ticketCapacity: event.ticketCapacity,
     title: event.title,
     type: event.type,

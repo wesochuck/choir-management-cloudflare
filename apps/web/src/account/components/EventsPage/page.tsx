@@ -286,6 +286,7 @@ export function EventsPage({
     setEvent({
       ...eventRequestFrom(candidate),
       isTicketingEnabled: false,
+      ticketSalesOpenAt: null,
       parentPerformanceId: null,
       publicGraphicFileId: null,
       publishOnWebsite: false,

@@ -715,6 +715,27 @@ const populatedUpgrades = [
       expect(legacy()).toEqual(before);
     },
   },
+  {
+    version: 165,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      sql.exec(`INSERT INTO events (id,title,type,starts_at,location,is_ticketing_enabled,created_at,updated_at)
+        VALUES ('concert','Concert','Performance','2026-12-20T03:00:00.000Z','Hall',1,'2026-01-01','2026-01-01')`);
+      const legacy = () =>
+        sql.exec("SELECT title,is_ticketing_enabled FROM events WHERE id='concert'").one();
+      const before = legacy();
+      upgrade();
+      const opening = () =>
+        sql.exec("SELECT ticket_sales_open_at FROM events WHERE id='concert'").one()
+          .ticket_sales_open_at;
+      expect(opening()).toBeNull();
+      sql.exec(
+        "UPDATE events SET ticket_sales_open_at = '2026-12-01T15:00:00.000Z' WHERE id='concert'",
+      );
+      expect(legacy()).toEqual(before);
+      sql.exec("UPDATE events SET title='New title' WHERE id='concert'");
+      expect(opening()).toBe("2026-12-01T15:00:00.000Z");
+    },
+  },
 ];
 
 afterEach(async () => {

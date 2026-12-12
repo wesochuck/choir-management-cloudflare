@@ -65,7 +65,6 @@ describe("Stripe processor fee reconciliation and refund-aware financials", () =
           "POST",
           {
             advancePriceCents: 5_000,
-            callTime: "18:00",
             dayOfPriceCents: 5_000,
             doorsOpenTime: "18:30",
             durationMinutes: 90,
@@ -314,7 +313,6 @@ describe("Stripe processor fee reconciliation and refund-aware financials", () =
           "POST",
           {
             advancePriceCents: 4_000,
-            callTime: "18:00",
             dayOfPriceCents: 4_000,
             doorsOpenTime: "18:30",
             durationMinutes: 60,
@@ -465,7 +463,6 @@ describe("Stripe processor fee reconciliation and refund-aware financials", () =
           "POST",
           {
             advancePriceCents: 4_500,
-            callTime: "18:00",
             dayOfPriceCents: 4_500,
             doorsOpenTime: "18:30",
             durationMinutes: 60,
@@ -813,7 +810,6 @@ describe("Stripe processor fee reconciliation and refund-aware financials", () =
           "POST",
           {
             advancePriceCents: 4_500,
-            callTime: "18:00",
             dayOfPriceCents: 4_500,
             doorsOpenTime: "18:30",
             durationMinutes: 60,

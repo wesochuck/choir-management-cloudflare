@@ -85,6 +85,7 @@ interface PublicEventRow {
   readonly location: string;
   readonly publicDetails: string;
   readonly startsAt: string;
+  readonly ticketSalesOpenAt: string | null;
   readonly ticketCapacity: number | null;
   readonly title: string;
   readonly venueAddress: string;
@@ -242,7 +243,7 @@ export function readPublicCommerceProjectionFromStore(
         e.starts_at AS startsAt, e.location,
         e.advance_price_cents AS advancePriceCents,
         e.day_of_price_cents AS dayOfPriceCents, e.doors_open_time AS doorsOpenTime,
-        e.is_ticketing_enabled AS isTicketingEnabled, e.ticket_capacity AS ticketCapacity,
+        e.is_ticketing_enabled AS isTicketingEnabled, e.ticket_sales_open_at AS ticketSalesOpenAt, e.ticket_capacity AS ticketCapacity,
         e.public_details AS publicDetails, e.public_graphic_file_id AS graphicFileId,
         COALESCE(v.name, '') AS venueName, COALESCE(v.address, '') AS venueAddress
        FROM events e LEFT JOIN venues v ON v.id = e.venue_id
@@ -530,7 +531,7 @@ function beginPublication(
         e.starts_at AS startsAt, e.location,
         e.advance_price_cents AS advancePriceCents,
         e.day_of_price_cents AS dayOfPriceCents, e.doors_open_time AS doorsOpenTime,
-        e.is_ticketing_enabled AS isTicketingEnabled, e.ticket_capacity AS ticketCapacity,
+        e.is_ticketing_enabled AS isTicketingEnabled, e.ticket_sales_open_at AS ticketSalesOpenAt, e.ticket_capacity AS ticketCapacity,
         e.public_details AS publicDetails, e.public_graphic_file_id AS graphicFileId,
         COALESCE(v.name, '') AS venueName, COALESCE(v.address, '') AS venueAddress
        FROM events e LEFT JOIN venues v ON v.id = e.venue_id

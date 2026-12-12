@@ -527,7 +527,6 @@ describe("Organization public website", () => {
           "/api/organization/events",
           "POST",
           {
-            callTime: "18:30",
             details: "Private call notes",
             durationMinutes: 90,
             location: "Downtown",

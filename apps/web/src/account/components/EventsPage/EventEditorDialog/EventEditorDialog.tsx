@@ -27,6 +27,7 @@ import {
   computeSectionErrors,
   countSectionErrors,
   firstFieldIdForSection,
+  openingError,
   firstInvalidFieldId,
   firstInvalidSection,
   getTbdVenueForEvent,
@@ -306,7 +307,10 @@ export function EventEditorDialog({
   }, [activeSection, dialogOpen, event.exemptFromRsvpProcessing, event.type, initialSection]);
 
   function focusInvalidControl(section: EventEditorSection): void {
-    const fieldId = firstInvalidFieldId(section, event);
+    const fieldId =
+      section === "tickets" && openingError(event, eventStart, state)
+        ? "events-page-ticket-opening"
+        : firstInvalidFieldId(section, event, eventStart);
     const target = document.getElementById(fieldId);
     if (target instanceof HTMLElement && typeof target.focus === "function") {
       const prefersReducedMotion =
@@ -464,6 +468,7 @@ export function EventEditorDialog({
           exemptFromDonationsProcessing: false,
           exemptFromRsvpProcessing: false,
           isTicketingEnabled: false,
+          ticketSalesOpenAt: null,
           rsvpDeadlineDate: null,
           rsvpFollowUpLeadHours: null,
           rsvpFollowUpMode: "inherit" as const,
@@ -476,6 +481,7 @@ export function EventEditorDialog({
           exemptFromDonationsProcessing: false,
           exemptFromRsvpProcessing: false,
           isTicketingEnabled: false,
+          ticketSalesOpenAt: null,
           parentPerformanceId: null,
           publicGraphicFileId: null,
           publishOnWebsite: false,

@@ -65,6 +65,16 @@ test("creates an event that survives a reload against the real store", async ({
   await dialog.getByRole("button", { name: /Create or select TBD/ }).click();
   await expect(dialog.getByText(/Venue to be confirmed/)).toBeVisible();
 
+  const callTime = dialog.getByLabel("Call time", { exact: true });
+  await callTime.fill("18:01");
+  await expect(callTime).toHaveAccessibleDescription(
+    "Call time must be at or before the event start time.",
+  );
+  await dialog.getByRole("button", { name: "Next: Public content" }).click();
+  await expect(callTime).toBeFocused();
+  await callTime.fill("18:00");
+  await expect(callTime).toHaveAttribute("aria-invalid", "false");
+
   const createRequest = page.waitForRequest(
     (entry) => entry.method() === "POST" && entry.url().includes("/api/organization/events"),
   );
@@ -83,7 +93,7 @@ test("creates an event that survives a reload against the real store", async ({
   const listed = await page.request.get(`${FULLSTACK_APP_ORIGIN}/api/organization/events`);
   expect(listed.ok()).toBe(true);
   const eventsBody = organizationEventsResponseSchema.parse(await listed.json());
-  expect(eventsBody.events.map((event) => event.title)).toContain(title);
+  expect(eventsBody.events.find((event) => event.title === title)?.callTime).toBe("18:00");
 
   // Reload finishes before the Events page's asynchronous reads. Synchronize
   // with the live auth-status bootstrap (which embeds roster-configuration) and
@@ -146,6 +156,21 @@ test("enabling tickets selects public visibility and persists it in the real sto
     .fill(futureIsoDate({ days: 20 }).slice(0, 10));
   await selectEventEditorSection(dialog, "tickets");
   await dialog.getByLabel("Enable ticket sales", { exact: true }).check();
+  const schedule = dialog.getByLabel("Schedule ticket sales");
+  await expect(schedule).not.toBeChecked();
+  await schedule.check();
+  const opening = dialog.getByLabel(/Sales open \(/);
+  await opening.fill(futureLocalDateTime());
+  await expect(opening).toHaveAccessibleDescription(
+    "Ticket sales must open before the performance starts.",
+  );
+  await schedule.uncheck();
+  await expect(opening).toHaveCount(0);
+  await schedule.check();
+  await expect(opening).toHaveValue("");
+  const openingDate = futureIsoDate({ days: 5 }).slice(0, 10);
+  await opening.fill(`${openingDate}T10:30`);
+  await expect(opening).toHaveAttribute("aria-invalid", "false");
   await selectEventEditorSection(dialog, "public");
   await expect(dialog.getByLabel("Publish on public website", { exact: true })).toBeChecked();
   await expect(dialog.getByLabel("Publish on public website", { exact: true })).toBeDisabled();
@@ -159,18 +184,30 @@ test("enabling tickets selects public visibility and persists it in the real sto
   expect(response.status()).toBe(201);
   const created = organizationEventSchema.parse(await response.json());
   expect(created).toMatchObject({ title, isTicketingEnabled: true, publishOnWebsite: true });
+  expect(created.ticketSalesOpenAt).toBeTruthy();
   const projection = await page.request.get(`${FULLSTACK_APP_ORIGIN}/api/public/projection`);
   expect(projection.status()).toBe(200);
   expect(
     publishedOrganizationProjectionSchema.parse(await projection.json()).payload.performances,
-  ).toEqual(expect.arrayContaining([expect.objectContaining({ id: created.id, title })]));
+  ).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: created.id,
+        title,
+        ticketSalesOpenAt: created.ticketSalesOpenAt,
+      }),
+    ]),
+  );
   await expect(dialog).toBeHidden();
   const listed = await page.request.get(`${FULLSTACK_APP_ORIGIN}/api/organization/events`);
   expect(
     organizationEventsResponseSchema
       .parse(await listed.json())
-      .events.find((event) => event.id === created.id)?.publishOnWebsite,
-  ).toBe(true);
+      .events.find((event) => event.id === created.id),
+  ).toMatchObject({ publishOnWebsite: true, ticketSalesOpenAt: created.ticketSalesOpenAt });
+  await page.goto(`${FULLSTACK_APP_ORIGIN}/tickets/${created.id}`);
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.getByText(/^Sales open /)).toBeVisible();
 });
 
 test("rejects an invalid event payload with a typed validation failure", async ({

@@ -42,7 +42,6 @@ describe("Organization ticket refunds", () => {
           "POST",
           {
             advancePriceCents: 0,
-            callTime: "18:00",
             dayOfPriceCents: 0,
             details: "",
             doorsOpenTime: "18:30",

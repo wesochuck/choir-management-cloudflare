@@ -87,6 +87,7 @@ export function eventRequestFrom(
     setListDefaultTransitionSeconds:
       defaultTransitionSeconds ?? event.setListDefaultTransitionSeconds,
     startsAt: event.startsAt,
+    ticketSalesOpenAt: event.ticketSalesOpenAt ?? null,
     ticketCapacity: event.ticketCapacity,
     title: event.title,
     type: event.type,

@@ -67,7 +67,6 @@ async function setupTestEventAndOptInMember(options: {
         "POST",
         {
           advancePriceCents: 2_000,
-          callTime: "18:00",
           dayOfPriceCents: 2_500,
           details: "Concert details",
           doorsOpenTime: "18:30",

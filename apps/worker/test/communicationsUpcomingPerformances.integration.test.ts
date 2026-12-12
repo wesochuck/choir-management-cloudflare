@@ -125,7 +125,7 @@ async function createPerformance(
     rsvpFollowUpMode: "inherit",
     setList: [],
     setListApproved: false,
-    startsAt: overrides.startsAt,
+    startsAt: `${overrides.startsAt.slice(0, 10)}T23:30:00.000Z`,
     ticketCapacity: null,
     title: overrides.title,
     type: "Performance",

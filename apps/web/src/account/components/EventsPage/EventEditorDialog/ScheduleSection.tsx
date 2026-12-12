@@ -6,7 +6,7 @@ import type { Dispatch, SetStateAction } from "react";
 
 import { optionalInteger } from "../utils";
 import type { EventsState } from "../types";
-import type { SectionErrors } from "../eventSections";
+import { callTimeError, type SectionErrors } from "../eventSections";
 
 function VenueTbdHelper({
   busy,
@@ -73,6 +73,7 @@ function VenueTbdHelper({
 }
 
 function ScheduleTimingFields({
+  invalidCallTime,
   event,
   eventStart,
   setEvent,
@@ -80,6 +81,7 @@ function ScheduleTimingFields({
   showErrorBadges,
   startError,
 }: {
+  readonly invalidCallTime: boolean;
   readonly event: OrganizationEventRequest;
   readonly eventStart: string;
   readonly setEvent: Dispatch<SetStateAction<OrganizationEventRequest>>;
@@ -111,6 +113,9 @@ function ScheduleTimingFields({
       <div className="field">
         <label htmlFor="events-page-call">Call time</label>
         <UnusualTimeInput
+          aria-describedby={invalidCallTime ? "events-page-call-error" : undefined}
+          aria-invalid={invalidCallTime}
+          max={eventStart.slice(11, 16) || undefined}
           id="events-page-call"
           onChange={(change) => {
             setEvent((current) => ({ ...current, callTime: change.target.value }));
@@ -118,6 +123,11 @@ function ScheduleTimingFields({
           type="time"
           value={event.callTime}
         />
+        {invalidCallTime ? (
+          <p className="notice notice--error" id="events-page-call-error" role="alert">
+            {callTimeError}
+          </p>
+        ) : null}
       </div>
       <div className="field">
         <label htmlFor="events-page-doors-open">Doors open time (optional)</label>
@@ -193,7 +203,9 @@ export function ScheduleSection({
   const venueError = sectionErrors.schedule.find(
     (err) => err.toLowerCase().includes("venue") || err.toLowerCase().includes("location"),
   );
-  const otherError = sectionErrors.schedule.find((err) => err !== startError && err !== venueError);
+  const otherError = sectionErrors.schedule.find(
+    (err) => err !== startError && err !== venueError && err !== callTimeError,
+  );
 
   return (
     <TabsContent
@@ -214,6 +226,7 @@ export function ScheduleSection({
         </p>
       </div>
       <ScheduleTimingFields
+        invalidCallTime={sectionErrors.schedule.includes(callTimeError)}
         event={event}
         eventStart={eventStart}
         setEvent={setEvent}

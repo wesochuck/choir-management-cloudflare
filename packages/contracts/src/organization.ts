@@ -77,6 +77,7 @@ export const organizationEventFieldsSchema = z.object({
   setListApproved: z.boolean().default(false),
   setListDefaultTransitionSeconds: z.number().int().min(0).max(3_600).default(0),
   startsAt: z.iso.datetime(),
+  ticketSalesOpenAt: z.iso.datetime().nullable().optional(),
   ticketCapacity: z.number().int().positive().max(100_000).nullable().default(null),
   title: z.string().trim().min(1).max(500),
   type: z.enum(["Performance", "Rehearsal", "Other"]),
@@ -263,6 +264,19 @@ export const organizationEventRequestSchema = organizationEventFieldsSchema.supe
         path: ["venueId"],
       });
     }
+    if (
+      event.ticketSalesOpenAt &&
+      (event.type !== "Performance" ||
+        !event.isTicketingEnabled ||
+        Date.parse(event.ticketSalesOpenAt) >= Date.parse(event.startsAt))
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["ticketSalesOpenAt"],
+        message:
+          "Scheduled ticket sales must open before the performance starts and require ticketing to be enabled.",
+      });
+    }
     validateRehearsalAndPerformanceFields(event, context);
     validateOtherEventFields(event, context);
   },
@@ -380,6 +394,7 @@ export const publicPerformanceSchema = z.object({
   location: z.string().max(2_000),
   publicDetails: z.string().max(100_000),
   startsAt: z.iso.datetime(),
+  ticketSalesOpenAt: z.iso.datetime().nullable().optional(),
   ticketCapacity: z.number().int().positive().nullable(),
   title: z.string().min(1).max(500),
   venueAddress: z.string().max(2_000).default(""),

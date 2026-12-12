@@ -123,6 +123,7 @@ export interface EventRow {
   readonly setListDefaultTransitionSeconds: number;
   readonly setListJson: string;
   readonly startsAt: string;
+  readonly ticketSalesOpenAt: string | null;
   readonly ticketCapacity: number | null;
   readonly title: string;
   readonly type: "Performance" | "Rehearsal" | "Other";

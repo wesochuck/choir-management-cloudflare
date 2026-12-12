@@ -57,7 +57,6 @@ describe("Public checkout rate limiting and abuse protection", () => {
           "POST",
           {
             advancePriceCents: 1_000,
-            callTime: "18:00",
             dayOfPriceCents: 1_500,
             details: "",
             doorsOpenTime: "18:30",
@@ -318,7 +317,6 @@ describe("Public checkout rate limiting and abuse protection", () => {
           "POST",
           {
             advancePriceCents: 2_000,
-            callTime: "18:00",
             dayOfPriceCents: 2_500,
             details: "",
             doorsOpenTime: "18:30",

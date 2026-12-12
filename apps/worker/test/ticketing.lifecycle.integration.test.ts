@@ -68,7 +68,6 @@ describe("Organization ticketing lifecycle", () => {
           "POST",
           {
             advancePriceCents: 2_000,
-            callTime: "18:00",
             dayOfPriceCents: 2_500,
             details: "Private backstage details",
             doorsOpenTime: "18:30",

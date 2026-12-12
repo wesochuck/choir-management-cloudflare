@@ -236,7 +236,6 @@ describe("Organization invitations", () => {
 
     const perfRes = await call("/api/organization/events", adminCookie, "POST", {
       advancePriceCents: 2_000,
-      callTime: "18:00",
       dayOfPriceCents: 2_500,
       details: "Concert details",
       doorsOpenTime: "18:30",
@@ -260,7 +259,6 @@ describe("Organization invitations", () => {
     const performance = organizationEventSchema.parse(await perfRes.json());
 
     const rehearsalRes = await call("/api/organization/events", adminCookie, "POST", {
-      callTime: "18:00",
       details: "Private rehearsal",
       durationMinutes: 90,
       isTicketingEnabled: false,

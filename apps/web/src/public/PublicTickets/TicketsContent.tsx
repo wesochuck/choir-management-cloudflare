@@ -26,6 +26,47 @@ function TicketOrderPage({ projection }: { projection: PublishedOrganizationProj
   return <TicketReceipt projection={projection} token={search.get("token") ?? ""} />;
 }
 
+function scheduledSales(projection: PublishedOrganizationProjection, nowMs: number) {
+  const { performances, timezone } = projection.payload;
+  const openings = new Map(
+    performances.map((event) => [
+      event.id,
+      event.ticketSalesOpenAt ? Date.parse(event.ticketSalesOpenAt) : 0,
+    ]),
+  );
+  return (ids: readonly string[], closesAt: string, title?: string) => {
+    const opens = Math.max(...ids.map((id) => openings.get(id) ?? 0));
+    if (opens <= nowMs) return null;
+    if (opens >= Date.parse(closesAt)) return <p>Sales are unavailable.</p>;
+    const formatted = new Intl.DateTimeFormat(undefined, {
+      timeZone: timezone,
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZoneName: "short",
+    }).format(opens);
+    const notice = (
+      <p role="status">
+        Sales open <time dateTime={new Date(opens).toISOString()}>{formatted}</time>.
+      </p>
+    );
+    return title ? (
+      <section className="public-section">
+        <h1>{title}</h1>
+        {notice}
+      </section>
+    ) : (
+      notice
+    );
+  };
+}
+
+function ticketPathId(pathname: string, pattern: RegExp) {
+  return pattern.exec(pathname)?.[1];
+}
+
 export function TicketsContent({
   recovery,
   feeSettings,
@@ -40,35 +81,40 @@ export function TicketsContent({
   readonly nowMs: number;
 }) {
   if (pathname === "/tickets/order/success") return <TicketOrderPage projection={projection} />;
-  const bundleId = /^\/tickets\/bundles\/([a-z0-9-]+)$/i.exec(pathname)?.[1];
+  const scheduled = scheduledSales(projection, nowMs);
+  const bundleId = ticketPathId(pathname, /^\/tickets\/bundles\/([a-z0-9-]+)$/i);
   if (bundleId) {
     const bundle = projection.payload.ticketBundles.find(
       (candidate) => candidate.id === bundleId || candidate.ticketSlug === bundleId,
     );
     return bundle && new Date(bundle.saleEndAt).getTime() > nowMs ? (
-      <TicketBundlePurchaseForm
-        recovery={recovery}
-        bundle={bundle}
-        feeSettings={feeSettings}
-        projection={projection}
-      />
+      (scheduled(bundle.eventIds, bundle.saleEndAt, bundle.title) ?? (
+        <TicketBundlePurchaseForm
+          recovery={recovery}
+          bundle={bundle}
+          feeSettings={feeSettings}
+          projection={projection}
+        />
+      ))
     ) : (
       <p className="notice notice--error">This ticket bundle is no longer available.</p>
     );
   }
-  const eventId = /^\/tickets\/([a-z0-9-]+)$/i.exec(pathname)?.[1];
+  const eventId = ticketPathId(pathname, /^\/tickets\/([a-z0-9-]+)$/i);
   if (eventId) {
     const event = projection.payload.performances.find(
       (candidate) => candidate.id === eventId || candidate.ticketSlug === eventId,
     );
     return event?.isTicketingEnabled && new Date(event.startsAt).getTime() > nowMs ? (
-      <TicketPurchaseForm
-        recovery={recovery}
-        event={event}
-        feeSettings={feeSettings}
-        nowMs={nowMs}
-        projection={projection}
-      />
+      (scheduled([event.id], event.startsAt, event.title) ?? (
+        <TicketPurchaseForm
+          recovery={recovery}
+          event={event}
+          feeSettings={feeSettings}
+          nowMs={nowMs}
+          projection={projection}
+        />
+      ))
     ) : (
       <p className="notice notice--error">Ticket sales are closed for this performance.</p>
     );
@@ -114,12 +160,14 @@ export function TicketsContent({
                 </div>
                 <div className="public-performance-card__purchase mt-auto pt-lg">
                   <p>{money(bundle.priceCents)} per pass</p>
-                  <a
-                    className="button button--primary ticket-card__link"
-                    href={ticketSalesPath(bundle, "bundle")}
-                  >
-                    Buy pass
-                  </a>
+                  {scheduled(bundle.eventIds, bundle.saleEndAt) ?? (
+                    <a
+                      className="button button--primary ticket-card__link"
+                      href={ticketSalesPath(bundle, "bundle")}
+                    >
+                      Buy pass
+                    </a>
+                  )}
                 </div>
               </div>
             </article>
@@ -176,12 +224,14 @@ export function TicketsContent({
                   </div>
                   <div className="public-performance-card__purchase mt-auto pt-lg">
                     <p>From {money(priceCents)}</p>
-                    <a
-                      className="button button--primary ticket-card__link"
-                      href={ticketSalesPath(event)}
-                    >
-                      Buy tickets
-                    </a>
+                    {scheduled([event.id], event.startsAt) ?? (
+                      <a
+                        className="button button--primary ticket-card__link"
+                        href={ticketSalesPath(event)}
+                      >
+                        Buy tickets
+                      </a>
+                    )}
                   </div>
                 </div>
               </article>

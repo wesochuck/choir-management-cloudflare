@@ -146,6 +146,8 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
         heading: "Scheduling Performances, Rehearsals & Venues",
         body: [
           "Create reusable Venues first, then schedule Performances and linked Rehearsals. Standard Performances require an explicit [[RSVP Deadline]] evaluated in your Organization Timezone.",
+          "To sell tickets, open the Performance in **Events → Ticket sales** and select **Enable ticket sales**. By default, sales start when you save. To open later, check **Schedule ticket sales**, enter **Sales open** in the displayed Organization timezone before the performance starts, then save. The public performance and ticket link are visible right away. Buyers see the opening time until checkout opens automatically. Passes containing multiple performances wait for the latest opening.",
+          "To open immediately, clear **Schedule ticket sales** and save. To stop sales and clear the schedule, turn off **Enable ticket sales** and save. This leaves the performance visible on the website.",
           "For optional Performances, open **Basics → Processing exemptions** in the event editor to independently enable **Exempt from RSVP processing** (removes the RSVP deadline requirement, skips automated pending-RSVP follow-ups and Pending-to-No expiration, and prevents misses from affecting member status automation while still letting {performers} optionally RSVP until start) or **Exempt from donations processing** (skips automated pre-performance donor list reminders).",
         ],
         actionLinks: [

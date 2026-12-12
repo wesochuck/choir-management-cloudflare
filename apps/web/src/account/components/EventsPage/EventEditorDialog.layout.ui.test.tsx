@@ -3,6 +3,7 @@ import type {
   OrganizationEventRequest,
   OrganizationVenue,
 } from "@choir/contracts";
+import { futureDateString } from "@choir/testkit";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { SetStateAction } from "react";
@@ -1063,6 +1064,51 @@ describe("EventEditorDialog public graphic upload and preview", () => {
 });
 
 describe("EventEditorDialog start date/time keyboard access and validation (#174)", () => {
+  it("blocks late calls and clears the error when the start moves to call time", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const day = futureDateString();
+    const editor = (start: string) => (
+      <EventEditorDialog
+        busy={false}
+        dialogOpen={true}
+        editingId="saved-rehearsal"
+        error={null}
+        event={{
+          ...emptyEvent,
+          title: "Rehearsal",
+          type: "Rehearsal",
+          venueId: venueHall.id,
+          callTime: "20:00",
+        }}
+        eventStart={`${day}T${start}`}
+        graphicFile={null}
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+        setEvent={vi.fn()}
+        setEventStart={vi.fn()}
+        setGraphicFile={vi.fn()}
+        state={stateWithVenues([venueHall])}
+      />
+    );
+    const view = render(editor("20:30"));
+    await switchToSection(/Schedule & venue/);
+    const call = screen.getByLabelText("Call time");
+    expect(call).toHaveAttribute("aria-invalid", "false");
+    view.rerender(editor("18:46"));
+    expect(call).toHaveAttribute("max", "18:46");
+    expect(call).toHaveAccessibleDescription(
+      "Call time must be at or before the event start time.",
+    );
+    await user.click(screen.getByRole("button", { name: "Save event" }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    await waitFor(() => expect(call).toHaveFocus());
+    view.rerender(editor("20:00"));
+    expect(call).toHaveAttribute("aria-invalid", "false");
+    await user.click(screen.getByRole("button", { name: "Save event" }));
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
+
   it("shows actionable validation alert and aria-invalid on empty start date & time", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();

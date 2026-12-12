@@ -301,7 +301,7 @@ export function readTicketEvent(
         is_canceled AS isCanceled,
         publish_on_website AS publishOnWebsite, is_ticketing_enabled AS isTicketingEnabled,
         advance_price_cents AS advancePriceCents, day_of_price_cents AS dayOfPriceCents,
-        ticket_capacity AS ticketCapacity
+        ticket_sales_open_at AS ticketSalesOpenAt, ticket_capacity AS ticketCapacity
        FROM events WHERE id = ? LIMIT 1`,
       eventId,
     )
@@ -314,7 +314,11 @@ export function ticketEventIsOpen(
   now: Date,
 ): event is TicketEventRow {
   const saleEnd = readTicketEventSaleEnd(event);
-  return saleEnd !== null && saleEnd > now.getTime();
+  return (
+    saleEnd !== null &&
+    saleEnd > now.getTime() &&
+    (!event?.ticketSalesOpenAt || Date.parse(event.ticketSalesOpenAt) <= now.getTime())
+  );
 }
 
 export function readTicketEventSaleEnd(

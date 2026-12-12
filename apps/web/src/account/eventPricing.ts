@@ -11,5 +11,5 @@ export function dayOfPriceStartLabel(localStart: string, timezone: string): stri
     timeZone: timezone,
   }).format(new Date(midnight));
   const tzLabel = formatTimezoneName(timezone, midnight);
-  return `Advance pricing applies before ${formatted}; day-of pricing starts then (${tzLabel}). Ticket sales open as soon as this performance is published.`;
+  return `Advance pricing applies before ${formatted}; day-of pricing starts then (${tzLabel}).`;
 }

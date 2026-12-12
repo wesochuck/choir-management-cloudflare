@@ -1,5 +1,5 @@
 import type { OrganizationEventRequest, OrganizationVenue } from "@choir/contracts";
-import { zonedLocalDateTimeToUtc } from "@choir/domain";
+import { callTimeAfterStart, zonedLocalDateTimeToUtc } from "@choir/domain";
 import type { EventsState } from "./types";
 
 export type EventEditorSection =
@@ -115,12 +115,16 @@ function parentErrors(event: OrganizationEventRequest, state: EventsState): stri
   return [];
 }
 
+export const callTimeError = "Call time must be at or before the event start time.";
+
 function scheduleErrors(
   event: OrganizationEventRequest,
   eventStart: string,
   state: EventsState,
 ): string[] {
-  return [...startErrors(eventStart, state), ...venueErrors(event, state)];
+  const errors = startErrors(eventStart, state);
+  if (!errors.length && callTimeAfterStart(event.callTime, eventStart)) errors.push(callTimeError);
+  return [...errors, ...venueErrors(event, state)];
 }
 
 function rsvpPerformanceErrors(event: OrganizationEventRequest): string[] {
@@ -191,16 +195,40 @@ function rsvpOtherErrors(event: OrganizationEventRequest): string[] {
   return errors;
 }
 
-function ticketsErrors(event: OrganizationEventRequest): string[] {
+export function openingError(
+  event: OrganizationEventRequest,
+  eventStart: string,
+  state: EventsState,
+): string | null {
+  if (!event.isTicketingEnabled || event.ticketSalesOpenAt == null) return null;
+  if (!event.ticketSalesOpenAt.endsWith("Z"))
+    return "Enter a valid ticket sales opening date and time.";
+  const start = state.status === "ready" && zonedLocalDateTimeToUtc(eventStart, state.timezone);
+  return start && Date.parse(event.ticketSalesOpenAt) >= Date.parse(start)
+    ? "Ticket sales must open before the performance starts."
+    : null;
+}
+
+function validateCapacity(event: OrganizationEventRequest, errors: string[]): void {
+  if (event.ticketCapacity !== null) {
+    if (!Number.isInteger(event.ticketCapacity) || event.ticketCapacity < 1) {
+      errors.push("Ticket capacity must be a whole number of at least 1.");
+    } else if (event.ticketCapacity > 100_000) {
+      errors.push("Ticket capacity must be 100,000 or fewer.");
+    }
+  }
+}
+
+function ticketsErrors(
+  event: OrganizationEventRequest,
+  eventStart: string,
+  state: EventsState,
+): string[] {
   const errors: string[] = [];
   if (event.type === "Performance" && event.isTicketingEnabled) {
-    if (event.ticketCapacity !== null) {
-      if (!Number.isInteger(event.ticketCapacity) || event.ticketCapacity < 1) {
-        errors.push("Ticket capacity must be a whole number of at least 1.");
-      } else if (event.ticketCapacity > 100_000) {
-        errors.push("Ticket capacity must be 100,000 or fewer.");
-      }
-    }
+    const error = openingError(event, eventStart, state);
+    if (error) errors.push(error);
+    validateCapacity(event, errors);
     if (
       !Number.isInteger(event.advancePriceCents) ||
       event.advancePriceCents < 0 ||
@@ -248,7 +276,7 @@ export function computeSectionErrors(options: {
           ? rsvpOtherErrors(event)
           : rsvpRehearsalErrors(event),
     schedule: scheduleErrors(event, eventStart, state),
-    tickets: ticketsErrors(event),
+    tickets: ticketsErrors(event, eventStart, state),
     promotion: [],
   };
 }
@@ -298,6 +326,7 @@ export function firstInvalidSection(
 export function firstInvalidFieldId(
   section: EventEditorSection,
   event: OrganizationEventRequest,
+  eventStart = "",
 ): string {
   switch (section) {
     case "basics":
@@ -307,7 +336,7 @@ export function firstInvalidFieldId(
       }
       return "events-page-type";
     case "schedule":
-      return firstInvalidScheduleFieldId(event);
+      return firstInvalidScheduleFieldId(event, eventStart);
     case "rsvp":
       return firstInvalidRsvpFieldId(event);
     case "tickets":
@@ -320,10 +349,11 @@ export function firstInvalidFieldId(
   }
 }
 
-function firstInvalidScheduleFieldId(event: OrganizationEventRequest): string {
+function firstInvalidScheduleFieldId(event: OrganizationEventRequest, eventStart: string): string {
   // Venue takes precedence when both start and venue are invalid,
   // matching the mockup's missing-venue emphasis.
-  return event.venueId === null || event.venueId === "" ? "events-page-venue" : "events-page-start";
+  if (!event.venueId) return "events-page-venue";
+  return callTimeAfterStart(event.callTime, eventStart) ? "events-page-call" : "events-page-start";
 }
 
 function firstInvalidRsvpFieldId(event: OrganizationEventRequest): string {

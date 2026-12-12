@@ -163,6 +163,7 @@ export interface TicketEventRow {
   readonly isTicketingEnabled: number;
   readonly publishOnWebsite: number;
   readonly startsAt: string;
+  readonly ticketSalesOpenAt: string | null;
   readonly ticketCapacity: number | null;
   readonly title: string;
   readonly type: string;

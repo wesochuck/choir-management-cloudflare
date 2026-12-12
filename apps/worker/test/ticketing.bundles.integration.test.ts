@@ -8,6 +8,7 @@ import {
   ticketCheckoutResponseSchema,
   ticketScanResponseSchema,
 } from "@choir/contracts";
+import { futureIsoDate } from "@choir/testkit";
 import { exports } from "cloudflare:workers";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -84,13 +85,19 @@ describe("Organization ticket bundles", () => {
         )
       ).json(),
     );
+    const ticketSalesOpenAt = futureIsoDate({ days: 1 });
     const secondEvent = organizationEventSchema.parse(
       await (
         await jsonWrite(
           "alpha.localhost",
           "/api/organization/events",
           "POST",
-          { ...eventBody, startsAt: "2027-12-01T23:00:00.000Z", title: "Winter Concert" },
+          {
+            ...eventBody,
+            ticketSalesOpenAt,
+            startsAt: "2027-12-01T23:00:00.000Z",
+            title: "Winter Concert",
+          },
           cookie,
         )
       ).json(),
@@ -140,6 +147,53 @@ describe("Organization ticket bundles", () => {
       expect.objectContaining({ eventIds: [firstEvent.id, secondEvent.id], id: bundle.id }),
     ]);
 
+    expect(
+      projection.payload.performances.find((event) => event.id === secondEvent.id)
+        ?.ticketSalesOpenAt,
+    ).toBe(ticketSalesOpenAt);
+    const update = (fields: { ticketSalesOpenAt?: string | null }) =>
+      jsonWrite(
+        "alpha.localhost",
+        `/api/organization/events/${secondEvent.id}`,
+        "PUT",
+        {
+          ...eventBody,
+          startsAt: secondEvent.startsAt,
+          title: secondEvent.title,
+          ...fields,
+        },
+        cookie,
+      );
+    expect(organizationEventSchema.parse(await (await update({})).json()).ticketSalesOpenAt).toBe(
+      ticketSalesOpenAt,
+    );
+    for (const item of [{ eventId: secondEvent.id }, { bundleId: bundle.id }]) {
+      const quote = await jsonWrite("tickets.example.test", "/api/public/tickets/quote", "POST", {
+        ...item,
+        quantity: 1,
+      });
+      expect(quote.status).toBe(409);
+      expect(await quote.json()).toMatchObject({ code: "ticket_sales_closed" });
+      const early = await jsonWrite(
+        "tickets.example.test",
+        "/api/public/tickets/checkout",
+        "POST",
+        {
+          ...item,
+          quantity: 1,
+          buyerName: "Season Buyer",
+          buyerEmail: "season@example.test",
+          checkoutRequestId: crypto.randomUUID(),
+          marketingOptIn: false,
+        },
+      );
+      expect(early.status).toBe(409);
+      expect(await early.json()).toMatchObject({ code: "ticket_sales_closed" });
+    }
+    expect(
+      organizationEventSchema.parse(await (await update({ ticketSalesOpenAt: null })).json())
+        .ticketSalesOpenAt,
+    ).toBeNull();
     const checkout = ticketCheckoutResponseSchema.parse(
       await (
         await jsonWrite("tickets.example.test", "/api/public/tickets/checkout", "POST", {
@@ -262,7 +316,6 @@ describe("Organization ticket bundles", () => {
     );
     const eventBody = {
       advancePriceCents: 2_000,
-      callTime: "18:00",
       dayOfPriceCents: 2_500,
       details: "",
       doorsOpenTime: "18:30",

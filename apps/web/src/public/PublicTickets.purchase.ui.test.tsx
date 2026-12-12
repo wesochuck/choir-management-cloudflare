@@ -28,6 +28,41 @@ vi.mock("../api", async (importOriginal) => {
   };
 });
 
+describe("scheduled ticket openings", () => {
+  it.each([
+    "/tickets",
+    "/tickets/11111111-1111-4111-8111-111111111111",
+    "/tickets/bundles/22222222-2222-4222-8222-222222222222",
+  ])("opens %s at the scheduled instant", (pathname) => {
+    const base = checkoutProjection(1500, 3000);
+    const opening = Date.parse(base.generatedAt);
+    const projection = {
+      ...base,
+      payload: {
+        ...base.payload,
+        performances: base.payload.performances.map((event) => ({
+          ...event,
+          ticketSalesOpenAt: base.generatedAt,
+        })),
+      },
+    };
+    const props = { feeSettings, pathname, projection };
+    const view = render(<TicketsContent {...props} nowMs={opening - 1} />);
+    expect(screen.getAllByText(/^Sales open/)[0]).toHaveTextContent(/September 19.*8:00 PM/);
+    expect(screen.queryByRole("link", { name: /Buy tickets|Buy pass/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Name on order")).not.toBeInTheDocument();
+    view.rerender(<TicketsContent {...props} nowMs={opening} />);
+    expect(screen.queryByText(/^Sales open/)).not.toBeInTheDocument();
+    if (pathname === "/tickets") {
+      expect(screen.getByRole("link", { name: "Buy tickets" })).toBeVisible();
+      expect(screen.getByRole("link", { name: "Buy pass" })).toBeVisible();
+    } else
+      expect(
+        screen.getByText(/Doors open|Checkout test (concert|bundle)/, { selector: "h1,h2" }),
+      ).toBeVisible();
+  });
+});
+
 describe("optional doors-open information", () => {
   describe.each([
     "/tickets",

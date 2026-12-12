@@ -27,6 +27,7 @@ const FIELD_SECTIONS = {
   advancePriceCents: "tickets",
   dayOfPriceCents: "tickets",
   isTicketingEnabled: "tickets",
+  ticketSalesOpenAt: "tickets",
   ticketCapacity: "tickets",
   publicDetails: "public",
   publicGraphicFileId: "public",

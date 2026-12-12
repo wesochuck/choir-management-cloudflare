@@ -23,6 +23,32 @@ describe("organization event contracts", () => {
     venueId,
   };
 
+  it("accepts immediate sales and requires a scheduled opening before a ticketed performance", () => {
+    const event = { ...baseValidEvent, isTicketingEnabled: true };
+    const opening = new Date(Date.parse(event.startsAt) - 60000).toISOString();
+    expect(organizationEventRequestSchema.parse(event).ticketSalesOpenAt).toBeUndefined();
+    expect(
+      organizationEventRequestSchema.parse({ ...event, ticketSalesOpenAt: null }).ticketSalesOpenAt,
+    ).toBeNull();
+    expect(
+      organizationEventRequestSchema.parse({ ...event, ticketSalesOpenAt: opening })
+        .ticketSalesOpenAt,
+    ).toBe(opening);
+    for (const ticketSalesOpenAt of [
+      "invalid",
+      event.startsAt,
+      new Date(Date.parse(event.startsAt) + 60000).toISOString(),
+    ]) {
+      expect(
+        organizationEventRequestSchema.safeParse({ ...event, ticketSalesOpenAt }).success,
+      ).toBe(false);
+    }
+    expect(
+      organizationEventRequestSchema.safeParse({ ...baseValidEvent, ticketSalesOpenAt: opening })
+        .success,
+    ).toBe(false);
+  });
+
   it("defaults setListDefaultTransitionSeconds to 0 when omitted", () => {
     const parsedFields = organizationEventFieldsSchema.parse(baseValidEvent);
     expect(parsedFields.setListDefaultTransitionSeconds).toBe(0);

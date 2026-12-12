@@ -158,6 +158,23 @@ test("member help omits unavailable related guides and offers the center on unma
   ).toHaveCount(0);
 });
 
+test("finds scheduled sales from Events help", async ({ page }) => {
+  await installOrganizationApi(page, { role: "administrator", strict: false });
+  await page.goto("/admin/events");
+  await openHelpFromHeader(page);
+  const drawer = page.locator(".sheet--help");
+  await expect(drawer.getByText(/To open later, check/)).toBeVisible();
+  await drawer.getByLabel("Search help guides").fill("schedule ticket sales");
+  await drawer
+    .getByRole("button", { name: /Events, RSVP Deadlines & Attendance Reconciliation/ })
+    .click();
+  await drawer
+    .locator("#scheduling-events")
+    .getByRole("link", { name: "Manage Events", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/admin\/events$/);
+});
+
 test("searches for the Help Center and gift workflow in the command palette", async ({ page }) => {
   await installOrganizationApi(page, { role: "administrator", strict: false });
   await page.route("**/api/organization/search?**", (route) =>

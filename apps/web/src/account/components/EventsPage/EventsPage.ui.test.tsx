@@ -52,7 +52,7 @@ const venue: OrganizationVenue = {
 };
 
 const performanceEvent: OrganizationEvent = organizationEventSchema.parse({
-  callTime: "18:30",
+  callTime: "09:30",
   createdAt: "2026-01-01T00:00:00.000Z",
   details: "Holiday Parade performance",
   id: perfId,
@@ -85,7 +85,7 @@ const otherEvent: OrganizationEvent = organizationEventSchema.parse({
 });
 
 const rehearsalEvent: OrganizationEvent = organizationEventSchema.parse({
-  callTime: "18:45",
+  callTime: "17:45",
   createdAt: "2026-01-01T00:00:00.000Z",
   details: "Weekly rehearsal",
   id: rehearsalId,

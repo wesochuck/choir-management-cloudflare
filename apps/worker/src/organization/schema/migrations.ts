@@ -2814,6 +2814,10 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
       "CREATE INDEX dues_report_paid ON dues(paid_at DESC, id DESC) WHERE status IN ('paid', 'refunded')",
     ],
   },
+  {
+    version: 165,
+    statements: ["ALTER TABLE events ADD COLUMN ticket_sales_open_at TEXT"],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

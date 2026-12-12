@@ -1,5 +1,10 @@
 import { ensureTicketSlug, readTicketSlug } from "../ticketSlugs";
-import { eventWebsiteVisibility, isValidTimeZone } from "@choir/domain";
+import {
+  callTimeAfterStart,
+  eventWebsiteVisibility,
+  isValidTimeZone,
+  utcToZonedLocalDateTime,
+} from "@choir/domain";
 
 import { decorateEventWithRsvpDeadline } from "../statusAutomationStore";
 import { type EventOperation, type ManagementRequest, type VenueOperation } from "./contracts";
@@ -126,11 +131,11 @@ function insertEventRow(
        publish_on_website, rsvp_follow_up_lead_hours, rsvp_follow_up_mode,
        rsvp_deadline_date, exempt_from_donations_processing, exempt_from_rsvp_processing,
        advance_price_cents, day_of_price_cents, doors_open_time,
-       is_ticketing_enabled, ticket_capacity, set_list_json, set_list_approved,
+       is_ticketing_enabled, ticket_sales_open_at, ticket_capacity, set_list_json, set_list_approved,
        set_list_default_transition_seconds,
        other_event_rsvp_mode, other_event_staffing_goal, other_event_audience_json,
        is_archived, is_canceled, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)`,
     event.id,
     event.title,
     event.type,
@@ -153,6 +158,7 @@ function insertEventRow(
     event.dayOfPriceCents,
     event.doorsOpenTime,
     event.isTicketingEnabled ? 1 : 0,
+    event.ticketSalesOpenAt ?? null,
     event.ticketCapacity,
     JSON.stringify(event.setList),
     event.setListApproved ? 1 : 0,
@@ -194,7 +200,7 @@ function updateEventRow(
        rsvp_deadline_date = ?, exempt_from_donations_processing = ?,
        exempt_from_rsvp_processing = ?,
        advance_price_cents = ?, day_of_price_cents = ?, doors_open_time = ?,
-       is_ticketing_enabled = ?, ticket_capacity = ?, set_list_json = ?,
+       is_ticketing_enabled = ?, ticket_sales_open_at = ?, ticket_capacity = ?, set_list_json = ?,
        set_list_approved = ?, set_list_default_transition_seconds = ?,
        other_event_rsvp_mode = ?, other_event_staffing_goal = ?, other_event_audience_json = ?,
        updated_at = ?
@@ -220,6 +226,7 @@ function updateEventRow(
     event.dayOfPriceCents,
     event.doorsOpenTime,
     event.isTicketingEnabled ? 1 : 0,
+    event.ticketSalesOpenAt ?? null,
     event.ticketCapacity,
     JSON.stringify(event.setList),
     event.setListApproved ? 1 : 0,
@@ -232,16 +239,52 @@ function updateEventRow(
   );
 }
 
+function eventForWrite(storage: DurableObjectStorage, operation: EventOperation) {
+  const event = { ...operation.event, publishOnWebsite: eventWebsiteVisibility(operation.event) };
+  // Older clients omit the opening when updating unrelated fields. Only explicit null clears it.
+  if (
+    operation.action === "update_event" &&
+    event.isTicketingEnabled &&
+    event.ticketSalesOpenAt === undefined
+  ) {
+    event.ticketSalesOpenAt =
+      storage.sql
+        .exec<{ opening: string | null }>(
+          "SELECT ticket_sales_open_at AS opening FROM events WHERE id = ?",
+          event.id,
+        )
+        .toArray()[0]?.opening ?? null;
+  }
+  return event;
+}
+
 export function writeEvent(
   storage: DurableObjectStorage,
   operation: EventOperation,
   occurredAt: string,
 ): Response {
-  const event = { ...operation.event, publishOnWebsite: eventWebsiteVisibility(operation.event) };
+  const event = eventForWrite(storage, operation);
+  if (
+    event.ticketSalesOpenAt &&
+    Date.parse(event.ticketSalesOpenAt) >= Date.parse(event.startsAt)
+  ) {
+    return Response.json({ code: "invalid_ticket_opening" }, { status: 400 });
+  }
   const referenceError = eventReferenceError(storage, event);
   if (referenceError) return referenceError;
   if (operation.action === "update_event" && !recordExists(storage, "events", event.id)) {
     return Response.json({ code: "event_not_found" }, { status: 404 });
+  }
+  const timezone = storage.sql
+    .exec<{ readonly [column: string]: SqlStorageValue; readonly timezone: string }>(
+      "SELECT timezone FROM organization_metadata LIMIT 1",
+    )
+    .one().timezone;
+  if (
+    event.callTime &&
+    callTimeAfterStart(event.callTime, utcToZonedLocalDateTime(event.startsAt, timezone) ?? "")
+  ) {
+    return Response.json({ code: "call_time_after_start" }, { status: 400 });
   }
   storage.transactionSync(() => {
     if (event.type === "Performance")
@@ -261,6 +304,7 @@ export function writeEvent(
         exemptFromDonationsProcessing: event.exemptFromDonationsProcessing,
         exemptFromRsvpProcessing: event.exemptFromRsvpProcessing,
         isTicketingEnabled: event.isTicketingEnabled,
+        ticketSalesOpenAt: event.ticketSalesOpenAt ?? null,
         publishOnWebsite: event.publishOnWebsite,
         rsvpDeadlineDate: event.rsvpDeadlineDate,
         rsvpFollowUpLeadHours: event.rsvpFollowUpLeadHours,
@@ -290,11 +334,6 @@ export function writeEvent(
             event.id,
           )
           .one().isCanceled;
-  const timezone = storage.sql
-    .exec<{ readonly [column: string]: SqlStorageValue; readonly timezone: string }>(
-      "SELECT timezone FROM organization_metadata LIMIT 1",
-    )
-    .one().timezone;
   return Response.json({
     ...event,
     ticketSlug: readTicketSlug(storage.sql, "performance", event.id),

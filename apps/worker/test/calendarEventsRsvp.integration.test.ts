@@ -12,8 +12,10 @@ import {
   organizationVenuesResponseSchema,
   setupStatusSchema,
 } from "@choir/contracts";
+import { zonedLocalDateTimeToUtc } from "@choir/domain";
 import { env, exports } from "cloudflare:workers";
 import {
+  futureDateString,
   organizationRequest,
   readEmailOneTimeCode,
   signInWithOtp,
@@ -129,7 +131,21 @@ describe("Calendar events and RSVP integration", () => {
       }),
     );
     expect(deleteDisposable.status).toBe(200);
-    const startsAt = new Date(Date.now() + 10 * 24 * 60 * 60 * 1_000).toISOString();
+    const startsAt = zonedLocalDateTimeToUtc(
+      `${futureDateString({ days: 10 })}T18:46`,
+      "America/New_York",
+    );
+    if (!startsAt) throw new Error("Invalid fixture start");
+    const lateCall = {
+      callTime: "18:47",
+      startsAt,
+      title: "Late call",
+      type: "Rehearsal",
+      venueId: venue.id,
+    };
+    const rejected = await post("alpha.localhost", "/api/organization/events", cookie, lateCall);
+    expect(rejected.status).toBe(400);
+    expect(await rejected.json()).toMatchObject({ code: "call_time_after_start" });
     const performance = organizationEventSchema.parse(
       await (
         await post("alpha.localhost", "/api/organization/events", cookie, {
@@ -180,10 +196,23 @@ describe("Calendar events and RSVP integration", () => {
       }),
     );
     expect(linkedVenueDelete.status).toBe(409);
+    const rejectedUpdate = await exports.default.fetch(
+      api("alpha.localhost", `/api/organization/events/${performance.id}`, cookie, {
+        body: JSON.stringify({
+          ...lateCall,
+          type: performance.type,
+          rsvpDeadlineDate: performance.rsvpDeadlineDate,
+        }),
+        headers: { "content-type": "application/json" },
+        method: "PUT",
+      }),
+    );
+    expect(rejectedUpdate.status).toBe(400);
+    expect(await rejectedUpdate.json()).toMatchObject({ code: "call_time_after_start" });
     const updatedPerformanceResponse = await exports.default.fetch(
       api("alpha.localhost", `/api/organization/events/${performance.id}`, cookie, {
         body: JSON.stringify({
-          callTime: performance.callTime,
+          callTime: "18:46",
           details: performance.details,
           durationMinutes: performance.durationMinutes,
           location: performance.location,

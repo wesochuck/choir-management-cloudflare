@@ -1,5 +1,5 @@
 import { futureIsoDate } from "@choir/testkit";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { describe, expect, it, vi } from "vitest";
 import type { PublishedOrganizationProjection } from "@choir/contracts";
@@ -69,6 +69,37 @@ describe("PublicTickets shell layout", () => {
     },
     version: 1,
   };
+
+  it("opens sales for a waiting buyer without a page reload", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      vi.setSystemTime(new Date(sampleProjection.generatedAt));
+      const scheduled = {
+        ...sampleProjection,
+        payload: {
+          ...sampleProjection.payload,
+          performances: sampleProjection.payload.performances.map((event) => ({
+            ...event,
+            ticketSalesOpenAt: futureIsoDate({ days: 1 }),
+          })),
+        },
+      };
+      vi.mocked(getPublishedOrganizationProjection).mockResolvedValueOnce(scheduled);
+      vi.mocked(getPublicCommerceProjection).mockResolvedValueOnce(scheduled);
+      vi.mocked(getPublicTransactionFeeSettings).mockResolvedValueOnce(feeSettings);
+      await act(async () => {
+        render(<PublicTickets pathname="/tickets" />);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByText(/^Sales open/)).toBeVisible();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(86_400_000);
+      });
+      expect(screen.getByRole("link", { name: "Buy tickets" })).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("renders standalone transaction layout by default with no general site navigation on /tickets", async () => {
     vi.mocked(getPublishedOrganizationProjection).mockResolvedValue(sampleProjection);

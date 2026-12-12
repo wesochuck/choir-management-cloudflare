@@ -193,7 +193,11 @@ function resolveCheckoutItem(
       bundle.saleEndAt,
       includedEvents.map(readTicketEventSaleEnd),
     );
-    if (saleEnd === null || saleEnd <= now.getTime()) {
+    if (
+      saleEnd === null ||
+      saleEnd <= now.getTime() ||
+      includedEvents.some((event) => !ticketEventIsOpen(event, now))
+    ) {
       return Response.json({ code: "ticket_sales_closed" }, { status: 409 });
     }
     events = includedEvents.filter((event) => event !== undefined);
