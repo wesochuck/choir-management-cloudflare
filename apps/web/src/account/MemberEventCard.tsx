@@ -4,6 +4,24 @@ import { getEventVenueDetails } from "../shared/venueDetails";
 import { AppLink } from "./components/AuthenticatedShell/navigation";
 import { formatCallTime, formatEventDateTile } from "./dashboardFormatters";
 
+export function MemberRsvpBadge({ event }: { readonly event: SingerEvent }) {
+  const status =
+    event.resolvedRsvp === "Pending" && !event.rsvpSelfServiceOpen
+      ? "Unanswered"
+      : event.resolvedRsvp;
+  const labels = {
+    Yes: "Attending",
+    No: "Declined",
+    Pending: "Pending",
+    Unanswered: "No response",
+  };
+  return (
+    <span className={`rsvp-status-badge member-rsvp-badge rsvp-status-badge--${status}`}>
+      {labels[status]}
+    </span>
+  );
+}
+
 /** Shared presentation only; each workspace retains its own RSVP and practice actions. */
 export function MemberEventCard({
   event,

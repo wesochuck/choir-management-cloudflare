@@ -1,3 +1,4 @@
+import { pastRsvpDate } from "../statusAutomation/attendance";
 import { organizationSetListItemSchema, otherEventAudienceSchema } from "@choir/contracts";
 import {
   hasAttendanceWarning,
@@ -11,6 +12,7 @@ import { type MemberEventRow, type ProfilePerformanceRow } from "./contracts";
 import {
   decorateEventWithRsvpDeadline,
   readRosterAutomationConfiguration,
+  readTimezone,
 } from "../statusAutomationStore";
 import {
   featuredAssignmentsForProfile,
@@ -373,10 +375,12 @@ export function listProfilePerformanceHistoryFromStore(
   if (!recordExists(storage, "profiles", profileId.data)) {
     return Response.json({ code: "profile_not_found" }, { status: 404 });
   }
+  const today = datePartInTimeZone(new Date(readAt.data), readTimezone(storage));
   const events = storage.sql
     .exec<ProfilePerformanceRow>(
       `SELECT e.id, e.title, e.starts_at AS startsAt, e.location,
          COALESCE(v.name, '') AS venueName,
+         CASE WHEN e.exempt_from_rsvp_processing = 0 THEN e.rsvp_deadline_date END AS rsvpDeadlineDate,
          COALESCE(r.rsvp, 'Pending') AS rsvp,
          COALESCE(r.attendance, 'Pending') AS attendance
        FROM events e
@@ -392,6 +396,7 @@ export function listProfilePerformanceHistoryFromStore(
       id: event.id,
       location: event.location,
       rsvp: event.rsvp,
+      rsvpDeadlinePassed: pastRsvpDate(event.rsvpDeadlineDate, today),
       startsAt: event.startsAt,
       title: event.title,
       venueName: event.venueName,

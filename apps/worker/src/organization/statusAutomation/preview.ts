@@ -30,6 +30,7 @@ export function previewProfile(
   readonly nextStatusReason: string;
   readonly onBreakInactiveDate: string | null;
   readonly recentPerformances: {
+    readonly rsvpDeadlinePassed: boolean;
     readonly attendance: "Absent" | "Pending" | "Present";
     readonly id: string;
     readonly rsvp: "No" | "Pending" | "Yes";
@@ -77,7 +78,8 @@ export function previewProfile(
           right.startsAt.localeCompare(left.startsAt) || right.id.localeCompare(left.id),
       )
       .slice(0, 10)
-      .map(({ attendance, id, rsvp, startsAt, title }) => ({
+      .map(({ attendance, id, rsvp, rsvpDeadlinePassed, startsAt, title }) => ({
+        rsvpDeadlinePassed,
         attendance,
         id,
         rsvp,

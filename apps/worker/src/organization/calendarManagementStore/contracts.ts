@@ -178,6 +178,7 @@ export interface MemberEventRow {
 }
 
 export interface ProfilePerformanceRow {
+  readonly rsvpDeadlineDate: string | null;
   readonly [column: string]: SqlStorageValue;
   readonly attendance: "Absent" | "Pending" | "Present";
   readonly id: string;

@@ -674,6 +674,10 @@ function PerformanceRsvpPanel({
         </>
       )}
       <EventRsvpSummary
+        rsvpDeadlinePassed={
+          state.status === "ready" &&
+          state.events.find((item) => item.id === editingId)?.rsvpDeadlinePassed
+        }
         editingId={editingId}
         eventType={event.type}
         onOpenRsvpDetails={onOpenRsvpDetails}

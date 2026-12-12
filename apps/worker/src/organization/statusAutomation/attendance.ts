@@ -18,6 +18,7 @@ import type {
 } from "./types";
 
 interface RawActiveEventRow {
+  readonly rsvpDeadlineDate: string | null;
   readonly [column: string]: SqlStorageValue;
   readonly id: string;
   readonly title: string;
@@ -41,7 +42,7 @@ function toRsvp(value: string | undefined): "No" | "Pending" | "Yes" {
   return "Pending";
 }
 
-const activeEventColumns = `id, title, starts_at AS startsAt, duration_minutes AS durationMinutes,
+const activeEventColumns = `id, title, rsvp_deadline_date AS rsvpDeadlineDate, starts_at AS startsAt, duration_minutes AS durationMinutes,
   is_archived AS isArchived, is_canceled AS isCanceled`;
 
 function readEndedPerformances(
@@ -89,7 +90,7 @@ function readFutureRecoveryPerformance(
   }
   return storage.sql
     .exec<RawActiveEventRow>(
-      `SELECT e.id, e.title, e.starts_at AS startsAt, e.duration_minutes AS durationMinutes,
+      `SELECT e.id, e.title, e.rsvp_deadline_date AS rsvpDeadlineDate, e.starts_at AS startsAt, e.duration_minutes AS durationMinutes,
        e.is_archived AS isArchived, e.is_canceled AS isCanceled
        FROM event_rosters r JOIN events e ON e.id = r.event_id
        WHERE r.profile_id = ? AND r.rsvp = 'Yes'
@@ -102,6 +103,11 @@ function readFutureRecoveryPerformance(
     )
     .toArray()
     .at(0);
+}
+
+// Both dates are YYYY-MM-DD in the Organization timezone. The entire deadline day is open.
+export function pastRsvpDate(deadline: string | null, today: string): boolean {
+  return Boolean(deadline && deadline < today);
 }
 
 /** Domain decisions need at most ten ended events and the earliest future Yes RSVP.
@@ -135,6 +141,7 @@ export function readPerformances(
       events.set(event.id, event);
   }
 
+  const today = datePartInTimeZone(now, timezone);
   const result: StoredPerformanceRow[] = [];
   for (const profile of targetProfiles) {
     const profileEvents = new Map(events);
@@ -166,6 +173,7 @@ export function readPerformances(
         isCanceled: event.isCanceled === 1,
         profileId: profile.id,
         rsvp: toRsvp(roster?.rsvp),
+        rsvpDeadlinePassed: pastRsvpDate(event.rsvpDeadlineDate, today),
         startsAt: event.startsAt,
         title: event.title,
       });

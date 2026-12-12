@@ -81,6 +81,11 @@ describe("MySchedule RSVP pending state (#196)", () => {
         timezone: "America/New_York",
       });
       render(<MySchedule enabled />);
+      const user = userEvent.setup();
+      const trigger = await screen.findByRole("button", { name: "Set list" });
+      expect(screen.queryByText("Opening Song")).not.toBeInTheDocument();
+      await user.click(trigger);
+      await screen.findByRole("dialog", { name: "Set list" });
       await screen.findByText("Opening Song");
       expect(screen.queryAllByRole("link", { name: "Score (PDF)" })).toHaveLength(
         scoreAvailable ? 1 : 0,
@@ -535,6 +540,8 @@ describe("MySchedule event details and seating link (#192)", () => {
         expect(screen.getByText("Fall Showcase")).toBeInTheDocument();
       });
 
+      expect(screen.getByText("Pending")).toBeInTheDocument();
+      expect(screen.queryByText("No response")).not.toBeInTheDocument();
       expect(screen.getByText(/RSVP by Oct 30, 2026 through 11:59 p\.m\./)).toBeInTheDocument();
       expect(screen.queryByRole("link", { name: "Roster Settings" })).not.toBeInTheDocument();
     });
@@ -564,11 +571,15 @@ describe("MySchedule event details and seating link (#192)", () => {
       });
 
       expect(
-        screen.getByText(
-          /RSVP deadline passed on Oct 10, 2026\. Member self-service RSVP is closed\./,
-        ),
+        screen.getByText("RSVP closed on Oct 10, 2026. Contact your director to make changes."),
       ).toBeInTheDocument();
-      expect(screen.getByText("RSVP: Pending (closed)")).toBeInTheDocument();
+      expect(screen.queryByText("Pending")).not.toBeInTheDocument();
+      expect(screen.getByText("No response")).toBeInTheDocument();
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: "Set list" }));
+      expect(screen.getByText("No set list is available for this performance yet.")).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Close Set list" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       expect(screen.queryByRole("button", { name: "Yes" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "No" })).not.toBeInTheDocument();
       expect(screen.queryByRole("link", { name: "Roster Settings" })).not.toBeInTheDocument();
@@ -629,7 +640,7 @@ describe("MySchedule event details and seating link (#192)", () => {
         expect(screen.getByText("Holiday Concert")).toBeInTheDocument();
       });
 
-      expect(screen.getByText("RSVP: Attending (closed)")).toBeInTheDocument();
+      expect(screen.getByText("Attending")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Yes" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "No" })).not.toBeInTheDocument();
 
@@ -650,7 +661,7 @@ describe("MySchedule event details and seating link (#192)", () => {
       });
 
       await waitFor(() => {
-        expect(screen.getByText("RSVP: Declined (closed)")).toBeInTheDocument();
+        expect(screen.getByText("Declined")).toBeInTheDocument();
         expect(
           screen.queryByRole("button", { name: "Emergency cancellation" }),
         ).not.toBeInTheDocument();

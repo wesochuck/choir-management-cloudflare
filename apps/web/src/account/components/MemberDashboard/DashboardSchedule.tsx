@@ -5,24 +5,16 @@ import { Sheet } from "@choir/ui";
 import { useRef, useState, type ReactNode } from "react";
 import { MemberConcertHero } from "../MemberConcertHero";
 import { AppLink } from "../AuthenticatedShell/navigation";
-import { EventTiming, EventVenue, MemberEventCard } from "../../MemberEventCard";
-import { formatEventDateTile, formatRsvpDeadline } from "../../dashboardFormatters";
+import { EventTiming, EventVenue, MemberEventCard, MemberRsvpBadge } from "../../MemberEventCard";
+import {
+  formatEventDateTile,
+  formatRsvpDeadline,
+  missedRsvpMessage,
+} from "../../dashboardFormatters";
 import { OrganizationFeatureIcon } from "../../organizationFeatures/OrganizationFeatureIcon";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
 
 type DashboardEvent = MemberDashboardResponse["events"][number];
-
-function rsvpLabel(value: DashboardEvent["resolvedRsvp"]): string {
-  if (value === "Yes") return "Attending";
-  if (value === "No") return "Declined";
-  return "Needs response";
-}
-
-function closedRsvpBadgeLabel(value: DashboardEvent["resolvedRsvp"]): string {
-  if (value === "Yes") return "RSVP: Attending (closed)";
-  if (value === "No") return "RSVP: Declined (closed)";
-  return "RSVP: Pending (closed)";
-}
 
 function DashboardEventHighlights({ event }: { readonly event: DashboardEvent }) {
   return (
@@ -180,9 +172,7 @@ function DashboardEventActions({
           className="member-dashboard__rsvp-actions member-dashboard__rsvp-actions--closed"
           aria-label={`${event.title} RSVP`}
         >
-          <span className={`rsvp-status-badge rsvp-status-badge--${event.resolvedRsvp}`}>
-            {closedRsvpBadgeLabel(event.resolvedRsvp)}
-          </span>
+          <MemberRsvpBadge event={event} />
           {event.rsvpEmergencyCancelOpen === true ? (
             <button
               className="button button--secondary schedule-rsvp__emergency-button"
@@ -249,7 +239,11 @@ function DashboardEventFooter({ event }: { readonly event: DashboardEvent }) {
     );
   }
   if (!event.rsvpSelfServiceOpen) {
-    return <small className="field-help">RSVP changes are closed for this event.</small>;
+    return (
+      <small className="field-help">
+        {missedRsvpMessage(event) ?? "RSVP changes are closed for this event."}
+      </small>
+    );
   }
   return null;
 }
@@ -274,11 +268,7 @@ function EventResponse({
   return (
     <>
       <div className="member-event-card__footer-info">
-        {event.rsvpSelfServiceOpen ? (
-          <span className={`rsvp-status-badge rsvp-status-badge--${event.resolvedRsvp}`}>
-            {rsvpLabel(event.resolvedRsvp)}
-          </span>
-        ) : null}
+        {event.rsvpSelfServiceOpen ? <MemberRsvpBadge event={event} /> : null}
         {deadline ? <span>RSVP by {deadline}</span> : null}
         {event.type === "Rehearsal" && event.directRsvp === "No" && event.rsvpNote ? (
           <p className="schedule-rsvp__note">

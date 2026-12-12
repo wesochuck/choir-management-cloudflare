@@ -1,3 +1,4 @@
+import { rsvpBadgeClass } from "../../RsvpManager/rsvpFormat";
 import type { OrganizationEventRequest } from "@choir/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -7,6 +8,7 @@ import { listOrganizationEventAttendance, queryKeys } from "../../../../api";
 import { organizationProfilesQueryOptions } from "../../../hooks/organizationQueries";
 
 export interface EventRsvpSummaryProps {
+  readonly rsvpDeadlinePassed?: boolean | undefined;
   readonly editingId: string | null;
   readonly eventType: OrganizationEventRequest["type"];
   readonly onOpenRsvpDetails?: (() => void) | undefined;
@@ -15,6 +17,7 @@ export interface EventRsvpSummaryProps {
 }
 
 function ActiveEventRsvpSummary({
+  rsvpDeadlinePassed,
   editingId,
   eventType,
   onOpenRsvpDetails,
@@ -119,7 +122,7 @@ function ActiveEventRsvpSummary({
             <span className="rsvp-status-badge rsvp-status-badge--No">
               Declined: {String(counts.no)}
             </span>
-            <span className="rsvp-status-badge rsvp-status-badge--Pending">
+            <span className={rsvpBadgeClass("Pending", rsvpDeadlinePassed)}>
               No response: {String(counts.pending)}
             </span>
             <span>Total: {String(counts.total)}</span>

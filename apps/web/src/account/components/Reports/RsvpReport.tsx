@@ -1,3 +1,4 @@
+import { pendingRsvpLabel } from "../RsvpManager/rsvpFormat";
 import { type OrganizationAttendanceRow, type OrganizationEvent } from "@choir/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -25,6 +26,8 @@ export function RsvpReport({
   const [filter, setFilter] = useState<RsvpFilter>("All");
   const performances = useMemo(() => reportEvents(events), [events]);
   const selected = events.find((event) => event.id === selectedId);
+  const label = (value: RsvpFilter) =>
+    value === "Pending" ? pendingRsvpLabel(selected?.rsvpDeadlinePassed) : value;
   const attendanceQuery = useQuery({
     enabled: Boolean(selected),
     queryFn: ({ signal }) => listOrganizationEventAttendance(selectedId, signal),
@@ -91,20 +94,22 @@ export function RsvpReport({
                   type="button"
                 >
                   <strong>{counts[value]}</strong>
-                  <span>{value === "All" ? "Total responses" : value}</span>
+                  <span>{value === "All" ? "Total responses" : label(value)}</span>
                 </button>
               ))}
             </div>
           </fieldset>
           <p className="sr-only" role="status">
             Showing {visibleRows.length} of {rows.length} roster profiles
-            {filter === "All" ? "." : ` with RSVP ${filter}.`}
+            {filter === "All" ? "." : ` with RSVP ${label(filter)}.`}
           </p>
           <DataTable
             emptyMessage={
               rows.length === 0
                 ? "No roster profiles are available for this event."
-                : `No ${filter} RSVP responses for this performance.`
+                : filter === "Pending" && selected.rsvpDeadlinePassed
+                  ? "No unanswered RSVPs for this performance."
+                  : `No ${filter} RSVP responses for this performance.`
             }
             columns={[
               {
@@ -123,8 +128,14 @@ export function RsvpReport({
                 header: "RSVP",
                 id: "rsvp",
                 render: (row) => (
-                  <span className={`status-pill status-pill--${row.rsvp.toLowerCase()}`}>
-                    {row.rsvp}
+                  <span
+                    className={
+                      row.rsvp === "Pending" && selected.rsvpDeadlinePassed
+                        ? "status-pill"
+                        : `status-pill status-pill--${row.rsvp.toLowerCase()}`
+                    }
+                  >
+                    {label(row.rsvp)}
                   </span>
                 ),
                 sortValue: (row) => row.rsvp,

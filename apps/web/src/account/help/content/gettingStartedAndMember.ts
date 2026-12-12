@@ -130,6 +130,7 @@ export const gettingStartedAndMemberArticles: readonly HelpArticle[] = [
         heading: "Responding to Performances & RSVP Deadlines",
         body: [
           "Each Performance has an explicit [[RSVP Deadline]]. Responses stay open through 11:59 p.m. on that date in your Organization's timezone. After the deadline passes, normal self-service closes and an Organization Administrator must record additions or changes.",
+          "**Pending** means you can still respond. If you miss the deadline and see **No response**, contact your director to make changes.",
           "If your Organization allows emergency cancellations and your recorded response is **Yes**, you can still submit a one-way **Emergency cancellation** through the end of the performance day from your email RSVP link, My Schedule, or the Member Dashboard. A brief reason is required, and Organization managers are alerted right away. Once canceled, only an Organization Administrator can re-add you.",
           "If your Organization enables [[RSVP Expiry]], unanswered Pending responses automatically convert to No after the deadline.",
         ],
@@ -138,6 +139,14 @@ export const gettingStartedAndMemberArticles: readonly HelpArticle[] = [
             label: "View My Schedule",
             target: { kind: "route", href: "/schedule", requiredModule: "events" },
           },
+        ],
+      },
+      {
+        id: "schedule-set-list",
+        heading: "Find the set list and scores",
+        body: [
+          "In **My schedule**, select **Set list** on the event card to see the running order, durations, and featured {performers}. If the performance has no set list yet, check back later.",
+          "Choose **Score (PDF)** below a piece to open its music or **Download score bundle (ZIP)** to save all available scores. These links appear only when scores are available to you.",
         ],
       },
       {

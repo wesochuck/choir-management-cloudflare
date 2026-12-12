@@ -1,3 +1,4 @@
+import { pendingRsvpLabel } from "../RsvpManager/rsvpFormat";
 import type {
   OrganizationProfile,
   OrganizationRosterConfiguration,
@@ -266,7 +267,9 @@ export function PerformanceHistory({
                         }}
                         value={performance.rsvp}
                       >
-                        <option value="Pending">Pending</option>
+                        <option value="Pending">
+                          {pendingRsvpLabel(performance.rsvpDeadlinePassed)}
+                        </option>
                         <option value="Yes">Yes (Attending)</option>
                         <option value="No">Declined</option>
                       </select>

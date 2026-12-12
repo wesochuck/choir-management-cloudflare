@@ -244,6 +244,24 @@ describe("RsvpManagerPage profile editor (issue #137)", () => {
       `/admin/communications?tab=compose&attendeeEventId=${eventId1}`,
     );
   });
+  it.each([true, false])(
+    "keeps unanswered RSVPs filterable and neutralizes closed badges (passed: %s)",
+    async (rsvpDeadlinePassed) => {
+      vi.mocked(listOrganizationEvents).mockResolvedValue([
+        { ...first(mockEvents), rsvpDeadlinePassed, rsvpSelfServiceOpen: !rsvpDeadlinePassed },
+      ]);
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole("button", { name: "No response (1)" }));
+      for (const badge of screen.getAllByText("No response", { selector: ".rsvp-status-badge" })) {
+        expect(badge.classList.contains("rsvp-status-badge--Pending")).toBe(!rsvpDeadlinePassed);
+      }
+      expect(
+        screen.getAllByRole("button", { name: "Open profile for Alicia Keys" }).length,
+      ).toBeGreaterThan(0);
+    },
+  );
+
   it("defaults to attending and lets administrators switch RSVP filters", async () => {
     const user = userEvent.setup();
     renderPage();

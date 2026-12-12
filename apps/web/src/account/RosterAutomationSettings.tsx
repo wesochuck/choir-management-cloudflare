@@ -1,3 +1,4 @@
+import { pendingRsvpLabel } from "./components/RsvpManager/rsvpFormat";
 import { NumberInput } from "@choir/ui";
 import type { OrganizationProfile } from "@choir/contracts";
 import { useMemo, useState } from "react";
@@ -122,8 +123,11 @@ function RosterAutomationLivePreview({
             <div className="roster-automation__recent">
               {selectedProfile.recentPerformances.slice(0, 3).map((performance) => (
                 <span key={performance.id} className="status-pill">
-                  {formatDateTime(performance.startsAt)} · {performance.rsvp} /{" "}
-                  {performance.attendance}
+                  {formatDateTime(performance.startsAt)} ·{" "}
+                  {performance.rsvp === "Pending"
+                    ? pendingRsvpLabel(performance.rsvpDeadlinePassed)
+                    : performance.rsvp}{" "}
+                  / {performance.attendance}
                 </span>
               ))}
             </div>

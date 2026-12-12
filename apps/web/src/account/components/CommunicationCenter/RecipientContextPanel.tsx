@@ -1,3 +1,4 @@
+import { pendingRsvpLabel } from "../RsvpManager/rsvpFormat";
 import type {
   CommunicationAudienceRequest,
   CommunicationChannel,
@@ -412,7 +413,11 @@ function EventAudienceContext({
             <option value="All">Any response</option>
             <option value="Yes">Yes</option>
             <option value="No">No</option>
-            <option value="Pending">Pending</option>
+            <option value="Pending">
+              {pendingRsvpLabel(
+                events.find((event) => event.id === audience.eventId)?.rsvpDeadlinePassed,
+              )}
+            </option>
           </select>
         </div>
       ) : null}

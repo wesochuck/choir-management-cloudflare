@@ -6,6 +6,7 @@ import {
   organizationEventSchema,
   organizationEventsResponseSchema,
   organizationProfileResponseSchema,
+  organizationProfilePerformanceHistoryResponseSchema,
   organizationRsvpSchema,
   organizationVenueSchema,
   organizationVenuesResponseSchema,
@@ -374,6 +375,31 @@ describe("Calendar events and RSVP integration", () => {
     expect(created.rsvpDeadlineDate).toBe(pastDate);
     expect(created.rsvpDeadlinePassed).toBe(true);
     expect(created.rsvpSelfServiceOpen).toBe(false);
+    const profile = organizationProfileResponseSchema.parse(
+      await (
+        await post("alpha.localhost", "/api/organization/profiles", cookie, {
+          displayName: "Unanswered Singer",
+          voicePart: "S1",
+        })
+      ).json(),
+    );
+    async function readUpcomingPerformance() {
+      const response = await exports.default.fetch(
+        api(
+          "alpha.localhost",
+          `/api/organization/profiles/${profile.id}/performance-history`,
+          cookie,
+        ),
+      );
+      expect(response.status).toBe(200);
+      return organizationProfilePerformanceHistoryResponseSchema
+        .parse(await response.json())
+        .upcoming.find((event) => event.id === created.id);
+    }
+    expect(await readUpcomingPerformance()).toMatchObject({
+      rsvp: "Pending",
+      rsvpDeadlinePassed: true,
+    });
 
     const futureDate = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
     const updated = organizationEventSchema.parse(
@@ -395,6 +421,10 @@ describe("Calendar events and RSVP integration", () => {
     );
     expect(updated.rsvpDeadlineDate).toBe(futureDate);
     expect(updated.rsvpSelfServiceOpen).toBe(true);
+    expect(await readUpcomingPerformance()).toMatchObject({
+      rsvp: "Pending",
+      rsvpDeadlinePassed: false,
+    });
 
     const rehearsal = await post("alpha.localhost", "/api/organization/events", cookie, {
       parentPerformanceId: created.id,

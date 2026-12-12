@@ -172,6 +172,7 @@ export const organizationProfileFolderNumberUpdateSchema = z.object({
 });
 
 export const organizationProfilePerformanceSchema = z.object({
+  rsvpDeadlinePassed: z.boolean().optional(),
   attendance: organizationAttendanceStatusSchema,
   id: z.uuid(),
   location: z.string().max(2_000),
@@ -381,6 +382,7 @@ export const organizationRosterAutomationPreviewProfileSchema = z.object({
   recentPerformances: z
     .array(
       z.object({
+        rsvpDeadlinePassed: z.boolean().optional(),
         attendance: z.enum(["Absent", "Pending", "Present"]),
         id: z.uuid(),
         rsvp: z.enum(["Yes", "No", "Pending"]),

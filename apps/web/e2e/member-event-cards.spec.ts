@@ -121,8 +121,10 @@ for (const path of ["/schedule", "/dashboard"]) {
       await expect(mapLink).toHaveAttribute("target", "_blank");
       await expect(mapLink).toHaveAttribute("rel", "noopener noreferrer");
       if (path === "/dashboard") {
-        await expect(page.getByText("RSVP: Pending (closed)")).toBeVisible();
-        await expect(page.getByText("Needs response")).toHaveCount(0);
+        await expect(page.getByText("No response")).toBeVisible();
+        await expect(
+          page.getByText("RSVP closed on Nov 1, 2026. Contact your director to make changes."),
+        ).toBeVisible();
         const heroMapLink = page.locator(".member-concert-hero").getByRole("link", {
           name: /Fairfield County Fairgrounds on Google Maps/i,
         });
@@ -232,4 +234,142 @@ test("calendar reminder link leads to subscription options after sign-in", async
   await page.keyboard.press("Enter");
   await expect(calendar.getByLabel("Calendar subscription link")).toBeHidden();
   api.assertNoUnexpectedRequests();
+});
+
+test("closed schedule cards show one status and keep the deadline beside practice on desktop", async ({
+  page,
+}) => {
+  const api = await installOrganizationApi(page, { role: "member", strict: true });
+  api.singerEvents.set([
+    {
+      ...event,
+      setList: [],
+      directRsvp: "Pending",
+      resolvedRsvp: "Pending",
+      rsvpSelfServiceOpen: false,
+      rsvpDeadlinePassed: true,
+    },
+  ]);
+  await installCalendarFeed(page);
+  await page.goto("/schedule");
+  const card = page.locator(".schedule-rsvp").first();
+  const badge = card.locator(".rsvp-status-badge");
+  await expect(badge).toHaveCount(1);
+  await expect(badge).toHaveText("No response");
+  const deadline = card.getByText(
+    "RSVP closed on Nov 1, 2026. Contact your director to make changes.",
+  );
+  const practice = card.getByRole("button", { name: "Open practice player" });
+  await expect(deadline).toBeVisible();
+  await expect(practice).toBeVisible();
+  await expect(card.locator(".notice")).toHaveCount(0);
+  for (const width of [1096, 390]) {
+    await page.setViewportSize({ width, height: 1054 });
+    for (const theme of ["dark", "light"]) {
+      await page.evaluate((value) => {
+        document.documentElement.dataset.theme = value;
+        document.querySelector(".signed-in-shell")?.setAttribute("data-theme", value);
+      }, theme);
+      await expect(card).toHaveCSS(
+        "background-color",
+        await page
+          .locator(".calendar-subscription-card")
+          .evaluate((node) => getComputedStyle(node).backgroundColor),
+      );
+      expect(await card.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      if (width === 1096) {
+        const action = await practice.boundingBox();
+        const label = await deadline.boundingBox();
+        if (!action || !label) throw new Error("Expected visible schedule footer controls");
+        expect(label.x + label.width).toBeLessThanOrEqual(action.x);
+        const centerOffset = label.y + label.height / 2 - (action.y + action.height / 2);
+        expect(Math.abs(centerOffset)).toBeLessThan(1);
+      }
+    }
+  }
+});
+
+test("My schedule opens the set list and restores focus after keyboard dismissal", async ({
+  page,
+}, testInfo) => {
+  const api = await installOrganizationApi(page, { role: "member", strict: true });
+  api.singerEvents.set([
+    {
+      ...event,
+      resolvedRsvp: "Pending",
+      directRsvp: "Pending",
+      rsvpSelfServiceOpen: false,
+      rsvpDeadlinePassed: true,
+      setList: [
+        {
+          type: "song",
+          title: "Opening Song",
+          duration: "2:30",
+          pieceId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          scoreAvailable: true,
+          isFeaturedNumber: true,
+          performerCredits: [{ kind: "guest", displayName: "Alex Morgan" }],
+        },
+        { title: "Winter Evening", type: "song", duration: "3:45", composer: "Sam Taylor" },
+      ],
+    },
+  ]);
+  await installCalendarFeed(page);
+  await page.goto("/schedule");
+  const card = page.locator(".schedule-rsvp").first();
+  const trigger = card.getByRole("button", { name: "Set list" });
+  const practice = card.getByRole("button", { name: "Open practice player" });
+  await expect(trigger).toBeVisible();
+  const a = await trigger.boundingBox();
+  const b = await practice.boundingBox();
+  if (!a || !b) throw new Error("Missing schedule actions");
+  expect(a.x).toBeLessThan(b.x);
+  expect(a.y).toBe(b.y);
+  await card.screenshot({
+    path: `/tmp/member-set-card-${testInfo.project.name}.png`,
+    animations: "disabled",
+    scale: "css",
+  });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const panel = page.getByRole("dialog", { name: "Set list" });
+  await expect(panel.getByText(event.title)).toBeVisible();
+  await expect(panel.getByRole("list")).toHaveCSS("list-style-type", "decimal");
+  await expect(panel.getByRole("listitem")).toHaveCount(2);
+  await expect(panel.getByRole("listitem").first()).toContainText("Featured: Alex Morgan");
+  await expect(panel.getByText("2:30")).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Score (PDF)" })).toHaveCount(1);
+  await expect(panel.getByRole("link", { name: "Download score bundle (ZIP)" })).toHaveAttribute(
+    "href",
+    `/api/singer/events/${event.id}/scores/bundle`,
+  );
+  expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await panel.screenshot({
+    path: `/tmp/member-set-panel-${testInfo.project.name}.png`,
+    animations: "disabled",
+    scale: "css",
+  });
+  const audit = await new AxeBuilder({ page }).include(".sheet--schedule-set-list").analyze();
+  expect(
+    audit.violations.filter(({ impact }) => impact === "serious" || impact === "critical"),
+  ).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+});
+
+test("members can find set list guidance from My schedule", async ({ page }) => {
+  const api = await installOrganizationApi(page, { role: "member", strict: true });
+  api.singerEvents.set([event]);
+  await installCalendarFeed(page);
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.goto("/schedule");
+  await page.getByRole("button", { name: "Open help" }).click();
+  const drawer = page.locator(".sheet--help");
+  await expect(drawer.getByRole("heading", { name: "Find the set list and scores" })).toBeVisible();
+  await drawer.getByRole("link", { name: "Help Center", exact: true }).click();
+  await page.getByRole("link", { name: /All guides/i }).click();
+  await page.getByRole("searchbox").fill("set list");
+  await page.getByRole("link", { name: "My Schedule & Linked Rehearsal RSVPs" }).click();
+  await page.getByRole("link", { name: "View My Schedule", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Set list", exact: true })).toBeVisible();
 });

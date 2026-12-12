@@ -26,6 +26,7 @@ export interface RawPerformanceRow {
 }
 
 export interface StoredPerformanceRow extends PerformanceAutomationRecord {
+  readonly rsvpDeadlinePassed: boolean;
   readonly attendance: "Absent" | "Pending" | "Present";
   readonly profileId: string;
   readonly title: string;

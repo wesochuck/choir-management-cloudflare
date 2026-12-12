@@ -12,8 +12,23 @@ function attendanceLabel(status: OrganizationAttendanceStatus): string {
   return "Tap to check in";
 }
 
-function rsvpLabel(rsvp: OrganizationAttendanceRow["rsvp"]): string {
-  return rsvp === "No" ? "Declined" : "Not currently RSVP'd";
+function AttendanceRsvp({
+  rsvp,
+  deadlinePassed,
+}: {
+  readonly rsvp: OrganizationAttendanceRow["rsvp"];
+  readonly deadlinePassed?: boolean | undefined;
+}) {
+  if (rsvp === "Yes") return null;
+  if (rsvp === "No")
+    return <span className="attendance-row__rsvp attendance-row__rsvp--no">Declined</span>;
+  return deadlinePassed ? (
+    <span className="attendance-row__rsvp attendance-row__rsvp--unanswered">No response</span>
+  ) : (
+    <span className="attendance-row__rsvp attendance-row__rsvp--pending">
+      Not currently RSVP&apos;d
+    </span>
+  );
 }
 
 function indicatorSymbol(status: OrganizationAttendanceStatus): string {
@@ -190,6 +205,7 @@ export interface AttendanceRowProps {
   readonly onMarkAbsent: (profileId: string) => void;
   readonly onOpenChange: (profileId: string | null) => void;
   readonly partLabel: string;
+  readonly rsvpDeadlinePassed?: boolean;
   readonly row: OrganizationAttendanceRow;
 }
 
@@ -201,6 +217,7 @@ export function AttendanceRow({
   onOpenChange,
   partLabel,
   row,
+  rsvpDeadlinePassed,
 }: AttendanceRowProps) {
   const canMarkAbsent = row.rsvp === "Yes" && row.attendance !== "Absent";
   const effectiveOpen = canMarkAbsent && isOpen;
@@ -293,13 +310,7 @@ export function AttendanceRow({
             </span>
           </span>
           <span className="attendance-row__compact-status">{row.attendance}</span>
-          {row.rsvp !== "Yes" ? (
-            <span
-              className={`attendance-row__rsvp attendance-row__rsvp--${row.rsvp.toLowerCase()}`}
-            >
-              {rsvpLabel(row.rsvp)}
-            </span>
-          ) : null}
+          <AttendanceRsvp rsvp={row.rsvp} deadlinePassed={rsvpDeadlinePassed} />
         </button>
         {canMarkAbsent ? (
           <SwipeHandle

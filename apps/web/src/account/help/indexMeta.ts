@@ -137,6 +137,9 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       "decline",
       "emergency cancellation",
       "late cancel",
+      "set list",
+      "score bundle",
+      "sheet music",
     ],
     quickLinks: [
       {

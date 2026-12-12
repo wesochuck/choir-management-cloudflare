@@ -460,7 +460,7 @@ describe("DashboardView", () => {
 
     expect(screen.queryByRole("button", { name: "Attend" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Decline" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Needs response")).not.toBeInTheDocument();
+    expect(screen.queryByText("Pending")).not.toBeInTheDocument();
   });
 
   it("enables RSVP actions for rehearsals inheriting from parent performance and allows declining with a note", async () => {
@@ -791,7 +791,7 @@ describe("DashboardView", () => {
       name: "Featured performance: Earth and Sky and Sea",
     });
 
-    expect(within(hero).getByText("RSVP: Declined (closed)")).toBeInTheDocument();
+    expect(within(hero).getByText("Declined")).toBeInTheDocument();
     expect(
       within(hero).getByText(
         "You are marked as not attending this performance cycle. Linked rehearsals are excluded from your schedule.",
@@ -1028,7 +1028,7 @@ describe("DashboardView", () => {
     });
 
     const card = screen.getByRole("group", { name: "Christmas Concert" });
-    expect(within(card).getByText("RSVP: Attending (closed)")).toBeInTheDocument();
+    expect(within(card).getByText("Attending")).toBeInTheDocument();
     expect(within(card).queryByRole("button", { name: "Attend" })).not.toBeInTheDocument();
     expect(within(card).queryByRole("button", { name: "Decline" })).not.toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "Emergency cancellation" })).toBeEnabled();

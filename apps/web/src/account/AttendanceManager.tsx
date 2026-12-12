@@ -33,6 +33,7 @@ function formatSyncTime(value: Date | null): string {
 }
 
 interface AttendanceGroupProps {
+  readonly rsvpDeadlinePassed: boolean;
   readonly bulkBusy: boolean;
   readonly group: AttendanceGroup;
   readonly onChange: (profileId: string) => void;
@@ -44,6 +45,7 @@ interface AttendanceGroupProps {
 }
 
 function AttendanceGroupComponent({
+  rsvpDeadlinePassed,
   bulkBusy,
   group,
   onChange,
@@ -59,6 +61,7 @@ function AttendanceGroupComponent({
       <h3>{name}</h3>
       {rows.map((row) => (
         <AttendanceRow
+          rsvpDeadlinePassed={rsvpDeadlinePassed}
           isOpen={openSwipeProfileId === row.profileId}
           isSaving={savingIds.has(row.profileId) || bulkBusy}
           key={row.profileId}
@@ -348,8 +351,8 @@ export function AttendanceManager({
     timezoneQuery,
     venues,
   } = useAttendanceQueries(enabled);
-  const includeDeclinedAbsences =
-    events.find((event) => event.id === eventId)?.type === "Rehearsal";
+  const currentEvent = events.find((event) => event.id === eventId);
+  const includeDeclinedAbsences = currentEvent?.type === "Rehearsal";
 
   const {
     bulkBusy,
@@ -595,6 +598,7 @@ export function AttendanceManager({
             <div className="attendance-list">
               {groupedRows.rsvped.map((group) => (
                 <AttendanceGroupComponent
+                  rsvpDeadlinePassed={currentEvent?.rsvpDeadlinePassed ?? false}
                   bulkBusy={bulkBusy}
                   group={group}
                   key={group.key}
@@ -617,6 +621,7 @@ export function AttendanceManager({
               ) : null}
               {groupedRows.notRsvped.map((group) => (
                 <AttendanceGroupComponent
+                  rsvpDeadlinePassed={currentEvent?.rsvpDeadlinePassed ?? false}
                   bulkBusy={bulkBusy}
                   group={group}
                   key={`not-rsvped-${group.key}`}

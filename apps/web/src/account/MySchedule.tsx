@@ -1,13 +1,14 @@
 import { OrganizationFeatureIcon } from "./organizationFeatures/OrganizationFeatureIcon";
 import type { SingerEvent, SingerEventsResponse } from "@choir/contracts";
 import { normalizeSetListDuration } from "@choir/domain";
-import { Dialog, DialogClose } from "@choir/ui";
+import { Dialog, DialogClose, Sheet } from "@choir/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AuthApiError, getMySchedule, getMemberPracticeLink, setMyEventRsvp } from "../api";
 import { queryKeys } from "../api/queryKeys";
-import { MemberEventCard } from "./MemberEventCard";
+import { MemberEventCard, MemberRsvpBadge } from "./MemberEventCard";
+import { missedRsvpMessage } from "./dashboardFormatters";
 import { CalendarSubscription } from "./CalendarSubscription";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
 import { useOrganizationTerminology } from "./organizationTerminologyContext";
@@ -25,7 +26,7 @@ function displayRsvpDeadline(event: SingerEvent, timezone: string): string | nul
     timeZone: timezone,
   }).format(new Date(event.rsvpDeadlineAt));
   return event.rsvpDeadlinePassed
-    ? `RSVP deadline passed on ${date}.`
+    ? `RSVP deadline was ${date}.`
     : `RSVP by ${date} through 11:59 p.m.`;
 }
 
@@ -63,18 +64,6 @@ function OtherEventProgressLine({
   );
 }
 
-function closedRsvpBadgeLabel(
-  resolvedRsvp: SingerEvent["resolvedRsvp"],
-  volunteerMode = false,
-): string {
-  if (volunteerMode) {
-    return resolvedRsvp === "Yes" ? "RSVP: Committed (closed)" : "RSVP: Closed";
-  }
-  if (resolvedRsvp === "Yes") return "RSVP: Attending (closed)";
-  if (resolvedRsvp === "No") return "RSVP: Declined (closed)";
-  return "RSVP: Pending (closed)";
-}
-
 function ScheduleVolunteerRsvpButtons({
   busy,
   event,
@@ -86,15 +75,7 @@ function ScheduleVolunteerRsvpButtons({
   readonly onRsvp: (event: SingerEvent, rsvp: "No" | "Yes") => void;
   readonly pendingStatus?: "No" | "Yes" | null | undefined;
 }) {
-  if (!event.rsvpSelfServiceOpen) {
-    return (
-      <div className="schedule-rsvp__buttons schedule-rsvp__buttons--closed">
-        <span className={`rsvp-status-badge rsvp-status-badge--${event.resolvedRsvp}`}>
-          {closedRsvpBadgeLabel(event.resolvedRsvp, true)}
-        </span>
-      </div>
-    );
-  }
+  if (!event.rsvpSelfServiceOpen) return null;
   const isHelping = event.resolvedRsvp === "Yes";
   return (
     <div className="schedule-rsvp__buttons">
@@ -141,24 +122,18 @@ function ScheduleStandardRsvpButtons({
   readonly pendingStatus?: "No" | "Yes" | null | undefined;
 }) {
   if (!event.rsvpSelfServiceOpen) {
+    if (!event.rsvpEmergencyCancelOpen) return null;
     return (
-      <div className="schedule-rsvp__buttons schedule-rsvp__buttons--closed">
-        <span className={`rsvp-status-badge rsvp-status-badge--${event.resolvedRsvp}`}>
-          {closedRsvpBadgeLabel(event.resolvedRsvp)}
-        </span>
-        {event.rsvpEmergencyCancelOpen === true ? (
-          <button
-            className="button button--secondary schedule-rsvp__emergency-button"
-            disabled={busy}
-            onClick={() => {
-              onDeclineRehearsal(event);
-            }}
-            type="button"
-          >
-            Emergency cancellation
-          </button>
-        ) : null}
-      </div>
+      <button
+        className="button button--secondary schedule-rsvp__emergency-button"
+        disabled={busy}
+        onClick={() => {
+          onDeclineRehearsal(event);
+        }}
+        type="button"
+      >
+        Emergency cancellation
+      </button>
     );
   }
 
@@ -217,24 +192,6 @@ function ScheduleRsvpButtons(props: {
   return <ScheduleStandardRsvpButtons {...props} />;
 }
 
-function ScheduleRsvpFooter({ event }: { readonly event: SingerEvent }) {
-  if (event.type === "Other" && event.otherEventRsvpMode === "off") {
-    return null;
-  }
-  return (
-    <>
-      {event.inheritedFromParent ? (
-        <small className="field-help">
-          This rehearsal follows your RSVP for the linked performance.
-        </small>
-      ) : null}
-      {!event.rsvpSelfServiceOpen ? (
-        <small className="field-help">RSVP changes are closed for this event.</small>
-      ) : null}
-    </>
-  );
-}
-
 function ScheduleEventDeadline({
   event,
   timezone,
@@ -252,18 +209,11 @@ function ScheduleEventDeadline({
       </p>
     );
   }
-  const deadlineText = displayRsvpDeadline(event, timezone);
+  const deadlineText = missedRsvpMessage(event) ?? displayRsvpDeadline(event, timezone);
   if (!deadlineText) {
     return null;
   }
-  return (
-    <p
-      className={`schedule-card__deadline ${event.rsvpDeadlinePassed ? "notice notice--warning" : ""}`}
-    >
-      {deadlineText}
-      {event.rsvpDeadlinePassed ? " Member self-service RSVP is closed." : null}
-    </p>
-  );
+  return <p className="schedule-card__deadline">{deadlineText}</p>;
 }
 
 function ScheduleEventSetList({
@@ -273,15 +223,54 @@ function ScheduleEventSetList({
   readonly event: SingerEvent;
   readonly performerLabelPlural: string;
 }) {
-  if (event.setList.length === 0) {
-    return null;
-  }
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  if (event.type !== "Performance" && !event.setList.length) return null;
+  return (
+    <>
+      <button
+        type="button"
+        ref={trigger}
+        className="button button--secondary member-event-card__set-list"
+        aria-haspopup="dialog"
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        <OrganizationFeatureIcon iconId="music" className="member-event-card__action-icon" />
+        Set list
+      </button>
+      <Sheet
+        open={open}
+        onClose={() => {
+          setOpen(false);
+        }}
+        restoreFocusRef={trigger}
+        title="Set list"
+        className="sheet--event-details sheet--schedule-set-list"
+        presentation="mobile-fullscreen"
+      >
+        <h2>Set list</h2>
+        <p className="schedule-set-list__event">{event.title}</p>
+        {open ? (
+          <ScheduleSetListContents event={event} performerLabelPlural={performerLabelPlural} />
+        ) : null}
+      </Sheet>
+    </>
+  );
+}
+
+function ScheduleSetListContents({
+  event,
+  performerLabelPlural,
+}: {
+  readonly event: SingerEvent;
+  readonly performerLabelPlural: string;
+}) {
+  if (!event.setList.length) return <p>No set list is available for this performance yet.</p>;
   const hasScores = event.setList.some((item) => Boolean(item.pieceId && item.scoreAvailable));
   return (
-    <details className="schedule-set-list">
-      <summary className="schedule-set-list__legend">
-        View set list ({event.setList.length} items)
-      </summary>
+    <div className="schedule-set-list">
       {hasScores ? (
         <div className="schedule-set-list__actions">
           <a
@@ -301,25 +290,25 @@ function ScheduleEventSetList({
             <li key={item.id ?? `${item.title}-${String(index)}`}>
               <div className="schedule-set-list__item-header">
                 <strong>{item.title}</strong>
-                {item.composer ? ` — ${item.composer}` : ""}
-                {duration ? ` (${duration})` : ""}
-                {item.pieceId && item.scoreAvailable ? (
-                  <a
-                    className="button button--secondary button--small schedule-set-list__score-link"
-                    href={`/api/singer/pieces/${encodeURIComponent(item.pieceId)}/score`}
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    Score (PDF)
-                  </a>
-                ) : null}
+                {duration ? <span>{duration}</span> : null}
               </div>
+              {item.composer ? <span>{item.composer}</span> : null}
               {credit ? <span>{credit}</span> : null}
+              {item.pieceId && item.scoreAvailable ? (
+                <a
+                  className="button button--secondary button--small schedule-set-list__score-link"
+                  href={`/api/singer/pieces/${encodeURIComponent(item.pieceId)}/score`}
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  Score (PDF)
+                </a>
+              ) : null}
             </li>
           );
         })}
       </ol>
-    </details>
+    </div>
   );
 }
 
@@ -333,26 +322,16 @@ function ScheduleCardBadges({
   readonly isVolunteerMode: boolean;
 }) {
   if (isOtherOff) return null;
-  if (isVolunteerMode) {
-    if (event.resolvedRsvp === "Yes") {
-      return (
-        <span className="rsvp-status-badge schedule-card__badge rsvp-status-badge--Yes">
-          Committed
-        </span>
-      );
-    }
-    return null;
+  if (!isVolunteerMode) return <MemberRsvpBadge event={event} />;
+  if (event.resolvedRsvp === "Yes") {
+    return (
+      <span className="rsvp-status-badge schedule-card__badge rsvp-status-badge--Yes">
+        Committed
+      </span>
+    );
   }
-  return (
-    <span
-      className={`rsvp-status-badge schedule-card__badge rsvp-status-badge--${event.resolvedRsvp}`}
-    >
-      {event.resolvedRsvp === "Yes"
-        ? "Attending"
-        : event.resolvedRsvp === "No"
-          ? "Declined"
-          : "Pending"}
-    </span>
+  return event.rsvpSelfServiceOpen ? null : (
+    <span className="rsvp-status-badge schedule-card__badge">RSVP closed</span>
   );
 }
 
@@ -459,7 +438,7 @@ function ScheduleEventCard({
           <div className="schedule-card__legend-badges">
             {event.inheritedFromParent ? (
               <span className="schedule-card__badge schedule-card__badge--inherited">
-                Inherited: {event.resolvedRsvp}
+                Inherited
               </span>
             ) : null}
             <ScheduleCardBadges
@@ -478,10 +457,17 @@ function ScheduleEventCard({
                   <strong>Decline note:</strong> {event.rsvpNote}
                 </p>
               ) : null}
-              <ScheduleRsvpFooter event={event} />
+              {event.inheritedFromParent && !isOtherOff ? (
+                <small className="field-help">
+                  This rehearsal follows your RSVP for the linked performance.
+                </small>
+              ) : null}
             </div>
             <div className="member-event-card__buttons">
-              <SchedulePracticeButton event={event} />
+              <div className="schedule-event-tools">
+                <ScheduleEventSetList event={event} performerLabelPlural={performerLabelPlural} />
+                <SchedulePracticeButton event={event} />
+              </div>
               <ScheduleRsvpButtons
                 busy={busy}
                 event={event}
@@ -499,8 +485,6 @@ function ScheduleEventCard({
             volunteerGoal={event.volunteerGoal}
           />
         ) : null}
-
-        <ScheduleEventSetList event={event} performerLabelPlural={performerLabelPlural} />
       </MemberEventCard>
     </li>
   );

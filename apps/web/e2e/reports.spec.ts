@@ -225,6 +225,8 @@ test.beforeEach(async ({ page }) => {
           {
             createdAt: "2026-07-20T20:00:00.000Z",
             id: firstEventId,
+            rsvpDeadlinePassed: true,
+            rsvpSelfServiceOpen: false,
             isCanceled: false,
             startsAt: "2026-05-01T23:00:00.000Z",
             title: "Spring Concert",
@@ -599,11 +601,23 @@ test("filters RSVP rows and CSV exports from the summary cards", async ({ page }
   expect(csv).not.toContain("Bea Brown");
   expect(csv).not.toContain("Cora Clark");
 
-  await summary.getByRole("button", { name: "1 No" }).click();
+  await summary.getByRole("button", { name: "1 No", exact: true }).click();
   await expect(visibleNames).toHaveText(["Bea Brown"]);
-  const pending = summary.getByRole("button", { name: "1 Pending" });
+  const pending = summary.getByRole("button", { name: "1 No response" });
   await pending.click();
   await expect(visibleNames).toHaveText(["Cora Clark"]);
+  await expect(
+    panel
+      .locator(".data-table-container")
+      .getByText("No response", { exact: true })
+      .filter({ visible: true }),
+  ).toBeVisible();
+  const pendingDownload = page.waitForEvent("download");
+  await exportButton.click();
+  const pendingCsv = await readFile(await (await pendingDownload).path(), "utf8");
+  expect(pendingCsv).toContain("Cora Clark");
+  expect(pendingCsv).toContain("Pending");
+  expect(pendingCsv).not.toContain("No response");
   await all.click();
   await expect(visibleNames).toHaveText(["Ada Adams", "Bea Brown", "Cora Clark"]);
 

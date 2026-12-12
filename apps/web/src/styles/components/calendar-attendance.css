@@ -569,6 +569,10 @@
     white-space: nowrap;
   }
 
+  .attendance-row__rsvp--unanswered {
+    color: var(--color-text-muted);
+  }
+
   .attendance-row__rsvp--pending {
     color: var(--color-accent);
   }

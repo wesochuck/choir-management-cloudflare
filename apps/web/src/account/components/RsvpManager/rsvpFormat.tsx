@@ -13,6 +13,16 @@ export function lastName(value: string): string {
   return parts.length > 1 ? (parts.at(-1) ?? value) : value;
 }
 
+export function pendingRsvpLabel(deadlinePassed = false): string {
+  return deadlinePassed ? "No response" : "Pending";
+}
+
+export function rsvpBadgeClass(status: "Yes" | "No" | "Pending", deadlinePassed = false): string {
+  return status === "Pending" && deadlinePassed
+    ? "rsvp-status-badge"
+    : `rsvp-status-badge rsvp-status-badge--${status}`;
+}
+
 export function statusText(status: "Yes" | "No" | "Pending"): string {
   if (status === "Yes") return "Attending";
   if (status === "No") return "Declined";

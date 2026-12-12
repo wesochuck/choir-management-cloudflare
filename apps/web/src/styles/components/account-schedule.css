@@ -148,22 +148,45 @@
     margin-top: var(--spacing-2xs);
   }
 
-  .schedule-set-list {
-    min-width: 0;
-    margin: var(--spacing-3xs) 0 0;
-    padding: var(--spacing-sm) var(--spacing-md);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--color-surface-raised, #1e293b) 50%, var(--color-surface));
+  .schedule-event-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-xs);
+    margin-inline-start: auto;
   }
 
-  .schedule-set-list__legend {
-    padding: 0 var(--spacing-xs);
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-weight-bold);
+  .schedule-event-tools:empty,
+  .schedule-rsvp .member-event-card__buttons:not(:has(button)) {
+    display: none;
+  }
+
+  .sheet.sheet--schedule-set-list h2 {
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-2xl);
+    letter-spacing: normal;
+  }
+
+  .sheet--schedule-set-list .schedule-set-list {
+    margin-top: 0;
+  }
+
+  .schedule-set-list ol {
+    list-style: decimal;
+  }
+
+  .schedule-set-list__event {
+    margin: 0;
     color: var(--color-text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+  }
+
+  .schedule-set-list li {
+    padding-block: var(--spacing-sm);
+    border-top: 1px solid var(--color-border);
+    min-width: 0;
+  }
+
+  .schedule-set-list li::marker {
+    color: var(--color-text-muted);
   }
 
   .schedule-set-list__actions {
@@ -171,6 +194,7 @@
   }
 
   .schedule-set-list__item-header {
+    justify-content: space-between;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -248,16 +272,6 @@
       flex: 1 1 0;
       justify-content: center;
       text-align: center;
-    }
-
-    .schedule-rsvp__buttons--closed {
-      flex-direction: column;
-      align-items: flex-start;
-    }
-
-    .schedule-rsvp__buttons--closed .button {
-      flex: 0 0 auto;
-      width: 100%;
     }
 
     .my-schedule__controls {
@@ -410,6 +424,14 @@
     border-radius: var(--radius-card);
     background: var(--color-surface-raised);
   }
+  fieldset.member-event-card.schedule-rsvp {
+    background: var(--color-surface);
+  }
+  .schedule-rsvp .member-event-card__footer-info:empty,
+  .schedule-rsvp
+    .member-event-card__footer:not(:has(button, .member-event-card__footer-info:not(:empty))) {
+    display: none;
+  }
   .member-event-card__date {
     grid-row: 1 / 4;
     display: flex;
@@ -450,6 +472,26 @@
   }
   .member-event-card__arrival {
     color: color-mix(in srgb, var(--color-accent) 75%, var(--color-text));
+  }
+  .member-rsvp-badge.rsvp-status-badge--Unanswered {
+    color: var(--color-text);
+    background: var(--color-surface);
+    border-color: var(--color-border);
+  }
+  .member-rsvp-badge.rsvp-status-badge--Unanswered::before {
+    background: var(--color-text-muted);
+  }
+  .member-rsvp-badge.rsvp-status-badge--Yes::before {
+    background: var(--color-success);
+  }
+  .member-rsvp-badge.rsvp-status-badge--No::before {
+    background: var(--color-danger);
+  }
+  .member-rsvp-badge.rsvp-status-badge--Pending::before {
+    background: var(--color-accent);
+  }
+  .schedule-rsvp .member-event-card__footer-info:has(.schedule-card__deadline) {
+    flex: 1 1 18rem;
   }
   .member-event-card .rsvp-status-badge--Yes {
     color: color-mix(in srgb, var(--color-success) 60%, var(--color-text));
@@ -550,6 +592,7 @@
     padding: var(--spacing-xs) var(--spacing-md);
   }
   .member-event-card .schedule-card__deadline {
+    text-wrap: balance;
     margin: 0;
     padding: 0;
     font-size: var(--font-size-base);
@@ -558,6 +601,7 @@
     color: color-mix(in srgb, var(--color-primary) 80%, var(--color-text));
     text-decoration: underline;
   }
+  .member-event-card__buttons .member-event-card__set-list,
   .member-event-card__buttons .member-event-card__practice {
     border-color: var(--color-primary);
     color: var(--color-primary);
@@ -583,6 +627,13 @@
     fieldset.member-event-card {
       gap: var(--spacing-sm);
       padding: var(--spacing-sm);
+    }
+    .schedule-event-tools {
+      width: 100%;
+    }
+    .schedule-event-tools .button {
+      flex: 1 1 auto;
+      width: auto;
     }
     .member-event-card__footer {
       grid-column: 1 / -1;
@@ -636,6 +687,7 @@
     height: 1.25rem;
     flex: 0 0 auto;
   }
+  .member-event-card__set-list,
   .member-event-card__practice {
     gap: var(--spacing-xs);
   }

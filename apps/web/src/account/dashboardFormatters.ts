@@ -1,3 +1,5 @@
+import type { SingerEvent } from "@choir/contracts";
+
 export interface EventDateTile {
   readonly day: string;
   readonly fullLabel: string;
@@ -117,4 +119,17 @@ export function formatRsvpDeadline(deadlineDate: string | null | undefined): str
     timeZone: "UTC",
     year: "numeric",
   }).format(date);
+}
+
+export function missedRsvpMessage(event: SingerEvent): string | null {
+  if (
+    event.type !== "Performance" ||
+    event.rsvpSelfServiceOpen ||
+    !event.rsvpDeadlinePassed ||
+    event.resolvedRsvp !== "Pending" ||
+    event.exemptFromRsvpProcessing
+  )
+    return null;
+  const date = formatRsvpDeadline(event.rsvpDeadlineDate);
+  return `${date ? `RSVP closed on ${date}.` : "RSVP is closed."} Contact your director to make changes.`;
 }

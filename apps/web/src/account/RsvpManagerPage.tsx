@@ -23,6 +23,7 @@ import {
   reportableSections,
   reportableVoiceParts,
   statusText,
+  rsvpBadgeClass,
   type HistoryFilter,
   type RsvpAssignmentFilter,
   type RsvpCounts,
@@ -147,6 +148,7 @@ export function RsvpManagerPage({
       ? (state.events.find((candidate) => candidate.id === eventId) ?? null)
       : null;
   const isOtherEvent = selectedEvent?.type === "Other";
+  const deadlinePassed = selectedEvent?.rsvpDeadlinePassed;
   const profileById = useMemo(
     () =>
       new Map(
@@ -562,9 +564,7 @@ export function RsvpManagerPage({
           );
         }
         return (
-          <span className={`rsvp-status-badge rsvp-status-badge--${row.rsvp}`}>
-            {statusText(row.rsvp)}
-          </span>
+          <span className={rsvpBadgeClass(row.rsvp, deadlinePassed)}>{statusText(row.rsvp)}</span>
         );
       },
       sortValue: (row) =>
@@ -868,7 +868,7 @@ export function RsvpManagerPage({
                               </span>
                             ) : (
                               <span
-                                className={`rsvp-status-badge rsvp-status-badge--${row.rsvp} rsvp-mobile-card__status`}
+                                className={`${rsvpBadgeClass(row.rsvp, deadlinePassed)} rsvp-mobile-card__status`}
                               >
                                 {statusText(row.rsvp)}
                               </span>
