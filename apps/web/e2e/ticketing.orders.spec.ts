@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import QRCode from "qrcode";
 import { installOrganizationApi } from "./fixtures/apiMocks";
 import {
   adminBundle,
@@ -845,9 +846,39 @@ test.describe("admin ticket management", () => {
       });
     });
 
-    let scanBody: unknown = null;
+    const scans: unknown[] = [];
+    await page.addInitScript(
+      (src) => {
+        Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+          writable: true,
+          value: async () => {
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 480;
+            const image = new Image();
+            image.src = src;
+            await image.decode();
+            const stream = canvas.captureStream(10);
+            const draw = () => canvas.getContext("2d")?.drawImage(image, 160, 160, 160, 160);
+            draw();
+            const interval = setInterval(() => {
+              if (stream.active) draw();
+              else {
+                clearInterval(interval);
+                document.body.dataset.cameraStopped = "yes";
+              }
+            }, 100);
+            return stream;
+          },
+        });
+      },
+      await QRCode.toDataURL(scanToken, { width: 480 }),
+    );
     await page.route("**/api/organization/tickets/scan", async (route) => {
-      scanBody = route.request().postDataJSON();
+      scans.push(route.request().postDataJSON());
+      if (scans.length === 2) {
+        await route.fulfill({ json: { valid: false, reason: "wrong_event", requestId } });
+        return;
+      }
       await route.fulfill({
         body: JSON.stringify({
           buyerName: "Jane Buyer",
@@ -869,17 +900,55 @@ test.describe("admin ticket management", () => {
     await expect(page.getByRole("heading", { name: "Scan tickets" })).toBeVisible();
 
     await page.getByRole("combobox", { name: "Performance" }).selectOption(eventId);
+    await page.getByRole("button", { name: "Start camera" }).click();
+    const session = page.getByRole("dialog", { name: "Ticket scanner" });
+    await expect(session.getByText("Admit 1")).toBeInViewport();
+    await expect(session.getByText("Jane Buyer", { exact: false })).toBeInViewport();
+    const next = session.getByRole("button", { name: "Scan next ticket" });
+    await expect(next).toBeInViewport({ ratio: 1 });
+    if (test.info().project.name === "mobile-chromium")
+      await page.screenshot({ path: test.info().outputPath("scanner.png") });
+    await session.getByRole("button", { name: "Recent scans" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Recent scans" }).getByText("Jane Buyer", { exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    expect(scans).toEqual([{ eventId, token: scanToken }]);
+    if (test.info().project.name === "mobile-chromium") {
+      await page.setViewportSize({ width: 320, height: 480 });
+      await expect(next).toBeInViewport({ ratio: 1 });
+      await expect(session.getByText("Admit 1")).toBeInViewport({ ratio: 1 });
+    }
+    await next.click();
+    await expect(session.getByText("Do not admit")).toBeInViewport();
+    if (test.info().project.name === "mobile-chromium")
+      await page.screenshot({ path: test.info().outputPath("rejected.png") });
+    await expect(next).toBeInViewport({ ratio: 1 });
+    await session.getByRole("button", { name: "Manual entry" }).click();
+    await page.getByLabel("Ticket number").fill("1234");
+    await page.getByRole("button", { name: "Validate ticket" }).click();
+    expect(scans).toHaveLength(2);
+    await page.getByLabel("Ticket number").fill(" 6CC51F5578DC ");
+    await page.getByRole("button", { name: "Validate ticket" }).click();
+    await expect(session.getByText("Admit 1")).toBeInViewport();
+    expect(scans[2]).toEqual({ eventId, ticketNumber: "6cc51f5578dc" });
+    await session.getByRole("button", { name: "Stop camera" }).click();
+    await expect(page.locator("body")).toHaveAttribute("data-camera-stopped", "yes");
+    await page.getByRole("button", { name: "Manual entry" }).click();
+    await page.getByRole("button", { name: "Paste full credential instead" }).click();
     await page.getByLabel("Ticket credential").fill(scanToken);
     await page.getByRole("button", { name: "Validate ticket" }).click();
-
-    await expect(page.getByText("Valid: Jane Buyer, 1 ticket.")).toBeVisible();
-    expect(scanBody).toBeTruthy();
-    expect(
-      typeof scanBody === "object" &&
-        scanBody !== null &&
-        "token" in scanBody &&
-        scanBody.token === scanToken,
-    ).toBe(true);
+    await expect(session.getByText("Admit 1")).toBeVisible();
+    expect(scans[3]).toEqual({ eventId, token: scanToken });
+    await session.getByRole("button", { name: "Close" }).click();
+    await page.evaluate(() => {
+      navigator.mediaDevices.getUserMedia = () =>
+        Promise.reject(new DOMException("Denied", "NotAllowedError"));
+    });
+    await page.getByRole("button", { name: "Start camera" }).click();
+    await expect(session.getByRole("status")).toContainText("Camera unavailable");
+    await session.getByRole("button", { name: "Manual entry" }).click();
+    await expect(page.getByLabel("Ticket number")).toBeVisible();
   });
 
   test("aligns KPI values and labels across desktop, tablet, and mobile breakpoints", async ({

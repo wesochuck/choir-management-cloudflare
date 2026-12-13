@@ -91,6 +91,7 @@ export function useMusicData({
     setEvents,
     setPieces,
     timezone,
+    exportTimezone: calendarQuery.data?.timezone,
     venues,
   };
 }

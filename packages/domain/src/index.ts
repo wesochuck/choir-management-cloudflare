@@ -425,6 +425,7 @@ export {
   type RoleChangeFailureReason,
 } from "./organizationMemberships";
 
+export { withCsvExportTimestamp } from "./csvRows";
 export { timestampedExportFilename } from "./exportFilename";
 export {
   digitalScoreFileName,

@@ -2818,6 +2818,15 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
     version: 165,
     statements: ["ALTER TABLE events ADD COLUMN ticket_sales_open_at TEXT"],
   },
+  {
+    version: 166,
+    statements: [
+      // Door staff look up the final UUID group printed on tickets, including bundle passes.
+      "CREATE INDEX idx_ticket_display_number ON ticket_purchases(lower(substr(id,-12)))",
+      // Each manual or QR validation checks previous uses of this credential.
+      "CREATE INDEX idx_ticket_scan_replay ON ticket_scan_events(purchase_id, credential_nonce)",
+    ],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

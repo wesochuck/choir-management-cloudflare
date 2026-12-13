@@ -1,3 +1,4 @@
+import { readOrganizationCalendarSettings } from "../calendar/organizationCalendar";
 import {
   discountCodeListResponseSchema,
   discountCodeRequestSchema,
@@ -20,9 +21,15 @@ import {
   type TicketBundle,
   type TicketBundleRequest,
   type TicketScanResult,
+  type TicketScanRequest,
   type TicketCheckoutRequest,
 } from "@choir/contracts";
-import { renderTicketWillCallCsv, ticketWillCallFilename } from "@choir/domain";
+import {
+  timestampedExportFilename,
+  withCsvExportTimestamp,
+  renderTicketWillCallCsv,
+  ticketWillCallFilename,
+} from "@choir/domain";
 import { z } from "zod";
 
 import type { Env } from "../env";
@@ -791,9 +798,17 @@ export async function refundFakeTicketPurchase(
 export async function validateOrganizationTicketScan(
   env: Pick<Env, "ORGANIZATION_STORE" | "SIGNED_LINK_SECRET">,
   actor: ActorContext,
-  eventId: string,
-  token: string,
+  scan: TicketScanRequest,
 ): Promise<TicketScanResult> {
+  if ("ticketNumber" in scan) {
+    return ticketScanResultSchema.parse(
+      await organizationStoreStub(env, actor.organizationId).validateTicketNumber({
+        ...actor,
+        ...scan,
+      }),
+    );
+  }
+  const { eventId, token } = scan;
   const envelope = await verifySignedLinkScope(env.SIGNED_LINK_SECRET, token, {
     expectedOrganizationId: actor.organizationId,
     expectedPurpose: "ticket_scan",
@@ -841,14 +856,24 @@ export async function readOrganizationTicketWillCallCsv(
     throw new TicketingError("ticket_event_not_found", 404, "Ticketed event not found.");
   }
   const result = willCallResponseSchema.parse(await response.json());
+  const { timezone } = await readOrganizationCalendarSettings(env, organizationId);
+  const createdAt = new Date();
   return {
-    content: renderTicketWillCallCsv(
-      result.rows.map((row) => ({
-        ...row,
-        type: row.bundleId !== null ? "Bundle" : "Single",
-      })),
+    content: withCsvExportTimestamp(
+      renderTicketWillCallCsv(
+        result.rows.map((row) => ({
+          ...row,
+          type: row.bundleId !== null ? "Bundle" : "Single",
+        })),
+      ),
+      createdAt,
+      timezone,
     ),
-    filename: ticketWillCallFilename(result.eventTitle, eventId),
+    filename: timestampedExportFilename(
+      ticketWillCallFilename(result.eventTitle, eventId),
+      createdAt,
+      timezone,
+    ),
   };
 }
 

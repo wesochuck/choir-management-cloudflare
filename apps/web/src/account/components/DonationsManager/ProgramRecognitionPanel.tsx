@@ -1,5 +1,9 @@
 import type { RecognitionListing, RecognitionListingStatus } from "@choir/contracts";
-import { recognitionExportFilename, renderRecognitionCsv } from "@choir/domain";
+import {
+  withCsvExportTimestamp,
+  recognitionExportFilename,
+  renderRecognitionCsv,
+} from "@choir/domain";
 import { DataTable, Dialog, DialogClose, useConfirmation, type DataTableColumn } from "@choir/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type SyntheticEvent } from "react";
@@ -34,7 +38,7 @@ function statusLabel(listing: RecognitionListing): string {
 }
 
 // eslint-disable-next-line complexity -- Coordinates recognition queue tabs, display-name edits, combine/split, CSV export, and inclusion finalization.
-export function ProgramRecognitionPanel() {
+export function ProgramRecognitionPanel({ timezone }: { readonly timezone: string | undefined }) {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<RecognitionListingStatus>("awaiting_next_program");
   const [publicationId, setPublicationId] = useState("");
@@ -182,10 +186,16 @@ export function ProgramRecognitionPanel() {
   }
 
   function handleExport(): void {
-    const csv = renderRecognitionCsv(listings);
+    if (!timezone) {
+      setError("The Organization timezone is unavailable. Reload and try again.");
+      return;
+    }
+    const createdAt = new Date();
+    const csv = withCsvExportTimestamp(renderRecognitionCsv(listings), createdAt, timezone);
     const filename = recognitionExportFilename(
       status === "awaiting_next_program" ? null : (activePublication?.name ?? null),
-      new Date(),
+      createdAt,
+      timezone,
     );
     downloadCsv(filename, csv);
     setNotice("Exported recognition names. Exporting does not mark anyone as included.");

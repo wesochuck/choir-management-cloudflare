@@ -12,11 +12,13 @@ import { useOrganizationTerminology } from "../../organizationTerminologyContext
 type RsvpFilter = "All" | OrganizationAttendanceRow["rsvp"];
 
 export function RsvpReport({
+  timezone,
   events,
   onChange,
   performerLabel,
   selectedId,
 }: {
+  readonly timezone: string | undefined;
   readonly events: readonly OrganizationEvent[];
   readonly onChange: (id: string) => void;
   readonly performerLabel: string;
@@ -56,18 +58,23 @@ export function RsvpReport({
         />
         <button
           className="button button--secondary button--control-height"
-          disabled={!selected || state !== "ready" || visibleRows.length === 0}
+          disabled={!timezone || !selected || state !== "ready" || visibleRows.length === 0}
           onClick={() => {
-            downloadCsv("rsvp-report.csv", [
-              ["Name", "Last Name", performerLabel, "RSVP", "Performance Attendance"],
-              ...visibleRows.map((row) => [
-                row.displayName,
-                getLastName(row.displayName),
-                row.voicePart,
-                row.rsvp,
-                row.attendance,
-              ]),
-            ]);
+            if (!timezone) return;
+            downloadCsv(
+              "rsvp-report.csv",
+              [
+                ["Name", "Last Name", performerLabel, "RSVP", "Performance Attendance"],
+                ...visibleRows.map((row) => [
+                  row.displayName,
+                  getLastName(row.displayName),
+                  row.voicePart,
+                  row.rsvp,
+                  row.attendance,
+                ]),
+              ],
+              timezone,
+            );
           }}
           type="button"
         >

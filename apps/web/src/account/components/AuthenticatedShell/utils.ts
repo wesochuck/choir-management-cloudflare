@@ -213,7 +213,7 @@ export function pageDescription(pathname: string, search = ""): string | null {
     return "Configure publisher catalog links and the expiry period for public practice-player links.";
   }
   if (pathname === "/admin/tickets/scan")
-    return "Scan a ticket QR code at the door or validate a ticket credential manually.";
+    return "Choose a performance, then scan a QR code or enter a ticket number.";
   const feature = getAdminFeatureForPath(pathname);
   if (feature?.description) return feature.description;
   const exactMatch = staticPageDescriptions.find(([prefix]) => pathname === prefix);

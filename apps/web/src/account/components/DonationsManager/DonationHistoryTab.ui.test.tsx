@@ -144,6 +144,7 @@ function DonationHistoryHarness({
       refundId={refundId}
       setRefundId={setRefundId}
       timezone="UTC"
+      exportTimezone="America/New_York"
       updateThankYou={updateThankYou}
     />
   );
@@ -241,9 +242,12 @@ describe("DonationHistoryTab DataTable", () => {
     );
     await user.click(exportLink);
     expect(exportLink.getAttribute("download")).toMatch(
-      /^donations_[0-9]{4}-[A-Z][a-z]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}-(AM|PM)-UTC\.csv$/,
+      /^donations_[0-9]{4}-[A-Z][a-z]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}-(AM|PM)-E[DS]T\.csv$/,
     );
     expect(exportLink.getAttribute("href")).toContain("data:text/csv");
+    expect(decodeURIComponent(exportLink.getAttribute("href") ?? "").trimEnd()).toMatch(
+      /"Export created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (?:AM|PM) E[DS]T \(America\/New_York\)"$/,
+    );
     await user.click(screen.getByRole("checkbox", { name: "Show refunded" }));
     expect(donorNames(table)).toEqual(["Alma Archer", "Zoe Zodiac", "Bea Baker"]);
     await user.click(screen.getByRole("button", { name: "Refresh status" }));
@@ -576,17 +580,23 @@ describe("DonationHistoryTab DataTable", () => {
     expect(toggle).not.toBeChecked();
     expect(donorNames(table)).toEqual(["Alma Archer", "Zoe Zodiac"]);
     const exportLink = screen.getByRole("link", { name: "Export CSV" });
-    const exportHref = exportLink.getAttribute("href");
-    expect(exportHref).not.toBeNull();
+    exportLink.addEventListener("click", (event) => {
+      event.preventDefault();
+    });
+    async function exportedRows() {
+      await user.click(exportLink);
+      const csv = decodeURIComponent(exportLink.getAttribute("href")?.split(",", 2)[1] ?? "");
+      return csv.trimEnd().split("\r\n").slice(0, -1);
+    }
+    const originalRows = await exportedRows();
     const summary = Array.from(
       document.querySelectorAll(".donation-dashboard__metrics .summary-card"),
     ).map((card) => card.textContent);
 
     await user.click(toggle);
     expect(donorNames(table)).toEqual(["Alma Archer", "Zoe Zodiac", "Bea Baker"]);
-    expect(exportLink.getAttribute("href")).toBe(exportHref);
-    const exportedCsv = decodeURIComponent(exportHref?.split(",", 2)[1] ?? "");
-    expect(exportedCsv).toContain("Bea Baker");
+    expect(await exportedRows()).toEqual(originalRows);
+    expect(originalRows.join("\n")).toContain("Bea Baker");
 
     await user.selectOptions(screen.getByLabelText("Payment source"), "manual");
     expect(donorNames(table)).toEqual(["Alma Archer", "Bea Baker"]);
@@ -597,7 +607,7 @@ describe("DonationHistoryTab DataTable", () => {
       screen.getByText("All donations matching these filters are refunded."),
     ).toBeInTheDocument();
     expect(screen.getByText("0 shown")).toBeInTheDocument();
-    expect(exportLink.getAttribute("href")).toBe(exportHref);
+    expect(await exportedRows()).toEqual(originalRows);
     expect(
       Array.from(document.querySelectorAll(".donation-dashboard__metrics .summary-card")).map(
         (card) => card.textContent,
@@ -675,6 +685,7 @@ describe("DonationHistoryTab DataTable", () => {
         refundId={null}
         setRefundId={vi.fn()}
         timezone="UTC"
+        exportTimezone="America/New_York"
         updateThankYou={vi.fn(() => Promise.resolve())}
       />,
     );

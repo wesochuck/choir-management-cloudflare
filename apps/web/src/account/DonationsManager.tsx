@@ -39,7 +39,7 @@ import type { DonationTab } from "./components/DonationsManager/types";
 export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
   const queryClient = useQueryClient();
 
-  const { donationState, patronState, patrons, settings, settingsState, timezone } =
+  const { donationState, patronState, patrons, settings, settingsState, timezone, exportTimezone } =
     useDonationQueries(enabled);
 
   const [refundId, setRefundId] = useState<string | null>(null);
@@ -351,6 +351,7 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
             setRefundId={setRefundId}
             taxAcknowledgmentEnabled={Boolean(settings?.taxAcknowledgment?.enabled)}
             timezone={timezone}
+            exportTimezone={exportTimezone}
             updateThankYou={handleUpdateThankYou}
           />
         </TabsContent>
@@ -359,7 +360,7 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
           id="donation-recognition-panel"
           value="recognition"
         >
-          <ProgramRecognitionPanel />
+          <ProgramRecognitionPanel timezone={exportTimezone} />
         </TabsContent>
         <TabsContent
           aria-labelledby="donation-patrons-tab"

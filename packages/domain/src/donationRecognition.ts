@@ -1,3 +1,4 @@
+import { datePartInTimeZone } from "./calendarTime";
 import { rsvpDeadlineFromDate } from "./statusAutomation";
 
 export interface RecognitionPublicationLike {
@@ -132,14 +133,18 @@ function formatTributeSummary(listing: RecognitionListingExportLike): string {
   return [...new Set(parts)].join("; ");
 }
 
-export function recognitionExportFilename(programName: string | null, date: Date): string {
-  const utcDate = date.toISOString().split("T")[0] ?? "unknown";
+export function recognitionExportFilename(
+  programName: string | null,
+  date: Date,
+  timezone = "UTC",
+): string {
+  const localDate = datePartInTimeZone(date, timezone);
   const slug = (programName ?? "awaiting-next-program")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 60);
-  return `program_recognition_${slug || "names"}_${utcDate}.csv`;
+  return `program_recognition_${slug || "names"}_${localDate}.csv`;
 }
 
 /**

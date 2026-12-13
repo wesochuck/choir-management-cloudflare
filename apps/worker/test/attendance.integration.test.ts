@@ -370,7 +370,11 @@ describe("Organization attendance", () => {
     expect(rsvpExport.headers.get("content-disposition")).toMatch(
       /^attachment; filename="attendance_rehearsal_rsvp_export_[0-9]{4}-[A-Z][a-z]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}-(AM|PM)-UTC\.csv"$/,
     );
-    expect(await rsvpExport.text()).toBe(
+    const lines = (await rsvpExport.text()).split("\n");
+    expect(lines.pop()).toMatch(
+      /"Export created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (?:AM|PM) UTC \(UTC\)"$/,
+    );
+    expect(lines.join("\n")).toBe(
       [
         "Name,Last Name,Section,Performer,Event Title,RSVP Status",
         '"Attending (Yes)",,,,,',

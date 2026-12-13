@@ -5,7 +5,11 @@ import {
   type ContactCommunicationPreference,
   type ContactExportResponse,
 } from "@choir/contracts";
-import { timestampedExportFilename, deriveDisplayName } from "@choir/domain";
+import {
+  withCsvExportTimestamp,
+  timestampedExportFilename,
+  deriveDisplayName,
+} from "@choir/domain";
 
 /**
  * Phase 4 browser-side CSV export.
@@ -96,6 +100,7 @@ export function preferenceStatus(
 export function buildContactsExportCsv(
   contacts: readonly Contact[],
   resolveRow: (contact: Contact) => Omit<ContactExportRowInput, "contact">,
+  timezone: string,
 ): BuiltContactExport {
   const truncated = contacts.length > CONTACT_EXPORT_SELECTION_MAX;
   const selected = truncated ? contacts.slice(0, CONTACT_EXPORT_SELECTION_MAX) : contacts;
@@ -103,9 +108,10 @@ export function buildContactsExportCsv(
     CONTACT_EXPORT_COLUMNS.map(csvField).join(","),
     ...selected.map((contact) => contactExportRow({ ...resolveRow(contact), contact })),
   ];
+  const createdAt = new Date();
   const parsed = contactExportResponseSchema.parse({
-    csv: lines.join("\n"),
-    downloadName: "contacts.csv",
+    csv: withCsvExportTimestamp(lines.join("\n"), createdAt, timezone),
+    downloadName: timestampedExportFilename("contacts.csv", createdAt, timezone),
     requestId: crypto.randomUUID(),
     rowCount: selected.length,
   });
@@ -119,7 +125,7 @@ export function downloadContactsExport(exported: ContactExportResponse): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.setAttribute("href", url);
-  link.setAttribute("download", timestampedExportFilename(exported.downloadName, new Date()));
+  link.setAttribute("download", exported.downloadName);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

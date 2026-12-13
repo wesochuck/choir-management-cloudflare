@@ -1,3 +1,4 @@
+import { readOrganizationCalendarSettings } from "../calendar/organizationCalendar";
 import {
   donationCheckoutRequestSchema,
   donationRecordSchema,
@@ -10,6 +11,7 @@ import {
 } from "@choir/contracts";
 import {
   renderDonationCsv,
+  withCsvExportTimestamp,
   timestampedExportFilename,
   type DonationExportRow,
 } from "@choir/domain";
@@ -406,9 +408,11 @@ export async function readOrganizationDonationCsv(
     tributeName: donation.tributeName,
     tributeType: donation.tributeType,
   }));
+  const { timezone } = await readOrganizationCalendarSettings(env, organizationId);
+  const createdAt = new Date();
   return {
-    content: renderDonationCsv(rows),
-    filename: timestampedExportFilename("donations.csv", new Date()),
+    content: withCsvExportTimestamp(renderDonationCsv(rows), createdAt, timezone),
+    filename: timestampedExportFilename("donations.csv", createdAt, timezone),
   };
 }
 

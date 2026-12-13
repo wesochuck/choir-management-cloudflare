@@ -310,10 +310,17 @@ export const publicTicketPurchaseResponseSchema = publicTicketPurchaseSchema
     }
   });
 
-export const ticketScanRequestSchema = z.object({
-  eventId: z.uuid(),
-  token: z.string().min(1).max(4096),
-});
+export const ticketScanRequestSchema = z.union([
+  z.strictObject({ eventId: z.uuid(), token: z.string().min(1).max(4096) }),
+  z.strictObject({
+    eventId: z.uuid(),
+    ticketNumber: z
+      .string()
+      .trim()
+      .regex(/^[a-f0-9]{12}$/i)
+      .toLowerCase(),
+  }),
+]);
 
 export const ticketScanResultSchema = z.discriminatedUnion("valid", [
   z.object({

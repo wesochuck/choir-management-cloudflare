@@ -55,6 +55,25 @@ describe("Organization financials integration", () => {
       expect(await response.json()).toMatchObject({ [key]: [] });
     }
 
+    await runInDurableObject(
+      stores.getByName("organization-alpha"),
+      (_instance: OrganizationStore, state) => {
+        state.storage.sql.exec("UPDATE organization_metadata SET timezone='America/Chicago'");
+      },
+    );
+    const emptyExport = await exports.default.fetch(
+      api("alpha.localhost", "/api/organization/donations/export.csv", cookie),
+    );
+    expect(emptyExport.status).toBe(200);
+    const lines = (await emptyExport.text()).split("\r\n");
+    expect(lines).toEqual([
+      expect.stringContaining('"Donor Name"'),
+      expect.stringMatching(
+        /^"Export created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (?:AM|PM) C[DS]T \(America\/Chicago\)"$/,
+      ),
+      "",
+    ]);
+
     const invalidDuesRefund = await exports.default.fetch(
       api("alpha.localhost", "/api/organization/dues/not-a-uuid/refund", cookie, {
         method: "POST",

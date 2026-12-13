@@ -748,7 +748,11 @@ describe("Organization music catalog", () => {
     expect(exportResponse.headers.get("content-disposition")).toMatch(
       /^attachment; filename="music_library_[0-9]{4}-[A-Z][a-z]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}-(AM|PM)-UTC\.csv"$/,
     );
-    expect(await exportResponse.text()).toContain(
+    const exportText = await exportResponse.text();
+    expect(exportText.trimEnd()).toMatch(
+      /"Export created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (?:AM|PM) UTC \(UTC\)"$/,
+    );
+    expect(exportText).toContain(
       '"\'=Safe title","Handel","Doe, Jane","24","CAT-1","4:05","","S;A","Classical;Sacred","2026-05-01","Owned ""copies"""',
     );
 

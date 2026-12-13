@@ -1,4 +1,3 @@
-import { timestampedExportFilename } from "@choir/domain";
 import {
   discountCodeRequestSchema,
   ticketScanRequestSchema,
@@ -362,10 +361,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         authorization.organizationId,
         eventId.data,
       );
-      context.header(
-        "content-disposition",
-        `attachment; filename="${timestampedExportFilename(csv.filename, new Date())}"`,
-      );
+      context.header("content-disposition", `attachment; filename="${csv.filename}"`);
       context.header("content-type", "text/csv; charset=utf-8");
       return context.body(csv.content);
     } catch (error: unknown) {
@@ -398,7 +394,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       return context.json(
         {
           code: "validation_failed",
-          message: "A valid event and ticket credential are required.",
+          message: "Choose a performance and provide a ticket number or QR code.",
           requestId: context.get("requestId"),
         } satisfies ProblemDetails,
         400,
@@ -412,8 +408,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
           organizationId: authorization.organizationId,
           requestId: context.get("requestId"),
         },
-        scan.data.eventId,
-        scan.data.token,
+        scan.data,
       );
       return context.json({ ...result, requestId: context.get("requestId") });
     } catch (error: unknown) {

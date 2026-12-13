@@ -240,6 +240,14 @@ describe("Organization ticket bundles", () => {
       ).json(),
     );
     for (const eventId of [firstEvent.id, secondEvent.id]) {
+      const manual = await jsonWrite(
+        "alpha.localhost",
+        "/api/organization/tickets/scan",
+        "POST",
+        { eventId, ticketNumber: checkout.purchase.id.slice(-12) },
+        cookie,
+      );
+      expect(await manual.json()).toMatchObject({ eventId, valid: true, quantity: 2 });
       expect(
         ticketScanResponseSchema.parse(
           await (

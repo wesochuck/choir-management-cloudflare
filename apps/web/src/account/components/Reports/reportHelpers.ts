@@ -1,4 +1,4 @@
-import { getLastName, timestampedExportFilename } from "@choir/domain";
+import { getLastName, withCsvExportTimestamp, timestampedExportFilename } from "@choir/domain";
 import {
   type CommerceReportDonation,
   type CommerceReportDues,
@@ -44,11 +44,17 @@ function csvCell(value: string | number): string {
 export function downloadCsv(
   filename: string,
   rows: readonly (readonly (string | number)[])[],
+  timezone: string,
 ): void {
   const csv = rows.map((row) => row.map(csvCell).join(",")).join("\n");
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const createdAt = new Date();
+  const url = URL.createObjectURL(
+    new Blob([withCsvExportTimestamp(csv, createdAt, timezone)], {
+      type: "text/csv;charset=utf-8",
+    }),
+  );
   const link = document.createElement("a");
-  link.download = timestampedExportFilename(filename, new Date());
+  link.download = timestampedExportFilename(filename, createdAt, timezone);
   link.href = url;
   link.click();
   URL.revokeObjectURL(url);

@@ -7,6 +7,7 @@ import {
   deriveMusicFolderStatus,
   normalizeFolderNumber,
   renderMusicFolderReportCsv,
+  withCsvExportTimestamp,
 } from "@choir/domain";
 import type { MusicFolderReportStatus } from "@choir/contracts";
 
@@ -54,14 +55,18 @@ export async function exportMusicFolderReportFromStore(
   if (exportRows.length > MUSIC_FOLDER_REPORT_MAX_EXPORT_ROWS) {
     return Response.json({ code: "music_folder_report_export_too_large" }, { status: 413 });
   }
-  const csv = renderMusicFolderReportCsv(exportRows);
+  const { timezone } = storage.sql
+    .exec<{ timezone: string }>("SELECT timezone FROM organization_metadata LIMIT 1")
+    .one();
+  const createdAt = new Date();
+  const csv = withCsvExportTimestamp(renderMusicFolderReportCsv(exportRows), createdAt, timezone);
   if (new TextEncoder().encode(csv).byteLength > MUSIC_FOLDER_REPORT_MAX_EXPORT_BYTES) {
     return Response.json({ code: "music_folder_report_export_too_large" }, { status: 413 });
   }
   return new Response(csv, {
     headers: {
       "cache-control": "private, no-store",
-      "content-disposition": `attachment; filename="${timestampedExportFilename("music_folder_report.csv", new Date())}"`,
+      "content-disposition": `attachment; filename="${timestampedExportFilename("music_folder_report.csv", createdAt, timezone)}"`,
       "content-type": "text/csv; charset=utf-8",
     },
   });

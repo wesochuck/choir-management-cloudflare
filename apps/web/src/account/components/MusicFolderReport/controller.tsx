@@ -1,4 +1,3 @@
-import { timestampedExportFilename } from "@choir/domain";
 import {
   getMusicFolderProfileDetail,
   exportMusicFolderReport,
@@ -283,10 +282,10 @@ export function useMusicFolderReportController(enabled: boolean): MusicFolderRep
     if (selectedEventIds.length === 0) return;
     setActionError(null);
     try {
-      const blob = await exportMusicFolderReport(selectedEventIds);
+      const { blob, filename } = await exportMusicFolderReport(selectedEventIds);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      link.download = timestampedExportFilename("music_folder_report.csv", new Date());
+      link.download = filename;
       link.href = url;
       link.click();
       window.setTimeout(() => {

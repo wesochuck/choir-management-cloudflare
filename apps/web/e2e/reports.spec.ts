@@ -598,6 +598,9 @@ test("filters RSVP rows and CSV exports from the summary cards", async ({ page }
   const download = await downloadEvent;
   const csv = await readFile(await download.path(), "utf8");
   expect(csv).toContain("Ada Adams");
+  expect(csv).toMatch(
+    /"Export created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (?:AM|PM) E[DS]T \(America\/New_York\)"$/,
+  );
   expect(csv).not.toContain("Bea Brown");
   expect(csv).not.toContain("Cora Clark");
 
@@ -830,6 +833,6 @@ test("appends a readable timestamp to report download filenames", async ({ page 
   await page.getByRole("button", { name: "Export CSV", exact: true }).click();
   const download = await downloadEvent;
   expect(download.suggestedFilename()).toMatch(
-    /^financial-summary-report_[0-9]{4}-[A-Z][a-z]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}-(AM|PM)-UTC\.csv$/,
+    /^financial-summary-report_[0-9]{4}-[A-Z][a-z]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}-(AM|PM)-E[DS]T\.csv$/,
   );
 });

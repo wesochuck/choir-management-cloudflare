@@ -131,6 +131,7 @@ describe("AttendanceReport UI", () => {
     const reportSpy = vi.spyOn(api, "getOrganizationEventAttendanceReport");
     render(
       <AttendanceReport
+        timezone="America/New_York"
         events={[basePerformance, linkedRehearsal1]}
         onChange={() => undefined}
         performerLabel="Singer"
@@ -149,6 +150,7 @@ describe("AttendanceReport UI", () => {
     const reportSpy = vi.spyOn(api, "getOrganizationEventAttendanceReport");
     render(
       <AttendanceReport
+        timezone="America/New_York"
         events={[basePerformance, canceledRehearsal]} // canceled rehearsal is ignored
         onChange={() => undefined}
         performerLabel="Singer"
@@ -170,6 +172,7 @@ describe("AttendanceReport UI", () => {
 
     render(
       <AttendanceReport
+        timezone="America/New_York"
         events={[basePerformance, linkedRehearsal1, linkedRehearsal2, canceledRehearsal]}
         onChange={() => undefined}
         performerLabel="Singer"
@@ -233,6 +236,7 @@ describe("AttendanceReport UI", () => {
 
     const { rerender } = render(
       <AttendanceReport
+        timezone="America/New_York"
         events={[basePerformance, basePerformance2, linkedRehearsal1, perf2Rehearsal]}
         onChange={() => undefined}
         performerLabel="Singer"
@@ -245,6 +249,7 @@ describe("AttendanceReport UI", () => {
     // User switches to Winter Concert (basePerformance2) before first request resolves
     rerender(
       <AttendanceReport
+        timezone="America/New_York"
         events={[basePerformance, basePerformance2, linkedRehearsal1, perf2Rehearsal]}
         onChange={() => undefined}
         performerLabel="Singer"
@@ -281,6 +286,7 @@ describe("AttendanceReport UI", () => {
     });
     render(
       <AttendanceReport
+        timezone="America/New_York"
         events={[basePerformance, linkedRehearsal1, linkedRehearsal2]}
         onChange={() => undefined}
         performerLabel="Singer"
@@ -301,6 +307,7 @@ describe("AttendanceReport UI", () => {
 
     render(
       <AttendanceReport
+        timezone="America/New_York"
         events={[basePerformance, linkedRehearsal1]}
         onChange={() => undefined}
         performerLabel="Singer"
@@ -326,6 +333,7 @@ describe("AttendanceReport UI", () => {
 
     render(
       <AttendanceReport
+        timezone="America/New_York"
         events={[basePerformance, linkedRehearsal1]}
         onChange={() => undefined}
         performerLabel="Singer"
@@ -354,6 +362,7 @@ describe("AttendanceReport UI", () => {
         ["Bob Singer", "Singer", "Tenor", 2, 0, 2, "0.0%"],
         ["Alice Singer", "Singer", "Soprano", 0, 2, 2, "100.0%"],
       ]),
+      "America/New_York",
     );
   });
 });

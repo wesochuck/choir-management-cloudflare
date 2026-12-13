@@ -3,6 +3,7 @@ import {
   canSetDonationThankYouStatus,
   datePartInTimeZone,
   hasDonationThankYouEmailProblem,
+  withCsvExportTimestamp,
   timestampedExportFilename,
 } from "@choir/domain";
 import type { DonationRecord } from "@choir/contracts";
@@ -357,6 +358,7 @@ export function DonationHistoryTab({
   setRefundId,
   taxAcknowledgmentEnabled = false,
   timezone,
+  exportTimezone,
   updateThankYou,
 }: {
   readonly busy: boolean;
@@ -380,6 +382,7 @@ export function DonationHistoryTab({
   readonly setRefundId: (id: string | null) => void;
   readonly taxAcknowledgmentEnabled?: boolean | undefined;
   readonly timezone: string;
+  readonly exportTimezone: string | undefined;
   readonly updateThankYou: (donationId: string, sent: boolean) => Promise<void>;
 }) {
   const [query, setQuery] = useState("");
@@ -638,8 +641,6 @@ export function DonationHistoryTab({
   if (donationState.status === "error")
     return <p className="notice notice--error">Donations could not be loaded.</p>;
 
-  const donationExportHref = `data:text/csv;charset=utf-8,${encodeURIComponent(donationsCsv(donationState.donations))}`;
-
   return (
     <div className="donation-history">
       <fieldset className="ticket-dashboard donation-dashboard">
@@ -697,12 +698,21 @@ export function DonationHistoryTab({
               className="button button--secondary"
               download="donations.csv"
               onClick={(event) => {
+                if (!exportTimezone) return;
+                const createdAt = new Date();
+                const csv = withCsvExportTimestamp(
+                  donationsCsv(donationState.donations),
+                  createdAt,
+                  exportTimezone,
+                );
+                event.currentTarget.href = `data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`;
                 event.currentTarget.download = timestampedExportFilename(
                   "donations.csv",
-                  new Date(),
+                  createdAt,
+                  exportTimezone,
                 );
               }}
-              href={donationExportHref}
+              href="/api/organization/donations/export.csv"
             >
               Export CSV
             </a>

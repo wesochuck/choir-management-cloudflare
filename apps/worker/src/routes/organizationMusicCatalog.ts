@@ -1,6 +1,7 @@
+import { readOrganizationCalendarSettings } from "../calendar/organizationCalendar";
 import { registerAudioLoudnessRoutes } from "./organizationAudioLoudness";
 import { type ProblemDetails } from "@choir/contracts";
-import { timestampedExportFilename, renderMusicCsv } from "@choir/domain";
+import { withCsvExportTimestamp, timestampedExportFilename, renderMusicCsv } from "@choir/domain";
 import { listOrganizationMusicPieces } from "../organization/organizationMusic";
 
 import type { Hono } from "hono";
@@ -46,11 +47,20 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     }
     try {
       const pieces = await listOrganizationMusicPieces(context.env, authorization.organizationId);
-      return context.body(renderMusicCsv(pieces), 200, {
-        "cache-control": "private, no-store",
-        "content-disposition": `attachment; filename="${timestampedExportFilename("music_library.csv", new Date())}"`,
-        "content-type": "text/csv; charset=utf-8",
-      });
+      const { timezone } = await readOrganizationCalendarSettings(
+        context.env,
+        authorization.organizationId,
+      );
+      const createdAt = new Date();
+      return context.body(
+        withCsvExportTimestamp(renderMusicCsv(pieces), createdAt, timezone),
+        200,
+        {
+          "cache-control": "private, no-store",
+          "content-disposition": `attachment; filename="${timestampedExportFilename("music_library.csv", createdAt, timezone)}"`,
+          "content-type": "text/csv; charset=utf-8",
+        },
+      );
     } catch {
       return context.json(
         {

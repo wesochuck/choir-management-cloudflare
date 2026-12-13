@@ -66,10 +66,16 @@ export async function updateMusicFolderReturnStatus(
   return musicFolderReturnStatusResponseSchema.parse(await response.json());
 }
 
-export async function exportMusicFolderReport(eventIds: readonly string[]): Promise<Blob> {
+export async function exportMusicFolderReport(
+  eventIds: readonly string[],
+): Promise<{ blob: Blob; filename: string }> {
   const response = await request("/api/organization/reports/music-folders/export.csv", {
     body: JSON.stringify({ eventIds }),
     method: "POST",
   });
-  return response.blob();
+  const filename =
+    /filename="(music_folder_report[_a-zA-Z0-9+-]*\.csv)"/.exec(
+      response.headers.get("content-disposition") ?? "",
+    )?.[1] ?? "music_folder_report.csv";
+  return { blob: await response.blob(), filename };
 }

@@ -1,18 +1,19 @@
 import "../styles/components/ticket-scanner.css";
-import type { OrganizationEvent, TicketScanResult } from "@choir/contracts";
-import { Dialog } from "@choir/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import type { OrganizationEvent, TicketScanResult, TicketScanRequest } from "@choir/contracts";
+import { Dialog, DialogClose } from "@choir/ui";
+import { useRef, useState } from "react";
 
 import { AuthApiError, validateTicketScan } from "../api";
 
+import { TicketCamera } from "./TicketCamera";
+
 const storageKey = "ticket-scan-event-id";
 const historySize = 50;
-const recentPreviewSize = 3;
+const panelTitles = { manual: "Manual entry", history: "Recent scans" };
 
 interface HistoryItem {
   readonly result: TicketScanResult;
   readonly timestamp: number;
-  readonly token: string;
 }
 
 function extractToken(input: string): string {
@@ -30,53 +31,6 @@ function invalidReasonText(reason: "not_found" | "not_paid" | "wrong_event"): st
   return "This ticket is for a different performance.";
 }
 
-function ScanResult({
-  result,
-  timezone,
-}: {
-  readonly result: TicketScanResult;
-  readonly timezone?: string | undefined;
-}) {
-  if (result.valid) {
-    return (
-      <section className="ticket-scan-result ticket-scan-result--valid" aria-live="polite">
-        <p>
-          Valid: {result.buyerName}, {result.quantity} ticket
-          {result.quantity === 1 ? "" : "s"}.
-        </p>
-        <h3>{result.eventTitle}</h3>
-        <dl>
-          <div>
-            <dt>Will call</dt>
-            <dd>{result.buyerName}</dd>
-          </div>
-          <div>
-            <dt>Quantity</dt>
-            <dd>
-              {result.quantity} ticket{result.quantity === 1 ? "" : "s"}
-            </dd>
-          </div>
-          <div>
-            <dt>Performance</dt>
-            <dd>
-              {new Date(result.eventStartsAt).toLocaleString(
-                undefined,
-                timezone ? { timeZone: timezone } : undefined,
-              )}
-            </dd>
-          </div>
-        </dl>
-      </section>
-    );
-  }
-
-  return (
-    <section className="ticket-scan-result ticket-scan-result--invalid" aria-live="polite">
-      <h3>Invalid ticket — {invalidReasonText(result.reason)}</h3>
-    </section>
-  );
-}
-
 function HistoryRow({ item }: { readonly item: HistoryItem }) {
   return (
     <div className={`ticket-scan-history-row ${item.result.valid ? "is-valid" : "is-invalid"}`}>
@@ -91,8 +45,227 @@ function HistoryRow({ item }: { readonly item: HistoryItem }) {
   );
 }
 
-// This coordinator intentionally owns camera, manual entry, result history, and event selection.
-// eslint-disable-next-line complexity
+function ScanResult({ result }: { readonly result: TicketScanResult }) {
+  return (
+    <div
+      className={
+        result.valid
+          ? "ticket-scan-result ticket-scan-result--valid"
+          : "ticket-scan-result ticket-scan-result--invalid"
+      }
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d={result.valid ? "M5 12L10 17L20 6" : "M6 6L18 18M18 6L6 18"} />
+      </svg>
+      <strong>{result.valid ? "Valid ticket" : "Invalid ticket"}</strong>
+      <h3>{result.valid ? `Admit ${String(result.quantity)}` : "Do not admit"}</h3>
+      {result.valid ? (
+        <p>
+          <span>Will call</span>
+          {result.buyerName}
+        </p>
+      ) : (
+        <p>{invalidReasonText(result.reason)}</p>
+      )}
+    </div>
+  );
+}
+
+function preferredEvent() {
+  const query = new URLSearchParams(window.location.search).get("eventId");
+  if (query) return query;
+  try {
+    return window.localStorage.getItem(storageKey);
+  } catch {
+    return null;
+  }
+}
+
+function Performance({
+  events,
+  eventId,
+  timezone,
+  onSelect,
+  disabled,
+}: {
+  readonly events: readonly OrganizationEvent[];
+  readonly eventId: string;
+  readonly timezone?: string | undefined;
+  readonly onSelect: (id: string) => void;
+  readonly disabled: boolean;
+}) {
+  const selected = events.find((item) => item.id === eventId);
+  const format = (event: OrganizationEvent) =>
+    new Date(event.startsAt).toLocaleString(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: timezone,
+    });
+  return (
+    <label className="ticket-scanner__performance">
+      <span aria-hidden="true">
+        {selected?.title}
+        <small>{selected ? format(selected) : "Select a performance"}</small>
+      </span>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 9L12 15L18 9" />
+      </svg>
+      <select
+        aria-label="Performance"
+        disabled={disabled}
+        value={eventId}
+        onChange={(e) => {
+          onSelect(e.target.value);
+        }}
+      >
+        {events.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.title} — {format(item)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function ManualEntry({
+  onSubmit,
+  eventId,
+}: {
+  readonly onSubmit: (scan: TicketScanRequest) => void;
+  readonly eventId: string;
+}) {
+  const [value, setValue] = useState("");
+  const [credential, setCredential] = useState(false);
+  const trimmed = value.trim();
+  return (
+    <>
+      <p>
+        {credential
+          ? "Paste a signed ticket credential or QR link."
+          : "Open the ticket from the confirmation email. Enter the 12 letters and digits under Ticket number."}
+      </p>
+      <form
+        className="ticket-scanner__manual"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSubmit(
+            credential
+              ? { eventId, token: extractToken(trimmed) }
+              : { eventId, ticketNumber: trimmed.toLowerCase() },
+          );
+        }}
+      >
+        <label className="field">
+          {credential ? "Ticket credential" : "Ticket number"}
+          <input
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+            maxLength={credential ? 4096 : undefined}
+            pattern={credential ? undefined : "[a-fA-F0-9]{12}"}
+            title={credential ? undefined : "Enter 12 characters using 0–9 and A–F."}
+            value={value}
+            onChange={(e) => {
+              setValue(e.target.value.trim());
+            }}
+          />
+        </label>
+        <button className="button button--primary" type="submit" disabled={!trimmed}>
+          Validate ticket
+        </button>
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => {
+            setCredential(!credential);
+            setValue("");
+          }}
+        >
+          {credential ? "Enter ticket number" : "Paste full credential instead"}
+        </button>
+      </form>
+    </>
+  );
+}
+
+function ScanStatus({
+  pending,
+  result,
+  error,
+  camera,
+}: {
+  readonly pending: boolean;
+  readonly result: TicketScanResult | null;
+  readonly error: string | null;
+  readonly camera: boolean;
+}) {
+  if (pending) return "Validating ticket…";
+  if (result) return <ScanResult result={result} />;
+  return error ?? (camera ? null : "Start the camera or enter a ticket number.");
+}
+
+function NextAction({
+  pending,
+  reviewing,
+  camera,
+  start,
+  next,
+}: {
+  readonly pending: boolean;
+  readonly reviewing: boolean;
+  readonly camera: boolean;
+  readonly start: () => void;
+  readonly next: () => void;
+}) {
+  if (!reviewing && !pending)
+    return camera ? null : (
+      <button className="button button--primary" type="button" onClick={start}>
+        Start camera
+      </button>
+    );
+  return (
+    <button className="button button--primary" type="button" disabled={pending} onClick={next}>
+      {camera ? "Scan next ticket" : "Enter next ticket"}
+    </button>
+  );
+}
+
+function RecentScans({ history }: { readonly history: readonly HistoryItem[] }) {
+  return (
+    <div>
+      <p>Recent ticket checks on this device during this session.</p>
+      {history.length ? (
+        history.map((item) => <HistoryRow key={item.timestamp} item={item} />)
+      ) : (
+        <p>No tickets scanned yet.</p>
+      )}
+    </div>
+  );
+}
+
+function ScannerHeader({
+  title,
+  camera,
+  back,
+}: {
+  readonly title: string;
+  readonly camera: boolean;
+  readonly back: boolean;
+}) {
+  return (
+    <>
+      <strong>{title}</strong>
+      <DialogClose asChild>
+        <button className="text-button" type="button">
+          {back ? "Back" : camera ? "Stop camera" : "Close"}
+        </button>
+      </DialogClose>
+    </>
+  );
+}
+
 export function TicketScanner({
   events,
   timezone,
@@ -100,393 +273,168 @@ export function TicketScanner({
   readonly events: readonly OrganizationEvent[];
   readonly timezone?: string | undefined;
 }) {
-  const [eventId, setEventId] = useState("");
-  const [manualToken, setManualToken] = useState("");
-  const [validating, setValidating] = useState(false);
-  const [scanResult, setScanResult] = useState<TicketScanResult | null>(null);
+  const [preferred, setPreferred] = useState(preferredEvent);
+  const [active, setActive] = useState(false);
+  const [camera, setCamera] = useState(false);
+  const [panel, setPanel] = useState<"manual" | "history" | null>(null);
   const [history, setHistory] = useState<readonly HistoryItem[]>([]);
-  const [showHistory, setShowHistory] = useState(false);
-  const [cameraActive, setCameraActive] = useState(false);
-  const [cameraError, setCameraError] = useState<string | null>(null);
-  const [scanError, setScanError] = useState<string | null>(null);
-  const [scanPaused, setScanPaused] = useState(false);
-
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const scanningRef = useRef(false);
-  const validatingRef = useRef(false);
-  const lastScannedTokenRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    const queryEventId = new URLSearchParams(window.location.search).get("eventId");
-    const storedEventId = (() => {
-      try {
-        return window.localStorage.getItem(storageKey) ?? "";
-      } catch {
-        return "";
-      }
-    })();
-    const preferred = queryEventId ?? storedEventId;
-    const selected = events.some((event) => event.id === preferred)
-      ? preferred
-      : (events[0]?.id ?? "");
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronize the saved event after events load.
-    setEventId(selected);
-    if (selected) {
-      try {
-        window.localStorage.setItem(storageKey, selected);
-      } catch {
-        // Local storage is optional; scanning still works without it.
-      }
+  const [result, setResult] = useState<TicketScanResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const request = useRef(0);
+  const eventId = events.find((item) => item.id === preferred)?.id ?? events[0]?.id ?? "";
+  function reset() {
+    request.current++;
+    setResult(null);
+    setError(null);
+    setPending(false);
+    setPanel(null);
+  }
+  function select(id: string) {
+    reset();
+    setPreferred(id);
+    try {
+      window.localStorage.setItem(storageKey, id);
+    } catch {
+      /* Storage is optional. */
     }
-  }, [events]);
-
-  const pauseScanning = useCallback(() => {
-    scanningRef.current = false;
-    setScanPaused(true);
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
-  }, []);
-
-  const addToHistory = useCallback((result: TicketScanResult, token: string) => {
-    setHistory((current) =>
-      [{ result, timestamp: Date.now(), token }, ...current].slice(0, historySize),
-    );
-  }, []);
-
-  const validateToken = useCallback(
-    async (rawToken: string) => {
-      if (!eventId || validatingRef.current) return;
-      const token = extractToken(rawToken);
-      if (!token) return;
-      validatingRef.current = true;
-      setValidating(true);
-      setScanError(null);
-      setScanResult(null);
+    const url = new URL(window.location.href);
+    url.searchParams.set("eventId", id);
+    window.history.replaceState(window.history.state, "", url);
+  }
+  async function validate(scan: TicketScanRequest) {
+    if (pending || !scan.eventId) return;
+    const id = ++request.current;
+    setActive(true);
+    setPanel(null);
+    setPending(true);
+    setResult(null);
+    setError(null);
+    try {
+      let response: TicketScanResult;
       try {
-        const result = await validateTicketScan({ eventId, token });
-        setScanResult(result);
-        addToHistory(result, token);
-      } catch (error: unknown) {
-        if (error instanceof AuthApiError && error.status === 404) {
-          const result: TicketScanResult = { reason: "not_found", valid: false };
-          setScanResult(result);
-          addToHistory(result, token);
-        } else {
-          setScanError(
-            error instanceof AuthApiError
-              ? error.message
-              : "The ticket credential could not be validated.",
-          );
-        }
-      } finally {
-        validatingRef.current = false;
-        setValidating(false);
+        response = await validateTicketScan(scan);
+      } catch (err: unknown) {
+        if (!(err instanceof AuthApiError && err.status === 404)) throw err;
+        response = { valid: false, reason: "not_found" };
       }
-    },
-    [addToHistory, eventId],
+      if (request.current !== id) return;
+      setResult(response);
+      const item = { timestamp: Date.now(), result: response };
+      setHistory((current) => [item, ...current].slice(0, historySize));
+    } catch (err: unknown) {
+      if (request.current === id)
+        setError(
+          err instanceof AuthApiError ? err.message : "Unable to validate this ticket. Try again.",
+        );
+    } finally {
+      if (request.current === id) setPending(false);
+    }
+  }
+  const selector = (
+    <Performance
+      events={events}
+      eventId={eventId}
+      timezone={timezone}
+      onSelect={select}
+      disabled={pending}
+    />
   );
-
-  const startFrameCapture = useCallback(async () => {
-    if (intervalRef.current) clearInterval(intervalRef.current);
-    setCameraError(null);
-    let decodeQr:
-      | ((data: Uint8ClampedArray, width: number, height: number) => { data: string } | null)
-      | undefined;
-    try {
-      decodeQr = (await import("jsqr")).default;
-    } catch {
-      setCameraError("The QR scanner could not be loaded. Use manual entry instead.");
-      return;
-    }
-    scanningRef.current = true;
-    intervalRef.current = setInterval(() => {
-      if (
-        !scanningRef.current ||
-        validatingRef.current ||
-        !videoRef.current ||
-        !canvasRef.current
-      ) {
-        return;
-      }
-      const video = videoRef.current;
-      const canvas = canvasRef.current;
-      if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      const context = canvas.getContext("2d");
-      if (!context) return;
-      context.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const image = context.getImageData(0, 0, canvas.width, canvas.height);
-      const code = decodeQr(image.data, image.width, image.height);
-      if (!code?.data) return;
-      const token = extractToken(code.data);
-      if (!token || token === lastScannedTokenRef.current) return;
-      lastScannedTokenRef.current = token;
-      pauseScanning();
-      void validateToken(token);
-    }, 150);
-  }, [pauseScanning, validateToken]);
-
-  const startCamera = useCallback(async () => {
-    if (!eventId) {
-      setCameraError("Select a performance before starting the camera.");
-      return;
-    }
-    setCameraError(null);
-    try {
-      streamRef.current = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          facingMode: { ideal: "environment" },
-          height: { ideal: 720 },
-          width: { ideal: 1280 },
-        },
-      });
-      setCameraActive(true);
-    } catch {
-      setCameraError("Camera access was denied or is unavailable. Use manual entry instead.");
-    }
-  }, [eventId]);
-
-  useEffect(() => {
-    if (!cameraActive || !streamRef.current || !videoRef.current) return;
-    const video = videoRef.current;
-    let cancelled = false;
-    video.srcObject = streamRef.current;
-    video.muted = true;
-    video.playsInline = true;
-    void video
-      .play()
-      .then(() => {
-        if (!cancelled) void startFrameCapture();
-      })
-      .catch(() => {
-        if (!cancelled)
-          setCameraError("The camera preview could not start. Use manual entry instead.");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [cameraActive, startFrameCapture]);
-
-  const stopCamera = useCallback(() => {
-    scanningRef.current = false;
-    if (intervalRef.current) clearInterval(intervalRef.current);
-    intervalRef.current = null;
-    streamRef.current?.getTracks().forEach((track) => {
-      track.stop();
-    });
-    streamRef.current = null;
-    lastScannedTokenRef.current = null;
-    setCameraActive(false);
-    setScanPaused(false);
-  }, []);
-
-  useEffect(() => stopCamera, [stopCamera]);
-
-  function selectEvent(nextEventId: string): void {
-    stopCamera();
-    setEventId(nextEventId);
-    setScanResult(null);
-    setScanError(null);
-    if (nextEventId) {
-      try {
-        window.localStorage.setItem(storageKey, nextEventId);
-      } catch {
-        // Local storage is optional.
-      }
-      const url = new URL(window.location.href);
-      url.searchParams.set("eventId", nextEventId);
-      window.history.replaceState(null, "", url);
-    } else {
-      try {
-        window.localStorage.removeItem(storageKey);
-      } catch {
-        // Local storage is optional.
-      }
-      const url = new URL(window.location.href);
-      url.searchParams.delete("eventId");
-      window.history.replaceState(null, "", url);
-    }
+  const tools = (
+    <div className="ticket-scanner__tools">
+      <button
+        type="button"
+        className="text-button"
+        disabled={pending}
+        onClick={() => {
+          setPanel("manual");
+        }}
+      >
+        Manual entry
+      </button>
+      <button
+        type="button"
+        className="text-button"
+        disabled={pending}
+        onClick={() => {
+          setPanel("history");
+        }}
+      >
+        Recent scans
+      </button>
+    </div>
+  );
+  function start() {
+    reset();
+    setPreferred(eventId);
+    setCamera(true);
+    setActive(true);
   }
-
-  function scanNext(): void {
-    setScanResult(null);
-    setScanError(null);
-    setScanPaused(false);
-    lastScannedTokenRef.current = null;
-    if (cameraActive) void startFrameCapture();
-  }
-
+  if (!eventId)
+    return (
+      <p className="notice notice--warning" role="status">
+        Create a ticketed performance before scanning.
+      </p>
+    );
+  const title = panel ? panelTitles[panel] : "Ticket scanner";
+  const reviewing = Boolean(result ?? error);
   return (
     <section className="ticket-scanner" aria-labelledby="ticket-scanner-heading">
-      <div className="section-heading section-heading--compact">
-        <div>
-          <h3 id="ticket-scanner-heading">Scan tickets</h3>
-        </div>
-      </div>
-      <div className="ticket-scanner__toolbar">
-        <label className="field">
-          Performance
-          <select
-            value={eventId}
-            onChange={(event) => {
-              selectEvent(event.target.value);
-            }}
-          >
-            <option value="">Select a performance</option>
-            {events.map((event) => (
-              <option key={event.id} value={event.id}>
-                {event.title} —{" "}
-                {new Date(event.startsAt).toLocaleDateString(
-                  undefined,
-                  timezone ? { timeZone: timezone } : undefined,
-                )}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="table-actions">
-          {cameraActive ? (
-            <button className="button button--secondary" onClick={stopCamera} type="button">
-              Stop camera
-            </button>
-          ) : (
-            <button
-              className="button button--primary"
-              disabled={!eventId}
-              onClick={() => void startCamera()}
-              type="button"
-            >
-              Start camera
-            </button>
-          )}
-        </div>
-      </div>
-      {events.length === 0 ? (
-        <p className="notice notice--warning" role="status">
-          Create a ticketed performance before scanning.
-        </p>
-      ) : null}
-      {cameraError ? (
-        <p className="notice notice--error" role="alert">
-          {cameraError}
-        </p>
-      ) : null}
-      {scanError ? (
-        <p className="notice notice--error" role="alert">
-          {scanError}
-        </p>
-      ) : null}
-      {eventId ? (
-        <div className="ticket-scanner__grid">
-          <div>
-            {cameraActive ? (
-              <>
-                <div className="ticket-scanner__video">
-                  <video ref={videoRef} autoPlay muted playsInline />
-                </div>
-                <canvas ref={canvasRef} hidden />
-                <p className="field-help">
-                  {scanPaused
-                    ? "Scan paused. Review the result, then scan the next ticket."
-                    : "Point the camera at one ticket QR code."}
-                </p>
-              </>
-            ) : (
-              <p className="field-help">
-                Start the camera to scan QR codes, or paste a ticket credential below.
-              </p>
-            )}
-            {validating ? (
-              <p className="notice notice--info" role="status">
-                Validating ticket…
-              </p>
-            ) : null}
-            {scanResult ? <ScanResult result={scanResult} timezone={timezone} /> : null}
-          </div>
-          <div className="ticket-scanner__side-panel">
-            {history.length > 0 ? (
-              <section className="ticket-scanner__history" aria-labelledby="recent-scans-heading">
-                <div className="section-heading section-heading--compact">
-                  <h3 id="recent-scans-heading">Recent scans</h3>
-                  {history.length > recentPreviewSize ? (
-                    <button
-                      className="text-button"
-                      onClick={() => {
-                        setShowHistory(true);
-                      }}
-                      type="button"
-                    >
-                      View all
-                    </button>
-                  ) : null}
-                </div>
-                {history.slice(0, recentPreviewSize).map((item) => (
-                  <HistoryRow key={`${String(item.timestamp)}-${item.token}`} item={item} />
-                ))}
-              </section>
-            ) : null}
-            <form
-              className="ticket-scanner__manual"
-              onSubmit={(event) => {
-                event.preventDefault();
-                setManualToken("");
-                void validateToken(manualToken);
-              }}
-            >
-              <h3>Manual entry</h3>
-              <label className="field">
-                Ticket credential
-                <textarea
-                  required
-                  rows={4}
-                  value={manualToken}
-                  onChange={(event) => {
-                    setManualToken(event.target.value);
-                    setScanResult(null);
-                    setScanError(null);
-                  }}
-                />
-              </label>
-              <button
-                aria-busy={validating}
-                className="button button--primary"
-                disabled={validating || !manualToken.trim()}
-                type="submit"
-              >
-                {validating ? "Validating…" : "Validate ticket"}
-              </button>
-            </form>
-          </div>
-        </div>
-      ) : null}
-      {cameraActive && scanPaused ? (
-        <button
-          className="button button--primary ticket-scanner__next"
-          onClick={scanNext}
-          type="button"
-        >
-          Scan next ticket
-        </button>
-      ) : null}
+      <h3 id="ticket-scanner-heading">Scan tickets</h3>
+      {selector}
+      <button className="button button--primary" type="button" onClick={start}>
+        Start camera
+      </button>
+      {tools}
       <Dialog
-        description="The most recent ticket validation attempts on this device."
+        title={title}
+        description="Check one ticket at a time for the selected performance."
+        dirty={false}
+        open={active || panel !== null}
+        className="ticket-scanner-session"
         onClose={() => {
-          setShowHistory(false);
+          if (panel !== null) {
+            setPanel(null);
+            return;
+          }
+          reset();
+          setActive(false);
+          setCamera(false);
         }}
-        open={showHistory}
-        title="Scan history"
+        header={<ScannerHeader title={title} camera={camera} back={Boolean(panel && active)} />}
       >
-        <div className="ticket-scanner__history-list">
-          {history.map((item) => (
-            <HistoryRow key={`${String(item.timestamp)}-${item.token}`} item={item} />
-          ))}
+        {panel === "manual" ? (
+          <ManualEntry eventId={eventId} onSubmit={(scan) => void validate(scan)} />
+        ) : null}
+        {panel === "history" ? <RecentScans history={history} /> : null}
+        <div className="ticket-scanner__workspace" hidden={panel !== null}>
+          {selector}
+          <div className="ticket-scanner__stage">
+            {camera ? (
+              <TicketCamera
+                paused={pending || reviewing || panel !== null}
+                onRead={(code) => void validate({ eventId, token: extractToken(code) })}
+                onError={(message) => {
+                  setCamera(false);
+                  setError(message);
+                }}
+              />
+            ) : null}
+            <div role="status" aria-atomic="true">
+              <ScanStatus pending={pending} result={result} error={error} camera={camera} />
+            </div>
+          </div>
+          <NextAction
+            pending={pending}
+            reviewing={reviewing}
+            camera={camera}
+            start={start}
+            next={() => {
+              reset();
+              if (!camera) setPanel("manual");
+            }}
+          />
+          {tools}
         </div>
       </Dialog>
     </section>

@@ -4,8 +4,10 @@ import { DataTable } from "@choir/ui";
 import { Status } from "./shared";
 import { downloadCsv, formatDate } from "./reportHelpers";
 export function RepertoireReport({
+  timezone,
   pieces,
 }: {
+  readonly timezone: string | undefined;
   readonly pieces: readonly OrganizationMusicPiece[];
 }) {
   const [query, setQuery] = useState("");
@@ -29,18 +31,23 @@ export function RepertoireReport({
         </label>
         <button
           className="button button--secondary button--control-height"
-          disabled={!filtered.length}
+          disabled={!timezone || !filtered.length}
           onClick={() => {
-            downloadCsv("repertoire-report.csv", [
-              ["Title", "Composer", "Arranger", "Performances", "Last performed"],
-              ...filtered.map((piece) => [
-                piece.title,
-                piece.composer || "",
-                piece.arranger || "",
-                piece.performanceCount,
-                formatDate(piece.lastPerformedAt),
-              ]),
-            ]);
+            if (!timezone) return;
+            downloadCsv(
+              "repertoire-report.csv",
+              [
+                ["Title", "Composer", "Arranger", "Performances", "Last performed"],
+                ...filtered.map((piece) => [
+                  piece.title,
+                  piece.composer || "",
+                  piece.arranger || "",
+                  piece.performanceCount,
+                  formatDate(piece.lastPerformedAt),
+                ]),
+              ],
+              timezone,
+            );
           }}
           type="button"
         >

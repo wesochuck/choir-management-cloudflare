@@ -58,6 +58,7 @@ export function useMusicCatalogController({
     timezone: data.timezone,
   });
   const importer = useMusicImport({
+    timezone: data.exportTimezone,
     busy,
     setBusy,
     setError,

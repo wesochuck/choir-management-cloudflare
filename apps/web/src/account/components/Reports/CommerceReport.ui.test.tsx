@@ -107,6 +107,7 @@ describe("CommerceReport financial reconciliation and donations", () => {
     } as const;
     render(
       <CommerceReport
+        timezone="America/New_York"
         donations={[]}
         ticketOrders={[]}
         state="ready"
@@ -140,7 +141,14 @@ describe("CommerceReport financial reconciliation and donations", () => {
     });
     const donation = mockDonation({ amountCents: 10000, feeCents: 320, processorFeeCents: 320 });
 
-    render(<CommerceReport donations={[donation]} state="ready" ticketOrders={[ticket]} />);
+    render(
+      <CommerceReport
+        timezone="America/New_York"
+        donations={[donation]}
+        state="ready"
+        ticketOrders={[ticket]}
+      />,
+    );
 
     // Gross charged: ticket ($51.50) + donation ($100.00 + $3.20 = $103.20) = $154.70
     expect(within(getKpiCard("Gross charged")).getByText("$154.70")).toBeInTheDocument();
@@ -160,7 +168,14 @@ describe("CommerceReport financial reconciliation and donations", () => {
       status: "refunded",
     });
 
-    render(<CommerceReport donations={[refundedDonation]} state="ready" ticketOrders={[]} />);
+    render(
+      <CommerceReport
+        timezone="America/New_York"
+        donations={[refundedDonation]}
+        state="ready"
+        ticketOrders={[]}
+      />,
+    );
 
     // Gross charged: $51.75
     expect(within(getKpiCard("Gross charged")).getByText("$51.75")).toBeInTheDocument();
@@ -187,7 +202,14 @@ describe("CommerceReport financial reconciliation and donations", () => {
       ticketPurchaseId: ticket.id,
     });
 
-    render(<CommerceReport donations={[linkedDonation]} state="ready" ticketOrders={[ticket]} />);
+    render(
+      <CommerceReport
+        timezone="America/New_York"
+        donations={[linkedDonation]}
+        state="ready"
+        ticketOrders={[ticket]}
+      />,
+    );
 
     // All: $51.50 tickets + $21.00 donation = $72.50 gross, $2.50 customer fees
     expect(within(getKpiCard("Gross charged")).getByText("$72.50")).toBeInTheDocument();
@@ -217,6 +239,7 @@ describe("CommerceReport financial reconciliation and donations", () => {
 
     render(
       <CommerceReport
+        timezone="America/New_York"
         donations={[donation, anonymousDonation]}
         state="ready"
         ticketOrders={[ticket]}
@@ -262,6 +285,7 @@ describe("CommerceReport financial reconciliation and donations", () => {
 
     render(
       <CommerceReport
+        timezone="America/New_York"
         donations={[unreconciledDonation]}
         state="ready"
         ticketOrders={[reconciledTicket]}

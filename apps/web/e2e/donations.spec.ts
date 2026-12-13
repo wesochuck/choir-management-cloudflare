@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { donationPublicationMutationSchema } from "@choir/contracts";
 import { expect, test } from "@playwright/test";
 import { futureDateString } from "@choir/testkit";
@@ -514,9 +515,16 @@ test("hides refunded and expired donations by default and keeps the full CSV", a
   const summaryCount = historyPanel.locator(".donation-dashboard__metrics .summary-card").first();
   await expect(summaryCount.locator("strong")).toHaveText("3");
   const exportLink = historyPanel.getByRole("link", { name: "Export CSV" });
-  const exportHref = await exportLink.getAttribute("href");
-  expect(exportHref).not.toBeNull();
-  const exportPayload = decodeURIComponent(exportHref?.split(",", 2)[1] ?? "");
+  async function downloadRegister() {
+    const pending = page.waitForEvent("download");
+    await exportLink.click();
+    const csv = await readFile(await (await pending).path(), "utf8");
+    expect(csv.trimEnd()).toMatch(
+      /"Export created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (?:AM|PM) E[DS]T \(America\/New_York\)"$/,
+    );
+    return csv.trimEnd().split("\r\n").slice(0, -1).join("\r\n");
+  }
+  const exportPayload = await downloadRegister();
   expect(exportPayload).toContain("Refunded Donor");
   expect(exportPayload).toContain("Expired Checkout Donor");
 
@@ -537,7 +545,7 @@ test("hides refunded and expired donations by default and keeps the full CSV", a
   await search.clear();
   await expect(visibleRegister.getByText("Refunded Donor")).toHaveCount(0);
   await expect(summaryCount.locator("strong")).toHaveText("3");
-  await expect(exportLink).toHaveAttribute("href", exportHref ?? "");
+  expect(await downloadRegister()).toBe(exportPayload);
 
   await page.setViewportSize({ height: 844, width: 390 });
   const layout = await page.evaluate(() => ({

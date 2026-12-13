@@ -1,6 +1,8 @@
 import {
   previewContactImport,
   renderContactImportErrorCsv,
+  withCsvExportTimestamp,
+  timestampedExportFilename,
   type ContactImportPreview,
 } from "@choir/domain";
 
@@ -118,7 +120,12 @@ export function readContactImportErrorCsvFromStore(
   storage: ContactStoreStorage,
   organizationId: string | null,
   importId: string,
-): { readonly csv: string; readonly headers: readonly string[]; readonly rowCount: number } {
+): {
+  readonly csv: string;
+  readonly downloadName: string;
+  readonly headers: readonly string[];
+  readonly rowCount: number;
+} {
   assertOrganization(storage, organizationId);
   requireUuid(importId, "contact_import_not_found");
   const job = readImportRow(storage, importId);
@@ -137,8 +144,22 @@ export function readContactImportErrorCsvFromStore(
       error: row.error || "Row was skipped.",
       rowNumber: row.rowNumber,
     }));
+  const timezone = storage.sql
+    .exec<{ timezone: string }>("SELECT timezone FROM organization_metadata LIMIT 1")
+    .toArray()[0]?.timezone;
+  if (!timezone) throw new Error("Organization timezone unavailable.");
+  const createdAt = new Date();
   return {
-    csv: renderContactImportErrorCsv(headers, errorRows),
+    downloadName: timestampedExportFilename(
+      `contact-import-errors-${importId.slice(0, 8)}.csv`,
+      createdAt,
+      timezone,
+    ),
+    csv: withCsvExportTimestamp(
+      renderContactImportErrorCsv(headers, errorRows),
+      createdAt,
+      timezone,
+    ),
     headers,
     rowCount: errorRows.length,
   };

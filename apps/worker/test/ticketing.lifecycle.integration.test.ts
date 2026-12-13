@@ -545,6 +545,42 @@ describe("Organization ticketing lifecycle", () => {
       ).status,
     ).toBe(404);
 
+    const ticketNumber = first.purchase.id.slice(-12).toUpperCase();
+    const manual = (number: string, eventId = event.id, host = "alpha.localhost") =>
+      jsonWrite(
+        host,
+        "/api/organization/tickets/scan",
+        "POST",
+        { eventId, ticketNumber: number },
+        cookie,
+      );
+    expect(await (await manual(" " + ticketNumber + " ")).json()).toMatchObject({
+      valid: true,
+      quantity: 2,
+      purchaseId: first.purchase.id,
+    });
+    expect(await (await manual(ticketNumber, crypto.randomUUID())).json()).toMatchObject({
+      valid: false,
+      reason: "wrong_event",
+    });
+    expect((await manual(ticketNumber, event.id, "bravo.localhost")).status).toBe(403);
+    expect((await manual(ticketNumber.slice(1))).status).toBe(400);
+    expect(
+      (
+        await jsonWrite(
+          "alpha.localhost",
+          "/api/organization/tickets/scan",
+          "POST",
+          { ticketNumber, eventId: event.id, token: receipt.scanToken },
+          cookie,
+        )
+      ).status,
+    ).toBe(400);
+    const unknownNumber = (ticketNumber.startsWith("0") ? "1" : "0") + ticketNumber.slice(1);
+    expect(await (await manual(unknownNumber)).json()).toMatchObject({
+      valid: false,
+      reason: "not_found",
+    });
     const scan = ticketScanResponseSchema.parse(
       await (
         await jsonWrite(
@@ -599,6 +635,28 @@ describe("Organization ticketing lifecycle", () => {
       ).status,
     ).toBe(404);
 
+    // A second purchase with the same display number must never resolve to the first buyer.
+    const collisionId = crypto.randomUUID().slice(0, -12) + ticketNumber.toLowerCase();
+    await runInDurableObject(walletStore, (_instance: OrganizationStore, state) => {
+      state.storage.sql.exec(
+        `INSERT INTO ticket_purchases
+        (id,checkout_request_id,event_id,event_title,event_starts_at,event_timezone,buyer_name,buyer_email,quantity,unit_price_cents,fee_cents,amount_paid_cents,currency,provider_session_id,status,created_at,updated_at)
+        SELECT ?,?,event_id,event_title,event_starts_at,event_timezone,buyer_name,buyer_email,quantity,unit_price_cents,fee_cents,amount_paid_cents,currency,?,status,created_at,updated_at
+        FROM ticket_purchases WHERE id=?`,
+        collisionId,
+        crypto.randomUUID(),
+        crypto.randomUUID(),
+        first.purchase.id,
+      );
+    });
+    expect(await (await manual(ticketNumber)).json()).toMatchObject({
+      valid: false,
+      reason: "not_found",
+    });
+    await runInDurableObject(walletStore, (_instance: OrganizationStore, state) => {
+      state.storage.sql.exec("DELETE FROM ticket_purchases WHERE id=?", collisionId);
+    });
+
     const willCall = await exports.default.fetch(
       api(
         "alpha.localhost",
@@ -612,6 +670,9 @@ describe("Organization ticketing lifecycle", () => {
       /will-call-winter-tickets_[0-9]{4}-[A-Z][a-z]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}-(AM|PM)-UTC\.csv/,
     );
     const willCallCsv = await willCall.text();
+    expect(willCallCsv.trimEnd()).toMatch(
+      /"Export created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (?:AM|PM) UTC \(UTC\)"$/,
+    );
     const orderNumber = first.purchase.id.slice(0, 8).toUpperCase();
     expect(willCallCsv).toContain(
       `"Ticket Buyer","Buyer","","Gift for Concert Guest","#${orderNumber}","","buyer@example.test"`,
@@ -657,6 +718,10 @@ describe("Organization ticketing lifecycle", () => {
       }),
     );
     expect(refundResponse.status).toBe(200);
+    expect(await (await manual(ticketNumber)).json()).toMatchObject({
+      valid: false,
+      reason: "not_paid",
+    });
     expect((await postGift(giftRead)).status).toBe(404);
     expect((await walletStore.claimTicketWalletPass(claim)).state).toBe("unavailable");
     expect(organizationTicketOrderSchema.parse(await refundResponse.json()).status).toBe(
@@ -732,8 +797,14 @@ describe("Organization ticketing lifecycle", () => {
       "ticket.scan.validated",
       "ticket.scan.replayed",
       "ticket.scan.validated",
+      "ticket.scan.replayed",
+      "ticket.scan.validated",
+      "ticket.scan.replayed",
+      "ticket.scan.validated",
       "ticket.refund.notification.queued",
       "ticket.purchase.refunded",
+      "ticket.scan.replayed",
+      "ticket.scan.validated",
       "ticket.scan.replayed",
       "ticket.scan.validated",
       "ticket.purchase.fulfilled",

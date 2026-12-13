@@ -151,7 +151,7 @@ describe("ProgramRecognitionPanel", () => {
       includedCount: 1,
     });
 
-    renderWithQueryClient(<ProgramRecognitionPanel />);
+    renderWithQueryClient(<ProgramRecognitionPanel timezone="America/New_York" />);
 
     expect((await screen.findAllByText("Jamie Rivera")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Supporter").length).toBeGreaterThan(0);

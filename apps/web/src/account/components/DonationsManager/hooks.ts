@@ -1,10 +1,10 @@
+import { useOrganizationTimezone } from "../../useOrganizationTimezone";
 import type { DonationLevel, DonationSettings, PatronRecord } from "@choir/contracts";
 import { buildDonorSuggestions, type DonorSuggestion } from "@choir/domain";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type SyntheticEvent } from "react";
 
 import {
-  getOrganizationCalendarSettings,
   getOrganizationDonationSettings,
   listOrganizationDirectory,
   listOrganizationDonations,
@@ -49,14 +49,8 @@ export function useDonationQueries(enabled: boolean) {
     queryKey: queryKeys.organization.donationSettings,
   });
 
-  const { data: calendarSettings } = useQuery({
-    enabled,
-    queryFn: ({ signal }) =>
-      getOrganizationCalendarSettings(signal).catch(() => ({ timezone: "UTC" })),
-    queryKey: queryKeys.organization.calendarSettings,
-  });
-
-  const timezone = calendarSettings?.timezone ?? "UTC";
+  const { timezone: exportTimezone } = useOrganizationTimezone(enabled);
+  const timezone = exportTimezone ?? "UTC";
 
   const donationState: DonationState = useMemo(
     () =>
@@ -95,6 +89,7 @@ export function useDonationQueries(enabled: boolean) {
     settings,
     settingsState,
     timezone,
+    exportTimezone,
   };
 }
 

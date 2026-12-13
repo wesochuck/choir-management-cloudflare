@@ -7,11 +7,13 @@ import { downloadCsv, reportEvents } from "./reportHelpers";
 import { getLastName } from "../../nameFormatting";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
 export function AttendanceReport({
+  timezone,
   events,
   onChange,
   performerLabel,
   selectedId,
 }: {
+  readonly timezone: string | undefined;
   readonly events: readonly OrganizationEvent[];
   readonly onChange: (id: string) => void;
   readonly performerLabel: string;
@@ -80,28 +82,33 @@ export function AttendanceReport({
         />
         <button
           className="button button--secondary button--control-height"
-          disabled={!selected || rows.length === 0}
+          disabled={!timezone || !selected || rows.length === 0}
           onClick={() => {
-            downloadCsv("attendance-report.csv", [
+            if (!timezone) return;
+            downloadCsv(
+              "attendance-report.csv",
               [
-                "Name",
-                "Last Name",
-                performerLabel,
-                "Absences",
-                "Present",
-                "Total rehearsals",
-                "Attendance rate",
+                [
+                  "Name",
+                  "Last Name",
+                  performerLabel,
+                  "Absences",
+                  "Present",
+                  "Total rehearsals",
+                  "Attendance rate",
+                ],
+                ...rows.map((row) => [
+                  row.name,
+                  getLastName(row.name),
+                  row.voicePart,
+                  row.absences,
+                  row.present,
+                  row.total,
+                  `${row.total ? ((row.present / row.total) * 100).toFixed(1) : "0.0"}%`,
+                ]),
               ],
-              ...rows.map((row) => [
-                row.name,
-                getLastName(row.name),
-                row.voicePart,
-                row.absences,
-                row.present,
-                row.total,
-                `${row.total ? ((row.present / row.total) * 100).toFixed(1) : "0.0"}%`,
-              ]),
-            ]);
+              timezone,
+            );
           }}
           type="button"
         >

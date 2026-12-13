@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { futureDateString } from "@choir/testkit";
 import { publicDonationProjection } from "./support/donationFixtures";
@@ -196,6 +197,9 @@ test.describe("Year-round donor recognition", () => {
       page.getByRole("button", { name: "Export names" }).click(),
     ]);
     expect(download.suggestedFilename()).toContain("program_recognition_spring-program_");
+    expect((await readFile(await download.path(), "utf8")).trimEnd()).toMatch(
+      /"Export created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (?:AM|PM) E[DS]T \(America\/New_York\)"$/,
+    );
     await expect(page.getByRole("tab", { name: /In review \(1\)/ })).toBeVisible();
 
     // Mark as included moves Jamie Rivera into Included (1).

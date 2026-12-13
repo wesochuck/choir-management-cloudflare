@@ -1,3 +1,4 @@
+import { useOrganizationTimezone } from "./useOrganizationTimezone";
 import "../styles/components/reports.css";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -42,6 +43,7 @@ export function ReportsView({
   const [musicFolderUnsaved, setMusicFolderUnsaved] = useState(false);
   const { confirm, confirmationDialog } = useConfirmation();
 
+  const timezoneQuery = useOrganizationTimezone(enabled);
   const eventsQuery = useQuery({ ...organizationEventsQueryOptions(), enabled });
   const profilesQuery = useQuery({ ...organizationProfilesQueryOptions(), enabled });
   const musicQuery = useQuery({ ...organizationMusicQueryOptions(), enabled });
@@ -92,6 +94,15 @@ export function ReportsView({
   }
   return (
     <section className="reports-view" aria-label="Reports and insights">
+      {timezoneQuery.isError &&
+        !timezoneQuery.timezone &&
+        tab !== "music-folders" &&
+        tab !== "donations-tickets" && (
+          <p className="notice notice--error" role="alert">
+            CSV export is unavailable because the organization’s time zone could not be loaded.
+            Reload to try again.
+          </p>
+        )}
       <Tabs onValueChange={selectReportTab} value={tab}>
         <TabsList aria-label="Report types" as="nav" className="ticketing-tabs reports-tabs">
           {TAB_LABELS.map((item) => (
@@ -112,6 +123,7 @@ export function ReportsView({
           value="attendance"
         >
           <AttendanceReport
+            timezone={timezoneQuery.timezone}
             events={events}
             onChange={setSelectedPerformanceId}
             performerLabel={performerLabel}
@@ -125,6 +137,7 @@ export function ReportsView({
           value="rsvp"
         >
           <RsvpReport
+            timezone={timezoneQuery.timezone}
             events={events}
             onChange={setSelectedPerformanceId}
             performerLabel={performerLabel}
@@ -137,7 +150,7 @@ export function ReportsView({
           id="report-repertoire-panel"
           value="repertoire"
         >
-          <RepertoireReport pieces={pieces} />
+          <RepertoireReport timezone={timezoneQuery.timezone} pieces={pieces} />
         </TabsContent>
         <TabsContent
           aria-labelledby="report-roster-tab"
@@ -145,7 +158,11 @@ export function ReportsView({
           id="report-roster-panel"
           value="roster"
         >
-          <RosterReport performerLabel={performerLabel} profiles={profiles} />
+          <RosterReport
+            timezone={timezoneQuery.timezone}
+            performerLabel={performerLabel}
+            profiles={profiles}
+          />
         </TabsContent>
         <TabsContent
           aria-labelledby="report-donations-tickets-tab"

@@ -1,3 +1,4 @@
+import { useOrganizationTimezone } from "../../useOrganizationTimezone";
 import type {
   Contact,
   ContactCommunicationPreference,
@@ -82,6 +83,7 @@ export function useContactsPageController({ enabled }: { readonly enabled: boole
   const [importOpen, setImportOpen] = useState(false);
   const [editorBusy, setEditorBusy] = useState(false);
   const [editorError, setEditorError] = useState<string | null>(null);
+  const { timezone } = useOrganizationTimezone(enabled);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [tablePage, setTablePage] = useState(1);
@@ -560,12 +562,20 @@ export function useContactsPageController({ enabled }: { readonly enabled: boole
 
   function exportCsv(): void {
     setError(null);
+    if (!timezone) {
+      setError("The Organization timezone is unavailable. Reload and try again.");
+      return;
+    }
     try {
-      const exported = buildContactsExportCsv(contacts, (contact) => ({
-        emailStatus: emailStatusByContactId.get(contact.id) ?? "unknown",
-        listNames: listNamesByContactId.raw.get(contact.id) ?? [],
-        smsStatus: smsStatusByContactId.get(contact.id) ?? "unknown",
-      }));
+      const exported = buildContactsExportCsv(
+        contacts,
+        (contact) => ({
+          emailStatus: emailStatusByContactId.get(contact.id) ?? "unknown",
+          listNames: listNamesByContactId.raw.get(contact.id) ?? [],
+          smsStatus: smsStatusByContactId.get(contact.id) ?? "unknown",
+        }),
+        timezone,
+      );
       downloadContactsExport(exported);
       setSuccess(
         exported.truncated

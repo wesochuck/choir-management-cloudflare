@@ -1,3 +1,4 @@
+import { readOrganizationCalendarSettings } from "../calendar/organizationCalendar";
 import {
   organizationProfileFolderNumberUpdateSchema,
   organizationProfilePerformanceHistoryResponseSchema,
@@ -6,7 +7,7 @@ import {
   type ProblemDetails,
 } from "@choir/contracts";
 import { z } from "zod";
-import { timestampedExportFilename, renderRosterCsv } from "@choir/domain";
+import { withCsvExportTimestamp, timestampedExportFilename, renderRosterCsv } from "@choir/domain";
 import { createAuth, isCanonicalAuthHost } from "../auth/config";
 import {
   CalendarMutationError,
@@ -188,9 +189,14 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
           })),
         rosterConfiguration.performerLabel,
       );
-      return context.body(csv, 200, {
+      const { timezone } = await readOrganizationCalendarSettings(
+        context.env,
+        authorization.organizationId,
+      );
+      const createdAt = new Date();
+      return context.body(withCsvExportTimestamp(csv, createdAt, timezone), 200, {
         "cache-control": "private, no-store",
-        "content-disposition": `attachment; filename="${timestampedExportFilename("choir_roster_export.csv", new Date())}"`,
+        "content-disposition": `attachment; filename="${timestampedExportFilename("choir_roster_export.csv", createdAt, timezone)}"`,
         "content-type": "text/csv; charset=utf-8",
       });
     } catch {

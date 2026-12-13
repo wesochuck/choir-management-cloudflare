@@ -203,3 +203,23 @@ test("searches for the Help Center and gift workflow in the command palette", as
     page.getByRole("heading", { name: "Review donor names for a program" }),
   ).toBeVisible();
 });
+
+test("finds ticket number guidance from the scanner and returns through the guide", async ({
+  page,
+}) => {
+  await installOrganizationApi(page, { role: "administrator", strict: false });
+  await page.goto("/admin/tickets/scan");
+  await openHelpFromHeader(page);
+  const drawer = page.locator(".sheet--help");
+  await expect(
+    drawer.getByRole("heading", { name: "Scanning ticket QR codes at the door" }),
+  ).toBeVisible();
+  await drawer.getByRole("link", { name: "Help Center", exact: true }).click();
+  await page.getByRole("link", { name: /All guides/i }).click();
+  await page.getByRole("searchbox").fill("ticket number");
+  await page
+    .getByRole("link", { name: "Box Office & Show-Day Ticket Check-In", exact: true })
+    .click();
+  await page.getByRole("link", { name: "Open Ticket Scanner", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/admin\/tickets\/scan$/);
+});

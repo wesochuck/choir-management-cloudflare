@@ -43,7 +43,7 @@ export function CommerceReport({
   readonly rangeInvalid?: boolean;
   readonly state: LoadState;
   readonly ticketOrders: readonly CommerceReportTicketOrder[];
-  readonly timezone?: string | undefined;
+  readonly timezone: string;
 }) {
   const [filter, setFilter] = useState<CommerceFilter>("all");
   const dateFormatter = useMemo(
@@ -133,47 +133,51 @@ export function CommerceReport({
           className="button button--secondary button--control-height"
           disabled={!rows.length || state !== "ready"}
           onClick={() => {
-            downloadCsv("financial-summary-report.csv", [
+            downloadCsv(
+              "financial-summary-report.csv",
               [
-                "Type",
-                "Donor / buyer",
-                "Last Name",
-                "Email",
-                "Event / tribute",
-                "Quantity",
-                "Gross amount",
-                "Refund amount",
-                "Customer fee collected",
-                "Stripe processing fee",
-                "Net proceeds",
-                "Status",
-                "Date",
+                [
+                  "Type",
+                  "Donor / buyer",
+                  "Last Name",
+                  "Email",
+                  "Event / tribute",
+                  "Quantity",
+                  "Gross amount",
+                  "Refund amount",
+                  "Customer fee collected",
+                  "Stripe processing fee",
+                  "Net proceeds",
+                  "Status",
+                  "Date",
+                ],
+                ...rows.map((row) => {
+                  const processorFee = commerceRowProcessorFee(row);
+                  const netProceeds = commerceRowNetProceeds(row);
+                  const refundAmount = commerceRowRefundAmount(row);
+                  return [
+                    commerceRowType(row),
+                    commerceRowName(row),
+                    commerceRowLastName(row),
+                    commerceRowEmail(row),
+                    commerceRowDetails(row),
+                    commerceRowQuantity(row) ?? "",
+                    money(commerceRowGrossAmount(row)),
+                    refundAmount > 0 ? `-${money(refundAmount)}` : "$0.00",
+                    money(commerceRowFee(row)),
+                    processorFee !== null ? money(processorFee) : "Pending",
+                    netProceeds !== null
+                      ? netProceeds < 0
+                        ? `-${money(Math.abs(netProceeds))}`
+                        : money(netProceeds)
+                      : "Pending",
+                    row.record.status,
+                    commerceRowDate(row),
+                  ];
+                }),
               ],
-              ...rows.map((row) => {
-                const processorFee = commerceRowProcessorFee(row);
-                const netProceeds = commerceRowNetProceeds(row);
-                const refundAmount = commerceRowRefundAmount(row);
-                return [
-                  commerceRowType(row),
-                  commerceRowName(row),
-                  commerceRowLastName(row),
-                  commerceRowEmail(row),
-                  commerceRowDetails(row),
-                  commerceRowQuantity(row) ?? "",
-                  money(commerceRowGrossAmount(row)),
-                  refundAmount > 0 ? `-${money(refundAmount)}` : "$0.00",
-                  money(commerceRowFee(row)),
-                  processorFee !== null ? money(processorFee) : "Pending",
-                  netProceeds !== null
-                    ? netProceeds < 0
-                      ? `-${money(Math.abs(netProceeds))}`
-                      : money(netProceeds)
-                    : "Pending",
-                  row.record.status,
-                  commerceRowDate(row),
-                ];
-              }),
-            ]);
+              timezone,
+            );
           }}
           type="button"
         >

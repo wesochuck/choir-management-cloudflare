@@ -781,9 +781,6 @@ export function TicketingManager({
         }}
       >
         <section className="panel" aria-label="Ticket scanner">
-          <p className="section-description">
-            Scan a ticket QR code at the door or validate a ticket credential manually.
-          </p>
           <TicketScanner events={ticketEvents} timezone={timezone} />
         </section>
       </OrganizationTimezoneBoundary>

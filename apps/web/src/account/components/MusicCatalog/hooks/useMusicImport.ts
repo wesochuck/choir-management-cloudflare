@@ -1,4 +1,5 @@
 import {
+  withCsvExportTimestamp,
   timestampedExportFilename,
   inspectMusicCsv,
   mapMusicCsvColumns,
@@ -24,12 +25,14 @@ function remapInspectionWarnings(
   };
 }
 export function useMusicImport({
+  timezone,
   busy,
   setBusy,
   setError,
   setMessage,
   setPieces,
 }: {
+  readonly timezone: string | undefined;
   readonly busy: boolean;
   readonly setBusy: (value: boolean) => void;
   readonly setError: (value: string | null) => void;
@@ -145,16 +148,21 @@ export function useMusicImport({
   }
   function downloadImportErrors(): void {
     if (lastImportErrors.length === 0) return;
+    if (!timezone) {
+      setError("The Organization timezone is unavailable. Reload and try again.");
+      return;
+    }
     const header = "Row,Reason";
     const rows = lastImportErrors.map(
       ({ reason, row }) => `${String(row)},"${reason.replaceAll('"', '""')}"`,
     );
     const csv = [header, ...rows].join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
+    const createdAt = new Date();
+    const blob = new Blob([withCsvExportTimestamp(csv, createdAt, timezone)], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = timestampedExportFilename("music_import_errors.csv", new Date());
+    anchor.download = timestampedExportFilename("music_import_errors.csv", createdAt, timezone);
     anchor.click();
     URL.revokeObjectURL(url);
   }

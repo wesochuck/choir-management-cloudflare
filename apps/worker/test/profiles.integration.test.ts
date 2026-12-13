@@ -526,7 +526,11 @@ describe("Organization Profiles", () => {
     expect(rosterExport.headers.get("content-disposition")).toMatch(
       /^attachment; filename="choir_roster_export_[0-9]{4}-[A-Z][a-z]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}-(AM|PM)-UTC\.csv"$/,
     );
-    expect(await rosterExport.text()).toBe(
+    const lines = (await rosterExport.text()).split("\n");
+    expect(lines.pop()).toMatch(
+      /"Export created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (?:AM|PM) UTC \(UTC\)"$/,
+    );
+    expect(lines.join("\n")).toBe(
       [
         "Name,Last Name,Email,Phone,Performer,Status",
         '"Alpha ""Ace"", Singer","Singer","profile.manager@example.test","555-0100","S1","Idle"',

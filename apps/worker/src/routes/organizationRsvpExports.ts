@@ -1,6 +1,8 @@
+import { readOrganizationCalendarSettings } from "../calendar/organizationCalendar";
 import { type ProblemDetails } from "@choir/contracts";
 import { z } from "zod";
 import {
+  withCsvExportTimestamp,
   timestampedExportFilename,
   eventRsvpExportFilename,
   renderEventRsvpCsv,
@@ -57,9 +59,14 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         performerLabel: rosterConfiguration.performerLabel,
         sort,
       });
-      return context.body(csv, 200, {
+      const { timezone } = await readOrganizationCalendarSettings(
+        context.env,
+        authorization.organizationId,
+      );
+      const createdAt = new Date();
+      return context.body(withCsvExportTimestamp(csv, createdAt, timezone), 200, {
         "cache-control": "private, no-store",
-        "content-disposition": `attachment; filename="${timestampedExportFilename(eventRsvpExportFilename(data.eventTitle, data.eventType), new Date())}"`,
+        "content-disposition": `attachment; filename="${timestampedExportFilename(eventRsvpExportFilename(data.eventTitle, data.eventType), createdAt, timezone)}"`,
         "content-type": "text/csv; charset=utf-8",
       });
     } catch {

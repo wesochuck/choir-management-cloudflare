@@ -1,4 +1,3 @@
-import { timestampedExportFilename } from "@choir/domain";
 import {
   musicFolderNumberBatchRequestSchema,
   musicFolderReportProfileDetailResponseSchema,
@@ -226,7 +225,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       return problem(context, "validation_failed", "Select valid Performances to export.", 400);
     }
     try {
-      const csv = await exportMusicFolderReport(
+      return await exportMusicFolderReport(
         context.env,
         {
           actorUserId: authorization.userId,
@@ -235,11 +234,6 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         },
         selection.data.eventIds,
       );
-      return context.body(csv, 200, {
-        "cache-control": "private, no-store",
-        "content-disposition": `attachment; filename="${timestampedExportFilename("music_folder_report.csv", new Date())}"`,
-        "content-type": "text/csv; charset=utf-8",
-      });
     } catch (error: unknown) {
       return errorResponse(
         context,

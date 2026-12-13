@@ -1,3 +1,4 @@
+import { exportTimeParts } from "./exportFilename";
 /**
  * Shared low-level CSV row tokenizer (pure domain logic, no infrastructure).
  *
@@ -78,7 +79,21 @@ export function parseCsvRows(csv: string): string[][] {
   }
   row.push(field.trim());
   if (row.some(Boolean)) rows.push(row);
+  removeExportTimestamp(rows);
   return rows;
+}
+
+function removeExportTimestamp(rows: string[][]): void {
+  // Only a complete final metadata record is reserved. Never strip text inside a data field.
+  const last = rows.at(-1);
+  if (
+    rows.length > 1 &&
+    last?.length === 1 &&
+    /^Export created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (?:UTC|(?:AM|PM) [A-Za-z0-9+:-]+ \([A-Za-z0-9_+.:/-]+\))$/.test(
+      last[0] ?? "",
+    )
+  )
+    rows.pop();
 }
 
 /**
@@ -91,4 +106,15 @@ export function escapeCsvField(value: string | number | null): string {
   const text = value === null ? "" : String(value);
   const safe = dangerousFormulaPrefix.test(text) ? `'${text}` : text;
   return `"${safe.replaceAll('"', '""')}"`;
+}
+
+/** Finalize the file once, after all data and optional sections have been rendered. */
+export function withCsvExportTimestamp(csv: string, createdAt: Date, timezone: string): string {
+  const t = exportTimeParts(createdAt, timezone);
+  const footer = escapeCsvField(
+    `Export created at ${t.year}-${t.month}-${t.day} ${t.hour}:${t.minute}:${t.second} ${t.period} ${t.zone} (${timezone})`,
+  );
+  if (csv.endsWith("\r\n")) return csv + footer + "\r\n";
+  if (csv.endsWith("\n")) return csv + footer + "\n";
+  return csv + "\n" + footer;
 }

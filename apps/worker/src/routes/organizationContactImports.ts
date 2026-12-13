@@ -516,7 +516,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       });
       return context.json({
         csv: exported.csv,
-        downloadName: `contact-import-errors-${importId.slice(0, 8)}.csv`,
+        downloadName: exported.downloadName,
         importId,
         requestId: context.get("requestId"),
         rowCount: exported.rowCount,

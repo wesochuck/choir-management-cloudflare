@@ -186,6 +186,7 @@ import {
   type PrepareProfileReconciliationInput,
   type PreviewProfileReconciliationInput,
 } from "./organizationStore/profileReconciliation";
+import { validateTicketNumber } from "./ticketingStore/scanning";
 import { migrateOrganization } from "./migrations";
 import { readPracticeShareInStore, savePracticeShareInStore } from "./playerLinkStore";
 import {
@@ -460,6 +461,9 @@ export class OrganizationStore extends DurableObject {
     const result = setCheckoutReminderSettings(this.ctx.storage, input);
     await wakeOrganizationAlarm(this.ctx.storage);
     return result;
+  }
+  validateTicketNumber(input: Parameters<typeof validateTicketNumber>[1]) {
+    return validateTicketNumber(this.ctx.storage, input);
   }
   async capturePaymentResourceReminder(
     input: Parameters<typeof capturePaymentResourceReminder>[1],

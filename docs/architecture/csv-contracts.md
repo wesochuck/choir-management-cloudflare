@@ -16,6 +16,16 @@ continue to recognize legacy `Voice Part` aliases.
 | Repertoire history | `Title,Composer,Arranger,Catalog ID,Total Performances,Last Performed`                             | `apps/worker/src/routes/reportsRoutes.ts`                      |
 | Will call          | `Name,Last Name,Quantity,Status,Order #,Paid,Buyer Email,Created,Type,ID`                          | `packages/domain/src/ticketing.ts` (`renderTicketWillCallCsv`) |
 
+## Export timestamp
+
+Every downloaded or emailed CSV ends with one quoted metadata record, for example
+`"Export created at 2026-12-13 09:05:09 AM EST (America/New_York)"`. Use the Organization calendar
+timezone for the footer and CSV filename, including the daylight saving offset in effect at
+creation. Older UTC footers remain importable. Use `withCsvExportTimestamp` once at file creation,
+after the last group or header-only report and before checking the final byte size. Preserve the
+writer's line endings. This record is excluded from data row counts. The shared CSV reader skips
+only a matching single-field final record, including during import previews and column mapping.
+
 ## Structural behavior
 
 - Roster and event RSVP exports append a blank line, a `Section Leaders` marker, the header again,

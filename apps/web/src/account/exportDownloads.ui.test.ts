@@ -25,7 +25,7 @@ it.each([
       downloadContactsExport(
         contactExportResponseSchema.parse({
           csv: "Name\nSinger",
-          downloadName: "contacts.csv",
+          downloadName: "contacts_2026-Oct-03_04-43-07-PM-EDT.csv",
           requestId: "99999999-9999-4999-8999-999999999999",
           rowCount: 1,
         }),
@@ -38,7 +38,7 @@ it.each([
       downloadContactImportErrorFile(
         contactImportErrorCsvResponseSchema.parse({
           csv: "Row,Error\n1,Invalid",
-          downloadName: "contact-import-errors.csv",
+          downloadName: "contact-import-errors_2026-Oct-03_04-43-07-PM-EDT.csv",
           importId: "11111111-1111-4111-8111-111111111111",
           requestId: "99999999-9999-4999-8999-999999999999",
           rowCount: 1,
@@ -49,10 +49,14 @@ it.each([
   [
     "attendance-report",
     () => {
-      downloadCsv("attendance-report.csv", [
-        ["Name", "Present"],
-        ["Singer", 2],
-      ]);
+      downloadCsv(
+        "attendance-report.csv",
+        [
+          ["Name", "Present"],
+          ["Singer", 2],
+        ],
+        "America/New_York",
+      );
     },
   ],
 ] as const)("timestamps the actual %s download and revokes its URL", (base, download) => {
@@ -64,6 +68,6 @@ it.each([
     expect(this.href).toBe("blob:export");
   });
   download();
-  expect(filename).toBe(`${base}_2026-Oct-03_08-43-07-PM-UTC.csv`);
+  expect(filename).toBe(`${base}_2026-Oct-03_04-43-07-PM-EDT.csv`);
   expect(revokeObjectURL).toHaveBeenCalledWith("blob:export");
 });

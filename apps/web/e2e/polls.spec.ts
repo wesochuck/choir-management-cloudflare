@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 const requestId = "12121212-1212-4121-8121-121212121212";
@@ -186,6 +187,7 @@ test("admin can view poll results and option tallies on polls dashboard", async 
     }
 
     const responses: Record<string, unknown> = {
+      "/api/organization/calendar-settings": { requestId, timezone: "America/New_York" },
       "/api/account/organizations": {
         organizations: [
           {
@@ -280,4 +282,12 @@ test("admin can view poll results and option tallies on polls dashboard", async 
   await expect(page.getByText("Bass 2")).toBeVisible();
   await expect(page.getByText("3 votes (75%)")).toBeVisible();
   await expect(page.getByText("1 vote (25%)")).toBeVisible();
+
+  const pendingDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  const csv = await readFile(await (await pendingDownload).path(), "utf8");
+  expect(csv).toContain("Alice Singer");
+  expect(csv).toMatch(
+    /"Export created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (?:AM|PM) E[DS]T \(America\/New_York\)"$/,
+  );
 });

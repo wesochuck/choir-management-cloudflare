@@ -338,6 +338,9 @@ describe("Organization contact import API", () => {
     const errors = contactImportErrorCsvResponseSchema.parse(await errorsResponse.json());
     expect(errors.rowCount).toBe(2);
     expect(errors.csv).toContain("not-an-email");
+    expect(errors.csv).toMatch(
+      /"Export created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (?:AM|PM) UTC \(UTC\)"$/,
+    );
 
     const listResponse = await exports.default.fetch(
       apiRequest("alpha.localhost", "/api/organization/contacts?query=jane", cookie),

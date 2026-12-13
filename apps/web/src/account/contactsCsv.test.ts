@@ -35,26 +35,37 @@ function contactFixture(overrides: Partial<Contact> = {}): Contact {
 
 describe("contacts CSV export (flow: export to CSV)", () => {
   it("emits the documented header row", () => {
-    const exported = buildContactsExportCsv([], () => ({
-      emailStatus: "unknown",
-      listNames: [],
-      smsStatus: "unknown",
-    }));
+    const exported = buildContactsExportCsv(
+      [],
+      () => ({
+        emailStatus: "unknown",
+        listNames: [],
+        smsStatus: "unknown",
+      }),
+      "America/New_York",
+    );
     const [header] = exported.csv.split("\n");
     expect(header).toBe(CONTACT_EXPORT_COLUMNS.map((column) => `"${column}"`).join(","));
-    expect(exported.downloadName).toBe("contacts.csv");
+    expect(exported.downloadName).toMatch(/-E[DS]T\.csv$/);
     expect(exported.rowCount).toBe(0);
+    expect(exported.csv).toMatch(
+      /"Export created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (?:AM|PM) E[DS]T \(America\/New_York\)"$/,
+    );
     expect(exported.truncated).toBe(false);
     expect(contactExportResponseSchema.safeParse(exported).success).toBe(true);
   });
 
   it("exports contact fields with statuses and list names", () => {
     const contact = contactFixture();
-    const exported = buildContactsExportCsv([contact], () => ({
-      emailStatus: "subscribed",
-      listNames: ["Concert Audience", "Newsletter"],
-      smsStatus: "unsubscribed",
-    }));
+    const exported = buildContactsExportCsv(
+      [contact],
+      () => ({
+        emailStatus: "subscribed",
+        listNames: ["Concert Audience", "Newsletter"],
+        smsStatus: "unsubscribed",
+      }),
+      "America/New_York",
+    );
     expect(exported.rowCount).toBe(1);
     expect(exported.csv).toContain('"Jane Smith"');
     expect(exported.csv).toContain('"jane@example.com"');
@@ -157,11 +168,15 @@ describe("contacts CSV export (flow: export to CSV)", () => {
         normalizedEmail: `person${String(index)}@example.com`,
       }),
     );
-    const exported = buildContactsExportCsv(contacts, () => ({
-      emailStatus: "unknown",
-      listNames: [],
-      smsStatus: "unknown",
-    }));
+    const exported = buildContactsExportCsv(
+      contacts,
+      () => ({
+        emailStatus: "unknown",
+        listNames: [],
+        smsStatus: "unknown",
+      }),
+      "America/New_York",
+    );
     expect(exported.rowCount).toBe(CONTACT_EXPORT_SELECTION_MAX);
     expect(exported.truncated).toBe(true);
     expect(contactExportResponseSchema.safeParse(exported).success).toBe(true);

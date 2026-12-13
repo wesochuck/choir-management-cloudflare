@@ -6,9 +6,11 @@ import { downloadCsv } from "./reportHelpers";
 import { getLastName } from "../../nameFormatting";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
 export function RosterReport({
+  timezone,
   profiles,
   performerLabel,
 }: {
+  readonly timezone: string | undefined;
   readonly performerLabel: string;
   readonly profiles: readonly OrganizationProfile[];
 }) {
@@ -34,19 +36,24 @@ export function RosterReport({
         </label>
         <button
           className="button button--secondary button--control-height"
-          disabled={!filtered.length}
+          disabled={!timezone || !filtered.length}
           onClick={() => {
-            downloadCsv("roster-report.csv", [
-              ["Name", "Last Name", performerLabel, "Status", "Phone", "Directory"],
-              ...filtered.map((profile) => [
-                profile.displayName,
-                getLastName(profile.displayName),
-                profile.voicePart,
-                profile.globalStatus,
-                profile.phone,
-                profile.showInDirectory ? "Shown" : "Hidden",
-              ]),
-            ]);
+            if (!timezone) return;
+            downloadCsv(
+              "roster-report.csv",
+              [
+                ["Name", "Last Name", performerLabel, "Status", "Phone", "Directory"],
+                ...filtered.map((profile) => [
+                  profile.displayName,
+                  getLastName(profile.displayName),
+                  profile.voicePart,
+                  profile.globalStatus,
+                  profile.phone,
+                  profile.showInDirectory ? "Shown" : "Hidden",
+                ]),
+              ],
+              timezone,
+            );
           }}
           type="button"
         >

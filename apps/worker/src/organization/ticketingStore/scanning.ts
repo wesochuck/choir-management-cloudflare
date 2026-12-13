@@ -1,7 +1,7 @@
-import { ticketScanResultSchema } from "@choir/contracts";
+import { ticketScanRequestSchema, ticketScanResultSchema } from "@choir/contracts";
 import type { z } from "zod";
 
-import type { issueScanCredentialOperationSchema, validateScanOperationSchema } from "./contracts";
+import { type issueScanCredentialOperationSchema, validateScanOperationSchema } from "./contracts";
 import { purchaseSelect, type TicketPurchaseRow } from "./contracts";
 import { purchaseResult } from "./readModel";
 
@@ -65,10 +65,43 @@ export function issueTicketScanCredential(
   return Response.json({ expiresAt, issuedAt: now, nonce });
 }
 
+const manualScanSchema = validateScanOperationSchema
+  .pick({ actorUserId: true, organizationId: true, requestId: true })
+  .extend(ticketScanRequestSchema.options[1].shape);
+
+export function validateTicketNumber(
+  storage: DurableObjectStorage,
+  input: z.infer<typeof manualScanSchema>,
+) {
+  const { ticketNumber, ...actor } = manualScanSchema.parse(input);
+  // A displayed number must resolve uniquely, even across different performances.
+  const matches = storage.sql
+    .exec<{ id: string; nonce: string | null }>(
+      "SELECT id, scan_credential_nonce AS nonce FROM ticket_purchases WHERE lower(substr(id,-12)) = ? LIMIT 2",
+      ticketNumber,
+    )
+    .toArray();
+  const row = matches[0];
+  if (matches.length !== 1 || !row?.nonce) return { valid: false, reason: "not_found" } as const;
+  return recordScan(
+    storage,
+    { ...actor, action: "validate_ticket_scan", purchaseId: row.id, scanNonce: row.nonce },
+    "manual",
+  );
+}
+
 export function validateTicketScan(
   storage: DurableObjectStorage,
   operation: z.infer<typeof validateScanOperationSchema>,
 ): Response {
+  return Response.json(recordScan(storage, operation, "qr"));
+}
+
+function recordScan(
+  storage: DurableObjectStorage,
+  operation: z.infer<typeof validateScanOperationSchema>,
+  method: "manual" | "qr",
+) {
   const now = Math.floor(Date.now() / 1000);
   const row = storage.sql
     .exec<TicketPurchaseRow>(`${purchaseSelect} WHERE id = ? LIMIT 1`, operation.purchaseId)
@@ -149,10 +182,11 @@ export function validateTicketScan(
       operation.requestId,
       JSON.stringify({
         eventId: operation.eventId,
+        method,
         result: result.valid ? "valid" : result.reason,
       }),
       occurredAt,
     );
   });
-  return Response.json(result);
+  return result;
 }

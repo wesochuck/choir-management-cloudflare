@@ -273,7 +273,9 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
         id: "box-office-scanner",
         heading: "Scanning ticket QR codes at the door",
         body: [
-          "Select **Scan tickets** at the top of the Ticketing page to open the **Ticket scanner**. Choose the performance, tap **Start camera** to scan patron QR codes, or paste a ticket credential into **Manual entry** if a camera is unavailable.",
+          "Select **Scan tickets** at the top of the Ticketing page to open the **Ticket scanner**. Choose the performance by date and time. Tap **Start camera**, allow camera access and center one QR code in the frame.",
+          "Scanning pauses while you review the result. **Admit** shows the number of guests and the Will Call name. For **Do not admit**, check the performance and payment with Will Call. A valid ticket can be scanned more than once. Check **Recent scans** for repeats on this device.",
+          "Tap **Scan next ticket** to resume or **Stop camera** to leave the scanner. If the camera is unavailable, choose **Manual entry**. Ask the guest to open the ticket from their confirmation email. Type or paste the 12 characters under **Ticket number** and choose **Validate ticket**. Capitalization does not matter. If the number cannot be verified, try the QR code or check Will Call.",
         ],
         actionLinks: [
           {

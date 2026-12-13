@@ -208,6 +208,9 @@ describe("Help linkResolver, contextMatcher & terminology", () => {
       { pathname: "/admin/tickets/scan", search: "" },
       boxOfficeViewer,
     );
+    expect(searchHelpArticles(helpArticleIndex, "ticket number", boxOfficeViewer)[0]?.slug).toBe(
+      "box-office-check-in",
+    );
     expect(scannerMatches[0]?.slug).toBe("box-office-check-in");
 
     expect(

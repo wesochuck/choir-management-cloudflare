@@ -108,10 +108,9 @@ export async function exportMusicFolderReport(
   env: Env,
   actor: ActorContext,
   eventIds: readonly string[],
-): Promise<string> {
-  const response = await post(env, actor.organizationId, "/internal/reports/music-folders/export", {
+): Promise<Response> {
+  return post(env, actor.organizationId, "/internal/reports/music-folders/export", {
     ...actor,
     eventIds,
   });
-  return response.text();
 }

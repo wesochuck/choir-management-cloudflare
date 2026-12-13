@@ -1,8 +1,9 @@
+import { useOrganizationTimezone } from "../../useOrganizationTimezone";
 import type {
   OrganizationPollResultOption,
   OrganizationPollResultsResponse,
 } from "@choir/contracts";
-import { timestampedExportFilename } from "@choir/domain";
+import { withCsvExportTimestamp, timestampedExportFilename } from "@choir/domain";
 import { Dialog } from "@choir/ui";
 import { useState, type ReactNode } from "react";
 
@@ -24,19 +25,22 @@ function formatSubmissionDate(value: string): string {
     : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
-function exportResultsCsv(results: OrganizationPollResultsResponse): void {
+function exportResultsCsv(results: OrganizationPollResultsResponse, timezone: string): void {
   const rows = buildPollResultsCsvRows(results);
   const csvContent = rows
     .map((row) => row.map((field) => `"${field.replaceAll('"', '""')}"`).join(","))
     .join("\n");
-  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const createdAt = new Date();
+  const blob = new Blob([withCsvExportTimestamp(csvContent, createdAt, timezone)], {
+    type: "text/csv;charset=utf-8;",
+  });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   const safeTitle = results.title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   link.setAttribute("href", url);
   link.setAttribute(
     "download",
-    timestampedExportFilename(`poll-results-${safeTitle || "export"}.csv`, new Date()),
+    timestampedExportFilename(`poll-results-${safeTitle || "export"}.csv`, createdAt, timezone),
   );
   document.body.appendChild(link);
   link.click();
@@ -142,6 +146,7 @@ function PollResultsBody({
   readonly renderArchiveConfirmation: () => ReactNode;
   readonly resultsData: OrganizationPollResultsResponse;
 }) {
+  const { timezone, isError } = useOrganizationTimezone(true);
   const canArchive = Boolean(!resultsData.archivedAt && onArchive && !confirmingArchive);
   return (
     <div className="poll-results-container">
@@ -171,13 +176,17 @@ function PollResultsBody({
           </button>
           <button
             className="button button--secondary button--small"
+            disabled={!timezone}
             onClick={() => {
-              exportResultsCsv(resultsData);
+              if (timezone) exportResultsCsv(resultsData, timezone);
             }}
             type="button"
           >
             Export CSV
           </button>
+          {isError ? (
+            <span role="alert">The Organization timezone is unavailable. Reload to export.</span>
+          ) : null}
           {canArchive ? (
             <button
               className="button button--secondary button--small"
