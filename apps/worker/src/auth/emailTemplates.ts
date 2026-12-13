@@ -20,9 +20,9 @@ export interface EmailChangeEmailContent {
 }
 
 const paragraphStyle =
-  "color:#30343b;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:25px;margin:0 0 18px;";
+  "color:#30343b;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:22px;margin:0 0 12px;";
 const mutedStyle =
-  "color:#626971;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:22px;margin:20px 0 0;";
+  "color:#626971;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;margin:14px 0 0;";
 
 function paragraph(value: string, muted = false): string {
   return `<p style="${muted ? mutedStyle : paragraphStyle}">${escapeEmailHtml(value)}</p>`;

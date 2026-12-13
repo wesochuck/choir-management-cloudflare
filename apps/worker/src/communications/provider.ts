@@ -191,13 +191,13 @@ function renderMarkdownInline(value: string): string {
 
 function renderMarkdownBlock(trimmed: string): string {
   if (trimmed.startsWith("### ")) {
-    return `<h3 style="color:#30343b;font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:700;line-height:24px;margin:24px 0 10px;">${renderMarkdownInline(trimmed.slice(4))}</h3>`;
+    return `<h3 style="color:#30343b;font-family:Arial,Helvetica,sans-serif;font-size:17px;font-weight:700;line-height:22px;margin:18px 0 8px;">${renderMarkdownInline(trimmed.slice(4))}</h3>`;
   }
   if (trimmed.startsWith("## ")) {
-    return `<h2 style="color:#1b4d3e;font-family:Arial,Helvetica,sans-serif;font-size:22px;font-weight:700;line-height:29px;margin:28px 0 12px;">${renderMarkdownInline(trimmed.slice(3))}</h2>`;
+    return `<h2 style="color:#1b4d3e;font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:700;line-height:26px;margin:18px 0 8px;">${renderMarkdownInline(trimmed.slice(3))}</h2>`;
   }
   if (trimmed.startsWith("# ")) {
-    return `<h2 style="color:#1b4d3e;font-family:Arial,Helvetica,sans-serif;font-size:24px;font-weight:700;line-height:31px;margin:28px 0 12px;">${renderMarkdownInline(trimmed.slice(2))}</h2>`;
+    return `<h2 style="color:#1b4d3e;font-family:Arial,Helvetica,sans-serif;font-size:21px;font-weight:700;line-height:28px;margin:18px 0 8px;">${renderMarkdownInline(trimmed.slice(2))}</h2>`;
   }
   const standaloneLink = /^\[([^\]]+)\]\(([^)]+)\)(?:\s+(\(No login required\.?\)))?$/.exec(
     trimmed,
@@ -212,16 +212,16 @@ function renderMarkdownBlock(trimmed: string): string {
     );
   }
   return trimmed
-    ? `<p style="color:#30343b;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:25px;margin:0 0 18px;">${renderMarkdownInline(trimmed)}</p>`
+    ? `<p style="color:#30343b;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:22px;margin:0 0 12px;">${renderMarkdownInline(trimmed)}</p>`
     : "";
 }
 
 function renderBlockquote(lines: readonly string[]): string {
   const innerHtml = lines
     .map((line, index) => {
-      const bottomMargin = index === lines.length - 1 ? "0" : "8px";
+      const bottomMargin = index === lines.length - 1 ? "0" : "6px";
       const inline = line ? renderMarkdownInline(line) : "&nbsp;";
-      return `<p style="color:#17181d;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:23px;margin:0 0 ${bottomMargin};">${inline}</p>`;
+      return `<p style="color:#17181d;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:21px;margin:0 0 ${bottomMargin};">${inline}</p>`;
     })
     .join("");
   return renderEmailHighlight(innerHtml);
@@ -274,11 +274,11 @@ export function renderCommunicationMarkdown(value: string): string {
       flushBlockquote();
       if (!inList) {
         output.push(
-          '<ul style="color:#30343b;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:25px;margin:0 0 20px;padding-left:24px;">',
+          '<ul style="color:#30343b;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:22px;margin:0 0 14px;padding-left:22px;">',
         );
         inList = true;
       }
-      output.push(`<li style="margin:0 0 8px;">${renderMarkdownInline(trimmed.slice(2))}</li>`);
+      output.push(`<li style="margin:0 0 4px;">${renderMarkdownInline(trimmed.slice(2))}</li>`);
       continue;
     }
 
@@ -343,7 +343,7 @@ function formatAddressFooter(physicalAddress?: string | null): { html: string; t
   const trimmed = physicalAddress?.trim();
   if (!trimmed) return { html: "", text: "" };
   return {
-    html: `<p style="margin:0 0 8px;color:#687078;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;">${escapeEmailHtml(trimmed).replace(/\n/g, "<br/>")}</p>`,
+    html: `<p style="margin:0 0 4px;color:#687078;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;">${escapeEmailHtml(trimmed).replace(/\n/g, "<br/>")}</p>`,
     text: `\n\n${trimmed}`,
   };
 }
@@ -351,7 +351,7 @@ function formatAddressFooter(physicalAddress?: string | null): { html: string; t
 function formatUnsubscribeFooter(unsubscribeUrl: string | null): { html: string; text: string } {
   if (!unsubscribeUrl) return { html: "", text: "" };
   return {
-    html: `<p style="margin:0 0 8px;color:#687078;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;"><a href="${escapeEmailHtml(unsubscribeUrl)}" style="color:#4d5962;text-decoration:underline;">Unsubscribe from Organization email</a></p>`,
+    html: `<p style="margin:0 0 4px;color:#687078;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;"><a href="${escapeEmailHtml(unsubscribeUrl)}" style="color:#4d5962;text-decoration:underline;">Unsubscribe from Organization email</a></p>`,
     text: `\n\nUnsubscribe from Organization email: ${unsubscribeUrl}`,
   };
 }
@@ -361,7 +361,7 @@ function formatTicketServiceFooter(enabled: boolean): { html: string; text: stri
   const text =
     "You are receiving this message because you have a valid ticket for this performance.";
   return {
-    html: `<p style="margin:0 0 8px;color:#687078;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;">${escapeEmailHtml(text)}</p>`,
+    html: `<p style="margin:0 0 4px;color:#687078;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;">${escapeEmailHtml(text)}</p>`,
     text: `\n\n${text}`,
   };
 }
@@ -388,7 +388,7 @@ function emailContents(
   return {
     htmlContent: renderEmailDocument({
       bodyHtml: renderedBody,
-      footerHtml: `${unsubscribe.html}${serviceNotice.html}${address.html}<p style="margin:0;color:#687078;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;">Sent using ${escapeEmailHtml(orgName)}.</p>`,
+      footerHtml: `${unsubscribe.html}${serviceNotice.html}${address.html}<p style="margin:0;color:#687078;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;">Sent using ${escapeEmailHtml(orgName)}.</p>`,
       heading: subject,
       organizationLogoUrl: branding?.organizationLogoUrl,
       organizationName: branding?.organizationName,

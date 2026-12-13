@@ -276,7 +276,7 @@ describe("Organization communication provider", () => {
       /<td bgcolor="#1b4d3e"[\s\S]*?>Open RSVP page<\/a>\s*<\/td>\s*<td [^>]*>\(No login required\.\)<\/td>/,
     );
     expect(rendered).toContain(
-      '<p style="color:#30343b;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:25px;margin:0 0 18px;"><a href="https://example.com/handbook" style="color:#1b4d3e;font-weight:700;text-decoration:underline;">Handbook</a> has been updated.</p>',
+      '<p style="color:#30343b;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:22px;margin:0 0 12px;"><a href="https://example.com/handbook" style="color:#1b4d3e;font-weight:700;text-decoration:underline;">Handbook</a> has been updated.</p>',
     );
 
     const text = renderCommunicationText(
