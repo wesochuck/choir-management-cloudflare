@@ -762,7 +762,7 @@ export function TicketingManager({
     willCallSearch,
   );
   const paidOrders = sourceFilteredOrders.filter((order) => order.status === "paid");
-  const ticketsSold = paidOrders.reduce((total, order) => total + order.quantity, 0);
+  const ticketsSold = sourceTicketCounts[willCallSourceFilter];
   const financialSummary = calculatePaymentFinancialSummary(sourceFilteredOrders);
   const ticketCapacity = selectedPerformance?.ticketCapacity ?? null;
   const ticketSoldLabel = formatTicketSoldLabel(ticketsSold, ticketCapacity);
@@ -819,6 +819,7 @@ export function TicketingManager({
           setWillCallSearch,
           showRefunded: willCallShowRefunded,
           sourceFilter: willCallSourceFilter,
+          paidOrderCount: paidOrders.length,
           sourceFilteredOrderCount: sourceFilteredOrders.length,
           sourceTicketCounts,
           state,
@@ -951,6 +952,7 @@ export function TicketingManager({
               setWillCallSearch={setWillCallSearch}
               showRefunded={willCallShowRefunded}
               sourceFilter={willCallSourceFilter}
+              paidOrderCount={paidOrders.length}
               sourceFilteredOrderCount={sourceFilteredOrders.length}
               sourceTicketCounts={sourceTicketCounts}
               state={state}

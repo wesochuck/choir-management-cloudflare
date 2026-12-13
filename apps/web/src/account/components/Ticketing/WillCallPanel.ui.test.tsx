@@ -137,9 +137,8 @@ function WillCallPanelHarness({
     "selectedPerformance" in options ? options.selectedPerformance : event;
   const sourceTicketCounts = countPaidTicketsBySource(orders);
   const sourceFilteredOrders = filterOrdersBySource(orders, sourceFilter);
-  const paidTickets = sourceFilteredOrders
-    .filter((order) => order.status === "paid")
-    .reduce((total, order) => total + order.quantity, 0);
+  const paidOrders = sourceFilteredOrders.filter((order) => order.status === "paid");
+  const paidTickets = paidOrders.reduce((total, order) => total + order.quantity, 0);
   const ticketCapacity = selectedPerformance?.ticketCapacity ?? null;
   const ticketSoldLabel =
     ticketCapacity === null
@@ -170,6 +169,7 @@ function WillCallPanelHarness({
       setWillCallSearch={vi.fn()}
       showRefunded={showRefunded}
       sourceFilter={sourceFilter}
+      paidOrderCount={paidOrders.length}
       sourceFilteredOrderCount={sourceFilteredOrders.length}
       sourceTicketCounts={sourceTicketCounts}
       state={{ orders, status: "ready" }}
@@ -295,8 +295,8 @@ describe("WillCallPanel refunded and expired orders", () => {
 
     const sourceGroup = screen.getByRole("group", { name: "Ticket source" });
     const allButton = within(sourceGroup).getByRole("button", { name: /All sales/i });
-    const singleButton = within(sourceGroup).getByRole("button", { name: /Single-concert only/i });
-    const bundleButton = within(sourceGroup).getByRole("button", { name: /Bundle sales only/i });
+    const singleButton = within(sourceGroup).getByRole("button", { name: /Single-concert/i });
+    const bundleButton = within(sourceGroup).getByRole("button", { name: /Bundles/i });
 
     const grossCard = document.querySelector(".ticket-dashboard__metric--gross");
     const soldCard = document.querySelector(".ticket-dashboard__metric--sold");
@@ -308,13 +308,19 @@ describe("WillCallPanel refunded and expired orders", () => {
     expect(allButton).toHaveTextContent("(5)");
     expect(singleButton).toHaveTextContent("(2)");
     expect(bundleButton).toHaveTextContent("(3)");
-    expect(within(soldCard).getByText("5/100")).toBeInTheDocument();
+    expect(soldCard).toHaveTextContent("5/100");
+    expect(document.querySelector(".ticket-dashboard__order-count")).toHaveTextContent(
+      "2 paid orders",
+    );
     expect(within(soldCard).getByText("2 single · 3 bundle")).toBeInTheDocument();
     expect(within(grossCard).getByText("$120.00")).toBeInTheDocument();
 
     await user.click(singleButton);
     expect(singleButton).toHaveAttribute("aria-pressed", "true");
-    expect(within(soldCard).getByText("2/100")).toBeInTheDocument();
+    expect(soldCard).toHaveTextContent("2/100");
+    expect(document.querySelector(".ticket-dashboard__order-count")).toHaveTextContent(
+      "1 paid order",
+    );
     expect(within(soldCard).getByText("Single-concert sales only")).toBeInTheDocument();
     expect(within(grossCard).getByText("Single-concert charges")).toBeInTheDocument();
     expect(within(grossCard).getByText("$30.00")).toBeInTheDocument();
@@ -324,7 +330,10 @@ describe("WillCallPanel refunded and expired orders", () => {
 
     await user.click(bundleButton);
     expect(bundleButton).toHaveAttribute("aria-pressed", "true");
-    expect(within(soldCard).getByText("3/100")).toBeInTheDocument();
+    expect(soldCard).toHaveTextContent("3/100");
+    expect(document.querySelector(".ticket-dashboard__order-count")).toHaveTextContent(
+      "1 paid order",
+    );
     expect(within(soldCard).getByText("Bundle sales only")).toBeInTheDocument();
     expect(within(grossCard).getByText("Full bundle order charges")).toBeInTheDocument();
     expect(within(grossCard).getByText("$90.00")).toBeInTheDocument();
@@ -342,7 +351,7 @@ describe("WillCallPanel refunded and expired orders", () => {
     renderWillCallPanel([paidOrder]);
 
     const sourceGroup = screen.getByRole("group", { name: "Ticket source" });
-    await user.click(within(sourceGroup).getByRole("button", { name: /Bundle sales only/i }));
+    await user.click(within(sourceGroup).getByRole("button", { name: /Bundles/i }));
 
     expect(screen.getByText("No bundle ticket orders for this selection.")).toBeInTheDocument();
     expect(screen.queryByText("No ticket orders yet.")).not.toBeInTheDocument();
@@ -445,7 +454,7 @@ function getMetricCard(modifier: string): HTMLElement {
 }
 
 describe("WillCallPanel financial KPI cards and fee reconciliation", () => {
-  it("renders all 6 refund-aware sales KPI cards with reconciled Stripe fees", () => {
+  it("renders the summary and mobile fee breakdown with reconciled Stripe fees", () => {
     const reconciledPaidOrder = ticketOrder({
       amountPaidCents: 2600,
       checkoutMode: "stripe",
@@ -475,16 +484,14 @@ describe("WillCallPanel financial KPI cards and fee reconciliation", () => {
     expect(within(feesCard).getByText("Customer fees collected")).toBeInTheDocument();
     expect(within(feesCard).getByText("$1.00")).toBeInTheDocument();
 
-    // 5. Stripe processing fees paid by Organization
+    // 5. Stripe fees
     const processorCard = getMetricCard("processor-fees");
-    expect(
-      within(processorCard).getByText("Stripe processing fees paid by Organization"),
-    ).toBeInTheDocument();
+    expect(within(processorCard).getByText("Stripe fees")).toBeInTheDocument();
     expect(within(processorCard).getByText("-$1.05")).toBeInTheDocument();
 
-    // 6. Net Organization proceeds: $26.00 - $0 - $1.05 = $24.95
+    // 6. Net proceeds: $26.00 - $0 - $1.05 = $24.95
     const netCard = getMetricCard("net");
-    expect(within(netCard).getByText("Net Organization proceeds")).toBeInTheDocument();
+    expect(within(netCard).getByText("Net proceeds")).toBeInTheDocument();
     expect(within(netCard).getByText("$24.95")).toBeInTheDocument();
 
     const cards = [soldCard, grossCard, refundsCard, feesCard, processorCard, netCard];
@@ -497,7 +504,7 @@ describe("WillCallPanel financial KPI cards and fee reconciliation", () => {
     // Helper text
     expect(
       screen.getByText(
-        "If an order is refunded, the buyer receives a full refund while Stripe retains the original processing fee, which is paid by the Organization.",
+        "Gross charged includes customer fees. Stripe retains its processing fees on refunded orders.",
       ),
     ).toBeInTheDocument();
   });
@@ -512,6 +519,9 @@ describe("WillCallPanel financial KPI cards and fee reconciliation", () => {
     });
 
     renderWillCallPanel([fullyRefundedOrder]);
+    expect(document.querySelector(".ticket-dashboard__order-count")).toHaveTextContent(
+      "0 paid orders",
+    );
 
     const grossCard = getMetricCard("gross");
     expect(within(grossCard).getByText("$50.00")).toBeInTheDocument();

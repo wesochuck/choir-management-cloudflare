@@ -165,9 +165,9 @@ test.describe("admin ticket management", () => {
     await expect(discountedOrderDisclosure).toHaveAttribute("aria-expanded", "false");
     await expect(visibleOrders.getByText("jamie@example.test", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("status")).toContainText("Updates automatically every 5 seconds.");
-    await expect(
-      page.locator(".ticket-dashboard__metric--sold").getByText("Spring Concert", { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByLabel("Select performance").locator("option:checked")).toContainText(
+      "Spring Concert",
+    );
     await expect(visibleOrders.getByText("$15.74", { exact: true }).first()).toBeVisible();
     await expect(
       visibleOrders.getByText("Paid (simulation)", { exact: true }).first(),
@@ -204,25 +204,22 @@ test.describe("admin ticket management", () => {
     await expect(visibleOrders.locator(".ticket-sales-details")).toHaveCount(0);
 
     const sourceGroup = page.getByRole("group", { name: "Ticket source" });
-    const singleOnlyButton = sourceGroup.getByRole("button", { name: /Single-concert only/i });
-    const bundleOnlyButton = sourceGroup.getByRole("button", { name: /Bundle sales only/i });
+    await expect(page.locator(".ticket-dashboard__order-count")).toHaveText("2 paid orders");
+    const singleOnlyButton = sourceGroup.getByRole("button", { name: /Single-concert/i });
+    const bundleOnlyButton = sourceGroup.getByRole("button", { name: /Bundles/i });
     await singleOnlyButton.click();
     await expect(singleOnlyButton).toHaveAttribute("aria-pressed", "true");
     await expect(orderRows).toHaveCount(2);
     await expect(visibleOrders.getByText("Bundle Buyer", { exact: true })).toHaveCount(0);
     await expect(visibleOrders.getByText("Jane Buyer", { exact: true })).toBeVisible();
-    await expect(page.locator(".ticket-dashboard__metric--sold")).toContainText(
-      "Single-concert sales only",
-    );
+    await expect(page.locator(".ticket-dashboard__order-count")).toHaveText("1 paid order");
 
     await bundleOnlyButton.click();
     await expect(bundleOnlyButton).toHaveAttribute("aria-pressed", "true");
     await expect(orderRows).toHaveCount(1);
     await expect(visibleOrders.getByText("Bundle Buyer", { exact: true })).toBeVisible();
     await expect(visibleOrders.getByText("Jane Buyer", { exact: true })).toHaveCount(0);
-    await expect(page.locator(".ticket-dashboard__metric--sold")).toContainText(
-      "Bundle sales only",
-    );
+    await expect(page.locator(".ticket-dashboard__order-count")).toHaveText("1 paid order");
 
     await page.getByRole("button", { name: "Show all" }).click();
     await expect(orderRows).toHaveCount(3);
@@ -677,9 +674,9 @@ test.describe("admin ticket management", () => {
       });
     }
 
-    await expect(
-      page.locator(".ticket-dashboard__metric--sold").getByText("Nearest Concert", { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByLabel("Select performance").locator("option:checked")).toContainText(
+      "Nearest Concert",
+    );
     const selectBox = await performanceSelect.boundingBox();
     expect(selectBox?.height).toBeLessThan(80);
     await page.clock.setFixedTime(new Date("2026-09-21T04:00:00Z"));
@@ -885,7 +882,7 @@ test.describe("admin ticket management", () => {
     ).toBe(true);
   });
 
-  test("aligns KPI value baselines and secondary copy across desktop, tablet, and mobile breakpoints", async ({
+  test("aligns KPI values and labels across desktop, tablet, and mobile breakpoints", async ({
     page,
   }) => {
     await routeHealth(page);
@@ -950,8 +947,14 @@ test.describe("admin ticket management", () => {
     const toggle = page.getByRole("button", { name: /financial details/ });
     const visibleCards = page.locator(".ticket-dashboard__metric:visible");
     await expect(visibleCards).toHaveCount(2);
+    await expect(page.locator(".ticket-mobile-kpis__label")).toHaveText([
+      "Tickets sold",
+      "Revenue",
+      "Orders",
+    ]);
+    await expect(page.locator(".ticket-dashboard__order-count")).toBeHidden();
     await expect(visibleCards.first()).toContainText("Tickets sold");
-    await expect(visibleCards.last()).toContainText("Net Organization proceeds");
+    await expect(visibleCards.last()).toContainText("Net proceeds");
     const tops = await visibleCards.evaluateAll((nodes) =>
       nodes.map((node) => node.getBoundingClientRect().top),
     );
@@ -966,12 +969,11 @@ test.describe("admin ticket management", () => {
     await toggle.click();
     await expect(visibleCards).toHaveCount(2);
 
-    for (const [width, columns] of [
-      [1920, 6],
-      [1137, 3],
-      [600, 2],
-
-      [1280, 0],
+    for (const [width, expectedRows] of [
+      [1920, [5]],
+      [1137, [2, 3]],
+      [600, [2, 2, 2]],
+      [1280, null],
     ] as const) {
       await page.setViewportSize({ width, height: 844 });
       if (width === 1280) {
@@ -979,22 +981,36 @@ test.describe("admin ticket management", () => {
           document.documentElement.style.fontSize = "150%";
         });
       }
-      const metrics = await cards.evaluateAll((elements) =>
+      await expect(visibleCards).toHaveCount(width > 640 ? 5 : 6);
+      const metrics = await visibleCards.evaluateAll((elements) =>
         elements.map((card) => ({
           top: card.getBoundingClientRect().top,
           value: card.querySelector("strong")?.getBoundingClientRect().top ?? 0,
-          detail: card.querySelector("small")?.getBoundingClientRect().top ?? 0,
+          label: card.querySelector(".summary-card__label")?.getBoundingClientRect().bottom ?? 0,
+          fontSize: parseFloat(getComputedStyle(card.querySelector("strong") ?? card).fontSize),
           overflow: [card, ...card.querySelectorAll("*")].some(
             (node) => node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 1,
           ),
         })),
       );
       const rows = new Set(metrics.map((metric) => metric.top));
-      if (columns) expect(rows.size, String(width)).toBe(6 / columns);
-      for (const top of rows) {
-        const row = metrics.filter((metric) => metric.top === top);
-        if (columns) expect(row).toHaveLength(columns);
-        for (const key of ["value", "detail"] as const) {
+      if (width === 1920) {
+        await expect(page.locator(".ticket-dashboard__order-count")).toBeVisible();
+        await expect(page.locator(".ticket-dashboard__metric small:visible")).toHaveCount(0);
+        await page
+          .locator(".ticket-dashboard__metrics")
+          .screenshot({ path: test.info().outputPath("ticket-metrics.png") });
+        expect(metrics.every(({ fontSize }) => fontSize >= 32)).toBe(true);
+        expect(metrics.every(({ label, value }) => label > value)).toBe(true);
+      }
+      const grouped = [...rows].map((top) => metrics.filter((metric) => metric.top === top));
+      if (expectedRows)
+        expect(
+          grouped.map((row) => row.length),
+          String(width),
+        ).toEqual(expectedRows);
+      for (const row of grouped) {
+        for (const key of ["value", "label"] as const) {
           const positions = row.map((metric) => metric[key]);
           expect(
             Math.max(...positions) - Math.min(...positions),

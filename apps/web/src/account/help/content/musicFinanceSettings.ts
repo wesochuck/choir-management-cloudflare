@@ -234,7 +234,8 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
         id: "box-office-will-call",
         heading: "Monitoring live incoming tickets on Concert Will Call",
         body: [
-          "The **Concert Will Call** screen automatically selects today's or the next ticketed performance and refreshes incoming orders every 5 seconds while you are not typing a search query. Use **Refresh status** (or **Refresh** on mobile) to pull an immediate update, filter by **Single-concert only** or **Bundle sales only**, toggle **Show refunded and expired**, and search by buyer or gift recipient name or email.",
+          "The **Concert Will Call** screen automatically selects today's or the next ticketed performance and refreshes incoming orders every 5 seconds while you are not typing a search query. Use **Refresh status** (or **Refresh** on mobile) to pull an immediate update, filter by **Single-concert** or **Bundles**, toggle **Show refunded and expired**, and search by buyer or gift recipient name or email.",
+          "In the desktop performance summary, each paid order counts once, even when it includes several tickets. **Gross charged** includes customer fees and the full charge for each matching bundle. **Net proceeds** deducts refunds and Stripe fees, including fees retained on refunded orders.",
           "With [[Box Office]] access, you can review ticket counts, capacity, and performance revenue totals, download the **Download will-call CSV** door list, and select **Resend** on any paid order to resend a buyer's ticket confirmation email.",
         ],
         steps: [

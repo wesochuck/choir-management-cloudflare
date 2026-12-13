@@ -85,12 +85,14 @@ function sourceScopeNote(
 }
 
 function WillCallSourceFilterBar({
+  paidOrderCount,
   selectedPerformance,
   setSourceFilter,
   sourceFilter,
   sourceTicketCounts,
 }: {
   readonly selectedPerformance: OrganizationEvent | undefined;
+  readonly paidOrderCount: number;
   readonly setSourceFilter: Dispatch<SetStateAction<WillCallSourceFilter>>;
   readonly sourceFilter: WillCallSourceFilter;
   readonly sourceTicketCounts: WillCallSourceTicketCounts;
@@ -101,8 +103,8 @@ function WillCallSourceFilterBar({
     readonly value: WillCallSourceFilter;
   }[] = [
     { count: sourceTicketCounts.all, label: "All sales", value: "all" },
-    { count: sourceTicketCounts.single, label: "Single-concert only", value: "single" },
-    { count: sourceTicketCounts.bundle, label: "Bundle sales only", value: "bundle" },
+    { count: sourceTicketCounts.single, label: "Single-concert", value: "single" },
+    { count: sourceTicketCounts.bundle, label: "Bundles", value: "bundle" },
   ];
 
   return (
@@ -132,6 +134,21 @@ function WillCallSourceFilterBar({
           ))}
         </div>
       </div>
+      <p className="ticket-dashboard__order-count" aria-live="polite" aria-atomic="true">
+        <svg
+          aria-hidden="true"
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinejoin="round"
+        >
+          <path d="M4 22V2l4 2 4-2 4 2 4-2v20l-4-2-4 2-4-2zM8 9h8m-8 5h6" />
+        </svg>
+        <strong>{paidOrderCount}</strong> {paidOrderCount === 1 ? "paid order" : "paid orders"}
+      </p>
       <p className="ticket-dashboard__source-note">
         {sourceScopeNote(sourceFilter, selectedPerformance)}
       </p>
@@ -144,13 +161,11 @@ function WillCallPerformanceMetrics({
   selectedPerformance,
   sourceFilter,
   sourceTicketCounts,
-  ticketSoldLabel,
 }: {
   readonly financialSummary: PaymentFinancialSummary;
   readonly selectedPerformance: OrganizationEvent | undefined;
   readonly sourceFilter: WillCallSourceFilter;
   readonly sourceTicketCounts: WillCallSourceTicketCounts;
-  readonly ticketSoldLabel: string;
 }) {
   const preferenceKey = "will-call:financial-details";
   const [expanded, setExpanded] = useState(() => {
@@ -184,6 +199,7 @@ function WillCallPerformanceMetrics({
         : money(financialSummary.netProceedsCents)
       : "Pending";
 
+  const capacity = selectedPerformance?.ticketCapacity;
   const soldBreakdownLabel =
     sourceFilter === "all"
       ? `${String(sourceTicketCounts.single)} single · ${String(sourceTicketCounts.bundle)} bundle`
@@ -191,18 +207,20 @@ function WillCallPerformanceMetrics({
         ? "Single-concert sales only"
         : "Bundle sales only";
 
-  const grossSubtitle =
-    sourceFilter === "single"
-      ? "Single-concert charges"
-      : sourceFilter === "bundle"
-        ? "Full bundle order charges"
-        : "Original charges";
+  const grossSubtitle = {
+    all: "Original charges",
+    single: "Single-concert charges",
+    bundle: "Full bundle order charges",
+  }[sourceFilter];
 
   return (
     <div className="ticket-dashboard__metrics">
       <article className="summary-card ticket-dashboard__metric ticket-dashboard__metric--sold">
         <span className="summary-card__label">Tickets sold</span>
-        <strong>{ticketSoldLabel}</strong>
+        <strong>
+          {sourceTicketCounts[sourceFilter]}
+          {capacity != null && <span className="ticket-dashboard__capacity">/{capacity}</span>}
+        </strong>
         <small className="ticket-dashboard__metric-detail">
           <span>{selectedPerformance ? selectedPerformance.title : "All performances"}</span>
           <span className="ticket-dashboard__metric-breakdown">{soldBreakdownLabel}</span>
@@ -236,7 +254,7 @@ function WillCallPerformanceMetrics({
           <small>Checkout service fees</small>
         </article>
         <article className="summary-card ticket-dashboard__metric ticket-dashboard__metric--processor-fees">
-          <span className="summary-card__label">Stripe processing fees paid by Organization</span>
+          <span className="summary-card__label">Stripe fees</span>
           <strong>{processorFeeDisplay}</strong>
           <small>
             {financialSummary.unreconciledProcessorFeeCount > 0
@@ -246,7 +264,7 @@ function WillCallPerformanceMetrics({
         </article>
       </div>
       <article className="summary-card ticket-dashboard__metric ticket-dashboard__metric--net">
-        <span className="summary-card__label">Net Organization proceeds</span>
+        <span className="summary-card__label">Net proceeds</span>
         <strong>{netProceedsDisplay}</strong>
         <small>
           {financialSummary.unreconciledProcessorFeeCount > 0
@@ -601,6 +619,7 @@ export function WillCallPanel({
   financialSummary,
   lastOrderRefreshAt,
   navigate,
+  paidOrderCount,
   performanceOrders,
   refreshOrders,
   refreshingOrders,
@@ -639,6 +658,7 @@ export function WillCallPanel({
   readonly selectedPerformanceId: string;
   readonly setSelectedPerformanceId: Dispatch<SetStateAction<string>>;
   readonly setShowRefunded: Dispatch<SetStateAction<boolean>>;
+  readonly paidOrderCount: number;
   readonly setSourceFilter: Dispatch<SetStateAction<WillCallSourceFilter>>;
   readonly setWillCallSearch: Dispatch<SetStateAction<string>>;
   readonly sourceFilter: WillCallSourceFilter;
@@ -729,6 +749,7 @@ export function WillCallPanel({
             />
           </div>
           <WillCallSourceFilterBar
+            paidOrderCount={paidOrderCount}
             selectedPerformance={selectedPerformance}
             setSourceFilter={setSourceFilter}
             sourceFilter={sourceFilter}
@@ -739,11 +760,10 @@ export function WillCallPanel({
             selectedPerformance={selectedPerformance}
             sourceFilter={sourceFilter}
             sourceTicketCounts={sourceTicketCounts}
-            ticketSoldLabel={ticketSoldLabel}
           />
           <p className="ticket-dashboard__helper-text">
-            If an order is refunded, the buyer receives a full refund while Stripe retains the
-            original processing fee, which is paid by the Organization.
+            Gross charged includes customer fees. Stripe retains its processing fees on refunded
+            orders.
           </p>
         </fieldset>
       </div>

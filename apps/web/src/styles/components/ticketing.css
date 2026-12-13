@@ -991,6 +991,20 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .ticket-dashboard__order-count {
+    display: none;
+    align-items: center;
+    gap: var(--spacing-xs);
+    margin: 0;
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .ticket-dashboard__order-count strong {
+    font-size: var(--font-size-xl);
+    font-variant-numeric: tabular-nums;
+  }
+
   .ticket-dashboard__source-note {
     margin: 0;
     color: var(--color-text-muted);
@@ -1097,6 +1111,92 @@
     .ticket-dashboard__metrics {
       --metric-size: 12cqi;
       grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (width > 40rem) {
+    .ticket-dashboard__order-count {
+      display: flex;
+    }
+
+    .ticket-dashboard__source-note,
+    .ticket-dashboard__metrics .ticket-dashboard__metric--fees,
+    .ticket-dashboard__metrics .ticket-dashboard__metric small {
+      display: none;
+    }
+
+    .ticket-dashboard__metrics:not(.donation-dashboard__metrics) {
+      --metric-size: 2.7cqi;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+
+    .ticket-dashboard__metrics:not(.donation-dashboard__metrics) .ticket-dashboard__metric {
+      grid-row: auto;
+      grid-template-rows: 1fr auto;
+      gap: var(--spacing-md);
+      min-height: 7.375rem;
+    }
+
+    .ticket-dashboard__metric--gross {
+      border-top-color: var(--color-primary);
+    }
+
+    .ticket-dashboard__metric--refunds,
+    .ticket-dashboard__metric--processor-fees {
+      border-top-color: #f87171;
+    }
+
+    .ticket-dashboard__metrics:not(.donation-dashboard__metrics) .ticket-dashboard__metric strong {
+      grid-row: 1;
+      line-height: var(--line-height-snug);
+      letter-spacing: -0.04em;
+    }
+
+    .ticket-dashboard__capacity {
+      margin-left: var(--spacing-3xs);
+      font-size: 0.66em;
+      font-weight: var(--font-weight-medium);
+      color: var(--color-text-muted);
+    }
+
+    .ticket-dashboard__metrics:not(.donation-dashboard__metrics) .summary-card__label {
+      min-height: 0;
+      text-transform: none;
+      letter-spacing: normal;
+      font-size: var(--font-size-base);
+      font-weight: var(--font-weight-semibold);
+      color: var(--color-text);
+    }
+
+    @container will-call (width < 61rem) {
+      .ticket-dashboard__metrics:not(.donation-dashboard__metrics) {
+        --metric-size: 4cqi;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+      }
+
+      .ticket-dashboard__metric {
+        grid-column: span 2;
+      }
+
+      .ticket-dashboard__metric--sold,
+      .ticket-dashboard__metric--gross {
+        grid-column: span 3;
+      }
+    }
+
+    @container will-call (width < 38rem) {
+      .ticket-dashboard__metrics:not(.donation-dashboard__metrics) {
+        --metric-size: 5cqi;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .ticket-dashboard__metric {
+        grid-column: auto;
+      }
+
+      .ticket-dashboard__metric--net {
+        grid-column: 1 / -1;
+      }
     }
   }
 
