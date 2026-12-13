@@ -1,3 +1,4 @@
+import { waitForLayout } from "./support/layout";
 import { moduleIdSchema } from "@choir/contracts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
@@ -155,7 +156,7 @@ test.describe("Organization Admin Overview", () => {
 
     for (const { cols, width } of breakpoints) {
       await page.setViewportSize({ width, height: 900 });
-      await page.waitForTimeout(100);
+      await waitForLayout(page);
 
       // Verify no horizontal overflow
       const overflow = await page.evaluate(() => {
@@ -337,7 +338,7 @@ test.describe("Organization Admin Overview", () => {
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "20px";
     });
-    await page.waitForTimeout(100);
+    await waitForLayout(page);
     const overflow = await page.evaluate(() => {
       return document.documentElement.scrollWidth > window.innerWidth + 1;
     });

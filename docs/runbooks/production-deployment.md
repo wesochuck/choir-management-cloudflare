@@ -147,7 +147,24 @@ production automatically; production requires its own explicit approval after ma
    artifact under `.wrangler/releases/artifacts/<sha>/` with a separate staging receipt
    `.wrangler/releases/staging-<sha>.json`.
 
-2. Promote the qualified artifact without rebuilding:
+2. Run the complete authenticated staging suite from the workstation holding the artifact. Use the
+   permanent product URL, both seeded Organizations and authenticated Wrangler access. Complete MFA
+   in your own terminal when prompted. The full suite exercises staging fixtures, maintenance,
+   exports and sandbox commerce.
+
+   ```bash
+   npm run qualify:staging:all
+   npm run release:status
+   ```
+
+   A full run invalidates previous authenticated evidence before testing. The suite checks the live
+   staging build, Worker version and retained artifact before and after all ten phases. A pass
+   writes `.wrangler/releases/authenticated-staging.json`. Existing deployments need a fresh
+   authenticated run before their first promotion with this tooling. A failed or interrupted run
+   requires another complete run. Use `-- --plan-only` for a local phase list or `-- --only=roster`
+   for hosted diagnostics. Neither writes passing evidence.
+
+3. After separate approval for the exact commit, promote the qualified artifact without rebuilding.
 
    ```bash
    npm run release:promote -- --yes
@@ -173,10 +190,11 @@ production automatically; production requires its own explicit approval after ma
    provider effects; keep those changes backward compatible and follow `docs/runbooks/rollback.md`
    for manual recovery.
 
-Legacy `npm run deploy:production -- --yes` remains available for exceptional independent rebuilds
-(it still runs `check:ci` plus E2E, rebuilds, and now writes `production-<sha>.json` so it can never
-overwrite a staging receipt), but build-once `release:promote` is the preferred path. There is no
-`--skip-checks` or `--force-unqualified` bypass; do not add one.
+`npm run deploy:production -- --sha <full-sha> --yes` and the legacy executable now invoke the same
+guarded promotion. Both require the retained staging artifact and matching authenticated evidence. A
+newer staging deployment requires new evidence, even for the same commit. Production receipts
+include the authenticated completion time and phase outcomes. There is no independent production
+rebuild or qualification bypass.
 
 ---
 

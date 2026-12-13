@@ -5,9 +5,15 @@
 // rebuilding or rerunning the full release suite. Refuses missing, incomplete,
 // stale, or ambiguous staging qualification.
 
+import {
+  defaultGetStagingHealthVersion,
+  defaultGetStagingStatus,
+  requireAuthenticatedRun,
+} from "./authenticated-release.mjs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { trackDeployment } from "./release-history.mjs";
 import { pathToFileURL } from "node:url";
 
 import {
@@ -33,8 +39,6 @@ import {
 
 const workerConfig = WORKER_CONFIG;
 const productionProductUrl = "https://musicsite.org";
-const stagingWorkerUrl =
-  "https://choir-management-cloudflare-staging.wes-osborn-account.workers.dev";
 const emailSendingDomain = "mail.musicsite.org";
 const emailFeedbackQueue = "choir-management-email-events-production";
 const expectedEmailEvents = new Set([
@@ -91,15 +95,6 @@ function defaultVerifyCommitExists(commitSha) {
   sharedRun("git", ["cat-file", "-e", `${commitSha}^{commit}`], { capture: true });
 }
 
-function defaultGetStagingStatus(wranglerRunner = defaultWrangler) {
-  return JSON.parse(
-    wranglerRunner(
-      ["deployments", "status", "--json", "--config", workerConfig, "--env", "staging"],
-      { capture: true },
-    ),
-  );
-}
-
 function defaultGetProductionStatus(wranglerRunner = defaultWrangler) {
   return JSON.parse(
     wranglerRunner(
@@ -107,23 +102,6 @@ function defaultGetProductionStatus(wranglerRunner = defaultWrangler) {
       { capture: true },
     ),
   );
-}
-
-async function defaultGetStagingHealthVersion() {
-  const response = await fetch(`${stagingWorkerUrl}/api/health`, {
-    headers: { accept: "application/json", "cache-control": "no-cache" },
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!response.ok) {
-    throw new Error(
-      `Cannot verify staging freshness: staging health returned HTTP ${String(response.status)}.`,
-    );
-  }
-  const body = await response.json().catch(() => undefined);
-  if (typeof body?.version !== "string" || body.version === "") {
-    throw new Error("Cannot verify staging freshness: staging health did not report a version.");
-  }
-  return body.version;
 }
 
 async function defaultUploadProductionVersion(artifactDir, commitSha, options = {}) {
@@ -173,6 +151,10 @@ function defaultQualifyProduction(commitSha, options = {}) {
 }
 
 export async function promoteToProduction(options = {}) {
+  return trackDeployment("production", options, executeDeployment);
+}
+
+async function executeDeployment(options, timing) {
   const argv = options.argv ?? process.argv;
   const { hasYes, sha: requestedSha } = parsePromoteArgs(argv);
   if (!hasYes) {
@@ -194,6 +176,9 @@ export async function promoteToProduction(options = {}) {
   });
   assertPromotableStagingReceipt(receipt);
   const commitSha = receipt.commitSha;
+  timing.commitSha = commitSha;
+  if (requestedSha && requestedSha !== commitSha)
+    throw new Error("Staging receipt does not match the requested SHA.");
 
   console.log("Verifying local source integrity (never substituting origin/main)...");
   const getCheckoutState = options.getCheckoutState ?? defaultGetCheckoutState;
@@ -217,8 +202,9 @@ export async function promoteToProduction(options = {}) {
     options.artifactDir ?? receipt.artifactDir ?? artifactDirForSha(commitSha, releasesOption);
   console.log(`Verifying the retained staging artifact at ${artifactDir}...`);
   const verifyArtifact = options.verifyArtifact ?? verifyArtifactMatchesReceipt;
-  await verifyArtifact(artifactDir, receipt);
+  await timing.measure("Verify staging artifact", () => verifyArtifact(artifactDir, receipt));
 
+  const authenticated = await requireAuthenticatedRun(receipt, releasesOption);
   console.log("Verifying staging still serves the qualified version...");
   const getStagingStatus =
     options.getStagingStatus ?? ((runner) => defaultGetStagingStatus(runner ?? wranglerRunner));
@@ -284,7 +270,9 @@ export async function promoteToProduction(options = {}) {
 
     console.log("Uploading the exact staging-qualified bytes to production...");
     const uploadFn = options.uploadVersion ?? defaultUploadProductionVersion;
-    uploadedId = await uploadFn(artifactDir, commitSha, { wrangler: wranglerRunner });
+    uploadedId = await timing.measure("Upload production version", () =>
+      uploadFn(artifactDir, commitSha, { wrangler: wranglerRunner }),
+    );
 
     console.log(`Promoting Worker version ${uploadedId} to 100% of production traffic...`);
     const deployVersionRunner =
@@ -299,7 +287,9 @@ export async function promoteToProduction(options = {}) {
 
     console.log("Qualifying the exact promoted production build...");
     const qualifyFn = options.qualifyProduction ?? defaultQualifyProduction;
-    await qualifyFn(commitSha, { runner: commandRunner, wrangler: wranglerRunner });
+    await timing.measure("Production API checks", () =>
+      qualifyFn(commitSha, { runner: commandRunner, wrangler: wranglerRunner }),
+    );
 
     const finalStatus = await getProductionStatus(wranglerRunner);
     if (sharedActiveVersionId(finalStatus, "production") !== uploadedId) {
@@ -322,6 +312,10 @@ export async function promoteToProduction(options = {}) {
       sourceStagingWorkerVersionId: receipt.workerVersionId,
       workerVersionId: uploadedId,
     });
+    record.authenticatedStaging = {
+      completedAt: authenticated.completedAt,
+      phases: authenticated.phases.map(({ name, passed }) => ({ name, passed })),
+    };
     const writeReceipt = options.writeReceipt ?? writeReceiptAtomic;
     await writeReceipt(productionReceiptPath(commitSha, releasesOption), record);
 

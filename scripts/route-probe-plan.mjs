@@ -352,3 +352,18 @@ export function buildAnonymousProbeRows(routes, organizationSlugs) {
   }
   return rows;
 }
+
+// Only independent anonymous reads overlap. A mutation is a barrier on both
+// sides, including empty requests expected to fail validation or authorization.
+export async function runAnonymousProbes(rows, request, report) {
+  for (let index = 0; index < rows.length;) {
+    let end = index + 1;
+    if (rows[index].method === "GET") {
+      while (end < index + 4 && rows[end]?.method === "GET") end += 1;
+    }
+    const batch = rows.slice(index, end);
+    const results = await Promise.all(batch.map(async (row) => request(row)));
+    results.forEach((result, offset) => report(batch[offset], result, index + offset));
+    index = end;
+  }
+}

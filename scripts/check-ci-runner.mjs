@@ -25,6 +25,8 @@ export const AUDIT_STEP_LABEL = "Audit high-severity dependencies";
  */
 export async function runCheckCi({
   steps,
+  beforeSuites,
+  concurrent = false,
   runAuditJson,
   runStep,
   restoreManifest,
@@ -87,18 +89,37 @@ export async function runCheckCi({
 
     for (let i = 0; i < steps.length; i += 1) {
       const step = steps[i];
-      try {
-        await runStep(step, { index: i + 2, total });
-        results.push({ ...step, ok: true });
-      } catch (error) {
-        results.push({ ...step, ok: false });
-        if (!error?.alreadyPrinted) {
+      const integration = step.job === "integration";
+      if (integration && beforeSuites && auditOutcome.outcome === "passed") await beforeSuites();
+      // An audit outage still runs the browser-free diagnostics. As before,
+      // Chromium requires a passing audit and verified artifact.
+      if (step.job === "browser" && auditOutcome.outcome !== "passed") break;
+      const pair =
+        integration &&
+        concurrent &&
+        auditOutcome.outcome === "passed" &&
+        steps[i + 1]?.job === "browser";
+      const group = pair ? steps.slice(i, i + 2) : [step];
+      // Both use the verified build. Drain the sibling even if one fails so
+      // no browser, local Worker or integration pool outlives qualification.
+      const outcomes = await Promise.allSettled(
+        group.map(async (entry, offset) => runStep(entry, { index: i + offset + 2, total })),
+      );
+      for (const [index, outcome] of outcomes.entries()) {
+        const entry = group[index];
+        results.push({ ...entry, ok: outcome.status === "fulfilled" });
+        if (outcome.status === "rejected" && !outcome.reason?.alreadyPrinted) {
           log.error(
-            `\n✗ ${step.label} failed with exit ${error?.status ?? error?.message ?? error}.`,
+            `✗ ${entry.label} failed with exit ${outcome.reason?.status ?? outcome.reason?.message ?? 1}.`,
           );
         }
-        if (auditOutcome.outcome === "passed") break;
       }
+      if (
+        outcomes.some((result) => result.status === "rejected") &&
+        auditOutcome.outcome === "passed"
+      )
+        break;
+      i += group.length - 1;
     }
     return finish({ auditOutcome, compact, dev, log, results });
   } finally {
@@ -130,8 +151,10 @@ function finish({ auditOutcome, compact, dev, log, results }) {
   if (failed.length === 0) {
     log.log(
       `\nAll ${ran} steps passed (CI ${jobs.join(", ")} jobs). ` +
-        "The browser E2E job is not covered here: run `npx playwright install chromium && npm run test:e2e` " +
-        "to cover it locally before pushing.",
+        (jobs.includes("browser")
+          ? "Desktop and mobile Chromium completed."
+          : "The browser E2E job is not covered here: run `npx playwright install chromium && npm run test:e2e` " +
+            "to cover it locally before pushing."),
     );
     return { auditOutcome, degraded: false, exitCode: 0, results };
   }
@@ -157,7 +180,9 @@ function finish({ auditOutcome, compact, dev, log, results }) {
     const failedJob = [...new Set(failed.map((result) => result.job))];
     log.error(
       `\n${failed.length}/${ran} steps failed (CI ${failedJob.join(", ")} job(s) would fail). ` +
-        "Fix and re-run `npm run check:ci` before pushing.",
+        (jobs.includes("browser")
+          ? "Fix and re-run `npm run check:release` before pushing."
+          : "Fix and re-run `npm run check:ci` before pushing."),
     );
   }
   return { auditOutcome, degraded, exitCode: 1, results };

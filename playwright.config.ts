@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { defineConfig, devices } from "@playwright/test";
 
 // RELEASE_QUALIFICATION=1 is set by `npm run check:release` so focused tests
@@ -21,10 +22,18 @@ const webkitSmokeTag = /@webkit-smoke/;
 
 export default defineConfig({
   testDir: "./apps/web/e2e",
+  // Leave headroom for the two Workerd pools during release checks.
+  ...(isReleaseQualification
+    ? { workers: Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2))) }
+    : {}),
   forbidOnly: isReleaseQualification || Boolean(process.env.CI),
   retries: isReleaseQualification || Boolean(process.env.CI) ? 2 : 0,
   reporter: isReleaseQualification
-    ? [[isCompact ? "dot" : "list"], ["html", { outputFolder: "playwright-report", open: "never" }]]
+    ? [
+        [isCompact ? "dot" : "list"],
+        ["html", { outputFolder: "playwright-report", open: "never" }],
+        ["./scripts/browser-history.mjs"],
+      ]
     : process.env.CI
       ? "github"
       : isCompact

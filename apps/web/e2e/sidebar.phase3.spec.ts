@@ -1,3 +1,4 @@
+import { waitForLayout } from "./support/layout";
 import { expect, test } from "@playwright/test";
 import { installOrganizationApi as installApi } from "./fixtures/apiMocks";
 import type { OrganizationApiOptions } from "./fixtures/apiMocks";
@@ -546,10 +547,11 @@ test("breakpoints, long labels, zoom, keyboard, and reduced motion", async ({ pa
   });
   await page.setViewportSize({ height: 900, width: 1280 });
   await page.goto("/admin/roster");
+  await expect(page.locator(".signed-in-header")).toBeVisible();
 
   for (const width of [320, 768, 1280]) {
     await page.setViewportSize({ height: 900, width });
-    await page.waitForTimeout(150);
+    await waitForLayout(page);
     const overflow = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
       viewport: window.innerWidth,
@@ -588,7 +590,7 @@ test("breakpoints, long labels, zoom, keyboard, and reduced motion", async ({ pa
   await page.evaluate(() => {
     document.body.style.zoom = "200%";
   });
-  await page.waitForTimeout(150);
+  await waitForLayout(page);
   const zoomed = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     viewport: window.innerWidth,
@@ -628,12 +630,13 @@ test("light and dark themes keep navigation readable", async ({ page }) => {
   const api = await installOrganizationApi(page, { role: "administrator", strict: true });
   await page.setViewportSize({ height: 900, width: 1280 });
   await page.goto("/admin/roster");
+  await expect(page.locator(".signed-in-sidebar")).toBeVisible();
   for (const theme of ["light", "dark"] as const) {
     await page.evaluate((next) => {
       document.documentElement.dataset.theme = next;
       document.querySelector(".signed-in-shell")?.setAttribute("data-theme", next);
     }, theme);
-    await page.waitForTimeout(100);
+    await waitForLayout(page);
     await expect(page.locator(".signed-in-sidebar")).toBeVisible();
     await expect(page.locator(".signed-in-sidebar a[aria-current='page']")).toBeVisible();
     const colors = await page

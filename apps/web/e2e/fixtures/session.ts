@@ -228,6 +228,9 @@ export async function setAppTheme(page: Page, theme: "light" | "dark"): Promise<
   } else {
     await accountMenuButton.click();
     await page.getByRole("menuitem", { name: label, exact: true }).click();
+    // Radix restores focus asynchronously. Let it finish before the next
+    // keyboard interaction moves focus to a table row or tab.
+    await expect(accountMenuButton).toBeFocused();
   }
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
 }

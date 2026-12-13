@@ -85,8 +85,9 @@ export function formatDuration(milliseconds) {
   if (ms < 1000) return `${String(Math.round(ms))}ms`;
   const seconds = ms / 1000;
   if (seconds < 60) return `${seconds.toFixed(1)}s`;
-  const minutes = Math.floor(seconds / 60);
-  const remainder = Math.round(seconds % 60);
+  const rounded = Math.round(seconds);
+  const minutes = Math.floor(rounded / 60);
+  const remainder = rounded % 60;
   return `${String(minutes)}m ${String(remainder)}s`;
 }
 
@@ -138,7 +139,15 @@ function extractPlaywrightSummary(clean) {
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const trimmed = lines[i].trim();
     const match = summaryPattern.exec(trimmed);
-    if (match) return match[1].trim();
+    if (match) {
+      const counts = [match[1].trim()];
+      for (let j = i - 1; j >= 0; j -= 1) {
+        const count = lines[j].trim();
+        if (!/^\d+\s+(?:flaky|skipped|did not run)$/iu.test(count)) break;
+        counts.push(count);
+      }
+      return counts.join(", ");
+    }
   }
   return null;
 }
@@ -314,6 +323,7 @@ export async function runCompactStep({
   cwd = process.cwd(),
   env = process.env,
   verbose = false,
+  concurrent = false,
   heartbeatMs = DEFAULT_HEARTBEAT_MS,
   maxFailureBytes = DEFAULT_MAX_FAILURE_BYTES,
   maxBufferBytes = DEFAULT_MAX_BUFFER_BYTES,
@@ -357,7 +367,7 @@ export async function runCompactStep({
   }
 
   const prefix = formatStepPrefix(index, total, indent);
-  stream.write(`${prefix}${label} ... `);
+  stream.write(`${prefix}${label} ... ${concurrent ? "\n" : ""}`);
 
   return new Promise((resolve, reject) => {
     const child = spawnImpl(command, args, {
@@ -373,9 +383,11 @@ export async function runCompactStep({
       heartbeatMs > 0
         ? setInterval(() => {
             const elapsedSeconds = Math.max(1, Math.round((now() - startedAt) / 1000));
-            const lead = heartbeats === 0 ? "\n" : "";
+            const lead = heartbeats === 0 && !concurrent ? "\n" : "";
             heartbeats += 1;
-            stream.write(`${lead}${indent}  … still running (${String(elapsedSeconds)}s)\n`);
+            stream.write(
+              `${lead}${indent}  … ${concurrent ? label + " " : ""}still running (${String(elapsedSeconds)}s)\n`,
+            );
           }, heartbeatMs)
         : null;
     if (timer && typeof timer.unref === "function") timer.unref();
@@ -406,7 +418,7 @@ export async function runCompactStep({
     child.once("error", (error) => {
       cleanup();
       const elapsed = formatDuration(now() - startedAt);
-      if (heartbeats > 0) {
+      if (heartbeats > 0 || concurrent) {
         stream.write(`${indent}✗ ${prefix.trimStart()}${label} (${elapsed}, spawn error)\n`);
       } else {
         stream.write(`✗ (${elapsed}, spawn error)\n`);
@@ -434,7 +446,7 @@ export async function runCompactStep({
       if (code === 0) {
         const summary = extractStepSummary(combined);
         const summarySuffix = summary ? ` — ${summary}` : "";
-        if (heartbeats > 0) {
+        if (heartbeats > 0 || concurrent) {
           stream.write(`${indent}✓ ${prefix.trimStart()}${label} (${elapsed})${summarySuffix}\n`);
         } else {
           stream.write(`✓ (${elapsed})${summarySuffix}\n`);
@@ -446,7 +458,7 @@ export async function runCompactStep({
       }
 
       const exitTag = signal ? `signal ${String(signal)}` : `exit ${String(code ?? 1)}`;
-      if (heartbeats > 0) {
+      if (heartbeats > 0 || concurrent) {
         stream.write(`${indent}✗ ${prefix.trimStart()}${label} failed (${elapsed}, ${exitTag})\n`);
       } else {
         stream.write(`✗ (${elapsed}, ${exitTag})\n`);

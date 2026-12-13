@@ -99,6 +99,7 @@ describe("check-step-runner formatting and parsing", () => {
     expect(formatDuration(240)).toBe("240ms");
     expect(formatDuration(4320)).toBe("4.3s");
     expect(formatDuration(135_000)).toBe("2m 15s");
+    expect(formatDuration(419_900)).toBe("7m 0s");
   });
 
   it("strips ANSI escape codes cleanly", () => {
@@ -117,6 +118,9 @@ describe("check-step-runner formatting and parsing", () => {
     const playwright = "\n..........\n  154 passed, 2 skipped (1.2m)\n";
     expect(extractStepSummary(playwright)).toBe("154 passed, 2 skipped");
 
+    expect(extractStepSummary("  2 flaky\n  3 skipped\n  922 passed (6.2m)\n")).toBe(
+      "922 passed, 3 skipped, 2 flaky",
+    );
     expect(extractStepSummary("plain script output")).toBeNull();
   });
 

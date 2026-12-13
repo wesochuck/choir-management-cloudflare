@@ -332,6 +332,8 @@ export function assertPromotableStagingReceipt(receipt) {
       "Staging qualification is incomplete: legacy receipt lacks artifact hashes. Re-run staging qualification with the current release tooling.",
     );
   }
+  if (receipt.releaseGate !== "check:release")
+    throw new Error("Staging qualification is incomplete: missing full release gate.");
   if (receipt.qualification !== "pass") {
     throw new Error("Staging qualification is missing: receipt does not report a passing run.");
   }
@@ -455,6 +457,14 @@ export function assertStagingFreshness({ receipt, stagingStatus, healthVersion =
   if (activeId !== receipt.workerVersionId) {
     throw new Error(
       `Staging now serves a different Worker version (active ${activeId}) than the qualified version ${receipt.workerVersionId}. Re-qualify staging before promoting.`,
+    );
+  }
+  if (
+    receipt.deploymentId &&
+    receipt.deploymentId !== (stagingStatus.id ?? stagingStatus.deployment_id)
+  ) {
+    throw new Error(
+      "Staging deployment changed since qualification. Re-qualify staging before promoting.",
     );
   }
   if (healthVersion !== null && healthVersion !== receipt.commitSha) {

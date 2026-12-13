@@ -4,7 +4,42 @@ The sole staging release path runs locally from an authenticated maintainer work
 Actions is disabled; the local command requires complete release qualification before deployment.
 This path does not authorize a production deployment.
 
-## Default local release
+## Publish a local commit to staging
+
+When authorized to push and deploy, commit locally on clean `main`, then run
+
+```bash
+npm run release:publish -- --staging --yes
+```
+
+The command checks the branch, remote ancestry, installation, lockfile, Chromium launch and Wrangler
+staging access. It uses saved Wrangler OAuth for this invocation. If that sign-in fails, check
+`env -u CLOUDFLARE_API_TOKEN npx --no-install wrangler whoami` in your own terminal. The command
+runs the full gate once, verifies reusable evidence, pushes exactly that commit without force,
+verifies evidence and remote state again and calls the guarded staging command. It never commits
+changes or promotes production. A failure after push leaves the commit published. Check the remote
+and staging status before retrying the individual deployment step below.
+
+## Inspect releases
+
+| Command                                | What it checks                                                                                                                                                              |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run release:status`               | Local Git state, reusable qualification, last receipts, live production and staging health versions, staging Worker identity, artifact integrity and authenticated evidence |
+| `npm run release:status -- --offline`  | Local checks only, using the latest staging receipt. The remote-tracking ref and receipts may be stale                                                                      |
+| `npm run release:history`              | Last 30 local runs, elapsed times, long and failed steps, browser retries and recurring failures by project and source location                                             |
+| `npm run release:cleanup -- --dry-run` | Potential cleanup candidates. This tool has no deletion mode                                                                                                                |
+
+Timing data starts with the first run of the new tooling. It is stored locally under
+`.wrangler/releases/history/` and never authorizes deployment. Overlapping durations are not
+additive. Use `npm run check:release -- --serial` for troubleshooting on a constrained machine. That
+command performs the same checks and invalidates prior qualification like every explicit run.
+
+The cleanup preview retains the ten most recent staging releases, the last 30 days, every production
+release, the current authenticated candidate, known rollback versions of protected releases and
+unclassified directories. The preview uses local records. Verify actual live versions and rollback
+requirements separately before authorizing any removal.
+
+## Deploy an already published commit
 
 1. Sign in to the correct Cloudflare account with Wrangler. Keep credentials in Wrangler's supported
    encrypted profile or keyring; never place them in the repository.
@@ -26,19 +61,21 @@ migrations and version-external triggers, uploads an inactive Worker Version, an
 staging traffic.
 
 After promotion it qualifies the exact `BUILD_VERSION`, direct Worker health and readiness, both
-seeded Organization hosts, and the safe anonymous API boundary. A real qualification failure shifts
-traffic back to the captured Worker Version. The script checks that the restored version serves 100%
-of traffic and that direct Worker health and readiness recover. It also checks the previous build
-when the pre-deploy health probe could identify it. Failed attempts that reach migrations retain a
-local report under `.wrangler/releases/failed-staging/` with the migration, trigger, and rollback
-states. A `started` step may have partially applied and needs inspection. Only a complete success
-retains the qualified bytes under `.wrangler/releases/artifacts/<sha>/` and writes a separate
-staging receipt `.wrangler/releases/staging-<sha>.json` tying together the commit SHA, lockfile
-hash, artifact manifest hash, staging Worker version and deployment IDs, `BUILD_VERSION`,
-release-gate evidence, and qualification time. Failed or rolled-back attempts never create a
-promotable receipt, and a second staging run for the same SHA replaces the persistent artifact only
-after its own successful qualification. The temporary build directory is removed afterward. All
-release records under `.wrangler/releases/` are ignored by Git and must never contain secrets.
+seeded Organization hosts, and the safe anonymous API boundary. Up to four consecutive anonymous GET
+probes run concurrently. Other methods and authenticated checks stay sequential. Every route and
+seeded host keeps the same expected outcome. A real qualification failure shifts traffic back to the
+captured Worker Version. The script checks that the restored version serves 100% of traffic and that
+direct Worker health and readiness recover. It also checks the previous build when the pre-deploy
+health probe could identify it. Failed attempts that reach migrations retain a local report under
+`.wrangler/releases/failed-staging/` with the migration, trigger, and rollback states. A `started`
+step may have partially applied and needs inspection. Only a complete success retains the qualified
+bytes under `.wrangler/releases/artifacts/<sha>/` and writes a separate staging receipt
+`.wrangler/releases/staging-<sha>.json` tying together the commit SHA, lockfile hash, artifact
+manifest hash, staging Worker version and deployment IDs, `BUILD_VERSION`, release-gate evidence,
+and qualification time. Failed or rolled-back attempts never create a promotable receipt, and a
+second staging run for the same SHA replaces the persistent artifact only after its own successful
+qualification. The temporary build directory is removed afterward. All release records under
+`.wrangler/releases/` are ignored by Git and must never contain secrets.
 
 `npm run check:ci` is the browser-free subset of qualification. `npm run check:release` is the full
 standalone release qualification command (check:ci plus the Playwright Chromium E2E suite); run it
@@ -68,9 +105,10 @@ The normal feature-to-staging sequence is:
 1. Run focused tests and relevant static/browser checks while developing.
 2. Commit the candidate locally; do not push yet.
 3. Run `npm run check:release` once on that clean commit. It already includes `check:ci`, the
-   deployable build, integration tests, and desktop/mobile Chromium tests. Playwright serves the web
-   assets from that build and uses a fresh local Worker state directory. If it fails, fix and commit
-   the changes, then qualify the new clean commit.
+   deployable build, integration tests, and desktop/mobile Chromium tests. Workerd and Chromium
+   overlap only after the build passes verification. Both must finish successfully. Playwright
+   serves the web assets from that build and uses a fresh local Worker state directory. If it fails,
+   fix and commit the changes, then qualify the new clean commit.
 4. Push the qualified commit to `main`.
 5. When staging deployment is authorized, run `npm run deploy:staging -- --yes` from the same
    checkout within the four-hour window. Look for “Reusing verified check:release evidence”.

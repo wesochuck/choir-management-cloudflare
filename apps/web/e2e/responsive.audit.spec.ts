@@ -1,3 +1,4 @@
+import { waitForLayout } from "./support/layout";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { futureIsoDate } from "@choir/testkit";
 import { buildRosterConfigurationResponse } from "./fixtures/builders";
@@ -854,15 +855,19 @@ async function assertInlineControlRowAlignment(
   ).toEqual([]);
 }
 
-test("signed-in pages never overflow horizontally at any breakpoint", async ({
-  page,
-}, testInfo) => {
-  testInfo.setTimeout(60_000);
+async function installResponsiveRoutes(page: Page) {
   await page.route("**/api/**", async (route) => {
     if (await handleShellRoute(route)) return;
     if (await handleDataRoute(route)) return;
     await fulfillJson(route, { requestId });
   });
+}
+
+test("signed-in pages never overflow horizontally at any breakpoint", async ({
+  page,
+}, testInfo) => {
+  testInfo.setTimeout(60_000);
+  await installResponsiveRoutes(page);
 
   const pages = [
     { path: "/dashboard", label: "member dashboard" },
@@ -890,7 +895,7 @@ test("signed-in pages never overflow horizontally at any breakpoint", async ({
     ).toBeVisible();
     for (const width of widths) {
       await page.setViewportSize({ width, height: 900 });
-      await page.waitForTimeout(120);
+      await waitForLayout(page);
       await assertBreakpointSpecificLayout(page, path, width);
       await assertInlineControlRowAlignment(page, label, width);
       if (["roster", "events", "contacts"].includes(label)) {
@@ -940,11 +945,7 @@ test("signed-in pages never overflow horizontally at any breakpoint", async ({
 });
 
 test("underlined tabs use the Roster gap in both themes", async ({ page }) => {
-  await page.route("**/api/**", async (route) => {
-    if (await handleShellRoute(route)) return;
-    if (await handleDataRoute(route)) return;
-    await fulfillJson(route, { requestId });
-  });
+  await installResponsiveRoutes(page);
 
   for (const [path, label] of [
     ["/admin/roster", "Roster sections"],
@@ -973,11 +974,7 @@ test("underlined tabs use the Roster gap in both themes", async ({ page }) => {
 });
 
 test("public website font selectors show live samples", async ({ page }) => {
-  await page.route("**/api/**", async (route) => {
-    if (await handleShellRoute(route)) return;
-    if (await handleDataRoute(route)) return;
-    await fulfillJson(route, { requestId });
-  });
+  await installResponsiveRoutes(page);
 
   await page.goto("/admin/website");
   await page.getByRole("tab", { name: "Appearance", exact: true }).click();
@@ -1100,11 +1097,7 @@ test("poll creation requires and defaults an expiration date", async ({ page }) 
 });
 
 test("poll archive filter loads archived polls", async ({ page }) => {
-  await page.route("**/api/**", async (route) => {
-    if (await handleShellRoute(route)) return;
-    if (await handleDataRoute(route)) return;
-    await fulfillJson(route, { requestId });
-  });
+  await installResponsiveRoutes(page);
 
   await page.goto("/admin/polls");
   const archivedToggle = page.getByRole("checkbox", { name: "Show archived polls" });
@@ -1116,11 +1109,7 @@ test("poll archive filter loads archived polls", async ({ page }) => {
 });
 
 test("member dues keeps payment controls beside amounts at compact widths", async ({ page }) => {
-  await page.route("**/api/**", async (route) => {
-    if (await handleShellRoute(route)) return;
-    if (await handleDataRoute(route)) return;
-    await fulfillJson(route, { requestId });
-  });
+  await installResponsiveRoutes(page);
 
   await page.goto("/dues");
   await expect(page.locator(".signed-in-header")).toBeVisible();
@@ -1278,11 +1267,7 @@ test("member schedule uses Yes and No buttons for RSVP choices", async ({ page }
 test("layout wrapping audit: catches text overflow, wrapped controls, and artificial description constraints", async ({
   page,
 }) => {
-  await page.route("**/api/**", async (route) => {
-    if (await handleShellRoute(route)) return;
-    if (await handleDataRoute(route)) return;
-    await fulfillJson(route, { requestId });
-  });
+  await installResponsiveRoutes(page);
 
   const auditWidths = [1440, 1024, 768, 390];
 

@@ -3,6 +3,7 @@
 import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { trackDeployment } from "./release-history.mjs";
 import { pathToFileURL } from "node:url";
 
 import { buildStepEnv, isVerboseMode } from "./check-step-runner.mjs";
@@ -267,6 +268,10 @@ function verifyCheckout() {
 }
 
 export async function deployStaging(options = {}) {
+  return trackDeployment("staging", options, executeDeployment);
+}
+
+async function executeDeployment(options, timing) {
   const argv = options.argv ?? process.argv;
   if (!argv.includes("--yes")) {
     throw new Error(
@@ -280,14 +285,20 @@ export async function deployStaging(options = {}) {
   console.log("Verifying clean, current main checkout...");
   const checkoutVerifier = options.verifyCheckout ?? verifyCheckout;
   const commitSha = checkoutVerifier();
+  timing.commitSha = commitSha;
+  const expectedIndex = argv.indexOf("--expected-sha");
+  if (expectedIndex >= 0 && argv[expectedIndex + 1] !== commitSha)
+    throw new Error("Staging checkout differs from the published commit.");
 
   console.log("Checking local release qualification...");
   const releaseGateRunner = options.runReleaseGate ?? runReleaseGate;
-  const qualification = await releaseGateRunner({
-    runner: options.runner ?? run,
-    force: argv.includes("--force-release-checks"),
-    ...(verbose ? { verbose: true } : {}),
-  });
+  const qualification = await timing.measure("Local qualification", () =>
+    releaseGateRunner({
+      runner: options.runner ?? run,
+      force: argv.includes("--force-release-checks"),
+      ...(verbose ? { verbose: true } : {}),
+    }),
+  );
   if (checkoutVerifier() !== commitSha)
     throw new Error("The release commit changed during checks.");
 
@@ -386,11 +397,9 @@ export async function deployStaging(options = {}) {
     trafficShifted = true;
 
     console.log("Qualifying the exact deployed build...");
-    if (verbose) {
-      await qualifyRunner(commitSha, { verbose: true });
-    } else {
-      await qualifyRunner(commitSha);
-    }
+    await timing.measure("Staging API checks", () =>
+      verbose ? qualifyRunner(commitSha, { verbose: true }) : qualifyRunner(commitSha),
+    );
 
     const finalStatus = statusRunner();
     if (activeVersionId(finalStatus) !== uploadedId) {
@@ -416,7 +425,7 @@ export async function deployStaging(options = {}) {
     console.log(`Qualified artifact retained at ${persistentDir}.`);
     console.log(`Staging receipt: ${stagingReceiptPath(commitSha, releasesDirOption)}.`);
     console.log(
-      `Promote later without rebuilding: npm run release:promote -- --sha ${commitSha} --yes (artifact manifest ${record.artifactManifestSha256.slice(0, 12)}).`,
+      `After authenticated qualification and separate production approval: npm run release:promote -- --sha ${commitSha} --yes (artifact manifest ${record.artifactManifestSha256.slice(0, 12)}).`,
     );
   } catch (error) {
     let failure = error;

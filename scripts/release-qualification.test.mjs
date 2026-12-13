@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { collectReleaseManifest, createReleaseManifest } from "./release-artifact.mjs";
 import { applyReleaseBuildDefaults } from "./release-environment.mjs";
-import { checkRelease } from "./check-release.mjs";
+import { checkRelease as runRelease } from "./check-release.mjs";
 import { deployStaging, runReleaseGate } from "./deploy-staging-local.mjs";
 import {
   QUALIFICATION_MAX_AGE_MS,
@@ -15,6 +15,8 @@ import {
   recordQualification,
 } from "./release-qualification.mjs";
 
+const checkRelease = (options) =>
+  runRelease({ ...options, audit: async () => ({ outcome: "passed" }) });
 const roots = [];
 const receiptPath = (root) => join(root, ".wrangler/releases/qualification.json");
 const git = (root, ...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
@@ -246,8 +248,8 @@ describe("reusable local release qualification", () => {
     vi.spyOn(console, "log").mockImplementation(vi.fn());
     const runner = vi.fn();
     expect(await checkRelease({ root, runner })).toBe(true);
-    expect(runner.mock.calls.map((call) => call[1])).toEqual([
-      ["run", "check:ci"],
+    expect(runner.mock.calls.slice(-2).map((call) => call[1])).toEqual([
+      ["run", "test:integration:prepared"],
       ["run", "test:e2e"],
     ]);
     for (const call of runner.mock.calls) expect(call[2].env.RELEASE_QUALIFICATION).toBe("1");

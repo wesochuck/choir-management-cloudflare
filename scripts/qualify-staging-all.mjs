@@ -4,6 +4,11 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { getPlatformAdminSession } from "./staging-auth-helper.mjs";
+import {
+  PHASES,
+  beginAuthenticatedRun,
+  completeAuthenticatedRun,
+} from "./authenticated-release.mjs";
 import { loadStagingEnv } from "./qualification-harness.mjs";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -16,59 +21,6 @@ const productUrl = (process.env.STAGING_PRODUCT_URL ?? "https://staging.musicsit
   "",
 );
 const email = (process.env.STAGING_AUTH_EMAIL ?? "cwosborn@gmail.com").trim().toLowerCase();
-
-const PHASES = [
-  {
-    args: ["scripts/qualify-staging-auth.mjs"],
-    label: "Anonymous & Authenticated Boundary Sweeps",
-    name: "auth-boundaries",
-  },
-  {
-    args: ["scripts/qualify-staging-evidence.mjs"],
-    label: "Route Probes & Safe Boundary Evidence",
-    name: "route-probes",
-  },
-  {
-    args: ["scripts/qualify-staging-roster.mjs"],
-    label: "Roster CRUD, Import/Export & Isolation",
-    name: "roster",
-  },
-  {
-    args: ["scripts/qualify-staging-rsvp-attendance.mjs"],
-    label: "RSVP, Attendance Lifecycle & CSV Checksums",
-    name: "rsvp-attendance",
-  },
-  {
-    args: ["scripts/qualify-staging-export.mjs"],
-    label: "Organization Export Manifest & Checksum Validation",
-    name: "export",
-  },
-  {
-    args: ["scripts/qualify-staging-ticket-reminder.mjs"],
-    label: "Ticket Reminders & Refund Boundary",
-    name: "ticket-reminder",
-  },
-  {
-    args: ["scripts/qualify-staging-queue-dead-letter.mjs"],
-    label: "Queue Dead-Letter Creation & Dismissal",
-    name: "queue-dead-letter",
-  },
-  {
-    args: ["scripts/qualify-staging-scheduler.mjs"],
-    label: "Scheduler, Event Reminders & Attendance Reports",
-    name: "scheduler",
-  },
-  {
-    args: ["scripts/qualify-staging-stripe-commerce.mjs"],
-    label: "Stripe Sandbox & Commercial Flow Qualification",
-    name: "stripe-commerce",
-  },
-  {
-    args: ["scripts/qualify-staging-setup-maintenance.mjs"],
-    label: "Setup Wizard & Maintenance Tasks Qualification",
-    name: "setup-maintenance",
-  },
-];
 
 function runPhase(scriptArgs, environment) {
   const result = spawnSync("node", scriptArgs, {
@@ -83,30 +35,22 @@ async function main() {
   console.log("=======================================================");
   console.log(" 🚀 Staging Full-Product Automated Qualification Suite");
   console.log(` Target: ${productUrl}`);
-  console.log(` User:   ${email}`);
+
   console.log("=======================================================\n");
 
-  console.log("Step 0: Establishing Authenticated Staging Session...");
-  const cookie = await getPlatformAdminSession({ email, productUrl });
-  console.log("✅ Authenticated staging session active.\n");
-
-  const environment = {
-    ...process.env,
-    STAGING_AUTH_EMAIL: email,
-    STAGING_EXPORT_CREATE: process.env.STAGING_EXPORT_CREATE ?? "1",
-    STAGING_PRODUCT_URL: productUrl,
-    STAGING_RUN_MAINTENANCE: "1",
-    STAGING_SESSION_COOKIE: cookie,
-    STAGING_STATUS_AUTOMATION_ALLOW_FIXTURE: "1",
-  };
-
-  const onlyFilter = process.argv
-    .slice(2)
-    .find((arg) => !arg.startsWith("--plan"))
-    ?.replace(/^--only=/, "")
-    ?.trim()
-    ?.toLowerCase();
-
+  const args = process.argv.slice(2);
+  const plan = args.includes("--plan-only");
+  const filters = args.filter((arg) => arg !== "--plan-only");
+  if (
+    filters.length > 1 ||
+    filters.some((arg) => arg.startsWith("-") && !arg.startsWith("--only="))
+  )
+    throw new Error("Expected --plan-only or --only=<phase>.");
+  const onlyFilter = filters[0]
+    ?.replace(/^--only=/u, "")
+    .trim()
+    .toLowerCase();
+  if (onlyFilter === "") throw new Error("A phase filter cannot be empty.");
   const phasesToRun = onlyFilter
     ? PHASES.filter(
         (phase, idx) =>
@@ -120,6 +64,25 @@ async function main() {
     );
     process.exit(1);
   }
+
+  if (plan) {
+    for (const phase of phasesToRun) console.log(phase.name);
+    return;
+  }
+  const receipt = onlyFilter ? null : await beginAuthenticatedRun(productUrl);
+  console.log("Step 0: Establishing Authenticated Staging Session...");
+  const cookie = await getPlatformAdminSession({ email, productUrl });
+  console.log("✅ Authenticated staging session active.\n");
+
+  const environment = {
+    ...process.env,
+    STAGING_AUTH_EMAIL: email,
+    STAGING_EXPORT_CREATE: process.env.STAGING_EXPORT_CREATE ?? "1",
+    STAGING_PRODUCT_URL: productUrl,
+    STAGING_RUN_MAINTENANCE: "1",
+    STAGING_SESSION_COOKIE: cookie,
+    STAGING_STATUS_AUTOMATION_ALLOW_FIXTURE: "1",
+  };
 
   const results = [];
   let failures = 0;
@@ -160,6 +123,11 @@ async function main() {
 
   if (failures > 0) {
     process.exitCode = 1;
+  } else if (receipt) {
+    await completeAuthenticatedRun(receipt, results);
+    console.log("Saved authenticated staging qualification for " + receipt.commitSha);
+  } else {
+    console.log("Filtered diagnostics do not qualify a release for production.");
   }
 }
 

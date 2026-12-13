@@ -1781,11 +1781,25 @@ test("wide composer keeps recipient summary, writing, and preview together", asy
     await page.evaluate(() => {
       window.scrollTo(0, 0);
     });
-    await page.locator(".communication-workspace").evaluate(async (node) => {
-      await Promise.allSettled(
-        node.getAnimations({ subtree: true }).map((animation) => animation.finished),
-      );
-    });
+    // Re-query the current subtree on every poll. A detached or paused
+    // animation can leave its original finished promise pending forever.
+    const workspace = page.locator(".communication-workspace");
+    await expect(workspace).toBeVisible();
+    await expect
+      .poll(() =>
+        workspace.evaluate(
+          (node) =>
+            node
+              .getAnimations({ subtree: true })
+              .filter(
+                (animation) =>
+                  (animation.pending || animation.playState === "running") &&
+                  animation.playbackRate !== 0 &&
+                  Number.isFinite(animation.effect?.getComputedTiming().endTime),
+              ).length,
+        ),
+      )
+      .toBe(0);
     const results = await new AxeBuilder({ page })
       .include(".communication-workspace")
       .withTags(["wcag2a", "wcag2aa"])

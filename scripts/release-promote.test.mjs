@@ -4,6 +4,12 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  PHASES,
+  beginAuthenticatedRun,
+  completeAuthenticatedRun,
+  requireAuthenticatedRun,
+} from "./authenticated-release.mjs";
 import { createReleaseManifest } from "./release-artifact.mjs";
 import { promoteToProduction } from "./release-promote.mjs";
 import {
@@ -56,6 +62,8 @@ async function qualifiedStaging(releasesDir, sha, overrides = {}) {
   });
   const receiptPath = stagingReceiptPath(sha, { releasesDir });
   await writeReceiptAtomic(receiptPath, receipt);
+  if (receipt.qualification === "pass")
+    await completeAuthenticatedRun(receipt, allPassed(), proofOptions(releasesDir, receipt));
   return { artifactDir, receipt, receiptPath };
 }
 
@@ -89,7 +97,7 @@ function prodSubscriptions() {
 
 function baseMocks({ receipt, uploadedId = "prod-worker-new" }) {
   const stagingStatus = {
-    id: "staging-deploy-1",
+    id: receipt.deploymentId,
     versions: [{ percentage: 100, version_id: receipt.workerVersionId }],
   };
   const prodPrevious = {
@@ -212,6 +220,7 @@ describe("release promotion safeguards", () => {
     const prodPath = productionReceiptPath(SHA_A, { releasesDir });
     const prodReceipt = JSON.parse(await readFile(prodPath, "utf8"));
     expect(prodReceipt.environment).toBe("production");
+    expect(prodReceipt.authenticatedStaging.phases).toHaveLength(PHASES.length);
     expect(prodReceipt.commitSha).toBe(SHA_A);
     expect(prodReceipt.workerVersionId).toBe("prod-worker-new");
     expect(prodReceipt.sourceStagingWorkerVersionId).toBe(receipt.workerVersionId);
@@ -392,5 +401,85 @@ describe("release promotion safeguards", () => {
       ...mocks,
     }).catch((e) => e);
     expect(String(error?.message ?? error)).toMatch(/automatic rollback failed/u);
+  });
+});
+
+const allPassed = () => PHASES.map(({ name }) => ({ name, passed: true, duration: "1.0" }));
+const proofOptions = (releasesDir, receipt) => ({
+  releasesDir,
+  health: async () => receipt.commitSha,
+  productHealth: async () => ({ version: receipt.commitSha }),
+  env: {},
+  status: async () => ({
+    id: receipt.deploymentId,
+    versions: [{ percentage: 100, version_id: receipt.workerVersionId }],
+  }),
+});
+
+describe("authenticated staging qualification", () => {
+  it("blocks promotion while a rerun is incomplete, failed or filtered", async () => {
+    const releasesDir = await trackTemp();
+    const { receipt } = await qualifiedStaging(releasesDir, SHA_A);
+    const options = proofOptions(releasesDir, receipt);
+    await beginAuthenticatedRun("https://staging.musicsite.org", options);
+    for (const results of [
+      allPassed().slice(1),
+      allPassed().reverse(),
+      allPassed().map((entry, i) => ({ ...entry, passed: i !== 2 })),
+    ]) {
+      await expect(completeAuthenticatedRun(receipt, results, options)).rejects.toThrow(
+        /must pass/u,
+      );
+    }
+    const mocks = baseMocks({ receipt });
+    await expect(
+      promoteToProduction({ argv: ["--yes", "--sha", SHA_A], releasesDir, ...mocks }),
+    ).rejects.toThrow(/authenticated staging evidence/u);
+    expect(mocks.wrangler).not.toHaveBeenCalled();
+    expect(mocks.uploadVersion).not.toHaveBeenCalled();
+  });
+  it("accepts a full run only for the live deployment and both seeded hosts", async () => {
+    const releasesDir = await trackTemp();
+    const { receipt } = await qualifiedStaging(releasesDir, SHA_A);
+    const options = proofOptions(releasesDir, receipt);
+    const productUrl = "https://staging.musicsite.org";
+    await expect(
+      beginAuthenticatedRun(productUrl, { ...options, env: { STAGING_ORG_SLUGS: "lcc" } }),
+    ).rejects.toThrow(/both seeded/u);
+    const initial = await beginAuthenticatedRun(productUrl, options);
+    await expect(
+      completeAuthenticatedRun(initial, allPassed(), {
+        ...options,
+        status: async () => ({ ...(await options.status()), id: "changed" }),
+      }),
+    ).rejects.toThrow(/deployment changed/u);
+    await expect(requireAuthenticatedRun(receipt, options)).rejects.toThrow(
+      /authenticated staging evidence/u,
+    );
+    await completeAuthenticatedRun(initial, allPassed(), options);
+    expect((await requireAuthenticatedRun(receipt, options)).phases).toHaveLength(PHASES.length);
+  });
+  it("rejects changed identity before or after the suite", async () => {
+    const releasesDir = await trackTemp();
+    const { receipt } = await qualifiedStaging(releasesDir, SHA_A);
+    const options = proofOptions(releasesDir, receipt);
+    for (const key of [
+      "workerVersionId",
+      "artifactManifestSha256",
+      "lockfileSha256",
+      "commitSha",
+      "deploymentId",
+      "qualifiedAt",
+    ]) {
+      await expect(
+        requireAuthenticatedRun({ ...receipt, [key]: "different" }, options),
+      ).rejects.toThrow(/authenticated staging evidence/u);
+    }
+    await expect(
+      completeAuthenticatedRun(receipt, allPassed(), { ...options, health: async () => SHA_B }),
+    ).rejects.toThrow(/missing/u);
+    await expect(beginAuthenticatedRun("https://other.example", options)).rejects.toThrow(
+      /permanent staging/u,
+    );
   });
 });

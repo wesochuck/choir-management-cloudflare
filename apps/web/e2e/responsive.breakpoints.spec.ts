@@ -1,3 +1,4 @@
+import { waitForLayout } from "./support/layout";
 import { expect, test } from "@playwright/test";
 import { installOrganizationApi } from "./fixtures/apiMocks";
 import { fulfillJson } from "./fixtures/session";
@@ -83,7 +84,7 @@ test.describe("Normalized Responsive Breakpoints (Issue #80)", () => {
 
       // 1. Desktop (> 48rem = 768px, test at 1024px / 64rem)
       await page.setViewportSize({ width: 1024, height: 800 });
-      await page.waitForTimeout(100);
+      await waitForLayout(page);
 
       expect(
         await body.evaluate(
@@ -113,7 +114,7 @@ test.describe("Normalized Responsive Breakpoints (Issue #80)", () => {
 
       // 2. Tablet (between 40rem = 640px and 48rem = 768px, test at 700px)
       await page.setViewportSize({ width: 700, height: 800 });
-      await page.waitForTimeout(100);
+      await waitForLayout(page);
 
       expect(
         await body.evaluate(
@@ -143,7 +144,7 @@ test.describe("Normalized Responsive Breakpoints (Issue #80)", () => {
 
       // 3. Mobile (< 40rem = 640px, test at 390px)
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.waitForTimeout(100);
+      await waitForLayout(page);
 
       expect(
         await body.evaluate(
@@ -191,7 +192,7 @@ test.describe("Normalized Responsive Breakpoints (Issue #80)", () => {
 
       // 1. Desktop (> 48rem = 768px, test at 1280px / 80rem, approved 3-column layout #141)
       await page.setViewportSize({ width: 1280, height: 900 });
-      await page.waitForTimeout(100);
+      await waitForLayout(page);
 
       expect(
         await cardsGrid.evaluate(
@@ -206,7 +207,7 @@ test.describe("Normalized Responsive Breakpoints (Issue #80)", () => {
 
       // 2. Mobile (< 40rem = 640px, test at 390px)
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.waitForTimeout(100);
+      await waitForLayout(page);
 
       expect(
         await cardsGrid.evaluate(

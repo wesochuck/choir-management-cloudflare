@@ -1,5 +1,6 @@
 import { DEFAULT_HEARTBEAT_MS, isCompactMode } from "./check-step-runner.mjs";
 import {
+  runAnonymousProbes,
   buildAnonymousProbeRows,
   buildProbePlan,
   getApplicationRoutes,
@@ -85,25 +86,29 @@ if (anonymous) {
   const statusCounts = new Map();
   let failed = 0;
   let lastProgressAt = Date.now();
-  for (let i = 0; i < rows.length; i += 1) {
-    const row = rows[i];
-    const url = `${hostFor(row, row.organizationSlug)}${materializeRoutePath(row.route)}`;
-    const method = row.method;
-    const result = await request(url, method);
-    const statusKey = String(result.status);
-    statusCounts.set(statusKey, (statusCounts.get(statusKey) ?? 0) + 1);
-    const passed = isExpectedAnonymousBoundary(row, result);
-    const detail =
-      result.error ?? `${String(result.status)}${result.code ? ` ${result.code}` : ""}`;
-    const displayId = row.organizationSlug ? `${row.id}@${row.organizationSlug}` : row.id;
-    if (!compact || !passed) {
-      console.log(`${passed ? "PASS" : "FAIL"} ${displayId.padEnd(50)} ${detail}`);
-    } else if (Date.now() - lastProgressAt >= DEFAULT_HEARTBEAT_MS) {
-      console.log(`  … anonymous boundary probes: ${String(i + 1)}/${String(rows.length)}`);
-      lastProgressAt = Date.now();
-    }
-    if (!passed) failed += 1;
-  }
+  await runAnonymousProbes(
+    rows,
+    async (row) => {
+      const url = `${hostFor(row, row.organizationSlug)}${materializeRoutePath(row.route)}`;
+      const method = row.method;
+      return request(url, method);
+    },
+    (row, result, i) => {
+      const statusKey = String(result.status);
+      statusCounts.set(statusKey, (statusCounts.get(statusKey) ?? 0) + 1);
+      const passed = isExpectedAnonymousBoundary(row, result);
+      const detail =
+        result.error ?? `${String(result.status)}${result.code ? ` ${result.code}` : ""}`;
+      const displayId = row.organizationSlug ? `${row.id}@${row.organizationSlug}` : row.id;
+      if (!compact || !passed) {
+        console.log(`${passed ? "PASS" : "FAIL"} ${displayId.padEnd(50)} ${detail}`);
+      } else if (Date.now() - lastProgressAt >= DEFAULT_HEARTBEAT_MS) {
+        console.log(`  … anonymous boundary probes: ${String(i + 1)}/${String(rows.length)}`);
+        lastProgressAt = Date.now();
+      }
+      if (!passed) failed += 1;
+    },
+  );
   console.log(
     `${compact ? "" : "\n"}Anonymous staging boundary: ${String(routes.length)} API routes across ${String(organizationSlugs.length)} seeded Organization host(s); ${String(rows.length)} safe requests; ${String(failed)} failed; statuses ${[
       ...statusCounts.entries(),

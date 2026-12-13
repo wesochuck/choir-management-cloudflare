@@ -97,8 +97,9 @@ Three verification levels govern local development:
    when only the audit endpoint is unreachable (`docs/runbooks/dependency-audit-outage.md`).
 
 3. **Complete release qualification (`npm run check:release`):** Required on a clean committed
-   candidate before pushing `main` or promoting to staging. Runs `npm run check:ci` followed by the
-   full desktop and mobile Chromium Playwright E2E suites with `RELEASE_QUALIFICATION=1`. On a clean
+   candidate before pushing `main` or promoting to staging. Runs the strict CI checks with
+   `RELEASE_QUALIFICATION=1`. After build verification, Workerd and both Chromium projects run
+   concurrently. Use `npm run check:release -- --serial` to diagnose resource contention. On a clean
    committed tree, `check:release` writes `.wrangler/releases/qualification.json`, which staging
    deployment can reuse for up to four hours when all inputs and artifact hashes match
    (`docs/adr/0051-reuse-local-release-qualification.md`).
@@ -120,7 +121,13 @@ The active deployment target is permanent staging (`staging.musicsite.org` and
 deployments run locally from an authenticated maintainer workstation via Wrangler's supported
 keyring session. Do not use raw `wrangler deploy`.
 
-The standard release flow (detailed in `docs/runbooks/staging-deployment.md`) is:
+After committing locally, use `npm run release:publish -- --staging --yes` when both pushing `main`
+and deploying permanent staging are authorized. For an inspection before publication, run
+`npm run release:status`. See the [staging runbook](docs/runbooks/staging-deployment.md) for
+history, cleanup previews and recovery. Production still requires
+[authenticated staging qualification and separate approval](docs/runbooks/production-deployment.md).
+
+The individual steps remain available.
 
 1. Commit changes locally on `main`.
 2. Qualify the clean commit:
