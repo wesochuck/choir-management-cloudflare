@@ -11,6 +11,15 @@ staging. Do not launch production without explicit authorization and an updated 
 
 ## Authorized Production Promotion
 
+On December 12, 2026, the user authorized promoting staging release
+`89289dcd00eda50a6dc445196f2e63fe84cbd102` to the existing production environment. Use the retained
+staging artifact and matching lockfile after authenticated staging qualification and production
+preflight. Retain the prior Worker version for rollback and verify the exact production build,
+health, and readiness. Permanent staging remains the default deployment target.
+
+For `89289dcd`, the user approved keeping the existing production Stripe configuration. The
+production Worker has no separate live Stripe v2 Event Destination signing secret.
+
 On December 11, 2026, the user authorized promoting staging release
 `69cfeb422e05f4fbd37cb62967c4461083a46094` to the existing production environment. Promote the
 retained staging artifact and lockfile after authenticated staging qualification and production
