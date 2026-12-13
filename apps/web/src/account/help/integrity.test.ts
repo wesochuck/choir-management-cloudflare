@@ -196,6 +196,9 @@ describe("Help linkResolver, contextMatcher & terminology", () => {
       boxOfficeViewer,
     );
     expect(willCallMatches[0]?.slug).toBe("box-office-check-in");
+    expect(searchHelpArticles(helpArticleIndex, "gift recipient", boxOfficeViewer)[0]?.slug).toBe(
+      "box-office-check-in",
+    );
     expect(willCallMatches.some((article) => article.slug === "ticketing-donations-dues")).toBe(
       false,
     );

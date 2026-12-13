@@ -253,6 +253,11 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
             detail:
               "Choose **Download will-call CSV** for a printable door list, or click **Resend** on a paid order if a patron cannot find their confirmation email.",
           },
+          {
+            title: "Check in a gift order once",
+            detail:
+              "Look up either name by last name in the CSV. If **Status** says **Gift for**, find the recipient’s **Gift from** row with the same **Order #**. Mark off tickets only on the row with a quantity. If names repeat, use the buyer email to confirm the order.",
+          },
         ],
         callout: {
           tone: "info",

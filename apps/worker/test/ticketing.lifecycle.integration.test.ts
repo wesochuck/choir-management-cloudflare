@@ -612,8 +612,14 @@ describe("Organization ticketing lifecycle", () => {
       /will-call-winter-tickets_[0-9]{4}-[A-Z][a-z]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}-(AM|PM)-UTC\.csv/,
     );
     const willCallCsv = await willCall.text();
-    expect(willCallCsv).toContain('"Ticket Buyer","Buyer","buyer@example.test","2"');
-    expect(willCallCsv).toContain(',"Single"\r\n');
+    const orderNumber = first.purchase.id.slice(0, 8).toUpperCase();
+    expect(willCallCsv).toContain(
+      `"Ticket Buyer","Buyer","","Gift for Concert Guest","#${orderNumber}","","buyer@example.test"`,
+    );
+    expect(willCallCsv).toContain(
+      `"Concert Guest","Guest","2","Gift from Ticket Buyer","#${orderNumber}","`,
+    );
+    expect(willCallCsv.split(`,"Single","${first.purchase.id}"\r\n`)).toHaveLength(3);
     expect(
       (
         await exports.default.fetch(

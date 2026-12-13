@@ -262,8 +262,8 @@ describe("Organization ticket bundles", () => {
       ),
     );
     const winterWillCallCsv = await winterWillCall.text();
-    expect(winterWillCallCsv).toContain('"Season Buyer","Buyer","season@example.test","2"');
-    expect(winterWillCallCsv).toContain(',"Bundle"\r\n');
+    expect(winterWillCallCsv).toContain('"Season Buyer","Buyer","2","Paid"');
+    expect(winterWillCallCsv).toContain(`,"Bundle","${checkout.purchase.id}"\r\n`);
     const bundleRefund = await jsonWrite(
       "alpha.localhost",
       `/api/organization/tickets/${encodeURIComponent(checkout.purchase.id)}/refund`,

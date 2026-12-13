@@ -1,4 +1,4 @@
-import { getLastName, lastNameSortKey } from "./name";
+import { getLastName } from "./name";
 
 export interface TicketPriceInput {
   readonly advancePriceCents: number;
@@ -179,6 +179,7 @@ export function canTransitionTicketPurchase(
 }
 
 export interface TicketWillCallRow {
+  readonly recipientName?: string | undefined;
   readonly amountPaidCents: number;
   readonly bundleId?: string | null;
   readonly buyerEmail: string;
@@ -196,47 +197,66 @@ function csvCell(value: string | number): string {
   return `"${text.replaceAll('"', '""')}"`;
 }
 
-function buyerSortKey(name: string): readonly [string, string] {
-  return [lastNameSortKey(name), name.trim().toLowerCase()];
-}
-
 export function renderTicketWillCallCsv(rows: readonly TicketWillCallRow[]): string {
   const header = [
-    "ID",
-    "Buyer Name",
+    "Name",
     "Last Name",
-    "Buyer Email",
     "Quantity",
-    "Paid",
     "Status",
+    "Order #",
+    "Paid",
+    "Buyer Email",
     "Created",
     "Type",
+    "ID",
   ];
-  const sorted = [...rows].sort((left, right) => {
-    const leftKey = buyerSortKey(left.buyerName);
-    const rightKey = buyerSortKey(right.buyerName);
-    return (
-      leftKey[0].localeCompare(rightKey[0]) ||
-      leftKey[1].localeCompare(rightKey[1]) ||
-      left.id.localeCompare(right.id)
-    );
+  const prefixes = new Set<string>();
+  const collisions = new Set<string>();
+  for (const { id } of rows) {
+    const prefix = id.slice(0, 8).toUpperCase();
+    if (prefixes.has(prefix)) collisions.add(prefix);
+    prefixes.add(prefix);
+  }
+
+  const entries = rows.flatMap((row) => {
+    const prefix = row.id.slice(0, 8).toUpperCase();
+    const orderNumber = "#" + (collisions.has(prefix) ? row.id : prefix);
+    const recipient = row.recipientName?.trim();
+    function entry(name: string, status: string, referenceOnly = false) {
+      const lastName = getLastName(name);
+      return {
+        surname: lastName.toLowerCase(),
+        name: name.trim().toLowerCase(),
+        id: row.id,
+        cells: [
+          name,
+          lastName,
+          referenceOnly ? "" : row.quantity,
+          status,
+          orderNumber,
+          referenceOnly ? "" : (row.amountPaidCents / 100).toFixed(2),
+          row.buyerEmail,
+          row.createdAt,
+          row.type ?? (row.bundleId ? "Bundle" : "Single"),
+          row.id,
+        ],
+      };
+    }
+    if (!recipient) return [entry(row.buyerName, row.status === "paid" ? "Paid" : row.status)];
+    return [
+      entry(row.buyerName, `Gift for ${recipient}`, true),
+      entry(recipient, `Gift from ${row.buyerName}`),
+    ];
   });
-  return `${[
-    header,
-    ...sorted.map((row) => [
-      row.id,
-      row.buyerName,
-      getLastName(row.buyerName),
-      row.buyerEmail,
-      row.quantity,
-      (row.amountPaidCents / 100).toFixed(2),
-      row.status,
-      row.createdAt,
-      row.type ?? (row.bundleId ? "Bundle" : "Single"),
-    ]),
-  ]
-    .map((cells) => cells.map(csvCell).join(","))
-    .join("\r\n")}\r\n`;
+  entries.sort(
+    (left, right) =>
+      left.surname.localeCompare(right.surname) ||
+      left.name.localeCompare(right.name) ||
+      left.id.localeCompare(right.id),
+  );
+  return [header, ...entries.map(({ cells }) => cells)]
+    .map((cells) => cells.map(csvCell).join(",") + "\r\n")
+    .join("");
 }
 
 export function ticketWillCallFilename(eventTitle: string, eventId: string): string {

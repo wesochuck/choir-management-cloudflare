@@ -497,6 +497,8 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       "will call",
       "will-call",
       "incoming tickets",
+      "gift recipient",
+      "gift order",
       "show day",
       "check-in",
       "door",

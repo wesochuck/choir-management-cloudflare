@@ -149,6 +149,7 @@ describe("ticketing rules", () => {
         buyerName: "=Danger Adams",
         createdAt: "2026-07-22T00:00:00.000Z",
         id: "order-b",
+        recipientName: '=Guest "Alex" Clark',
         quantity: 2,
         status: "paid",
       },
@@ -158,6 +159,7 @@ describe("ticketing rules", () => {
         buyerName: "Zoe Baker",
         createdAt: "2026-07-21T00:00:00.000Z",
         id: "order-a",
+        recipientName: undefined,
         quantity: 1,
         status: "paid",
       },
@@ -172,24 +174,36 @@ describe("ticketing rules", () => {
         status: "paid",
       },
     ]);
-    expect(csv).toContain('"\'=IMPORTXML(example.test)"');
-    expect(csv).toContain('"\'=Danger Adams"');
-    expect(csv).toContain('"Sarah Van Dyke","Van Dyke"');
-    expect(csv).toContain(
-      '"Zoe Baker","Baker","zoe@example.test","1","25.00","paid","2026-07-21T00:00:00.000Z","Single"',
-    );
-    expect(csv).toContain(
-      '"Sarah Van Dyke","Van Dyke","sarah@example.test","1","30.00","paid","2026-07-23T00:00:00.000Z","Bundle"',
-    );
-    expect(csv.indexOf("=Danger Adams")).toBeLessThan(csv.indexOf("Zoe Baker"));
-    expect(csv.indexOf("Zoe Baker")).toBeLessThan(csv.indexOf("Sarah Van Dyke"));
+    expect(csv.split("\r\n")).toEqual([
+      '"Name","Last Name","Quantity","Status","Order #","Paid","Buyer Email","Created","Type","ID"',
+      `"'=Danger Adams","Adams","","Gift for =Guest ""Alex"" Clark","#ORDER-B","","'=IMPORTXML(example.test)","2026-07-22T00:00:00.000Z","Single","order-b"`,
+      '"Zoe Baker","Baker","1","Paid","#ORDER-A","25.00","zoe@example.test","2026-07-21T00:00:00.000Z","Single","order-a"',
+      `"'=Guest ""Alex"" Clark","Clark","2","Gift from =Danger Adams","#ORDER-B","50.00","'=IMPORTXML(example.test)","2026-07-22T00:00:00.000Z","Single","order-b"`,
+      '"Sarah Van Dyke","Van Dyke","1","Paid","#ORDER-C","30.00","sarah@example.test","2026-07-23T00:00:00.000Z","Bundle","order-c"',
+      "",
+    ]);
     expect(ticketWillCallFilename("Winter Concert!", "event-id")).toBe(
       "will-call-winter-concert.csv",
     );
-    const lines = csv.split("\r\n").filter(Boolean);
-    for (const line of lines) {
-      expect(line.split(",").length).toBe(9);
-    }
+  });
+
+  it("distinguishes matching order prefixes and skips blank recipient references", () => {
+    const order = {
+      amountPaidCents: 2500,
+      buyerEmail: "lee@example.test",
+      buyerName: "Pat Lee",
+      createdAt: "2026-07-21T00:00:00.000Z",
+      quantity: 1,
+      status: "paid" as const,
+    };
+    const csv = renderTicketWillCallCsv([
+      { ...order, id: "12345678-a", recipientName: "   " },
+      { ...order, id: "12345678-b", recipientName: "Jo Van Dyke", bundleId: "season" },
+    ]);
+    expect(csv.split("\r\n").filter(Boolean)).toHaveLength(4);
+    expect(csv).toContain('"Pat Lee","Lee","1","Paid","#12345678-a","25.00"');
+    expect(csv).toContain('"Pat Lee","Lee","","Gift for Jo Van Dyke","#12345678-b",""');
+    expect(csv).toContain('"Jo Van Dyke","Van Dyke","1","Gift from Pat Lee","#12345678-b","25.00"');
   });
 
   describe("calculatePaymentFinancialSummary", () => {
