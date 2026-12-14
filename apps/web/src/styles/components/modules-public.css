@@ -897,3 +897,41 @@
     }
   }
 }
+
+@layer components {
+  .public-section.homepage-intro {
+    @apply flex flex-col items-start gap-md py-xl;
+    container-type: inline-size;
+  }
+  .homepage-intro h1:not(.sr-only) {
+    @apply m-0;
+    font-size: clamp(2rem, 6cqi, 4.25rem);
+    line-height: 1.08;
+    max-width: 100%;
+  }
+  .homepage-intro p {
+    @apply m-0 text-text-muted;
+    max-width: min(60ch, 100%);
+    font-size: clamp(1rem, 2cqi, 1.25rem);
+  }
+  .homepage-actions {
+    @apply flex flex-wrap items-center gap-sm;
+  }
+  .homepage-intro img {
+    @apply block w-full h-auto mt-md;
+  }
+  .public-section.homepage-feature {
+    @apply flex flex-wrap items-center justify-between gap-lg p-lg rounded-control;
+    background: var(--color-surface-raised);
+  }
+  .homepage-feature > div {
+    @apply min-w-0 flex-[1_1_22rem];
+  }
+  .homepage-feature h2,
+  .homepage-feature p {
+    @apply m-0;
+  }
+  .homepage-feature p {
+    @apply mt-xs text-text-muted;
+  }
+}

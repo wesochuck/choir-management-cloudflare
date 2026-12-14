@@ -57,6 +57,20 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
     vi.mocked(api.deletePrivateOrganizationFile).mockReset();
   });
 
+  it("previews the new hero and teaser in both sizes without navigating", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
+    render(<PublicWebsiteManager enabled />);
+    await user.selectOptions(await screen.findByLabelText("Hero layout"), "photo-below");
+    await user.type(screen.getByLabelText("Between-shows message"), "Next season");
+    const preview = within(screen.getByLabelText("Public website draft preview"));
+    expect(preview.getByText("Next season")).toBeVisible();
+    await user.click(preview.getByRole("button", { name: "Mobile" }));
+    expect(preview.getByText("Next season")).toBeVisible();
+    expect(preview.queryByRole("link", { name: "See performances" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeEnabled();
+  });
+
   it("hides and restores the preview without changing drafts, page, or device", async () => {
     const user = userEvent.setup();
     vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue({

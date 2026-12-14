@@ -568,6 +568,7 @@ describe("Organization public website", () => {
             enabledNavigation: ["tickets"],
             headerFont: "modern-serif",
             heroFileId: FILE_ID,
+            homepage: { layout: "photo-below", featuredId: performance.id, teaser: "News soon" },
             heroHeadline: "Alpha sings",
             heroPosition: { x: 25.5, y: 80 },
             pageLabels: {
@@ -597,6 +598,11 @@ describe("Organization public website", () => {
     expect(reloaded.googleAdsConversionLabel).toBe("Ticket_purchase-1");
     expect(reloaded.googleAdsTagId).toBe("AW-123456789");
     expect(reloaded.footerText).toBe("**Alpha supporters**");
+    expect(reloaded.homepage).toEqual({
+      layout: "photo-below",
+      featuredId: performance.id,
+      teaser: "News soon",
+    });
     expect(reloaded.heroPosition).toEqual({ x: 25.5, y: 80 });
     expect(reloaded.pageLabels?.auditions?.navigationLabel).toBe("Join");
     expect(reloaded.footerEmbeds).toEqual(footerEmbeds);
@@ -632,6 +638,7 @@ describe("Organization public website", () => {
           settings: {
             googleAdsConversionLabel: "Ticket_purchase-1",
             googleAdsTagId: "AW-123456789",
+            homepage: { layout: "photo-below", featuredId: performance.id, teaser: "News soon" },
             heroHeadline: "Alpha sings",
             heroPosition: { x: 25.5, y: 80 },
             pageLabels: {

@@ -351,6 +351,13 @@ export const publicWebsiteSettingsRequestObjectSchema = z.object({
     .max(3)
     .default([]),
   headerFont: publicWebsiteFontSchema.default("system"),
+  homepage: z
+    .object({
+      layout: z.enum(["overlay", "photo-below"]),
+      featuredId: z.uuid().nullable(),
+      teaser: z.string().trim().max(240),
+    })
+    .optional(),
   heroPosition: z
     .object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100) })
     .optional(),

@@ -1,3 +1,4 @@
+import { useHomepageSchedule } from "./components/useHomepageSchedule";
 import "../styles/components/website-editor.css";
 import { websiteContentImageIds } from "@choir/domain";
 import { PublicWebsitePagesEditor } from "./components/PublicWebsitePagesEditor";
@@ -52,6 +53,7 @@ function requestFrom(settings: PublicWebsiteSettings): PublicWebsiteSettingsRequ
     contactEmail: settings.contactEmail,
     enabledNavigation: settings.enabledNavigation,
     headerFont: settings.headerFont,
+    homepage: settings.homepage,
     heroFileId: settings.heroFileId,
     heroPosition: settings.heroPosition ?? { x: 50, y: 50 },
     heroHeadline: settings.heroHeadline,
@@ -82,6 +84,7 @@ function heroSettingsChanged(
   saved: PublicWebsiteSettingsRequest,
 ): boolean {
   return (
+    JSON.stringify(draft.homepage) !== JSON.stringify(saved.homepage) ||
     draft.heroFileId !== saved.heroFileId ||
     JSON.stringify(draft.heroPosition) !== JSON.stringify(saved.heroPosition)
   );
@@ -367,6 +370,7 @@ export function PublicWebsiteManager({
   const coordinator = useOptionalSaveCoordinator();
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
   const [draft, setDraft] = useState<PublicWebsiteSettingsRequest | null>(null);
+  const schedule = useHomepageSchedule(draft);
   const [previewVisible, setPreviewVisible] = useState(true);
   const previewId = useId();
   const previewRef = useRef<HTMLElement | null>(null);
@@ -716,6 +720,7 @@ export function PublicWebsiteManager({
                 busy={busy}
                 home={
                   <HomeTabContent
+                    schedule={schedule}
                     onManageDocuments={openDocuments}
                     aboutUsRef={aboutUsRef}
                     busy={busy}
@@ -821,6 +826,7 @@ export function PublicWebsiteManager({
 
           {!isDocumentsTab ? (
             <PublicWebsitePreview
+              schedule={schedule.payload}
               visible={previewVisible}
               id={previewId}
               previewRef={previewRef}

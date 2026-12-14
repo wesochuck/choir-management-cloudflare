@@ -2920,6 +2920,10 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
       "ALTER TABLE communication_messages ADD COLUMN inbound_relay_json TEXT",
     ],
   },
+  {
+    version: 169,
+    statements: ["ALTER TABLE public_website_settings ADD COLUMN homepage_json TEXT"],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

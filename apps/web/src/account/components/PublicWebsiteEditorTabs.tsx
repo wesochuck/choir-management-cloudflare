@@ -1,3 +1,4 @@
+import { HomepageOptions, type HomepageSchedule } from "./HomepageOptions";
 import { useImagePaste } from "../../shared/useImagePaste";
 import type { PublicWebsiteSettingsRequest } from "@choir/contracts";
 import { type ChangeEvent, type RefObject } from "react";
@@ -41,6 +42,7 @@ interface TabContentProps {
 }
 
 export function HomeTabContent({
+  schedule,
   aboutUsRef,
   onManageDocuments,
   busy,
@@ -50,6 +52,7 @@ export function HomeTabContent({
   onHeroFileChange,
   onRemoveHeroImage,
 }: TabContentProps & {
+  readonly schedule: HomepageSchedule;
   readonly aboutUsRef: RefObject<HTMLTextAreaElement | null>;
   readonly heroImageUrl: string | null;
   readonly onHeroFileChange: (event: ChangeEvent<HTMLInputElement>) => void;
@@ -115,7 +118,7 @@ export function HomeTabContent({
         <p className="field-help">JPEG, PNG, or WebP; maximum 5 MB.</p>
       </div>
 
-      {heroImageUrl ? (
+      {heroImageUrl && draft.homepage?.layout !== "photo-below" ? (
         <details>
           <summary>Adjust image</summary>
           <HeroImagePositionEditor
@@ -128,6 +131,14 @@ export function HomeTabContent({
           />
         </details>
       ) : null}
+      <HomepageOptions
+        schedule={schedule}
+        busy={busy}
+        value={draft.homepage}
+        onChange={(value) => {
+          onChange("homepage", value);
+        }}
+      />
       <div className="field">
         <label htmlFor="website-about">Content (Markdown)</label>
         <MarkdownToolbar

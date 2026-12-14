@@ -862,6 +862,24 @@ const populatedUpgrades = [
       );
     },
   },
+  {
+    version: 169,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      const write = "UPDATE public_website_settings SET hero_headline = ? WHERE singleton = 1";
+      sql.exec(write, "Legacy chorus");
+      upgrade();
+      const read =
+        "SELECT hero_headline, homepage_json FROM public_website_settings WHERE singleton = 1";
+      expect(sql.exec(read).one()).toEqual({ hero_headline: "Legacy chorus", homepage_json: null });
+      const home = JSON.stringify({ layout: "photo-below", featuredId: null, teaser: "More soon" });
+      sql.exec("UPDATE public_website_settings SET homepage_json = ? WHERE singleton = 1", home);
+      sql.exec(write, "Updated by prior version");
+      expect(sql.exec(read).one()).toEqual({
+        hero_headline: "Updated by prior version",
+        homepage_json: home,
+      });
+    },
+  },
 ];
 
 afterEach(async () => {
