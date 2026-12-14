@@ -527,6 +527,18 @@ describe("Ticket Sale Alerts integration", () => {
     );
 
     // 2026-12-13T20:00:00.000Z is 3:00 PM EST in America/New_York (and 8:00 PM in UTC)
+    const concertYear = new Date().getUTCFullYear() + 1;
+    const concertStartsAt = `${String(concertYear)}-12-13T20:00:00.000Z`;
+    const expectedFormattedDate = new Intl.DateTimeFormat("en-US", {
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      month: "long",
+      timeZone: "America/New_York",
+      weekday: "long",
+      year: "numeric",
+    }).format(new Date(concertStartsAt));
+
     const christmasConcert = organizationEventSchema.parse(
       await (
         await jsonWrite(
@@ -548,9 +560,9 @@ describe("Ticket Sale Alerts integration", () => {
             publishOnWebsite: true,
             setList: [],
             setListApproved: false,
-            startsAt: "2026-12-13T20:00:00.000Z", // historic-fixture
+            startsAt: concertStartsAt,
             ticketCapacity: 50,
-            title: "2026 Christmas Concert",
+            title: `${String(concertYear)} Christmas Concert`,
             type: "Performance",
             rsvpDeadlineDate: futureDateString({ days: 14 }),
             venueId: venue.id,
@@ -594,7 +606,8 @@ describe("Ticket Sale Alerts integration", () => {
     });
 
     expect(alertMessage).not.toBeNull();
-    expect(alertMessage?.content).toContain("Sunday, December 13, 2026 at 3:00 PM");
+    expect(alertMessage?.content).toContain(expectedFormattedDate);
+    expect(alertMessage?.content).toContain("3:00 PM");
     expect(alertMessage?.content).not.toContain("8:00 PM");
 
     // Also verify that calling queueTicketSaleAlert with eventTitle + eventStartsAt but WITHOUT
@@ -612,8 +625,8 @@ describe("Ticket Sale Alerts integration", () => {
         buyerName: "Fallback Buyer",
         currency: "usd",
         eventId: christmasConcert.id,
-        eventStartsAt: "2026-12-13T20:00:00.000Z", // historic-fixture
-        eventTitle: "2026 Christmas Concert",
+        eventStartsAt: concertStartsAt,
+        eventTitle: `${String(concertYear)} Christmas Concert`,
         orderUrl: "https://tickets.example.test/admin/tickets",
         organizationId: ORG_ID,
         purchaseId: fallbackPurchaseId,
@@ -639,7 +652,8 @@ describe("Ticket Sale Alerts integration", () => {
           .at(0) ?? null
       );
     });
-    expect(fallbackMessage?.content).toContain("Sunday, December 13, 2026 at 3:00 PM");
+    expect(fallbackMessage?.content).toContain(expectedFormattedDate);
+    expect(fallbackMessage?.content).toContain("3:00 PM");
     expect(fallbackMessage?.content).not.toContain("8:00 PM");
   });
 });
