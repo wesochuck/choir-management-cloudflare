@@ -10,6 +10,7 @@ const jobKindSchema = z.enum([
   "checkout_reminder",
   "donor_list_reminder",
   "event_reminder",
+  "inbound_attachment_cleanup",
   "music_track_import_cleanup",
   "rsvp_follow_up",
   "organization_export",

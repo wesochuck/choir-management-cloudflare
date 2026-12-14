@@ -196,4 +196,37 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
       },
     ],
   },
+  {
+    ...meta("email-in-group-aliases"),
+    relatedSlugs: ["communications-and-polls", "events-rsvp-attendance"],
+    glossaryTermIds: ["email-in-group-alias"],
+    sections: [
+      {
+        id: "create-email-in-address",
+        heading: "Creating an Email-In Address",
+        body: [
+          "An [[Email-In Group Alias]] gives Organization Owners and Administrators a dedicated address they can email directly from Gmail, Outlook, Apple Mail, or any other email client—without logging into the portal.",
+          "Open **Communications → Email-In** and choose **New email-in address**, or click **Create email-in address** directly on an event in **RSVP Manager**. Choose either an **Event RSVP list** (defaulting to Attending **Yes**, configurable to Pending, Declined, or All) or a **Roster group** (filtered by roster status and optional {Parts}).",
+          "Recipients are resolved live each time you send an email, respecting member unsubscribes, bounce suppressions, and do-not-email preferences.",
+        ],
+        actionLinks: [
+          {
+            label: "Open Email-In Addresses",
+            target: { kind: "feature", featureId: "communications", query: "tab=email-in" },
+          },
+          { label: "Open RSVP Manager", target: { kind: "feature", featureId: "rsvp" } },
+        ],
+      },
+      {
+        id: "sending-security-attachments",
+        heading: "Who Can Send, Replies & Attachments",
+        body: [
+          "**Authorized senders only:** Only Organization Owners and Organization Administrators sending from their verified portal email address are accepted. Emails from unauthorized or unauthenticated senders are rejected automatically without bouncing to outsiders.",
+          "**Replies & receipts:** Outbound emails set **Reply-To** to the sending administrator so member replies come back to you—never back to the whole group. You also receive a confirmation receipt with the recipient count and a link to **Communications → Messages**.",
+          "**Safe attachments:** Up to 10 safe file attachments (PDF, Office documents, images, audio, text, CSV, or calendar files; up to 10 MB per file and 15 MB total) are forwarded automatically. Executables, scripts, HTML, SVG, and archive files are rejected with an explanation email back to you.",
+          "**Pause, rotate, or troubleshoot:** You can pause an address, rotate it to immediately invalidate an old address, or check **Recent email-in activity** under **Communications → Email-In** if a broadcast was not queued.",
+        ],
+      },
+    ],
+  },
 ];

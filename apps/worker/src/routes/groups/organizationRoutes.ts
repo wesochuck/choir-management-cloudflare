@@ -11,6 +11,7 @@ import { registerRoutes as registerOrganizationCalendarSettingsRoutes } from "..
 import { registerRoutes as registerOrganizationCommerceSettingsRoutes } from "../organizationCommerceSettings";
 import { registerRoutes as registerOrganizationCommerceReportRoutes } from "../organizationCommerceReports";
 import { registerRoutes as registerOrganizationCommunicationsRoutes } from "../organizationCommunications";
+import { registerRoutes as registerOrganizationInboundEmailAliasRoutes } from "../organizationInboundEmailAliases";
 import { registerRoutes as registerOrganizationComplianceRoutes } from "../organizationCompliance";
 import { registerRoutes as registerOrganizationContactsRoutes } from "../organizationContacts";
 import { registerRoutes as registerOrganizationContactImportsRoutes } from "../organizationContactImports";
@@ -67,6 +68,7 @@ export function registerOrganizationGroupRoutes(router: Hono<WorkerHonoEnvironme
   registerOrganizationCommerceReportRoutes(router);
   registerOrganizationCommerceSettingsRoutes(router);
   registerOrganizationCommunicationsRoutes(router);
+  registerOrganizationInboundEmailAliasRoutes(router);
   registerOrganizationComplianceRoutes(router);
   registerOrganizationContactsRoutes(router);
   registerOrganizationContactImportsRoutes(router);

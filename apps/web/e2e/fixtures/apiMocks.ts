@@ -462,6 +462,20 @@ export async function installOrganizationApi(
   await page.route("**/api/organization/calendar-settings", async (route) => {
     await fulfillJson(route, buildCalendarSettingsResponse());
   });
+  await page.route("**/api/organization/communications/inbound-aliases*", async (route) => {
+    await route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        aliases: [],
+        configured: true,
+        inboundBaseAddress: "groups@invalid.example",
+        recentEvents: [],
+        requestId: "00000000-0000-4000-8000-000000000001",
+      }),
+      status: 200,
+    });
+  });
+
   await page.route("**/api/organization/communications/reach-preview", async (route) => {
     await fulfillJson(
       route,

@@ -2848,6 +2848,78 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
        WHERE share_code_digest IS NOT NULL AND revoked_at IS NULL`,
     ],
   },
+  {
+    version: 168,
+    statements: [
+      // Email-In Group Aliases, intake activity log, and temporary R2 attachment metadata (ADR 0087).
+      `CREATE TABLE inbound_email_aliases (
+        id TEXT PRIMARY KEY,
+        label TEXT NOT NULL,
+        routing_tag TEXT NOT NULL UNIQUE,
+        kind TEXT NOT NULL CHECK (kind IN ('event_rsvp', 'roster_group')),
+        event_id TEXT REFERENCES events(id) ON DELETE SET NULL,
+        rsvp_filter TEXT NOT NULL DEFAULT 'Yes' CHECK (rsvp_filter IN ('All', 'Yes', 'No', 'Pending')),
+        global_statuses_json TEXT NOT NULL DEFAULT '["Active"]',
+        voice_parts_json TEXT NOT NULL DEFAULT '[]',
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        last_used_at TEXT
+      ) STRICT`,
+      // Per-event alias lookup on RSVP Manager without scanning roster-group aliases.
+      `CREATE INDEX idx_inbound_email_aliases_event
+       ON inbound_email_aliases(event_id)
+       WHERE event_id IS NOT NULL`,
+      `CREATE TABLE inbound_email_events (
+        id TEXT PRIMARY KEY,
+        alias_id TEXT REFERENCES inbound_email_aliases(id) ON DELETE SET NULL,
+        alias_label TEXT NOT NULL,
+        routing_tag TEXT NOT NULL,
+        dedupe_key TEXT NOT NULL UNIQUE,
+        sender_user_id TEXT,
+        sender_email TEXT NOT NULL,
+        sender_name TEXT NOT NULL DEFAULT '',
+        subject TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL CHECK (status IN (
+          'queued',
+          'rejected_no_recipients',
+          'rejected_event_unavailable',
+          'rejected_rate_limited',
+          'rejected_size_or_attachment',
+          'rejected_recipient_limit',
+          'rejected_module_disabled',
+          'rejected_alias_disabled'
+        )),
+        rejection_reason TEXT NOT NULL DEFAULT '',
+        message_id TEXT REFERENCES communication_messages(id) ON DELETE SET NULL,
+        recipient_count INTEGER NOT NULL DEFAULT 0 CHECK (recipient_count >= 0),
+        attachment_count INTEGER NOT NULL DEFAULT 0 CHECK (attachment_count >= 0),
+        received_at TEXT NOT NULL
+      ) STRICT`,
+      // Recent activity pagination and sliding-window rate-limit checks.
+      `CREATE INDEX idx_inbound_email_events_received
+       ON inbound_email_events(received_at DESC, id DESC)`,
+      `CREATE TABLE communication_message_attachments (
+        id TEXT PRIMARY KEY,
+        message_id TEXT NOT NULL REFERENCES communication_messages(id) ON DELETE CASCADE,
+        filename TEXT NOT NULL,
+        content_type TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL CHECK (size_bytes > 0),
+        r2_key TEXT NOT NULL UNIQUE,
+        cleaned_up_at TEXT,
+        created_at TEXT NOT NULL
+      ) STRICT`,
+      // Fetches attachment metadata when claiming a communication delivery batch.
+      `CREATE INDEX idx_comm_attachments_message
+       ON communication_message_attachments(message_id)`,
+      // Partial index for hourly 7-day attachment cleanup so reclaimed rows are never scanned.
+      `CREATE INDEX idx_comm_attachments_pending_cleanup
+       ON communication_message_attachments(created_at, id)
+       WHERE cleaned_up_at IS NULL`,
+      "ALTER TABLE communication_messages ADD COLUMN inbound_relay_json TEXT",
+    ],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

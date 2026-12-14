@@ -20,6 +20,7 @@ export const emailProviderSourceKindSchema = z.enum([
   "communication_delivery",
   "compliance_reminder",
   "checkout_reminder",
+  "inbound_relay_receipt",
   "ticket_notification",
   "audition_notification",
   "payment_notification",

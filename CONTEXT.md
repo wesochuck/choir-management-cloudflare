@@ -330,6 +330,17 @@ An Organization-configured contact email address (e.g., `info@seattlechorus.org`
 reply directly to organization directors or staff regardless of whether a custom sending domain is
 active. _Avoid_: Unmonitored no-reply address when member replies are expected
 
+## Email-In Group Alias
+
+An Organization-scoped inbound email address (using subaddressing such as
+`groups+winter-concert-k7m2x9pq@musicsite.org`) that targets either a specific Event's RSVP list
+(defaulting to Attending `Yes`, configurable per alias) or a Roster Group (by Profile Status and
+optional Sections/Parts). Only verified Organization Owners and Organization Administrators may send
+to an alias from their verified portal email address; incoming messages are authenticated,
+sanitized, and broadcast through Organization Communications with safe attachments forwarded, member
+replies directed back to the sending administrator, and a confirmation receipt emailed to the
+sender. _Avoid_: Public mailing list, reply-all listserv
+
 ## Functional Parity Release
 
 The first production release of the Cloudflare application, which must include every current product

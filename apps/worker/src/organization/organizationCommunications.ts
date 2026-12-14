@@ -144,7 +144,7 @@ export interface AutomatedCommunicationRecipient {
 
 type AutomatedCommunicationEnv = Pick<Env, "ORGANIZATION_STORE" | "SIGNED_LINK_SECRET">;
 
-async function resolveRecipients(
+export async function resolveRecipients(
   env: Env,
   database: D1Database,
   organizationId: string,

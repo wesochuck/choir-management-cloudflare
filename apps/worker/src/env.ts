@@ -21,6 +21,7 @@ const startupConfigSchema = z.object({
   JOBS_QUEUE_NAME: z.string().min(1).max(128),
   GOOGLE_CLIENT_ID: z.string().min(1).max(256).optional(),
   GOOGLE_OAUTH_REDIRECT_URI: z.url().optional(),
+  INBOUND_EMAIL_BASE_ADDRESS: z.email().optional(),
   PLATFORM_EMAIL_FROM: z.email(),
   PLATFORM_EMAIL_MODE: z.enum(["capture", "disabled", "sandbox"]),
   PRODUCT_BASE_DOMAIN: z.string().min(1).max(253),
@@ -58,6 +59,7 @@ export interface Env {
   readonly GOOGLE_CLIENT_ID?: string | undefined;
   readonly GOOGLE_CLIENT_SECRET?: string | undefined;
   readonly GOOGLE_OAUTH_REDIRECT_URI?: string | undefined;
+  readonly INBOUND_EMAIL_BASE_ADDRESS?: string | undefined;
   readonly JOBS_QUEUE: Queue;
   readonly JOBS_DLQ_NAME: string;
   readonly JOBS_QUEUE_NAME: string;

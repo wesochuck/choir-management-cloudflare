@@ -90,6 +90,20 @@ import {
   updatePublicWebsiteDocumentInStore,
 } from "./publicDocumentStore";
 import { readShellBootstrapFromStore } from "./shellBootstrapStore";
+import {
+  claimInboundAttachmentCleanupBatchFromStore,
+  commitInboundEmailCommunicationInStore,
+  createInboundEmailAliasInStore,
+  deleteInboundEmailAliasInStore,
+  evaluateInboundEmailIntakeInStore,
+  listInboundEmailAliasesFromStore,
+  listInboundEmailEventsFromStore,
+  markInboundAttachmentsCleanedInStore,
+  recordInboundEmailRejectionInStore,
+  rotateInboundEmailAliasInStore,
+  updateInboundEmailAliasInStore,
+  type CommitInboundCommunicationInput,
+} from "./inboundEmailStore";
 import { dismissAuditionMigrationReviewInStore } from "./auditionStore/settings";
 import { DurableObject } from "cloudflare:workers";
 import type { z } from "zod";
@@ -1349,5 +1363,51 @@ export class OrganizationStore extends DurableObject {
     } finally {
       clearUnsuccessfulEventReminderMarkers(this.ctx.storage);
     }
+  }
+
+  listInboundEmailAliases(input: Parameters<typeof listInboundEmailAliasesFromStore>[1]) {
+    return listInboundEmailAliasesFromStore(this.ctx.storage, input);
+  }
+
+  createInboundEmailAlias(input: Parameters<typeof createInboundEmailAliasInStore>[1]) {
+    return createInboundEmailAliasInStore(this.ctx.storage, input);
+  }
+
+  updateInboundEmailAlias(input: Parameters<typeof updateInboundEmailAliasInStore>[1]) {
+    return updateInboundEmailAliasInStore(this.ctx.storage, input);
+  }
+
+  rotateInboundEmailAlias(input: Parameters<typeof rotateInboundEmailAliasInStore>[1]) {
+    return rotateInboundEmailAliasInStore(this.ctx.storage, input);
+  }
+
+  deleteInboundEmailAlias(input: Parameters<typeof deleteInboundEmailAliasInStore>[1]) {
+    return deleteInboundEmailAliasInStore(this.ctx.storage, input);
+  }
+
+  listInboundEmailEvents(input: Parameters<typeof listInboundEmailEventsFromStore>[1]) {
+    return listInboundEmailEventsFromStore(this.ctx.storage, input);
+  }
+
+  evaluateInboundEmailIntake(input: Parameters<typeof evaluateInboundEmailIntakeInStore>[1]) {
+    return evaluateInboundEmailIntakeInStore(this.ctx.storage, input);
+  }
+
+  commitInboundEmailCommunication(input: CommitInboundCommunicationInput) {
+    return commitInboundEmailCommunicationInStore(this.ctx.storage, input);
+  }
+
+  recordInboundEmailRejection(input: Parameters<typeof recordInboundEmailRejectionInStore>[1]) {
+    return recordInboundEmailRejectionInStore(this.ctx.storage, input);
+  }
+
+  claimInboundAttachmentCleanupBatch(
+    input: Parameters<typeof claimInboundAttachmentCleanupBatchFromStore>[1],
+  ) {
+    return claimInboundAttachmentCleanupBatchFromStore(this.ctx.storage, input);
+  }
+
+  markInboundAttachmentsCleaned(input: Parameters<typeof markInboundAttachmentsCleanedInStore>[1]) {
+    return markInboundAttachmentsCleanedInStore(this.ctx.storage, input);
   }
 }

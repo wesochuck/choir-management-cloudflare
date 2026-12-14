@@ -12,6 +12,7 @@ import {
   type CommunicationRenderLimits,
 } from "@choir/domain";
 import { deliverOrganizationCommunication } from "../../communications/provider";
+import { readInboundAttachmentsForDelivery } from "../../communications/inboundAttachments";
 import { issuePlayerToken } from "../../organization/organizationPlayerLinks";
 import { readOrganizationTicketWillCallCsv } from "../../organization/organizationTicketing";
 import { readOrganizationDonationCsv } from "../../organization/organizationDonations";
@@ -361,6 +362,84 @@ async function resolveCommunicationDeliveryContext(env: JobConsumerEnv, organiza
   return { branding, canonicalOrigin, logoUrl, orgName, senderConfig };
 }
 
+async function resolveBatchEmailAttachments(
+  env: JobConsumerEnv,
+  job: DeliveryJob,
+  deliveryJob: CommunicationDeliveryJob,
+) {
+  const reportAttachment = await readCommunicationEmailAttachment(env, job, deliveryJob);
+  const inboundAttachments =
+    deliveryJob.inboundRelay && deliveryJob.attachments && deliveryJob.attachments.length > 0
+      ? await readInboundAttachmentsForDelivery(
+          env.ORGANIZATION_FILES,
+          job.organizationId,
+          deliveryJob.attachments,
+        )
+      : [];
+  return [...(reportAttachment ? [reportAttachment] : []), ...inboundAttachments];
+}
+
+function buildInboundRelayOverrides(
+  inboundRelay: CommunicationDeliveryJob["inboundRelay"],
+  orgName: string,
+  defaultReplyTo: string | null | undefined,
+) {
+  if (!inboundRelay) {
+    return { replyTo: defaultReplyTo ?? undefined };
+  }
+  return {
+    ...(inboundRelay.sanitizedHtml ? { preRenderedBodyHtml: inboundRelay.sanitizedHtml } : {}),
+    replyTo: inboundRelay.replyToEmail,
+    ...(inboundRelay.replyToName ? { replyToName: inboundRelay.replyToName } : {}),
+    senderAttribution: `Sent by ${inboundRelay.senderName} via ${orgName} (${inboundRelay.aliasLabel})`,
+  };
+}
+
+function buildCommunicationProviderPayload(input: {
+  readonly attachments: Awaited<ReturnType<typeof resolveBatchEmailAttachments>>;
+  readonly bodyLimit: number;
+  readonly branding: Awaited<ReturnType<typeof readOrganizationBrandingConfig>>;
+  readonly calendarProfiles: ReadonlySet<string>;
+  readonly canonicalOrigin: string | null;
+  readonly delivery: CommunicationDeliveryJob["deliveries"][number];
+  readonly deliveryJob: CommunicationDeliveryJob;
+  readonly job: DeliveryJob;
+  readonly logoUrl: string | null;
+  readonly orgName: string;
+  readonly renderedContent: string;
+  readonly renderedSubject: string;
+  readonly senderConfig: Awaited<ReturnType<typeof readOrganizationEmailSenderConfig>>;
+}) {
+  const { delivery, deliveryJob, orgName, senderConfig } = input;
+  const contentMarkdown =
+    delivery.channel === "email" && input.calendarProfiles.has(delivery.profileId)
+      ? appendCalendarSubscription(input.renderedContent, input.canonicalOrigin, input.bodyLimit)
+      : input.renderedContent;
+  return {
+    channel: delivery.channel,
+    contentMarkdown,
+    deliveryId: delivery.id,
+    destination: delivery.destination,
+    ...(delivery.channel === "email" && input.attachments.length > 0
+      ? { attachments: [...input.attachments] }
+      : {}),
+    fromName: senderConfig.fromName ?? undefined,
+    messageId: deliveryJob.messageId,
+    organizationId: input.job.organizationId,
+    organizationLogoUrl: input.logoUrl,
+    organizationName: orgName,
+    physicalAddress: input.branding.physicalAddress,
+    recipientName: delivery.recipientName,
+    ...buildInboundRelayOverrides(deliveryJob.inboundRelay, orgName, senderConfig.replyTo),
+    sendingDomain: senderConfig.sendingDomain ?? undefined,
+    sourceId: delivery.id,
+    sourceKind: delivery.channel === "email" ? ("communication_delivery" as const) : undefined,
+    subject: input.renderedSubject,
+    ticketServiceNotice: deliveryJob.ticketServiceNotice,
+    unsubscribeUrl: delivery.unsubscribeUrl,
+  };
+}
+
 export async function deliverCommunicationJob(
   env: JobConsumerEnv,
   job: DeliveryJob,
@@ -379,7 +458,7 @@ export async function deliverCommunicationJob(
     });
     return;
   }
-  const emailAttachment = await readCommunicationEmailAttachment(env, job, deliveryJob);
+  const resolvedEmailAttachments = await resolveBatchEmailAttachments(env, job, deliveryJob);
   const { branding, canonicalOrigin, logoUrl, orgName, senderConfig } =
     await resolveCommunicationDeliveryContext(env, job.organizationId);
   const calendarProfiles = canonicalOrigin
@@ -387,17 +466,23 @@ export async function deliverCommunicationJob(
     : new Set<string>();
 
   for (const delivery of deliveryJob.deliveries) {
-    const rendered = await renderDeliverySubjectAndBody(
-      env,
-      job,
-      deliveryJob,
-      delivery,
-      orgName,
-      logoUrl,
-      canonicalOrigin,
-      bodyLimit,
-      subjectLimit,
-    );
+    const rendered = deliveryJob.inboundRelay
+      ? {
+          ok: true as const,
+          renderedContent: deliveryJob.contentMarkdown,
+          renderedSubject: deliveryJob.subject,
+        }
+      : await renderDeliverySubjectAndBody(
+          env,
+          job,
+          deliveryJob,
+          delivery,
+          orgName,
+          logoUrl,
+          canonicalOrigin,
+          bodyLimit,
+          subjectLimit,
+        );
     if (!rendered.ok) {
       await recordCommunicationDeliveryResults(env, {
         jobId: job.jobId,
@@ -413,7 +498,6 @@ export async function deliverCommunicationJob(
       });
       continue;
     }
-    const { renderedContent, renderedSubject } = rendered;
 
     if (
       !(await stub.checkCommunicationDelivery({
@@ -423,38 +507,29 @@ export async function deliverCommunicationJob(
       }))
     )
       continue;
-    const result = await deliverOrganizationCommunication(env, {
-      channel: delivery.channel,
-      contentMarkdown:
-        delivery.channel === "email" && calendarProfiles.has(delivery.profileId)
-          ? appendCalendarSubscription(renderedContent, canonicalOrigin, bodyLimit)
-          : renderedContent,
-      deliveryId: delivery.id,
-      destination: delivery.destination,
-      ...(delivery.channel === "email" && emailAttachment
-        ? { attachments: [emailAttachment] }
-        : {}),
-      fromName: senderConfig.fromName ?? undefined,
-      messageId: deliveryJob.messageId,
-      organizationId: job.organizationId,
-      organizationLogoUrl: logoUrl,
-      organizationName: orgName,
-      physicalAddress: branding.physicalAddress,
-      recipientName: delivery.recipientName,
-      replyTo: senderConfig.replyTo ?? undefined,
-      sendingDomain: senderConfig.sendingDomain ?? undefined,
-      sourceId: delivery.id,
-      sourceKind: delivery.channel === "email" ? "communication_delivery" : undefined,
-      ticketServiceNotice: deliveryJob.ticketServiceNotice,
-      subject: renderedSubject,
-      unsubscribeUrl: delivery.unsubscribeUrl,
-    });
-    // Persist each result before moving on so a worker crash cannot cause all
-    // earlier successful deliveries to be retried as queued.
+
+    const result = await deliverOrganizationCommunication(
+      env,
+      buildCommunicationProviderPayload({
+        attachments: resolvedEmailAttachments,
+        bodyLimit,
+        branding,
+        calendarProfiles,
+        canonicalOrigin,
+        delivery,
+        deliveryJob,
+        job,
+        logoUrl,
+        orgName,
+        renderedContent: rendered.renderedContent,
+        renderedSubject: rendered.renderedSubject,
+        senderConfig,
+      }),
+    );
     await recordCommunicationDeliveryResults(env, {
       jobId: job.jobId,
       organizationId: job.organizationId,
-      results: [{ deliveryId: delivery.id, ...result, renderedSubject }],
+      results: [{ deliveryId: delivery.id, ...result, renderedSubject: rendered.renderedSubject }],
     });
   }
   await stub.finishCommunicationDeliveryBatch({

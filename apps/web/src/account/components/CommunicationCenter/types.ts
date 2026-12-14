@@ -24,7 +24,7 @@ export type CommunicationMessageStatus = CommunicationMessage["status"];
 export type { CommunicationChannel };
 
 export type CommunicationSection =
-  "overview" | "messages" | "automations" | "templates" | "settings";
+  "overview" | "messages" | "email-in" | "automations" | "templates" | "settings";
 
 export type MessageWorkspaceMode = "list" | "compose";
 

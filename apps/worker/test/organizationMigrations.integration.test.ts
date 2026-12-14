@@ -808,6 +808,60 @@ const populatedUpgrades = [
       expect(sql.exec(lookup, "digest-active").toArray()).toEqual([]);
     },
   },
+  {
+    version: 168,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      sql.exec(
+        `INSERT INTO events (id, title, type, starts_at, location, created_at, updated_at)
+         VALUES ('concert-inbound', 'Winter Concert', 'Performance', '2026-12-20T19:30:00.000Z', 'Hall', '2026-01-01', '2026-01-01')`,
+      );
+      sql.exec(
+        `INSERT INTO communication_messages
+          (id, channel, status, subject, content_markdown, audience_json, reach_json, created_by, created_at, updated_at)
+         VALUES ('msg-before-168', 'Email', 'Sent', 'Prior Notice', 'Hello', '{}', '{}', 'user-1', '2026-01-01', '2026-01-01')`,
+      );
+      const readPrior = () =>
+        sql
+          .exec(
+            "SELECT id, subject, status FROM communication_messages WHERE id = 'msg-before-168'",
+          )
+          .one();
+      const before = readPrior();
+      upgrade();
+      expect(readPrior()).toEqual(before);
+      expect(
+        sql
+          .exec(
+            "SELECT inbound_relay_json AS inboundRelayJson FROM communication_messages WHERE id = 'msg-before-168'",
+          )
+          .one().inboundRelayJson,
+      ).toBeNull();
+
+      sql.exec(
+        `INSERT INTO inbound_email_aliases
+          (id, label, routing_tag, kind, event_id, rsvp_filter, global_statuses_json, voice_parts_json, enabled, created_by, created_at, updated_at)
+         VALUES ('alias-168', 'Winter Concert — Attending', 'winter-concert-k7m2x9pq', 'event_rsvp', 'concert-inbound', 'Yes', '["Active"]', '[]', 1, 'user-1', '2026-12-13', '2026-12-13')`,
+      );
+      sql.exec(
+        `INSERT INTO communication_message_attachments
+          (id, message_id, filename, content_type, size_bytes, r2_key, created_at)
+         VALUES ('att-168', 'msg-before-168', 'score.pdf', 'application/pdf', 1024, 'org/org-1/inbound-attachments/msg-before-168/att-168', '2026-12-01')`,
+      );
+
+      const eventLookup = "SELECT id FROM inbound_email_aliases WHERE event_id = ?";
+      expect(sql.exec(eventLookup, "concert-inbound").one().id).toBe("alias-168");
+      expect(
+        sql.exec("EXPLAIN QUERY PLAN " + eventLookup, "concert-inbound").one().detail,
+      ).toContain("idx_inbound_email_aliases_event");
+
+      const cleanupLookup =
+        "SELECT id FROM communication_message_attachments WHERE cleaned_up_at IS NULL AND created_at <= '2026-12-05' ORDER BY created_at, id LIMIT 25";
+      expect(sql.exec(cleanupLookup).one().id).toBe("att-168");
+      expect(sql.exec("EXPLAIN QUERY PLAN " + cleanupLookup).one().detail).toContain(
+        "idx_comm_attachments_pending_cleanup",
+      );
+    },
+  },
 ];
 
 afterEach(async () => {

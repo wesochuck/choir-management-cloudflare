@@ -153,6 +153,48 @@ const populatedUpgrades = [
       }).toThrow();
     },
   },
+  {
+    file: "0029_inbound_email_aliases.sql",
+    exercise(db: DatabaseSync, upgrade: () => void) {
+      db.exec(`
+        INSERT INTO organizations (id, name, slug, lifecycle_state, durable_object_key, created_at, updated_at)
+          VALUES ('org-a', 'Choir A', 'choir-a', 'active', 'org-a', 1, 1);
+        INSERT INTO organizations (id, name, slug, lifecycle_state, durable_object_key, created_at, updated_at)
+          VALUES ('org-b', 'Choir B', 'choir-b', 'active', 'org-b', 1, 1);
+        INSERT INTO email_provider_routes
+          (id, provider, source_kind, source_id, organization_id, destination, provider_message_id, state, created_at, accepted_at, updated_at)
+          VALUES ('route-1', 'cloudflare_email', 'communication_delivery', 'del-1', 'org-a', 'singer@example.test', 'msg-1', 'accepted', '2026-12-13T00:00:00.000Z', '2026-12-13T00:00:01.000Z', '2026-12-13T00:00:01.000Z');
+      `);
+      const priorRoutes = db
+        .prepare(
+          "SELECT id, source_kind, destination, state FROM email_provider_routes ORDER BY id",
+        )
+        .all();
+      upgrade();
+      expect(
+        db
+          .prepare(
+            "SELECT id, source_kind, destination, state FROM email_provider_routes ORDER BY id",
+          )
+          .all(),
+      ).toEqual(priorRoutes);
+      db.exec(`
+        INSERT INTO email_provider_routes
+          (id, provider, source_kind, source_id, organization_id, destination, provider_message_id, state, created_at, accepted_at, updated_at)
+          VALUES ('route-2', 'cloudflare_email', 'inbound_relay_receipt', 'receipt-1', 'org-a', 'director@example.test', 'msg-2', 'accepted', '2026-12-13T00:00:00.000Z', '2026-12-13T00:00:01.000Z', '2026-12-13T00:00:01.000Z');
+        INSERT INTO inbound_email_alias_routes
+          (id, organization_id, alias_id, routing_tag, status, created_at, updated_at)
+          VALUES ('alias-route-1', 'org-a', 'alias-1', 'winter-concert-k7m2x9pq', 'active', '2026-12-13T00:00:00.000Z', '2026-12-13T00:00:00.000Z');
+      `);
+      expect(() => {
+        db.exec(`
+          INSERT INTO inbound_email_alias_routes
+            (id, organization_id, alias_id, routing_tag, status, created_at, updated_at)
+            VALUES ('alias-route-2', 'org-b', 'alias-2', 'winter-concert-k7m2x9pq', 'active', '2026-12-13T00:00:00.000Z', '2026-12-13T00:00:00.000Z');
+        `);
+      }).toThrow();
+    },
+  },
 ];
 
 it("requires a populated upgrade and prior-schema compatibility case for each new D1 migration", () => {

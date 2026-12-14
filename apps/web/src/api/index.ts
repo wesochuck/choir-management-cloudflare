@@ -6,6 +6,7 @@ export * from "./organization";
 export * from "./music";
 export * from "./events";
 export * from "./communications";
+export * from "./inboundEmail";
 export * from "./ticketing";
 export * from "./donations";
 export * from "./seasons";

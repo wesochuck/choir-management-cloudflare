@@ -252,6 +252,7 @@ export interface MessageRow {
   readonly draftRevision?: number;
   readonly eventPromotionJson?: string | null;
   readonly id: string;
+  readonly inboundRelayJson?: string | null;
   readonly issuesReviewedAt?: string | null;
   readonly reachJson: string;
   readonly queuedByUserId?: string | null;
@@ -299,11 +300,38 @@ export const messageColumns = `id, channel, status, subject, content_markdown AS
   updated_at AS updatedAt, sent_at AS sentAt, canceled_at AS canceledAt,
   event_promotion_json AS eventPromotionJson, draft_revision AS draftRevision,
   queued_by_user_id AS queuedByUserId, queued_by_name AS queuedByName,
-  issues_reviewed_at AS issuesReviewedAt`;
+  issues_reviewed_at AS issuesReviewedAt, inbound_relay_json AS inboundRelayJson`;
 
 export const deliveryJobResponseSchema = z.object({
+  attachments: z
+    .array(
+      z.object({
+        contentType: z.string().min(1).max(128),
+        filename: z.string().min(1).max(255),
+        id: z.uuid(),
+        r2Key: z.string().min(1).max(512),
+        sizeBytes: z.number().int().positive(),
+      }),
+    )
+    .max(10)
+    .optional(),
   automation: communicationAutomationSchema.nullable().default(null),
   contentMarkdown: z.string().max(100_000),
+  inboundRelay: z
+    .object({
+      aliasId: z.uuid().nullable(),
+      aliasLabel: z.string().max(120),
+      attachmentCount: z.number().int().nonnegative().default(0),
+      hasAttachments: z.boolean().default(false),
+      replyToEmail: z.email().max(320),
+      replyToName: z.string().max(200),
+      sanitizedHtml: z.string().max(120_000).nullable().default(null),
+      senderEmail: z.string().max(320),
+      senderName: z.string().max(200),
+      sourceMessageId: z.string().max(512).nullable().default(null),
+    })
+    .nullable()
+    .optional(),
   ticketServiceNotice: z.boolean().default(false),
   context: z
     .object({

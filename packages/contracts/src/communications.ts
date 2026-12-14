@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { communicationInboundRelaySummarySchema } from "./inboundEmail";
 import { requestIdSchema } from "./primitives";
 import type { singerLearningTrackPieceSchema } from "./music";
 export const communicationChannelSchema = z.enum(["Email", "SMS", "Both"]);
@@ -394,6 +395,7 @@ export const communicationMessageSchema = z.object({
     .nullable()
     .default(null),
   id: z.uuid(),
+  inboundRelay: communicationInboundRelaySummarySchema.nullable().optional(),
   reach: communicationReachSchema,
   sentAt: z.iso.datetime().nullable(),
   queuedByUserId: z.string().max(128).nullable().default(null),

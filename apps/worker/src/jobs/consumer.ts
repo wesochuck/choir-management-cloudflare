@@ -26,6 +26,7 @@ import { deliverOrganizationExportJob } from "./deliveries/export";
 import { cleanupStaleCheckout } from "./deliveries/cleanup";
 import { deliverComplianceReminderJob } from "./deliveries/compliance";
 import { deliverMusicTrackImportCleanupJob } from "./deliveries/musicTrackImportCleanup";
+import { deliverInboundAttachmentCleanupJob } from "./deliveries/inboundAttachmentCleanup";
 import { deliverPaymentFeeReconciliationJob } from "./deliveries/reconciliation";
 import { deliverTicketCloseoutJob } from "./deliveries/ticketCloseout";
 import { deliverTicketWillCallJob } from "./deliveries/ticketWillCall";
@@ -69,6 +70,10 @@ async function dispatchDeliveryJob(env: JobConsumerEnv, job: DeliveryJob): Promi
   }
   if (job.kind === "music_track_import_cleanup") {
     await deliverMusicTrackImportCleanupJob(env, job);
+    return;
+  }
+  if (job.kind === "inbound_attachment_cleanup") {
+    await deliverInboundAttachmentCleanupJob(env, job);
     return;
   }
   if (job.kind === "stale_checkout_cleanup") {

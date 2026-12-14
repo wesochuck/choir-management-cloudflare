@@ -54,6 +54,10 @@ export const queryKeys = {
     communicationRecipients: (messageId: string, cursor: string | null) =>
       ["organization", "communications", messageId, "recipients", cursor] as const,
     communicationTemplates: ["organization", "communication-templates"] as const,
+    inboundEmailAliases: (eventId?: string | null) =>
+      ["organization", "communications", "inbound-aliases", eventId ?? "all"] as const,
+    inboundEmailAliasesAll: ["organization", "communications", "inbound-aliases"] as const,
+    inboundEmailEvents: ["organization", "communications", "inbound-aliases", "events"] as const,
     contactDetail: (contactId: string) => ["organization", "contacts", contactId] as const,
     contactLists: ["organization", "contact-lists"] as const,
     contactProfiles: ["organization", "contacts", "profiles"] as const,

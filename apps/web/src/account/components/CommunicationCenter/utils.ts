@@ -177,6 +177,7 @@ function parseNavigationMode(tab: string | null): {
   readonly section: CommunicationSection;
 } {
   if (tab === "overview") return { messageMode: "list", section: "overview" };
+  if (tab === "email-in") return { messageMode: "list", section: "email-in" };
   if (tab === "automations") return { messageMode: "list", section: "automations" };
   if (tab === "compose") return { messageMode: "compose", section: "messages" };
   if (tab === "templates") return { messageMode: "list", section: "templates" };
@@ -220,10 +221,14 @@ function composeSearchContext(params: URLSearchParams, messageMode: MessageWorks
   };
 }
 
+function searchTabParam(params: URLSearchParams): string | null {
+  return (params.get("tab") ?? params.get("section"))?.toLowerCase() ?? null;
+}
+
 export function parseCommunicationSearch(search: string): InitialNavigationState {
   const params = new URLSearchParams(search);
   const draftId = params.get("draftId");
-  const tab = params.get("tab")?.toLowerCase() ?? null;
+  const tab = searchTabParam(params);
   const rawStatus = (params.get("status") ?? params.get("filter"))?.toLowerCase() ?? null;
   const rawType = (params.get("type") ?? params.get("origin"))?.toLowerCase() ?? null;
 

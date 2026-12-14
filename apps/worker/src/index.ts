@@ -11,6 +11,7 @@ import {
   processEmailProviderQueue,
   reconcileEmailProviderEvents,
 } from "./communications/emailFeedback";
+import { handleInboundEmail } from "./communications/inboundEmail";
 import { reconcileEmailChangeNotifications } from "./auth/emailChange";
 import { repairPendingProfileReconciliations } from "./control/profileReconciliationService";
 import { processDeadLetterBatch, processDeliveryBatch } from "./jobs/consumer";
@@ -139,6 +140,9 @@ const worker = {
       headers,
       status: contentStatus ?? assetResponse.status,
     });
+  },
+  async email(message: ForwardableEmailMessage, env: Env): Promise<void> {
+    await handleInboundEmail(message, env);
   },
   async queue(batch: MessageBatch, env: Env): Promise<void> {
     if (batch.queue === env.EMAIL_EVENTS_QUEUE_NAME) {

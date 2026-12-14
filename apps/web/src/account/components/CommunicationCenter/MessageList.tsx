@@ -208,6 +208,16 @@ function MessageMetadata({ item }: { readonly item: UnifiedCommunicationItem }) 
         `${String(item.recipientCount)} ${item.recipientCount === 1 ? "recipient" : "recipients"}`,
       );
     }
+    if (item.message.inboundRelay) {
+      details.push(`Email-In: ${item.message.inboundRelay.aliasLabel}`);
+      if (item.message.inboundRelay.attachmentCount > 0) {
+        details.push(
+          `${String(item.message.inboundRelay.attachmentCount)} ${
+            item.message.inboundRelay.attachmentCount === 1 ? "attachment" : "attachments"
+          }`,
+        );
+      }
+    }
     if (item.message.queuedByName) details.push(`Queued by ${item.message.queuedByName}`);
   } else {
     const { kind, projected, recipientCount, recipientEmail, skipReason } = item.scheduledMessage;

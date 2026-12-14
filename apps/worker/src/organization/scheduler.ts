@@ -8,6 +8,7 @@ import {
   autoDisableExpiredAuditions,
   processCheckoutReminderWork,
 } from "./schedulerMaintenance";
+import { scheduleInboundAttachmentCleanupIfDue } from "./inboundEmailStore";
 
 export { createPostEventReportJobs };
 
@@ -695,6 +696,9 @@ export async function runOrganizationAlarm(
     scheduler.circuitState === "closed"
       ? processCheckoutReminderWork(storage, organizationId, now)
       : false;
+  if (scheduler.circuitState === "closed") {
+    scheduleInboundAttachmentCleanupIfDue(storage, now);
+  }
   triggerDueSchedulerTasks(storage, organizationId, scheduler, now, options.force === true);
 
   const pendingJobs = readPendingJobs(storage, now);

@@ -654,26 +654,64 @@ export function readCommunicationJobFromStore(
         shouldIncludeUnpublishedUpcomingPerformances(message.audience.targetAudiences),
       )
     : null;
-  const automationRow = storage.sql
-    .exec<{ readonly [column: string]: SqlStorageValue; readonly automationJson: string | null }>(
-      "SELECT automation_json AS automationJson FROM communication_messages WHERE id = ? LIMIT 1",
-      messageId,
-    )
-    .toArray()
-    .at(0);
-  const automation: unknown = automationRow?.automationJson
-    ? JSON.parse(automationRow.automationJson)
-    : null;
+  const { attachments, automation, inboundRelay } = readDeliveryJobMetadata(storage, messageId);
   const practicePlayerLinkLifetimeDays = readPracticePlayerLinkLifetimeDays(storage);
   return Response.json({
-    automation: automation === null ? null : communicationAutomationSchema.parse(automation),
+    attachments,
+    automation,
     contentMarkdown: message.contentMarkdown,
     context,
     deliveries,
+    inboundRelay,
     messageId,
     practicePlayerLinkLifetimeDays,
     subject: message.subject,
     ticketServiceNotice: message.audience.ticketBuyerMode === "ticket_service",
     upcomingPerformancesContext,
   });
+}
+
+function readDeliveryJobMetadata(storage: DurableObjectStorage, messageId: string) {
+  const metadataRow = storage.sql
+    .exec<{
+      readonly [column: string]: SqlStorageValue;
+      readonly automationJson: string | null;
+      readonly inboundRelayJson: string | null;
+    }>(
+      "SELECT automation_json AS automationJson, inbound_relay_json AS inboundRelayJson FROM communication_messages WHERE id = ? LIMIT 1",
+      messageId,
+    )
+    .toArray()
+    .at(0);
+  const rawAutomation: unknown = metadataRow?.automationJson
+    ? JSON.parse(metadataRow.automationJson)
+    : null;
+  const inboundRelay: unknown = metadataRow?.inboundRelayJson
+    ? JSON.parse(metadataRow.inboundRelayJson)
+    : null;
+  const attachments =
+    inboundRelay !== null
+      ? storage.sql
+          .exec<{
+            readonly [column: string]: SqlStorageValue;
+            readonly contentType: string;
+            readonly filename: string;
+            readonly id: string;
+            readonly r2Key: string;
+            readonly sizeBytes: number;
+          }>(
+            `SELECT id, filename, content_type AS contentType, size_bytes AS sizeBytes, r2_key AS r2Key
+             FROM communication_message_attachments
+             WHERE message_id = ? AND cleaned_up_at IS NULL
+             ORDER BY created_at, id
+             LIMIT 10`,
+            messageId,
+          )
+          .toArray()
+      : [];
+  return {
+    attachments,
+    automation: rawAutomation === null ? null : communicationAutomationSchema.parse(rawAutomation),
+    inboundRelay,
+  };
 }

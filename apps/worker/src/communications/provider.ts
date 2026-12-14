@@ -39,8 +39,11 @@ const deliverySchema = z
     organizationLogoUrl: z.string().max(4_096).nullable().optional(),
     organizationName: z.string().max(120).optional(),
     physicalAddress: z.string().max(2_000).nullable().optional(),
+    preRenderedBodyHtml: z.string().max(120_000).nullable().optional(),
     recipientName: z.string().min(1).max(200),
     replyTo: z.email().max(320).optional(),
+    replyToName: z.string().max(200).optional(),
+    senderAttribution: z.string().max(300).optional(),
     sendingDomain: z.string().min(1).max(253).optional(),
     sourceId: z.string().trim().min(1).max(256).optional(),
     sourceKind: emailProviderSourceKindSchema.optional(),
@@ -375,13 +378,22 @@ function emailContents(
     readonly organizationLogoUrl?: string | null | undefined;
     readonly organizationName?: string | null | undefined;
     readonly physicalAddress?: string | null | undefined;
+    readonly preRenderedBodyHtml?: string | null | undefined;
+    readonly senderAttribution?: string | undefined;
   },
 ) {
   const unsubscribe = formatUnsubscribeFooter(unsubscribeUrl);
   const serviceNotice = formatTicketServiceFooter(ticketServiceNotice);
   const address = formatAddressFooter(branding?.physicalAddress);
-  const renderedBody = renderCommunicationMarkdown(contentMarkdown);
-  const plainBody = renderCommunicationText(contentMarkdown);
+  const attributionHtml = branding?.senderAttribution
+    ? `<p style="color:#687078;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:19px;margin:0 0 14px;">${escapeEmailHtml(branding.senderAttribution)}</p>`
+    : "";
+  const renderedBody = branding?.preRenderedBodyHtml
+    ? `${attributionHtml}${branding.preRenderedBodyHtml}`
+    : renderCommunicationMarkdown(contentMarkdown);
+  const plainBody = branding?.preRenderedBodyHtml
+    ? contentMarkdown.trim()
+    : renderCommunicationText(contentMarkdown);
   const preheader = plainBody.split("\n").find((line) => line.trim()) ?? subject;
   const trimmedOrgName = branding?.organizationName?.trim();
   const orgName = trimmedOrgName && trimmedOrgName.length > 0 ? trimmedOrgName : "Choir Management";
@@ -496,7 +508,9 @@ async function deliverOrganizationEmail(
     nonEmptyTrimmed(delivery.organizationName) ??
     sender.fromName ??
     DEFAULT_PLATFORM_EMAIL_FROM_NAME;
-  const replyTo = delivery.replyTo ? { email: delivery.replyTo, name: senderName } : undefined;
+  const replyTo = delivery.replyTo
+    ? { email: delivery.replyTo, name: nonEmptyTrimmed(delivery.replyToName) ?? senderName }
+    : undefined;
   const contents = emailContents(
     delivery.subject,
     delivery.contentMarkdown,
@@ -506,6 +520,8 @@ async function deliverOrganizationEmail(
       organizationLogoUrl: delivery.organizationLogoUrl,
       organizationName: delivery.organizationName,
       physicalAddress: delivery.physicalAddress,
+      preRenderedBodyHtml: delivery.preRenderedBodyHtml ?? undefined,
+      senderAttribution: delivery.senderAttribution ?? undefined,
     },
   );
   let result: Awaited<ReturnType<SendEmail["send"]>>;

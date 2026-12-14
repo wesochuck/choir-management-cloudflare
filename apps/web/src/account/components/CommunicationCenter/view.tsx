@@ -8,6 +8,7 @@ import { SaveAsTemplateDialog } from "./SaveAsTemplateDialog";
 import { MessagesPanel } from "./MessagesPanel";
 import { TemplatesPanel } from "./TemplatesPanel";
 import { CommunicationSettingsPanel } from "./CommunicationSettingsPanel";
+import { InboundEmailAliasesPanel } from "./InboundEmailAliasesPanel";
 import type { CommunicationCenterControllerModel, CommunicationSection } from "./types";
 
 const MessageComposer = lazyWithRetry(() =>
@@ -44,6 +45,7 @@ function CommunicationHeader({ model }: { readonly model: CommunicationCenterCon
   const navItems: readonly { readonly id: CommunicationSection; readonly label: string }[] = [
     { id: "overview", label: "Overview" },
     { id: "messages", label: "Messages" },
+    { id: "email-in", label: "Email-In" },
     { id: "automations", label: "Automations" },
     { id: "templates", label: "Templates" },
     { id: "settings", label: "Settings" },
@@ -306,6 +308,15 @@ export function CommunicationCenterView({
                 venues={venues}
               />
             )
+          ) : null}
+
+          {activeSection === "email-in" ? (
+            <InboundEmailAliasesPanel
+              enabled
+              events={events}
+              formatVoiceParts={model.formatVoiceParts}
+              rosterConfiguration={rosterConfiguration}
+            />
           ) : null}
 
           {activeSection === "templates" ? <TemplatesPanel /> : null}

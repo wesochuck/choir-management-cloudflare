@@ -1,4 +1,5 @@
 import {
+  communicationInboundRelaySummarySchema,
   communicationMessageSchema,
   communicationRecipientSubjectFromLegacy,
   communicationRecipientSubjectSchema,
@@ -57,11 +58,22 @@ export function eventPromotionIsEligible(
   );
 }
 
+function parseInboundRelaySummary(raw: string | null | undefined) {
+  if (!raw) return null;
+  try {
+    const parsed = communicationInboundRelaySummarySchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 export function parseMessage(row: MessageRow) {
   return communicationMessageSchema.parse({
     ...row,
     audience: JSON.parse(row.audienceJson) as unknown,
     eventPromotion: row.eventPromotionJson ? (JSON.parse(row.eventPromotionJson) as unknown) : null,
+    inboundRelay: parseInboundRelaySummary(row.inboundRelayJson),
     reach: JSON.parse(row.reachJson) as unknown,
     status: row.canceledAt ? "Canceled" : row.status,
   });

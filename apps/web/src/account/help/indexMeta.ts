@@ -413,6 +413,37 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
     ],
   },
   {
+    slug: "email-in-group-aliases",
+    title: "Email-In Group Addresses",
+    summary:
+      "Send emails from your own inbox directly to an Event RSVP list or Roster Group without signing into the portal.",
+    category: "communications",
+    audiences: ["admin", "owner"],
+    requiredModule: "communications",
+    routePatterns: [
+      { pathname: "/admin/communications", queryKey: "tab", queryValue: "email-in" },
+      { pathname: "/admin/communications", queryKey: "section", queryValue: "email-in" },
+    ],
+    keywords: [
+      "email-in",
+      "alias",
+      "group email",
+      "rsvp list",
+      "director email",
+      "attachments",
+      "reply-to",
+      "broadcast",
+      "rotate",
+    ],
+    quickLinks: [
+      {
+        label: "Email-In Addresses",
+        target: { kind: "feature", featureId: "communications", query: "tab=email-in" },
+      },
+      { label: "RSVP Manager", target: { kind: "feature", featureId: "rsvp" } },
+    ],
+  },
+  {
     slug: "ticketing-donations-dues",
     title: "Payments, Ticketing, Donations & Season Dues",
     summary:

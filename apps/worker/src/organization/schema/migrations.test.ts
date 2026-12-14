@@ -647,4 +647,72 @@ describe("organization schema migrations", () => {
       );
     }).toThrow();
   });
+
+  it("upgrades populated communication data cleanly at v168 and indexes inbound email paths", () => {
+    const adapter = setupThrough(167);
+
+    const messageId = crypto.randomUUID();
+    const eventId = crypto.randomUUID();
+    adapter.storage.sql.exec(
+      `INSERT INTO events (id, title, type, starts_at, created_at, updated_at)
+       VALUES (?, 'Winter Concert', 'Performance', '2026-12-20T19:00:00.000Z', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`,
+      eventId,
+    );
+    adapter.storage.sql.exec(
+      `INSERT INTO communication_messages
+        (id, channel, status, subject, content_markdown, audience_json, reach_json, created_by, created_at, updated_at)
+       VALUES (?, 'Email', 'Sent', 'Existing Notice', 'Hello', '{}', '{}', 'user-1', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`,
+      messageId,
+    );
+
+    applyVersion(adapter, 168);
+
+    const existing = adapter.storage.sql
+      .exec<{ readonly id: string; readonly inboundRelayJson: string | null }>(
+        "SELECT id, inbound_relay_json AS inboundRelayJson FROM communication_messages WHERE id = ?",
+        messageId,
+      )
+      .toArray()
+      .at(0);
+    expect(existing).toEqual({ id: messageId, inboundRelayJson: null });
+
+    const aliasId = crypto.randomUUID();
+    adapter.storage.sql.exec(
+      `INSERT INTO inbound_email_aliases
+        (id, label, routing_tag, kind, event_id, rsvp_filter, global_statuses_json, voice_parts_json, enabled, created_by, created_at, updated_at)
+       VALUES (?, 'Winter Concert — Attending', 'winter-concert-k7m2x9pq', 'event_rsvp', ?, 'Yes', '["Active"]', '[]', 1, 'user-1', '2026-12-13T00:00:00.000Z', '2026-12-13T00:00:00.000Z')`,
+      aliasId,
+      eventId,
+    );
+    adapter.storage.sql.exec(
+      `INSERT INTO communication_message_attachments
+        (id, message_id, filename, content_type, size_bytes, r2_key, created_at)
+       VALUES (?, ?, 'score.pdf', 'application/pdf', 1024, 'org/org-1/inbound-attachments/m1/a1', '2026-12-13T00:00:00.000Z')`,
+      crypto.randomUUID(),
+      messageId,
+    );
+
+    const cleanupPlan = adapter.storage.sql
+      .exec<{ readonly detail: string }>(
+        `EXPLAIN QUERY PLAN
+         SELECT id, r2_key FROM communication_message_attachments
+         WHERE cleaned_up_at IS NULL AND created_at <= '2026-12-01T00:00:00.000Z'
+         ORDER BY created_at, id LIMIT 25`,
+      )
+      .toArray()
+      .map((row) => row.detail)
+      .join(" ");
+    expect(cleanupPlan).toContain("idx_comm_attachments_pending_cleanup");
+
+    const eventLookupPlan = adapter.storage.sql
+      .exec<{ readonly detail: string }>(
+        `EXPLAIN QUERY PLAN
+         SELECT id FROM inbound_email_aliases WHERE event_id = ?`,
+        eventId,
+      )
+      .toArray()
+      .map((row) => row.detail)
+      .join(" ");
+    expect(eventLookupPlan).toContain("idx_inbound_email_aliases_event");
+  });
 });

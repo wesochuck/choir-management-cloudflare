@@ -512,3 +512,14 @@ export * from "./donationThankYou";
 export * from "./checkoutReminders";
 export * from "./checkoutReminderTemplates";
 export { buildVenueMapsUrl } from "./venueMaps";
+export {
+  INBOUND_ROUTING_CODE_LENGTH,
+  audienceFromInboundEmailAlias,
+  buildInboundRoutingTag,
+  formatInboundEmailAddress,
+  formatInboundRsvpFilterLabel,
+  generateInboundRoutingCode,
+  parseInboundRecipientTag,
+  summarizeInboundAliasTarget,
+  type InboundEmailAliasTargetLike,
+} from "./inboundEmail";

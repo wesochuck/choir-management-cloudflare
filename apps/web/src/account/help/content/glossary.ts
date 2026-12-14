@@ -320,6 +320,21 @@ export const glossaryTerms: readonly GlossaryTerm[] = [
     ],
   },
   {
+    id: "email-in-group-alias",
+    term: "Email-In Group Alias",
+    category: "communications",
+    definition:
+      "An Organization-scoped email address targeting an Event RSVP list or Roster Group that lets verified Owners and Administrators broadcast emails and safe attachments directly from their own email client.",
+    relatedArticleSlugs: ["email-in-group-aliases", "communications-and-polls"],
+    audiences: ["owner", "admin"],
+    relatedLinks: [
+      {
+        label: "Email-In Addresses",
+        target: { kind: "feature", featureId: "communications", query: "tab=email-in" },
+      },
+    ],
+  },
+  {
     id: "delegated-administration",
     term: "Delegated Administration",
     category: "platform",

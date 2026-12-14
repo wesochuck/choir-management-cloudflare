@@ -39,6 +39,7 @@ import {
   useSetRsvpMutation,
 } from "./hooks/useRsvpQueries";
 import { RsvpNotificationAction } from "./components/RsvpManager/RsvpNotificationAction";
+import { EventInboundEmailAction } from "./components/RsvpManager/EventInboundEmailAction";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
 import { useOrganizationTerminology } from "./organizationTerminologyContext";
 import { RsvpAutomationSettings } from "./RsvpAutomationSettings";
@@ -695,13 +696,25 @@ export function RsvpManagerPage({
                   setSelectedProfileIds([]);
                 }}
                 notificationFooter={
-                  selectedEvent?.type === "Performance" && !rowsLoading && !rowsError ? (
-                    <RsvpNotificationAction
-                      activePendingCount={counts.pending}
-                      eventId={eventId}
-                      rows={rows}
-                      rsvpDeadlinePassed={selectedEvent.rsvpDeadlinePassed}
-                    />
+                  selectedEvent && !rowsLoading && !rowsError ? (
+                    <div className="stack-xs">
+                      {selectedEvent.type === "Performance" ? (
+                        <RsvpNotificationAction
+                          activePendingCount={counts.pending}
+                          eventId={eventId}
+                          rows={rows}
+                          rsvpDeadlinePassed={selectedEvent.rsvpDeadlinePassed}
+                        />
+                      ) : null}
+                      {canManageEvents ? (
+                        <EventInboundEmailAction
+                          event={selectedEvent}
+                          events={state.events}
+                          navigate={navigate}
+                          rosterConfiguration={state.roster}
+                        />
+                      ) : null}
+                    </div>
                   ) : null
                 }
                 partLabel={partLabel}
