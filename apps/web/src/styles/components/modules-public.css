@@ -379,7 +379,42 @@
     background: var(--color-surface);
   }
 
-  .public-performance-card > div {
+  .public-performance-card__artwork {
+    background: var(--color-surface);
+  }
+
+  .public-performance-card__artwork > img {
+    @apply block w-full h-auto;
+  }
+
+  /* Share the artwork row across each group of cards, including missing or failed images.
+     On single-column screens let each poster use its natural height. */
+  @media (width > 48rem) {
+    .public-performance-grid--schedule > article {
+      display: grid;
+      grid-row: span 2;
+      grid-template-rows: subgrid;
+      row-gap: 0;
+    }
+    .public-performance-card__artwork {
+      position: relative;
+      display: grid;
+      place-items: center;
+      aspect-ratio: 1;
+    }
+    .public-performance-card__artwork > img {
+      position: absolute;
+      width: auto;
+      max-width: 100%;
+      max-height: 100%;
+    }
+    .public-performance-card__body {
+      grid-row: 2;
+      min-width: 0;
+    }
+  }
+
+  .public-performance-card > div:not(.public-performance-card__artwork) {
     @apply p-xl;
   }
 
@@ -896,5 +931,51 @@
       @apply flex-col gap-2xs;
       align-items: start;
     }
+  }
+}
+
+@layer components {
+  .public-section.homepage-intro {
+    @apply flex flex-col items-start gap-md py-xl;
+    container-type: inline-size;
+  }
+  .homepage-intro h1:not(.sr-only) {
+    @apply m-0;
+    font-size: clamp(2rem, 6cqi, 4.25rem);
+    line-height: 1.08;
+    max-width: 100%;
+  }
+  .homepage-intro p {
+    @apply m-0 text-text-muted;
+    max-width: min(60ch, 100%);
+    font-size: clamp(1rem, 2cqi, 1.25rem);
+  }
+  .homepage-actions {
+    @apply flex flex-wrap items-center gap-sm;
+  }
+  .homepage-intro img {
+    @apply block w-full h-auto mt-md;
+  }
+  .public-section.homepage-feature {
+    @apply flex flex-wrap items-center justify-between gap-lg p-lg rounded-control;
+    background: var(--color-surface-raised);
+  }
+  .homepage-feature > div {
+    @apply min-w-0 flex-[1_1_22rem];
+  }
+  .homepage-feature > .button {
+    @apply max-w-full whitespace-normal;
+    overflow-wrap: anywhere;
+  }
+  .homepage-feature h2,
+  .homepage-feature .public-copy {
+    overflow-wrap: anywhere;
+  }
+  .homepage-feature h2,
+  .homepage-feature p {
+    @apply m-0;
+  }
+  .homepage-feature p {
+    @apply mt-xs text-text-muted;
   }
 }

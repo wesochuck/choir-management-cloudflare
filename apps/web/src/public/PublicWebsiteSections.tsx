@@ -55,7 +55,7 @@ export function PublicPerformanceCards({
   readonly disableNavigation?: boolean;
 }) {
   return (
-    <div className="public-performance-grid">
+    <div className="public-performance-grid public-performance-grid--schedule">
       {performances.map((performance) => {
         const ticketHref = ticketSalesPath(performance);
         const imageSrc = performance.graphicFileId
@@ -67,8 +67,14 @@ export function PublicPerformanceCards({
             id={`performance-${performance.id}`}
             key={performance.id}
           >
-            {imageSrc ? <PublicGraphicImage alt={performance.title} src={imageSrc} /> : null}
-            <div>
+            {imageSrc ? (
+              <PublicGraphicImage
+                alt={performance.title}
+                src={imageSrc}
+                wrapperClassName="public-performance-card__artwork"
+              />
+            ) : null}
+            <div className="public-performance-card__body">
               <p>{displayPerformanceDate(performance.startsAt, timezone)}</p>
               <h3>
                 {linkToTickets && performance.isTicketingEnabled ? (

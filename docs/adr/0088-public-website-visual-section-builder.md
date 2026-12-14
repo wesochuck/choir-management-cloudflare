@@ -12,7 +12,7 @@ R2 publication snapshots.
 
 ### Data Model and Backward Compatibility
 
-Forward-only Organization Durable Object migration 169 adds three nullable JSON columns to the
+Forward-only Organization Durable Object migration 170 adds three nullable JSON columns to the
 `public_website_settings` singleton table (`home_sections_json`, `theme_json`, and
 `extra_links_json` for navigation external links and footer social links). No index is added because
 `public_website_settings` is a primary-key singleton row.
@@ -65,7 +65,7 @@ validation.
 ## Rollback
 
 Keep additive nullable columns (`home_sections_json`, `theme_json`, `extra_links_json`) in place;
-never reverse migration 169 or mutate immutable published R2 snapshots. Legacy fields (`hero_*`,
+never reverse migration 170 or mutate immutable published R2 snapshots. Legacy fields (`hero_*`,
 `about_us_text`, `history_text`, `pages[].body`) continue to be synced on writes. Retain a
-migration-169-aware artifact as the rollback target once section authoring is deployed so older
+migration-170-aware artifact as the rollback target once section authoring is deployed so older
 runtimes cannot overwrite section arrays or drop revision checks.

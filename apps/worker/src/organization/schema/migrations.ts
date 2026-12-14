@@ -2922,6 +2922,10 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
   },
   {
     version: 169,
+    statements: ["ALTER TABLE public_website_settings ADD COLUMN homepage_json TEXT"],
+  },
+  {
+    version: 170,
     statements: [
       // Public website structured visual section builder (ADR 0088).
       "ALTER TABLE public_website_settings ADD COLUMN home_sections_json TEXT",
