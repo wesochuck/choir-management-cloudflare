@@ -62,9 +62,13 @@ interface SettingsRow {
   readonly heroHeadline: string;
   readonly heroPositionX: number;
   readonly heroPositionY: number;
+  readonly heroPositionZoom: number | null;
   readonly heroSubtitle: string;
   readonly historyText: string;
   readonly pagesJson: string | null;
+  readonly homeSectionsJson: string | null;
+  readonly themeJson: string | null;
+  readonly extraLinksJson: string | null;
   readonly draftRevision: number;
   readonly logoFileId: string | null;
   readonly pendingPublicationVersion: number | null;
@@ -124,8 +128,11 @@ function settingsRow(storage: DurableObjectStorage): SettingsRow {
     .exec<SettingsRow>(
       `SELECT hero_headline AS heroHeadline, hero_subtitle AS heroSubtitle,
         hero_position_x AS heroPositionX, hero_position_y AS heroPositionY,
+        hero_position_zoom AS heroPositionZoom,
         about_us_text AS aboutUsText, history_text AS historyText,
-        pages_json AS pagesJson, draft_revision AS draftRevision,
+        pages_json AS pagesJson, home_sections_json AS homeSectionsJson,
+        theme_json AS themeJson, extra_links_json AS extraLinksJson,
+        draft_revision AS draftRevision,
         contact_email AS contactEmail, google_ads_conversion_label AS googleAdsConversionLabel, google_ads_tag_id AS googleAdsTagId, footer_text AS footerText, footer_embeds_json AS footerEmbedsJson, page_labels_json AS pageLabelsJson,
         show_branding_header_footer AS showBrandingHeaderFooter,
         header_font AS headerFont, body_font AS bodyFont,
@@ -147,6 +154,18 @@ function parsedSettings(row: SettingsRow, organizationName: string) {
       return [];
     }
   })();
+  const extraLinks: {
+    readonly externalNavigationLinks?: unknown;
+    readonly socialLinks?: unknown;
+  } = (() => {
+    if (row.extraLinksJson === null) return {};
+    try {
+      const parsed: unknown = JSON.parse(row.extraLinksJson);
+      return typeof parsed === "object" && parsed !== null ? parsed : {};
+    } catch {
+      return {};
+    }
+  })();
   return publicWebsiteSettingsSchema.parse({
     pageLabels: JSON.parse(row.pageLabelsJson) as unknown,
     googleAdsConversionLabel: row.googleAdsConversionLabel,
@@ -160,10 +179,22 @@ function parsedSettings(row: SettingsRow, organizationName: string) {
     headerFont: row.headerFont,
     heroFileId: row.heroFileId,
     heroHeadline: row.heroHeadline,
-    heroPosition: { x: row.heroPositionX, y: row.heroPositionY },
+    heroPosition: {
+      x: row.heroPositionX,
+      y: row.heroPositionY,
+      ...(row.heroPositionZoom !== null ? { zoom: row.heroPositionZoom } : {}),
+    },
     heroSubtitle: row.heroSubtitle,
     historyText: row.historyText,
     ...(row.pagesJson === null ? {} : { pages: JSON.parse(row.pagesJson) as unknown }),
+    ...(row.homeSectionsJson === null
+      ? {}
+      : { homeSections: JSON.parse(row.homeSectionsJson) as unknown }),
+    ...(row.themeJson === null ? {} : { theme: JSON.parse(row.themeJson) as unknown }),
+    ...(extraLinks.externalNavigationLinks !== undefined
+      ? { externalNavigationLinks: extraLinks.externalNavigationLinks }
+      : {}),
+    ...(extraLinks.socialLinks !== undefined ? { socialLinks: extraLinks.socialLinks } : {}),
     draftRevision: row.draftRevision,
     logoFileId: row.logoFileId,
     organizationName,
@@ -225,6 +256,36 @@ export function readPublicWebsiteSettingsFromStore(
     return Response.json({ code: "organization_not_found" }, { status: 404 });
   }
   return Response.json(parsedSettings(settingsRow(storage), organization.name));
+}
+
+export function readPublicWebsitePerformancesFromStore(
+  storage: DurableObjectStorage,
+  organizationId: string | null,
+): Response {
+  const organization = identity(storage);
+  if (organization?.organizationId !== organizationId) {
+    return Response.json({ code: "organization_not_found" }, { status: 404 });
+  }
+  const performances = storage.sql
+    .exec<PublicEventRow>(
+      `SELECT e.id, e.title,
+        (SELECT slug FROM ticket_url_names WHERE kind = 'performance' AND resource_id = e.id) AS ticketSlug,
+        e.starts_at AS startsAt, e.location,
+        e.advance_price_cents AS advancePriceCents,
+        e.day_of_price_cents AS dayOfPriceCents, e.doors_open_time AS doorsOpenTime,
+        e.is_ticketing_enabled AS isTicketingEnabled, e.ticket_sales_open_at AS ticketSalesOpenAt, e.ticket_capacity AS ticketCapacity,
+        e.public_details AS publicDetails, e.public_graphic_file_id AS graphicFileId,
+        COALESCE(v.name, '') AS venueName, COALESCE(v.address, '') AS venueAddress
+       FROM events e LEFT JOIN venues v ON v.id = e.venue_id
+       WHERE e.is_archived = 0 AND e.is_canceled = 0 AND e.type = 'Performance' AND e.publish_on_website = 1
+       ORDER BY e.starts_at DESC, e.id DESC LIMIT 100`,
+    )
+    .toArray()
+    .map((event) => ({ ...event, isTicketingEnabled: event.isTicketingEnabled === 1 }));
+  return Response.json({
+    performances,
+    timezone: organization.timezone,
+  });
 }
 
 export function readPublicCommerceProjectionFromStore(
@@ -422,6 +483,18 @@ function validateWebsiteEditorUpdate(
   return null;
 }
 
+function serializeExtraLinksJson(settings: PublicWebsiteSettingsRequest): string | null {
+  if (settings.externalNavigationLinks === undefined && settings.socialLinks === undefined) {
+    return null;
+  }
+  return JSON.stringify({
+    ...(settings.externalNavigationLinks !== undefined
+      ? { externalNavigationLinks: settings.externalNavigationLinks }
+      : {}),
+    ...(settings.socialLinks !== undefined ? { socialLinks: settings.socialLinks } : {}),
+  });
+}
+
 function updateSettings(
   storage: DurableObjectStorage,
   operation: WebsiteUpdate,
@@ -457,13 +530,17 @@ function updateSettings(
     return Response.json({ code: "website_settings_too_large" }, { status: 400 });
   }
   const updatedAt = new Date().toISOString();
+  const nextExtraLinksJson = serializeExtraLinksJson(operation.settings);
   storage.transactionSync(() => {
     storage.sql.exec(
       `UPDATE public_website_settings SET
         hero_headline = ?, hero_subtitle = ?, about_us_text = ?, history_text = ?,
         contact_email = ?, show_branding_header_footer = ?, header_font = ?, body_font = ?,
         hero_file_id = ?, logo_file_id = ?, enabled_navigation_json = ?, updated_at = ?,
-        google_ads_conversion_label = ?, google_ads_tag_id = ?, footer_text = ?, footer_embeds_json = ?, hero_position_x = ?, hero_position_y = ?, page_labels_json = ?, pages_json = ?, draft_revision = draft_revision + 1
+        google_ads_conversion_label = ?, google_ads_tag_id = ?, footer_text = ?, footer_embeds_json = ?,
+        hero_position_x = ?, hero_position_y = ?, hero_position_zoom = ?,
+        page_labels_json = ?, pages_json = ?, home_sections_json = ?, theme_json = ?, extra_links_json = ?,
+        draft_revision = draft_revision + 1
        WHERE singleton = 1`,
       operation.settings.heroHeadline,
       operation.settings.heroSubtitle,
@@ -483,8 +560,14 @@ function updateSettings(
       JSON.stringify(operation.settings.footerEmbeds ?? []),
       operation.settings.heroPosition?.x ?? 50,
       operation.settings.heroPosition?.y ?? 50,
+      operation.settings.heroPosition?.zoom ?? null,
       JSON.stringify(compatibleSettings.pageLabels),
       JSON.stringify(pages),
+      operation.settings.homeSections !== undefined
+        ? JSON.stringify(operation.settings.homeSections)
+        : null,
+      operation.settings.theme !== undefined ? JSON.stringify(operation.settings.theme) : null,
+      nextExtraLinksJson,
     );
     storage.sql.exec(
       `INSERT INTO audit_events
@@ -627,6 +710,12 @@ function beginPublication(
         heroSubtitle: settings.heroSubtitle,
         historyText: settings.historyText,
         pages: normalizedPublicWebsitePages(settings),
+        ...(settings.homeSections !== undefined ? { homeSections: settings.homeSections } : {}),
+        ...(settings.theme !== undefined ? { theme: settings.theme } : {}),
+        ...(settings.externalNavigationLinks !== undefined
+          ? { externalNavigationLinks: settings.externalNavigationLinks }
+          : {}),
+        ...(settings.socialLinks !== undefined ? { socialLinks: settings.socialLinks } : {}),
         logoFileId: effectiveLogoFileId,
         showBrandingHeaderFooter: settings.showBrandingHeaderFooter,
       },

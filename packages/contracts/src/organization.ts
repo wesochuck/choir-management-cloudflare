@@ -1,4 +1,11 @@
 import { publicWebsitePagesSchema, validatePublicWebsiteSettingsSize } from "./publicWebsitePages";
+import {
+  publicWebsiteExternalNavLinkSchema,
+  publicWebsiteSocialLinkSchema,
+  publicWebsiteThemeSchema,
+  websiteImageCropSchema,
+  websiteSectionsSchema,
+} from "./publicWebsiteSections";
 import { z } from "zod";
 export const organizationSetListItemSchema = z.object({
   composer: z.string().trim().max(300).optional(),
@@ -319,6 +326,10 @@ const publicPageLabelSchema = z.object({
 
 export const publicWebsiteSettingsRequestObjectSchema = z.object({
   pages: publicWebsitePagesSchema.optional(),
+  homeSections: websiteSectionsSchema.optional(),
+  theme: publicWebsiteThemeSchema.optional(),
+  externalNavigationLinks: z.array(publicWebsiteExternalNavLinkSchema).max(10).optional(),
+  socialLinks: z.array(publicWebsiteSocialLinkSchema).max(8).optional(),
   expectedDraftRevision: z.number().int().nonnegative().optional(),
   pageLabels: z
     .object({
@@ -351,9 +362,7 @@ export const publicWebsiteSettingsRequestObjectSchema = z.object({
     .max(3)
     .default([]),
   headerFont: publicWebsiteFontSchema.default("system"),
-  heroPosition: z
-    .object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100) })
-    .optional(),
+  heroPosition: websiteImageCropSchema.optional(),
   heroFileId: z.uuid().nullable().default(null),
   heroHeadline: z.string().trim().max(300).default("Welcome to Our Choir"),
   heroSubtitle: z.string().trim().max(1_000).default("Voices united in harmony."),

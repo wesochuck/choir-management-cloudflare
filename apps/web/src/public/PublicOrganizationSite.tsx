@@ -1,131 +1,210 @@
 import { GoogleAdsTag } from "./GoogleAdsTag";
-import { WebsiteCopy } from "./WebsiteCopy";
-import { normalizedPublicWebsitePages } from "@choir/contracts";
+import {
+  normalizedHomeSections,
+  normalizedPageSections,
+  normalizedPublicWebsitePages,
+  websitePageHasContent,
+  type PublicWebsiteSettingsRequest,
+  type PublishedOrganizationProjection,
+} from "@choir/contracts";
 import { publicPageHeading, publicPageNavigationLabel } from "./publicPageLabels";
-import type { PublishedOrganizationProjection } from "@choir/contracts";
-import { prioritizeTicketedPerformances, ticketSalesPath } from "@choir/domain";
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { getPublishedOrganizationProjection } from "../api";
 import { PublicOrganizationBrand } from "./PublicOrganizationBrand";
 import { mediaUrl } from "./publicMedia";
-import { PublicGraphicImage } from "./PublicGraphicImage";
-import { PublicCopy } from "./PublicCopy";
-import { PublicWebsiteHero } from "./PublicWebsiteHero";
 import { PublicWebsiteFooter } from "./PublicWebsiteFooter";
-import { publicWebsiteFontStacks } from "./publicWebsiteFonts";
-import { getEventVenueDetails, type EventVenueInput } from "./venueDetails";
+import {
+  publicSiteStyle,
+  publicSiteSurfaceAttributes,
+  usePublicPerformanceSchedule,
+} from "./publicWebsiteHelpers";
+import { PublicPerformanceCards, PublicWebsiteSectionView } from "./PublicWebsiteSections";
 
 type ProjectionState =
   | { readonly status: "error" }
   | { readonly status: "loading" }
   | { readonly projection: PublishedOrganizationProjection | null; readonly status: "ready" };
 
-interface PublicSiteStyle extends CSSProperties {
-  "--public-body-font": string;
-  "--public-heading-font": string;
-}
-
-function publicSiteStyle(
-  settings: PublishedOrganizationProjection["payload"]["settings"],
-): PublicSiteStyle {
-  return {
-    "--public-body-font": publicWebsiteFontStacks[settings.bodyFont],
-    "--public-heading-font": publicWebsiteFontStacks[settings.headerFont],
-  };
-}
-
-function displayDate(value: string, timezone: string): string {
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "long",
-    timeStyle: "short",
-    timeZone: timezone,
-  }).format(new Date(value));
-}
-
-function usePerformanceSchedule(
-  performances: PublishedOrganizationProjection["payload"]["performances"],
-) {
-  const [now] = useState(Date.now);
-  const dated = performances.map((performance) => ({
-    performance,
-    startsAt: Date.parse(performance.startsAt),
-  }));
-  return {
-    upcoming: prioritizeTicketedPerformances(
-      dated.filter(({ startsAt }) => startsAt >= now).map(({ performance }) => performance),
-    ),
-    past: dated
-      .filter(({ startsAt }) => startsAt < now)
-      .sort((left, right) => right.startsAt - left.startsAt)
-      .map(({ performance }) => performance),
-  };
-}
-
-function PerformanceVenue({ performance }: { readonly performance: EventVenueInput }) {
-  const venue = getEventVenueDetails(performance);
-  if (!venue.googleMapsUrl) return null;
-  const label = venue.displayName || venue.venueAddress;
-  return (
-    <p className="public-performance-location">
-      <a
-        aria-label={`${label} on Google Maps (opens in a new tab)`}
-        className="public-performance-map-link"
-        href={venue.googleMapsUrl}
-        rel="noopener noreferrer"
-        target="_blank"
-      >
-        {label}
-      </a>
-    </p>
-  );
-}
-
-function PerformanceCards({
-  linkToTickets = false,
-  performances,
-  projection,
+function SiteHeaderBrand({
+  organizationName,
+  logoUrl,
+  onEditBrand,
+  onSelectInternal,
 }: {
-  readonly linkToTickets?: boolean;
-  readonly performances: PublishedOrganizationProjection["payload"]["performances"];
-  readonly projection: PublishedOrganizationProjection;
+  readonly organizationName: string;
+  readonly logoUrl: string | null;
+  readonly onEditBrand?: (() => void) | undefined;
+  readonly onSelectInternal?: ((href: string, pageId?: string) => void) | undefined;
 }) {
+  if (onEditBrand) {
+    return (
+      <button
+        aria-label={`${organizationName} — edit logo and header branding`}
+        className="public-brand preview-nav-link website-brand-editable"
+        onClick={(event) => {
+          event.stopPropagation();
+          onEditBrand();
+        }}
+        title="Edit logo and header branding"
+        type="button"
+      >
+        {logoUrl ? <img alt="" className="public-brand__logo" src={logoUrl} /> : null}
+        <span className="public-brand__name">{organizationName}</span>
+      </button>
+    );
+  }
+  if (onSelectInternal) {
+    return (
+      <button
+        className="public-brand preview-nav-link"
+        onClick={() => {
+          onSelectInternal("/", "home");
+        }}
+        type="button"
+      >
+        {logoUrl ? <img alt="" className="public-brand__logo" src={logoUrl} /> : null}
+        <span className="public-brand__name">{organizationName}</span>
+      </button>
+    );
+  }
+  return <PublicOrganizationBrand organizationName={organizationName} publishedLogoUrl={logoUrl} />;
+}
+
+export function PublicSiteHeader({
+  settings,
+  organizationName,
+  logoUrl,
+  hasPerformances,
+  pathname = "/",
+  performerLabel,
+  signedIn = false,
+  showAccountLink = true,
+  onSelectInternal,
+  onEditBrand,
+}: {
+  readonly settings: PublicWebsiteSettingsRequest;
+  readonly organizationName: string;
+  readonly logoUrl: string | null;
+  readonly hasPerformances: boolean;
+  readonly pathname?: string | undefined;
+  readonly performerLabel?: string | undefined;
+  readonly signedIn?: boolean | undefined;
+  readonly showAccountLink?: boolean;
+  readonly onSelectInternal?: ((href: string, pageId?: string) => void) | undefined;
+  readonly onEditBrand?: (() => void) | undefined;
+}) {
+  const pages = normalizedPublicWebsitePages(settings).filter(
+    (page) => websitePageHasContent(page) && page.showInNavigation,
+  );
+  const externalLinks = settings.externalNavigationLinks ?? [];
+
+  const navigation: {
+    readonly href: string;
+    readonly label: string;
+    readonly pageId?: string;
+    readonly external?: boolean;
+    readonly newTab?: boolean;
+  }[] = [
+    ...(hasPerformances
+      ? [
+          {
+            href: "/performances",
+            label: publicPageNavigationLabel(settings, "performances"),
+          },
+        ]
+      : []),
+    ...pages.map((page) => ({
+      href: `/${page.slug}`,
+      label: page.navigationLabel ?? page.title,
+      pageId: page.id,
+    })),
+    ...(settings.enabledNavigation.includes("tickets")
+      ? [{ href: "/tickets", label: publicPageNavigationLabel(settings, "tickets") }]
+      : []),
+    ...(settings.enabledNavigation.includes("donations")
+      ? [{ href: "/donate", label: publicPageNavigationLabel(settings, "donations") }]
+      : []),
+    ...(settings.enabledNavigation.includes("auditions")
+      ? [
+          {
+            href: "/auditions",
+            label: publicPageNavigationLabel(settings, "auditions"),
+          },
+        ]
+      : []),
+    ...externalLinks.map((link) => ({
+      href: link.url,
+      label: link.label,
+      external: true,
+      newTab: link.newTab,
+    })),
+  ];
+
   return (
-    <div className="public-performance-grid">
-      {performances.map((performance) => (
-        <article
-          className={`public-performance-card${linkToTickets && performance.isTicketingEnabled ? " public-performance-card--linked" : ""}`}
-          id={`performance-${performance.id}`}
-          key={performance.id}
-        >
-          {performance.graphicFileId ? (
-            <PublicGraphicImage
-              alt={performance.title}
-              src={mediaUrl(projection, performance.graphicFileId)}
-            />
-          ) : null}
-          <div>
-            <p>{displayDate(performance.startsAt, projection.payload.timezone)}</p>
-            <h3>
-              {linkToTickets && performance.isTicketingEnabled ? (
-                <a className="performance-card__link" href={ticketSalesPath(performance)}>
-                  {performance.title}
-                </a>
-              ) : (
-                performance.title
-              )}
-            </h3>
-            <PerformanceVenue performance={performance} />
-            <PublicCopy text={performance.publicDetails} />
-            {linkToTickets && performance.isTicketingEnabled ? (
-              <p aria-hidden="true" className="public-performance-card__destination">
-                View tickets →
-              </p>
+    <header className="public-site-header">
+      <SiteHeaderBrand
+        logoUrl={logoUrl}
+        onEditBrand={onEditBrand}
+        onSelectInternal={onSelectInternal}
+        organizationName={organizationName}
+      />
+      <nav aria-label="Public website">
+        {navigation.map((item) => {
+          const isCurrent =
+            !item.external &&
+            (pathname === item.href || (item.href !== "/" && pathname.startsWith(`${item.href}/`)));
+          if (onSelectInternal && !item.external) {
+            return (
+              <button
+                aria-current={isCurrent ? "page" : undefined}
+                className={`preview-nav-link${isCurrent ? " is-active" : ""}`}
+                key={item.href}
+                onClick={() => {
+                  onSelectInternal(item.href, item.pageId);
+                }}
+                type="button"
+              >
+                {item.label}
+              </button>
+            );
+          }
+          return (
+            <a
+              aria-current={isCurrent ? "page" : undefined}
+              className={isCurrent ? "is-active" : undefined}
+              href={item.href}
+              key={item.href}
+              rel={item.newTab ? "noopener noreferrer" : undefined}
+              target={item.newTab ? "_blank" : undefined}
+            >
+              {item.label}
+            </a>
+          );
+        })}
+        {showAccountLink ? (
+          <a className="public-site-account-link" href="/login">
+            {signedIn ? (
+              <svg
+                aria-hidden="true"
+                fill="none"
+                height="18"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="18"
+              >
+                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
             ) : null}
-          </div>
-        </article>
-      ))}
-    </div>
+            {signedIn ? "My dashboard" : `${performerLabel ?? "Performer"} login`}
+          </a>
+        ) : null}
+      </nav>
+    </header>
   );
 }
 
@@ -144,80 +223,21 @@ export function OrganizationLayout({
 }) {
   const { performances, settings } = projection.payload;
   const hasPerformances = performances.length > 0;
-  const pages = normalizedPublicWebsitePages(settings).filter(
-    (page) => page.body.trim() && page.showInNavigation,
-  );
-
-  const navigation = [
-    ...(hasPerformances
-      ? [
-          {
-            href: "/performances",
-            label: publicPageNavigationLabel(settings, "performances"),
-          },
-        ]
-      : []),
-    ...pages.map((page) => ({ href: `/${page.slug}`, label: page.navigationLabel ?? page.title })),
-    ...(settings.enabledNavigation.includes("tickets")
-      ? [{ href: "/tickets", label: publicPageNavigationLabel(settings, "tickets") }]
-      : []),
-    ...(settings.enabledNavigation.includes("donations")
-      ? [{ href: "/donate", label: publicPageNavigationLabel(settings, "donations") }]
-      : []),
-    ...(settings.enabledNavigation.includes("auditions")
-      ? [
-          {
-            href: "/auditions",
-            label: publicPageNavigationLabel(settings, "auditions"),
-          },
-        ]
-      : []),
-  ];
   return (
-    <div className="public-site" style={publicSiteStyle(settings)}>
-      <header className="public-site-header">
-        <PublicOrganizationBrand
-          organizationName={projection.payload.organizationName}
-          publishedLogoUrl={settings.logoFileId ? mediaUrl(projection, settings.logoFileId) : null}
-        />
-        <nav aria-label="Public website">
-          {navigation.map((item) => {
-            const isCurrent =
-              pathname === item.href || (item.href !== "/" && pathname.startsWith(`${item.href}/`));
-            return (
-              <a
-                aria-current={isCurrent ? "page" : undefined}
-                className={isCurrent ? "is-active" : undefined}
-                href={item.href}
-                key={item.href}
-              >
-                {item.label}
-              </a>
-            );
-          })}
-          <a className="public-site-account-link" href="/login">
-            {signedIn ? (
-              <svg
-                aria-hidden="true"
-                fill="none"
-                height="18"
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-                width="18"
-              >
-                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-                <circle cx="12" cy="7" r="4" />
-              </svg>
-            ) : null}
-            {signedIn
-              ? "My dashboard"
-              : `${projection.payload.performerLabel ?? "Performer"} login`}
-          </a>
-        </nav>
-      </header>
+    <div
+      className="public-site"
+      style={publicSiteStyle(settings)}
+      {...publicSiteSurfaceAttributes(settings)}
+    >
+      <PublicSiteHeader
+        hasPerformances={hasPerformances}
+        logoUrl={settings.logoFileId ? mediaUrl(projection, settings.logoFileId) : null}
+        organizationName={projection.payload.organizationName}
+        pathname={pathname}
+        performerLabel={projection.payload.performerLabel}
+        settings={settings}
+        signedIn={signedIn}
+      />
       {tracking ? <GoogleAdsTag tagId={settings.googleAdsTagId} /> : null}
       <main>{children}</main>
       <PublicWebsiteFooter
@@ -238,7 +258,11 @@ export function PublicTransactionLayout({
 }) {
   const { settings } = projection.payload;
   return (
-    <div className="public-site" style={publicSiteStyle(settings)}>
+    <div
+      className="public-site"
+      style={publicSiteStyle(settings)}
+      {...publicSiteSurfaceAttributes(settings)}
+    >
       <header className="public-site-header public-site-header--brand-only">
         <PublicOrganizationBrand
           organizationName={projection.payload.organizationName}
@@ -265,46 +289,34 @@ function OrganizationHome({
   readonly signedIn?: boolean | undefined;
 }) {
   const { performances, settings } = projection.payload;
-  const { upcoming, past } = usePerformanceSchedule(performances);
+  const { upcoming, past } = usePublicPerformanceSchedule(performances);
+  const files = useMemo(
+    () => new Set(projection.payload.mediaFileIds),
+    [projection.payload.mediaFileIds],
+  );
+  const resolveMediaUrl = (fileId: string) =>
+    files.has(fileId) ? mediaUrl(projection, fileId) : null;
+  const sections = normalizedHomeSections(settings);
+  const showLegacyEmptyState =
+    settings.homeSections === undefined &&
+    upcoming.length === 0 &&
+    past.length === 0 &&
+    !settings.aboutUsText.trim();
+
   return (
     <OrganizationLayout pathname={pathname} projection={projection} signedIn={signedIn} tracking>
-      <PublicWebsiteHero
-        position={settings.heroPosition}
-        headline={settings.heroHeadline}
-        subtitle={settings.heroSubtitle}
-        imageUrl={settings.heroFileId ? mediaUrl(projection, settings.heroFileId) : null}
-        organizationName={projection.payload.organizationName}
-      />
-      {upcoming.length > 0 ? (
-        <section className="public-section">
-          <div className="public-section-heading">
-            <h2>Upcoming Performances</h2>
-            <a href="/performances">
-              View all performances <span aria-hidden="true">→</span>
-            </a>
-          </div>
-          <PerformanceCards
-            linkToTickets
-            performances={upcoming.slice(0, 3)}
-            projection={projection}
-          />
-        </section>
-      ) : null}
-      {settings.aboutUsText ? (
-        <section className="public-section public-section--narrow" id="about-us">
-          <WebsiteCopy text={settings.aboutUsText} projection={projection} />
-        </section>
-      ) : null}
-      {past.length > 0 ? (
-        <section className="public-section">
-          <div className="public-section-heading">
-            <h2>Past Performances</h2>
-            <a href="/performances">See all</a>
-          </div>
-          <PerformanceCards performances={past.slice(0, 3)} projection={projection} />
-        </section>
-      ) : null}
-      {upcoming.length === 0 && past.length === 0 && !settings.aboutUsText ? (
+      {sections.map((section) => (
+        <PublicWebsiteSectionView
+          key={section.id}
+          organizationName={projection.payload.organizationName}
+          performances={performances}
+          resolveMediaUrl={resolveMediaUrl}
+          section={section}
+          settings={settings}
+          timezone={projection.payload.timezone}
+        />
+      ))}
+      {showLegacyEmptyState ? (
         <section className="public-section public-section--narrow">
           <div className="empty-state">
             <p>Welcome! Our public schedule and choir story are currently being updated.</p>
@@ -331,8 +343,9 @@ function OrganizationPerformances({
   readonly signedIn?: boolean | undefined;
 }) {
   const hasPerformances = projection.payload.performances.length > 0;
-  const { upcoming, past } = usePerformanceSchedule(projection.payload.performances);
+  const { upcoming, past } = usePublicPerformanceSchedule(projection.payload.performances);
   const { contactEmail, enabledNavigation } = projection.payload.settings;
+  const resolveMediaUrl = (fileId: string) => mediaUrl(projection, fileId);
 
   return (
     <OrganizationLayout pathname={pathname} projection={projection} signedIn={signedIn} tracking>
@@ -349,7 +362,12 @@ function OrganizationPerformances({
             >
               <h2 id="upcoming-performances-title">Upcoming performances</h2>
               {upcoming.length > 0 ? (
-                <PerformanceCards linkToTickets performances={upcoming} projection={projection} />
+                <PublicPerformanceCards
+                  linkToTickets
+                  performances={upcoming}
+                  resolveMediaUrl={resolveMediaUrl}
+                  timezone={projection.payload.timezone}
+                />
               ) : (
                 <p>
                   No upcoming performances are currently published. Explore our past performances
@@ -364,7 +382,11 @@ function OrganizationPerformances({
               >
                 <h2 id="past-performances-title">Past performances</h2>
                 <p>A look back at concerts and community appearances.</p>
-                <PerformanceCards performances={past} projection={projection} />
+                <PublicPerformanceCards
+                  performances={past}
+                  resolveMediaUrl={resolveMediaUrl}
+                  timezone={projection.payload.timezone}
+                />
               </section>
             ) : null}
           </>
@@ -405,20 +427,42 @@ function OrganizationContentPage({
   readonly signedIn?: boolean | undefined;
 }) {
   const contentPage = normalizedPublicWebsitePages(projection.payload.settings).find(
-    (page) => pathname === `/${page.slug}` && page.body.trim(),
+    (page) => pathname === `/${page.slug}` && websitePageHasContent(page),
   );
+  const files = useMemo(
+    () => new Set(projection.payload.mediaFileIds),
+    [projection.payload.mediaFileIds],
+  );
+  const resolveMediaUrl = (fileId: string) =>
+    files.has(fileId) ? mediaUrl(projection, fileId) : null;
+  const sections = contentPage ? normalizedPageSections(contentPage) : [];
+  const hasLeadingHero = sections.some((section) => !section.hidden && section.type === "hero");
+
   return (
     <OrganizationLayout pathname={pathname} projection={projection} signedIn={signedIn} tracking>
-      <section className="public-section public-section--narrow">
-        <h1>{contentPage?.title ?? "Page not found"}</h1>
-        {contentPage ? (
-          <WebsiteCopy text={contentPage.body} projection={projection} />
-        ) : (
+      {contentPage ? (
+        <>
+          {!hasLeadingHero ? <h1 className="sr-only">{contentPage.title}</h1> : null}
+          {sections.map((section) => (
+            <PublicWebsiteSectionView
+              key={section.id}
+              organizationName={projection.payload.organizationName}
+              performances={projection.payload.performances}
+              resolveMediaUrl={resolveMediaUrl}
+              section={section}
+              settings={projection.payload.settings}
+              timezone={projection.payload.timezone}
+            />
+          ))}
+        </>
+      ) : (
+        <section className="public-section public-section--narrow">
+          <h1>Page not found</h1>
           <p>
             This page is not available. <a href="/">Return home</a>.
           </p>
-        )}
-      </section>
+        </section>
+      )}
     </OrganizationLayout>
   );
 }
@@ -488,7 +532,7 @@ export function PublicOrganizationSite({
     if (!orgName) return;
     const pageLabel =
       normalizedPublicWebsitePages(state.projection.payload.settings)
-        .filter((page) => page.body.trim())
+        .filter((page) => websitePageHasContent(page))
         .find((page) => pathname === `/${page.slug}`)?.title ??
       (pathname === "/performances"
         ? publicPageNavigationLabel(state.projection.payload.settings, "performances")

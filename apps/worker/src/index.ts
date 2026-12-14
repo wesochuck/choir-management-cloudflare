@@ -2,6 +2,7 @@ import {
   isPublicContentPath,
   normalizedPublicWebsitePages,
   reservedPublicWebsiteSlugs,
+  websitePageHasContent,
 } from "@choir/contracts";
 import { doorAccessPathSlug, practiceSharePathSlug } from "@choir/domain";
 import { resolveOrganization } from "./tenancy/resolveOrganization";
@@ -69,7 +70,7 @@ async function publicContentStatus(url: URL, env: Env): Promise<200 | 404 | unde
   const published = await readPublishedOrganization(env, organization.value.organizationId);
   return published &&
     normalizedPublicWebsitePages(published.projection.payload.settings).some(
-      (page) => `/${page.slug}` === url.pathname && page.body.trim(),
+      (page) => `/${page.slug}` === url.pathname && websitePageHasContent(page),
     )
     ? 200
     : 404;

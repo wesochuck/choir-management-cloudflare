@@ -48,4 +48,28 @@ describe("website content images", () => {
     });
     expect(websiteImageSelection(value, 0, 4)).toEqual({ start: 0, end: 4, image: null });
   });
+  it("collects image IDs from structured home and page sections", () => {
+    const heroId = "11111111-1111-4111-8111-111111111111";
+    const galleryId = "22222222-2222-4222-8222-222222222222";
+    const sponsorId = "33333333-3333-4333-8333-333333333333";
+    const inlineBlock = formatWebsiteContentImage(image);
+    const collected = websiteContentImageIds({
+      aboutUsText: "",
+      historyText: "",
+      homeSections: [
+        { type: "hero", imageFileId: heroId },
+        { type: "rich_text", body: `Hello\n\n${inlineBlock}` },
+      ],
+      pages: [
+        {
+          body: "",
+          sections: [
+            { type: "photo_gallery", items: [{ fileId: galleryId }] },
+            { type: "sponsors", items: [{ logoFileId: sponsorId }] },
+          ],
+        },
+      ],
+    });
+    expect(new Set(collected)).toEqual(new Set([heroId, fileId, galleryId, sponsorId]));
+  });
 });

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { websiteSectionsSchema } from "./publicWebsiteSections";
 
 // Root ownership includes application, signed-link, platform, API, and asset routes.
 export const reservedPublicWebsiteSlugs: ReadonlySet<string> = new Set([
@@ -84,6 +85,7 @@ export const publicWebsitePageObjectSchema = z.object({
       "Choose a lowercase URL using words separated by hyphens, outside application routes.",
     ),
   body: z.string().max(100_000),
+  sections: websiteSectionsSchema.optional(),
   showInNavigation: z.boolean(),
   // Legacy History may have a distinct menu label. New pages use their title.
   navigationLabel: z.string().trim().min(1).max(60).optional(),

@@ -31,6 +31,7 @@ export * from "./loudness";
 export * from "./publicDocuments";
 
 export * from "./publicWebsitePages";
+export * from "./publicWebsiteSections";
 export * from "./notifications";
 export * from "./checkoutReminders";
 

@@ -2920,6 +2920,16 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
       "ALTER TABLE communication_messages ADD COLUMN inbound_relay_json TEXT",
     ],
   },
+  {
+    version: 169,
+    statements: [
+      // Public website structured visual section builder (ADR 0088).
+      "ALTER TABLE public_website_settings ADD COLUMN home_sections_json TEXT",
+      "ALTER TABLE public_website_settings ADD COLUMN theme_json TEXT",
+      "ALTER TABLE public_website_settings ADD COLUMN extra_links_json TEXT",
+      "ALTER TABLE public_website_settings ADD COLUMN hero_position_zoom REAL CHECK (hero_position_zoom IS NULL OR (hero_position_zoom >= 1 AND hero_position_zoom <= 3))",
+    ],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

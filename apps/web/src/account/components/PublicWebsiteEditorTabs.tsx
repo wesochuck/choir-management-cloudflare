@@ -1,6 +1,6 @@
 import { useImagePaste } from "../../shared/useImagePaste";
 import type { PublicWebsiteSettingsRequest } from "@choir/contracts";
-import { type ChangeEvent, type RefObject } from "react";
+import { useRef, type ChangeEvent, type RefObject } from "react";
 
 import {
   fontLabel,
@@ -168,7 +168,8 @@ export function AppearanceTabContent({
   readonly onLogoFileChange: (event: ChangeEvent<HTMLInputElement>) => void;
   readonly onRemoveLogo: () => void;
 }) {
-  const imagePaste = useImagePaste(busy);
+  const logoInputRef = useRef<HTMLInputElement>(null);
+  const imagePaste = useImagePaste(busy, logoInputRef);
   return (
     <div className="form-stack">
       <div className="field">
@@ -177,7 +178,7 @@ export function AppearanceTabContent({
           <div className="image-field-preview">
             <img alt="Logo preview" className="image-field-preview__thumbnail" src={logoImageUrl} />
             <button
-              className="button button--secondary button--sm"
+              className="button button--secondary button--small"
               disabled={busy}
               onClick={onRemoveLogo}
               type="button"
@@ -189,12 +190,23 @@ export function AppearanceTabContent({
         <input
           {...imagePaste.inputProps}
           accept="image/jpeg,image/png,image/webp"
+          className="sr-only"
           disabled={busy}
           id="website-logo-image"
           onChange={onLogoFileChange}
           type="file"
         />
-        {imagePaste.button}
+        <div className="website-file-actions">
+          <button
+            className="button button--secondary button--small"
+            disabled={busy}
+            onClick={() => logoInputRef.current?.click()}
+            type="button"
+          >
+            Choose image
+          </button>
+          {imagePaste.button}
+        </div>
         <p className="field-help">JPEG, PNG, or WebP; maximum 5 MB.</p>
       </div>
 

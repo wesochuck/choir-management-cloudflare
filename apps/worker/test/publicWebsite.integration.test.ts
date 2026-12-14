@@ -1125,4 +1125,161 @@ describe("website inline image publication", () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ code: "website_image_limit_exceeded" });
   });
+
+  it("persists and publishes structured sections, section images, theme, and section-only pages", async () => {
+    const cookie = await signIn();
+    await uploadImage(cookie);
+    const saveResponse = await jsonWrite(
+      "alpha.localhost",
+      "/api/organization/website",
+      "PUT",
+      {
+        expectedDraftRevision: 0,
+        heroHeadline: "Spring Season",
+        heroSubtitle: "Join us live",
+        heroFileId: null,
+        aboutUsText: "",
+        theme: { accentColor: "#2563eb", surfaceTheme: "dark" },
+        externalNavigationLinks: [
+          { id: "ext-1", label: "Store", url: "https://store.example.test", newTab: true },
+        ],
+        socialLinks: [
+          { id: "soc-1", platform: "youtube", label: "YouTube", url: "https://youtube.com/@alpha" },
+        ],
+        homeSections: [
+          {
+            id: "hero-1",
+            type: "hero",
+            hidden: false,
+            layout: "photo_above_text",
+            headline: "Spring Season",
+            subtitle: "Join us live",
+            imageFileId: FILE_ID,
+            imageAlt: "Choir performing",
+            imageCrop: { x: 40, y: 60, zoom: 1.25 },
+            buttons: [
+              {
+                id: "btn-1",
+                label: "Get tickets",
+                style: "primary",
+                destination: { kind: "tickets" },
+              },
+            ],
+          },
+        ],
+        pages: [
+          {
+            id: "gallery-page",
+            title: "Gallery",
+            slug: "gallery",
+            body: "",
+            showInNavigation: true,
+            sections: [
+              {
+                id: "gal-1",
+                type: "photo_gallery",
+                hidden: false,
+                heading: "Stage Photos",
+                items: [{ id: "img-1", fileId: FILE_ID, alt: "On stage", caption: "2026" }],
+              },
+            ],
+          },
+        ],
+      },
+      cookie,
+    );
+    expect(saveResponse.status).toBe(200);
+    const saved = publicWebsiteSettingsResponseSchema.parse(await saveResponse.json());
+    expect(saved.homeSections).toHaveLength(1);
+    expect(saved.theme?.accentColor).toBe("#2563eb");
+    expect(saved.externalNavigationLinks).toHaveLength(1);
+    expect(saved.socialLinks).toHaveLength(1);
+
+    // Section image is protected from deletion while referenced in the draft.
+    expect(
+      (
+        await exports.default.fetch(
+          api("alpha.localhost", `/api/organization/files/${FILE_ID}`, cookie, {
+            method: "DELETE",
+          }),
+        )
+      ).status,
+    ).toBe(409);
+
+    const publishResponse = await jsonWrite(
+      "alpha.localhost",
+      "/api/organization/website/publish",
+      "POST",
+      {},
+      cookie,
+    );
+    expect(publishResponse.status).toBe(200);
+    const published = publicWebsitePublishResponseSchema.parse(await publishResponse.json());
+
+    const projResponse = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/projection"),
+    );
+    expect(projResponse.status).toBe(200);
+    const proj = publishedOrganizationProjectionSchema.parse(await projResponse.json());
+    expect(proj.payload.mediaFileIds).toContain(FILE_ID);
+    expect(proj.payload.settings.homeSections?.[0]?.type).toBe("hero");
+    expect(proj.payload.settings.theme?.accentColor).toBe("#2563eb");
+    expect(proj.payload.settings.pages?.[0]?.sections?.[0]?.type).toBe("photo_gallery");
+
+    // Published media is reachable and the section-only custom page returns HTTP 200.
+    expect(
+      (
+        await exports.default.fetch(
+          api("alpha.localhost", `/api/public/media/${String(published.version)}/${FILE_ID}`),
+        )
+      ).status,
+    ).toBe(200);
+    expect((await exports.default.fetch(api("alpha.localhost", "/gallery"))).status).toBe(200);
+  });
+
+  it("lists website-eligible performances for website editors and blocks unauthorized access", async () => {
+    const cookie = await signIn();
+    const venue = organizationVenueSchema.parse(
+      await (
+        await jsonWrite(
+          "alpha.localhost",
+          "/api/organization/venues",
+          "POST",
+          { name: "Main Hall", address: "1 Music Way" },
+          cookie,
+        )
+      ).json(),
+    );
+    const createPerf = await jsonWrite(
+      "alpha.localhost",
+      "/api/organization/events",
+      "POST",
+      {
+        title: "Autumn Gala",
+        type: "Performance",
+        startsAt: futureIsoDate({ days: 30 }),
+        rsvpDeadlineDate: futureIsoDate({ days: 20 }).slice(0, 10),
+        venueId: venue.id,
+        details: "Call notes",
+        publicDetails: "Public concert details",
+        publishOnWebsite: true,
+        isTicketingEnabled: true,
+      },
+      cookie,
+    );
+    expect(createPerf.status).toBe(201);
+    const perf = organizationEventSchema.parse(await createPerf.json());
+
+    const res = await exports.default.fetch(
+      api("alpha.localhost", "/api/organization/website/performances", cookie),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json<{ performances: { id: string; title: string }[] }>();
+    expect(body.performances.some((item) => item.id === perf.id)).toBe(true);
+
+    const unauth = await exports.default.fetch(
+      api("alpha.localhost", "/api/organization/website/performances"),
+    );
+    expect(unauth.status).toBe(401);
+  });
 });

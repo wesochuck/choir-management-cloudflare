@@ -467,73 +467,77 @@ function AuthenticatedOrganizationShell({
             linked. <a href="/admin/members">Go to Members to link your Profile</a>.
           </aside>
         ) : null}
-        <div className="signed-in-body">
-          <aside className="signed-in-sidebar" onClick={isCompact ? handleRailClick : undefined}>
-            <div className="sidebar-header">
-              {selectedWorkspace !== "organization" &&
-              selectedWorkspace !== "member" &&
-              !isCompact ? (
-                <SidebarWorkspaceHeading
-                  workspaceName={workspaceLabel(selectedWorkspace, scopedOrganizationWorkspace)}
-                />
-              ) : null}
-              {isCollapsibleWorkspace ? (
-                <div className="sidebar-toolbar" role="group" aria-label="Navigation controls">
-                  <button
-                    aria-label={isCompact ? "Expand navigation" : "Collapse navigation"}
-                    className="sidebar-toolbar__button"
-                    onClick={handleToggleNavigation}
-                    ref={sidebarCollapseRef}
-                    title={isCompact ? "Expand navigation" : "Collapse navigation"}
-                    type="button"
-                  >
-                    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
-                      <rect width="18" height="18" x="3" y="3" rx="2.5" />
-                      <path d="M9 3v18" />
-                      {isCompact ? (
-                        <path d="m5 9.5 2.5 2.5-2.5 2.5" />
-                      ) : (
-                        <path d="m7 9.5-2.5 2.5 2.5 2.5" />
-                      )}
-                    </svg>
-                    <span className="sr-only">
-                      {isCompact ? "Expand navigation" : "Collapse navigation"}
-                    </span>
-                  </button>
-                </div>
-              ) : null}
-            </div>
-            <div
-              className="sidebar-nav-scroll"
-              onScroll={handleNavScroll(selectedWorkspace)}
-              ref={sidebarScrollRef}
-            >
-              {selectedWorkspace === "organization" ? (
-                <OrganizationAdminNavigation
-                  groups={navGroups}
-                  path={`${route.pathname}${route.search}`}
-                  compact={isCompact}
-                  expanded={organizationNavigation.expanded}
-                  toggleGroup={organizationNavigation.toggleGroup}
-                  onExpandGroup={handleExpandAdminGroup}
-                  navigate={navigate}
-                  onIntent={handleAdminNavIntent}
-                  onSearch={openPaletteFromSidebar}
-                />
-              ) : (
-                <Navigation
-                  memberStyle={selectedWorkspace === "member"}
-                  groups={navGroups}
-                  navigate={handleVoidNavigate}
-                  pathname={route.pathname}
-                  compact={isCompact}
-                  expandedGroups={memberNavigation.expanded}
-                  toggleGroup={memberNavigation.toggleGroup}
-                  onExpandGroup={handleExpandMemberGroup}
-                />
-              )}
-            </div>
-          </aside>
+        <div
+          className={`signed-in-body${route.pathname === "/admin/website" ? " signed-in-body--website" : ""}`}
+        >
+          {route.pathname === "/admin/website" ? null : (
+            <aside className="signed-in-sidebar" onClick={isCompact ? handleRailClick : undefined}>
+              <div className="sidebar-header">
+                {selectedWorkspace !== "organization" &&
+                selectedWorkspace !== "member" &&
+                !isCompact ? (
+                  <SidebarWorkspaceHeading
+                    workspaceName={workspaceLabel(selectedWorkspace, scopedOrganizationWorkspace)}
+                  />
+                ) : null}
+                {isCollapsibleWorkspace ? (
+                  <div className="sidebar-toolbar" role="group" aria-label="Navigation controls">
+                    <button
+                      aria-label={isCompact ? "Expand navigation" : "Collapse navigation"}
+                      className="sidebar-toolbar__button"
+                      onClick={handleToggleNavigation}
+                      ref={sidebarCollapseRef}
+                      title={isCompact ? "Expand navigation" : "Collapse navigation"}
+                      type="button"
+                    >
+                      <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+                        <rect width="18" height="18" x="3" y="3" rx="2.5" />
+                        <path d="M9 3v18" />
+                        {isCompact ? (
+                          <path d="m5 9.5 2.5 2.5-2.5 2.5" />
+                        ) : (
+                          <path d="m7 9.5-2.5 2.5 2.5 2.5" />
+                        )}
+                      </svg>
+                      <span className="sr-only">
+                        {isCompact ? "Expand navigation" : "Collapse navigation"}
+                      </span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+              <div
+                className="sidebar-nav-scroll"
+                onScroll={handleNavScroll(selectedWorkspace)}
+                ref={sidebarScrollRef}
+              >
+                {selectedWorkspace === "organization" ? (
+                  <OrganizationAdminNavigation
+                    groups={navGroups}
+                    path={`${route.pathname}${route.search}`}
+                    compact={isCompact}
+                    expanded={organizationNavigation.expanded}
+                    toggleGroup={organizationNavigation.toggleGroup}
+                    onExpandGroup={handleExpandAdminGroup}
+                    navigate={navigate}
+                    onIntent={handleAdminNavIntent}
+                    onSearch={openPaletteFromSidebar}
+                  />
+                ) : (
+                  <Navigation
+                    memberStyle={selectedWorkspace === "member"}
+                    groups={navGroups}
+                    navigate={handleVoidNavigate}
+                    pathname={route.pathname}
+                    compact={isCompact}
+                    expandedGroups={memberNavigation.expanded}
+                    toggleGroup={memberNavigation.toggleGroup}
+                    onExpandGroup={handleExpandMemberGroup}
+                  />
+                )}
+              </div>
+            </aside>
+          )}
           <main
             className={[
               "signed-in-main",
@@ -554,6 +558,7 @@ function AuthenticatedOrganizationShell({
             route.pathname === "/admin/seating" ||
             route.pathname === "/admin/venues" ||
             route.pathname === "/admin/roster" ||
+            route.pathname === "/admin/website" ||
             route.pathname === "/account/notifications" ||
             route.pathname === "/admin/auditions" ||
             route.pathname === "/admin/communications" ? null : (

@@ -287,8 +287,10 @@ function isBoxOfficeRoute(context: OrganizationAuthStatusResponse, pathname: str
 
 function WebsiteEditorWorkspacePage({
   access,
+  navigate,
 }: {
   readonly access: Extract<AccessState, { readonly status: "ready" }>;
+  readonly navigate: (href: string) => void;
 }) {
   if (!readyAccessFlags(access).enabled) {
     return <OrganizationMfaPrompt message="Verify Organization MFA to edit the public website." />;
@@ -296,7 +298,19 @@ function WebsiteEditorWorkspacePage({
   if (!routeHasModule({ module: "public_website" }, access.modules)) {
     return <AccessDeniedPage workspace="Public website" />;
   }
-  return <PublicWebsiteManager canManageTracking={false} enabled />;
+  return (
+    <PublicWebsiteManager
+      canManageTracking={false}
+      enabled
+      onBackToDashboard={
+        access.context.websiteOnly
+          ? undefined
+          : () => {
+              navigate("/dashboard");
+            }
+      }
+    />
+  );
 }
 
 function isScopedOnlyAccount(context: OrganizationAuthStatusResponse): boolean {
@@ -340,7 +354,7 @@ function renderDelegatedMemberOrganizationPage(
   route: RouteState,
 ) {
   if (isWebsiteEditorRoute(access.context, route.pathname)) {
-    return <WebsiteEditorWorkspacePage access={access} />;
+    return <WebsiteEditorWorkspacePage access={access} navigate={navigate} />;
   }
   if (isBoxOfficeRoute(access.context, route.pathname)) {
     return <BoxOfficeWorkspacePage access={access} navigate={navigate} route={route} />;

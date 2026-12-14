@@ -1,8 +1,19 @@
 import {
   publicWebsiteSettingsRequestSchema,
   type PublicWebsiteSettingsRequest,
+  type PublicWebsiteSocialLink,
 } from "@choir/contracts";
 import { PublicCopy } from "./PublicCopy";
+
+const socialPlatformLabels: Readonly<Record<PublicWebsiteSocialLink["platform"], string>> = {
+  facebook: "Facebook",
+  instagram: "Instagram",
+  youtube: "YouTube",
+  x: "X",
+  tiktok: "TikTok",
+  linkedin: "LinkedIn",
+  website: "Website",
+};
 
 export function PublicWebsiteFooter({
   settings,
@@ -13,6 +24,7 @@ export function PublicWebsiteFooter({
   readonly organizationName: string;
   readonly year: string | number;
 }) {
+  const socialLinks = settings.socialLinks ?? [];
   return (
     <footer className="public-site-footer">
       <div className="public-site-footer__content">
@@ -72,6 +84,11 @@ export function PublicWebsiteFooter({
           © {year} {organizationName}
         </p>
         <div className="public-site-footer__links">
+          {socialLinks.map((link) => (
+            <a href={link.url} key={link.id} rel="noopener noreferrer" target="_blank">
+              {link.label.trim() || socialPlatformLabels[link.platform]}
+            </a>
+          ))}
           <a href="/privacy">Privacy</a>
           <a href="/terms">Terms</a>
           {settings.contactEmail ? (

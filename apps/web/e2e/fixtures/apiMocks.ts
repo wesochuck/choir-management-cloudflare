@@ -871,6 +871,10 @@ export async function installOrganizationApi(
     await fulfillJson(route, { documents: [], requestId });
   });
 
+  await page.route("**/api/organization/website/performances", async (route) => {
+    await fulfillJson(route, { performances: [], timezone: "America/New_York", requestId });
+  });
+
   let notifications: OrganizationNotification[] = [];
 
   await page.route("**/api/notifications**", async (route) => {

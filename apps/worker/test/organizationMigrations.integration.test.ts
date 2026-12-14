@@ -862,6 +862,63 @@ const populatedUpgrades = [
       );
     },
   },
+  {
+    version: 169,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      sql.exec(
+        `UPDATE public_website_settings
+         SET hero_headline = 'Legacy Chorus', about_us_text = 'Our existing story',
+             hero_position_x = 35, hero_position_y = 65
+         WHERE singleton = 1`,
+      );
+      const readLegacy = () =>
+        sql
+          .exec(
+            `SELECT hero_headline AS heroHeadline, about_us_text AS aboutUsText,
+                    hero_position_x AS heroPositionX, hero_position_y AS heroPositionY
+             FROM public_website_settings WHERE singleton = 1`,
+          )
+          .one();
+      const before = readLegacy();
+      upgrade();
+      expect(readLegacy()).toEqual(before);
+      expect(
+        sql
+          .exec(
+            `SELECT home_sections_json AS homeSectionsJson, theme_json AS themeJson,
+                    extra_links_json AS extraLinksJson, hero_position_zoom AS heroPositionZoom
+             FROM public_website_settings WHERE singleton = 1`,
+          )
+          .one(),
+      ).toEqual({
+        homeSectionsJson: null,
+        themeJson: null,
+        extraLinksJson: null,
+        heroPositionZoom: null,
+      });
+
+      sql.exec(
+        `UPDATE public_website_settings
+         SET home_sections_json = '[]', theme_json = '{"accentColor":"#2563eb"}',
+             extra_links_json = '{"socialLinks":[]}', hero_position_zoom = 1.5
+         WHERE singleton = 1`,
+      );
+      expect(
+        sql
+          .exec(
+            `SELECT home_sections_json AS homeSectionsJson, theme_json AS themeJson,
+                    extra_links_json AS extraLinksJson, hero_position_zoom AS heroPositionZoom
+             FROM public_website_settings WHERE singleton = 1`,
+          )
+          .one(),
+      ).toEqual({
+        homeSectionsJson: "[]",
+        themeJson: '{"accentColor":"#2563eb"}',
+        extraLinksJson: '{"socialLinks":[]}',
+        heroPositionZoom: 1.5,
+      });
+    },
+  },
 ];
 
 afterEach(async () => {

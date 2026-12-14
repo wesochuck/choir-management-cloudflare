@@ -1,6 +1,7 @@
 import { publicWebsiteSettingsRequestSchema, type ProblemDetails } from "@choir/contracts";
 import {
   publishOrganizationPublicWebsite,
+  readOrganizationPublicWebsitePerformances,
   readOrganizationPublicWebsiteSettings,
   updateOrganizationPublicWebsiteSettings,
 } from "../organization/organizationPublicWebsite";
@@ -30,6 +31,29 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         error,
         context.get("requestId"),
         "The public website settings are temporarily unavailable.",
+      );
+      return context.json(result.problem, result.status);
+    }
+  });
+
+  router.get("/api/organization/website/performances", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, false, "website");
+    if (!authorization.ok)
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    try {
+      const result = await readOrganizationPublicWebsitePerformances(
+        context.env,
+        authorization.organizationId,
+      );
+      return context.json({ ...result, requestId: context.get("requestId") });
+    } catch (error: unknown) {
+      const result = publicWebsiteProblem(
+        error,
+        context.get("requestId"),
+        "The public performances are temporarily unavailable.",
       );
       return context.json(result.problem, result.status);
     }

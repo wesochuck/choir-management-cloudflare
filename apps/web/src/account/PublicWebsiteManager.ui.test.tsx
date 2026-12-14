@@ -1,5 +1,5 @@
 import type { PublicWebsiteSettings } from "@choir/contracts";
-import { render, screen, within, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,6 +11,7 @@ vi.mock("../api", async (importOriginal) => {
   const actual = await importOriginal<typeof api>();
   return {
     ...actual,
+    getOrganizationPublicWebsitePerformances: vi.fn(),
     getOrganizationPublicWebsiteSettings: vi.fn(),
     getPublishedOrganizationProjection: vi.fn(),
     publishOrganizationPublicWebsite: vi.fn(),
@@ -24,10 +25,13 @@ vi.mock("../api", async (importOriginal) => {
   };
 });
 
+const samplePerformanceId = "55555555-5555-4555-8555-555555555555";
+
 const defaultSettings: PublicWebsiteSettings = {
   aboutUsText: "We are an all-volunteer community choir.",
   bodyFont: "system",
   contactEmail: "contact@example.test",
+  draftRevision: 1,
   enabledNavigation: ["tickets"],
   headerFont: "system",
   heroFileId: null,
@@ -42,531 +46,300 @@ const defaultSettings: PublicWebsiteSettings = {
   updatedAt: "2026-10-14T12:00:00.000Z",
 };
 
-describe("PublicWebsiteManager website publication readiness (#199, #255)", () => {
+describe("PublicWebsiteManager visual WYSIWYG editor", () => {
   beforeEach(() => {
     vi.mocked(api.getOrganizationPublicWebsiteSettings).mockReset();
+    vi.mocked(api.getOrganizationPublicWebsitePerformances).mockReset();
     vi.mocked(api.getPublishedOrganizationProjection).mockReset();
     vi.mocked(api.publishOrganizationPublicWebsite).mockReset();
     vi.mocked(api.updateOrganizationPublicWebsiteSettings).mockReset();
     vi.mocked(api.listOrganizationPublicDocuments).mockReset();
     vi.mocked(api.listOrganizationPublicDocuments).mockResolvedValue([]);
-    vi.mocked(api.createOrganizationPublicDocument).mockReset();
-    vi.mocked(api.updateOrganizationPublicDocument).mockReset();
-    vi.mocked(api.deleteOrganizationPublicDocument).mockReset();
-    vi.mocked(api.uploadPrivateOrganizationFile).mockReset();
-    vi.mocked(api.deletePrivateOrganizationFile).mockReset();
+    vi.mocked(api.getOrganizationPublicWebsitePerformances).mockResolvedValue({
+      performances: [
+        {
+          id: samplePerformanceId,
+          title: "Spring Gala Concert",
+          startsAt: new Date(Date.now() + 86_400_000 * 30).toISOString(),
+          location: "Symphony Hall",
+          venueName: "Symphony Hall",
+          venueAddress: "100 Main St",
+          publicDetails: "An evening of choral favorites.",
+          graphicFileId: null,
+          isTicketingEnabled: true,
+          advancePriceCents: 2000,
+          dayOfPriceCents: 2500,
+          doorsOpenTime: "18:30",
+          ticketCapacity: 300,
+          ticketSlug: "spring-gala",
+        },
+      ],
+      timezone: "America/New_York",
+    });
   });
 
-  it("hides and restores the preview without changing drafts, page, or device", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue({
-      ...defaultSettings,
-      historyText: "Our history",
-    });
+  it("renders the full-screen visual workspace without altering an untouched existing website", async () => {
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
     render(
       <SaveCoordinatorProvider>
-        <PublicWebsiteManager enabled />
+        <PublicWebsiteManager enabled onBackToDashboard={vi.fn()} />
         <SaveBar />
       </SaveCoordinatorProvider>,
     );
-    await screen.findByLabelText("Publication state");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Page" }), "legacy-history");
-    const body = screen.getByLabelText("Content (Markdown)");
-    await user.type(body, " and more");
-    if (!(body instanceof HTMLTextAreaElement)) throw new Error("Expected a textarea");
-    const value = body.value;
-    await user.click(
-      within(screen.getByRole("group", { name: "Preview device" })).getByRole("button", {
-        name: "Mobile",
-      }),
-    );
-    await user.click(screen.getByRole("button", { name: "Hide preview" }));
-    expect(screen.queryByRole("group", { name: "Preview device" })).toBeNull();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Show preview" })).toHaveFocus());
-    expect(body).toHaveValue(value);
-    await user.click(screen.getByRole("button", { name: "Show preview" }));
-    expect(
-      within(screen.getByRole("group", { name: "Preview device" })).getByRole("button", {
-        name: "Mobile",
-      }),
-    ).toHaveAttribute("aria-pressed", "true");
-    expect(body).toHaveValue(value);
-    expect(screen.getByRole("combobox", { name: "Page" })).toHaveValue("legacy-history");
+
+    expect(await screen.findByTestId("website-visual-editor")).toBeInTheDocument();
+    expect(screen.getByText("Website editor")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back to dashboard" })).toBeInTheDocument();
+    expect(screen.getByText("Welcome to Our Choir")).toBeInTheDocument();
+    expect(screen.getByText("We are an all-volunteer community choir.")).toBeInTheDocument();
+    expect(screen.getByText("Spring Gala Concert")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
     expect(api.updateOrganizationPublicWebsiteSettings).not.toHaveBeenCalled();
   });
-  it("shows compact unpublished state without a readiness checklist", async () => {
-    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
-    render(
-      <SaveCoordinatorProvider>
-        <PublicWebsiteManager enabled />
-        <SaveBar />
-      </SaveCoordinatorProvider>,
-    );
-    expect(await screen.findByLabelText("Publication state")).toHaveTextContent("Not published");
-    expect(screen.getByLabelText("Content (Markdown)")).toHaveValue(defaultSettings.aboutUsText);
-    expect(screen.queryByRole("heading", { name: "About Us" })).toBeNull();
 
-    expect(screen.queryByRole("region", { name: "Website publication readiness" })).toBeNull();
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
-      "Pages",
-      "Appearance",
-      "Labels & navigation",
-      "Tracking",
-      "Footer",
-      "Documents",
-    ]);
-  });
-
-  it("saves Google Ads tracking and retains it across editor tabs", async () => {
+  it("adds a custom page via dialog, adds a section, supports undo/redo, and toggles preview mode", async () => {
     const user = userEvent.setup();
     vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
-    vi.mocked(api.updateOrganizationPublicWebsiteSettings).mockResolvedValue({
-      ...defaultSettings,
-      googleAdsTagId: "AW-123456789",
-      googleAdsConversionLabel: "Ticket_purchase-1",
-      draftRevision: 1,
-    });
+    vi.mocked(api.updateOrganizationPublicWebsiteSettings).mockImplementation((req) =>
+      Promise.resolve({
+        ...defaultSettings,
+        ...req,
+        draftRevision: (req.expectedDraftRevision ?? 0) + 1,
+      }),
+    );
+
     render(
       <SaveCoordinatorProvider>
         <PublicWebsiteManager enabled />
-        <SaveBar />
       </SaveCoordinatorProvider>,
     );
-    await screen.findByLabelText("Publication state");
-    await user.click(screen.getByRole("tab", { name: "Tracking" }));
-    await user.type(screen.getByLabelText("Google Ads tag ID"), "AW-123456789");
-    await user.type(
-      screen.getByLabelText("Ticket purchase conversion label (optional)"),
-      "Ticket_purchase-1",
+
+    await screen.findByTestId("website-visual-editor");
+
+    // Add a new page through the Add page modal
+    await user.click(screen.getByRole("button", { name: "Add page" }));
+    const dialog = screen.getByRole("dialog", { name: "Add a page" });
+    await user.type(within(dialog).getByLabelText("Page name"), "Meet Our Director");
+    expect(within(dialog).getByLabelText("Page URL")).toHaveValue("meet-our-director");
+    await user.click(within(dialog).getByRole("button", { name: "Add page" }));
+
+    const sidebarNav = screen.getByRole("navigation", { name: "Website pages" });
+    expect(
+      within(sidebarNav).getByRole("button", { name: "Meet Our Director" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled();
+
+    // Add an Announcement section from the visual gallery
+    const addSectionButtons = screen.getAllByRole("button", { name: "Add section" });
+    const firstAdd = addSectionButtons[0];
+    if (!firstAdd) throw new Error("Expected an Add section button");
+    await user.click(firstAdd);
+    const gallery = screen.getByRole("dialog", { name: "Add a section" });
+    await user.click(within(gallery).getByRole("button", { name: /Announcement/i }));
+    expect(screen.getByRole("toolbar", { name: "Announcement controls" })).toBeInTheDocument();
+
+    // Undo removes the Announcement section; Redo restores it
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("toolbar", { name: "Announcement controls" }),
+      ).not.toBeInTheDocument(),
     );
-    await user.click(screen.getByRole("tab", { name: "Appearance" }));
-    await user.click(screen.getByRole("tab", { name: "Tracking" }));
-    expect(screen.getByLabelText("Google Ads tag ID")).toHaveValue("AW-123456789");
-    await user.click(screen.getByRole("button", { name: "Save draft" }));
-    await waitFor(() => {
-      expect(api.updateOrganizationPublicWebsiteSettings).toHaveBeenCalledWith(
-        expect.objectContaining({
-          googleAdsTagId: "AW-123456789",
-          googleAdsConversionLabel: "Ticket_purchase-1",
-        }),
-      );
-    });
-    expect(document.querySelector('script[src*="googletagmanager.com"]')).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Redo" }));
+    expect(screen.getByRole("toolbar", { name: "Announcement controls" })).toBeInTheDocument();
+
+    // Preview mode hides the Pages sidebar and shows Back to editing
+    await user.click(screen.getByRole("button", { name: "Preview" }));
+    expect(screen.queryByRole("complementary", { name: "Website pages and settings" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Back to editing" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Mobile preview" }));
+    expect(screen.getByRole("button", { name: "Mobile preview" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await user.click(screen.getByRole("button", { name: "Back to editing" }));
+    expect(
+      screen.getByRole("complementary", { name: "Website pages and settings" }),
+    ).toBeInTheDocument();
   });
 
-  it("edits the public menu option under Labels & navigation and preserves it across tabs and saving", async () => {
+  it("changes cover layout via visual selector and configures a featured performance", async () => {
     const user = userEvent.setup();
     vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
-    vi.mocked(api.updateOrganizationPublicWebsiteSettings).mockResolvedValueOnce({
-      ...defaultSettings,
-      showBrandingHeaderFooter: true,
-      draftRevision: 1,
-    });
+
     render(
       <SaveCoordinatorProvider>
         <PublicWebsiteManager enabled />
-        <SaveBar />
       </SaveCoordinatorProvider>,
     );
-    await screen.findByLabelText("Publication state");
-    await user.click(screen.getByRole("tab", { name: "Appearance" }));
-    const label = "Show website navigation on ticket, donation, and audition pages";
-    expect(screen.queryByRole("checkbox", { name: label })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: "Labels & navigation" }));
-    const checkbox = screen.getByRole("checkbox", { name: label });
-    expect(checkbox).not.toBeChecked();
-    await user.click(checkbox);
-    await user.click(screen.getByRole("tab", { name: "Appearance" }));
-    await user.click(screen.getByRole("tab", { name: "Labels & navigation" }));
-    expect(screen.getByRole("checkbox", { name: label })).toBeChecked();
-    await user.click(screen.getByRole("button", { name: "Save draft" }));
-    await waitFor(() => {
-      expect(api.updateOrganizationPublicWebsiteSettings).toHaveBeenCalledWith(
-        expect.objectContaining({ showBrandingHeaderFooter: true }),
-      );
-    });
-    expect(screen.getByRole("checkbox", { name: label })).toBeChecked();
+    await screen.findByTestId("website-visual-editor");
+
+    // Open hero layout selector
+    await user.click(screen.getByRole("button", { name: "Change layout" }));
+    const heroDialog = screen.getByRole("dialog", { name: /Main heading & cover photo options/i });
+    await user.click(within(heroDialog).getByRole("radio", { name: "Photo beside text" }));
+    await user.click(within(heroDialog).getByRole("button", { name: "Done" }));
+
+    // Add Featured performance section and verify performances are automatically available
+    const addBtns = screen.getAllByRole("button", { name: "Add section" });
+    const lastAdd = addBtns.at(-1);
+    if (!lastAdd) throw new Error("Expected an Add section button");
+    await user.click(lastAdd);
+    const gallery = screen.getByRole("dialog", { name: "Add a section" });
+    await user.click(within(gallery).getByRole("button", { name: /Featured performance/i }));
+
+    const featDialog = screen.getByRole("dialog", { name: /Featured performance options/i });
+    await user.click(within(featDialog).getByLabelText("Choose a specific performance"));
+    const select = within(featDialog).getByLabelText("Choose a performance");
+    expect(select).toHaveTextContent("Spring Gala Concert");
+    await user.click(within(featDialog).getByRole("button", { name: "Done" }));
   });
 
-  it("does not claim a saved published version is verified live", async () => {
-    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue({
-      ...defaultSettings,
-      publicationVersion: 3,
-    });
+  it("opens Website settings and restricts Analytics when canManageTracking is false", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
+
     render(
       <SaveCoordinatorProvider>
-        <PublicWebsiteManager enabled />
-        <SaveBar />
+        <PublicWebsiteManager canManageTracking={false} enabled />
       </SaveCoordinatorProvider>,
     );
-    expect(await screen.findByLabelText("Publication state")).toHaveTextContent(
-      "Publication verification pending",
-    );
+    await screen.findByTestId("website-visual-editor");
+
+    await user.click(screen.getByRole("button", { name: "Website settings" }));
+    const dialog = screen.getByRole("dialog", { name: "Website settings" });
+    expect(within(dialog).getByRole("tab", { name: "Appearance" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("tab", { name: "Navigation" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("tab", { name: "Footer" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("tab", { name: "Files & documents" })).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("tab", { name: "Advanced" }));
+    expect(within(dialog).queryByLabelText("Google Ads tag ID")).toBeNull();
   });
 
-  it("publishes and confirms live version after successful projection verification", async () => {
+  it("publishes through confirmation dialog and verifies live publication", async () => {
     const user = userEvent.setup();
     vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
     vi.mocked(api.publishOrganizationPublicWebsite).mockResolvedValue({
-      publishedAt: "2026-10-15T00:00:00.000Z",
-      version: 1,
+      version: 2,
+      publishedAt: "2026-12-14T15:00:00.000Z",
     });
     vi.mocked(api.getPublishedOrganizationProjection).mockResolvedValue({
-      generatedAt: "2026-10-15T00:00:00.000Z",
-      organizationId: "organization-alpha",
+      generatedAt: "2026-12-14T15:00:00.000Z",
+      organizationId: "org-1",
+      version: 2,
       payload: {
         mediaFileIds: [],
         organizationName: "Test Chorus",
         performances: [],
         settings: {
-          aboutUsText: "We are an all-volunteer community choir.",
-          bodyFont: "system",
-          contactEmail: "contact@example.test",
-          enabledNavigation: ["tickets"],
-          headerFont: "system",
-          heroFileId: null,
-          heroHeadline: "Welcome to Our Choir",
-          heroSubtitle: "Voices in harmony",
-          historyText: "",
-          logoFileId: null,
-          showBrandingHeaderFooter: false,
+          ...defaultSettings,
         },
         ticketBundles: [],
-        timezone: "UTC",
+        timezone: "America/New_York",
       },
-      version: 1,
     });
 
     render(
       <SaveCoordinatorProvider>
         <PublicWebsiteManager enabled />
-        <SaveBar />
       </SaveCoordinatorProvider>,
     );
+    await screen.findByTestId("website-visual-editor");
 
-    await screen.findByLabelText("Publication state");
-    const publishButton = screen.getByRole("button", { name: "Publish saved draft" });
-    await user.click(publishButton);
-
-    expect(api.publishOrganizationPublicWebsite).toHaveBeenCalledTimes(1);
-    expect(api.getPublishedOrganizationProjection).toHaveBeenCalledWith(undefined, {
-      bypassCache: true,
+    await user.click(screen.getByRole("button", { name: "Publish changes" }));
+    const confirmDialog = screen.getByRole("dialog", {
+      name: "Publish changes to your website?",
     });
-
-    const successMessage = await screen.findByText(/Version \d+ is live\./);
-    expect(successMessage).toHaveTextContent("Version 1 is live.");
-
-    const readiness = screen.getByLabelText("Publication state");
-    expect(readiness).toHaveTextContent("Live · Published");
-  });
-
-  it("shows warning and allows retrying verification when initial projection verification fails", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
-    vi.mocked(api.publishOrganizationPublicWebsite).mockResolvedValue({
-      publishedAt: "2026-10-15T00:00:00.000Z",
-      version: 2,
-    });
-    // First verification attempt fails
-    vi.mocked(api.getPublishedOrganizationProjection).mockRejectedValueOnce(
-      new Error("Network glitch"),
-    );
-
-    render(
-      <SaveCoordinatorProvider>
-        <PublicWebsiteManager enabled />
-        <SaveBar />
-      </SaveCoordinatorProvider>,
-    );
-
-    await screen.findByLabelText("Publication state");
-    const publishButton = screen.getByRole("button", { name: "Publish saved draft" });
-    await user.click(publishButton);
-
-    // Shows verification warning
-    const warning = await screen.findByRole("alert");
-    expect(warning).toHaveTextContent("public verification could not be confirmed");
-    expect(screen.getByRole("button", { name: "Retry verification" })).toBeInTheDocument();
-
-    // Now resolve verification on retry
-    vi.mocked(api.getPublishedOrganizationProjection).mockResolvedValueOnce({
-      generatedAt: "2026-10-15T00:00:00.000Z",
-      organizationId: "organization-alpha",
-      payload: {
-        mediaFileIds: [],
-        organizationName: "Test Chorus",
-        performances: [],
-        settings: {
-          aboutUsText: "We are an all-volunteer community choir.",
-          bodyFont: "system",
-          contactEmail: "contact@example.test",
-          enabledNavigation: ["tickets"],
-          headerFont: "system",
-          heroFileId: null,
-          heroHeadline: "Welcome to Our Choir",
-          heroSubtitle: "Voices in harmony",
-          historyText: "",
-          logoFileId: null,
-          showBrandingHeaderFooter: false,
-        },
-        ticketBundles: [],
-        timezone: "UTC",
-      },
-      version: 2,
-    });
-
-    const retryButton = screen.getByRole("button", { name: "Retry verification" });
-    await user.click(retryButton);
-
-    // Should NOT have called publishOrganizationPublicWebsite again
-    expect(api.publishOrganizationPublicWebsite).toHaveBeenCalledTimes(1);
-    expect(api.getPublishedOrganizationProjection).toHaveBeenCalledTimes(2);
-
-    const successMessage = await screen.findByText(/Version \d+ is live\./);
-    expect(successMessage).toHaveTextContent("Version 2 is live.");
-  });
-
-  it("preserves in-progress edits when switching between editor tabs (#259)", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
-
-    render(
-      <SaveCoordinatorProvider>
-        <PublicWebsiteManager enabled />
-        <SaveBar />
-      </SaveCoordinatorProvider>,
-    );
-
-    await screen.findByLabelText("Publication state");
-
-    // In Home tab, edit hero headline
-    const headlineInput = screen.getByLabelText("Hero headline");
-    await user.clear(headlineInput);
-    await user.type(headlineInput, "New Unsaved Headline");
-
-    await user.click(screen.getByRole("button", { name: "Add page" }));
-    await user.type(screen.getByLabelText("Page title"), "Our History");
-
-    // Edit history text
-    const historyTextarea = screen.getByLabelText("Content (Markdown)");
-    await user.type(historyTextarea, "Founded in 2026.");
-
-    // Switch back to Home tab
-    await user.selectOptions(screen.getByRole("combobox", { name: "Page" }), "home");
-
-    expect(screen.getByLabelText("Hero headline")).toHaveValue("New Unsaved Headline");
-
-    // Switch back to History tab
-    await user.selectOptions(
-      screen.getByRole("combobox", { name: "Page" }),
-      screen.getByRole("option", { name: "Our History" }),
-    );
-    expect(screen.getByLabelText("Content (Markdown)")).toHaveValue("Founded in 2026.");
-  });
-
-  it("updates the preview immediately as administrator edits fields (#259)", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
-
-    render(
-      <SaveCoordinatorProvider>
-        <PublicWebsiteManager enabled />
-        <SaveBar />
-      </SaveCoordinatorProvider>,
-    );
-
-    const preview = await screen.findByRole("region", {
-      name: "Public website draft preview",
-    });
-    expect(preview).toHaveTextContent("Welcome to Our Choir");
-
-    const headlineInput = screen.getByLabelText("Hero headline");
-    await user.clear(headlineInput);
-    await user.type(headlineInput, "Voices of the Community");
-
-    // Preview reflects immediately
-    expect(preview).toHaveTextContent("Voices of the Community");
-    expect(preview).toHaveTextContent("Draft — not public");
-  });
-
-  it("disables publish button when draft is dirty and requires saving first (#259)", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
-
-    render(
-      <SaveCoordinatorProvider>
-        <PublicWebsiteManager enabled />
-        <SaveBar />
-      </SaveCoordinatorProvider>,
-    );
-
-    await screen.findByLabelText("Publication state");
-    const publishButton = screen.getByRole("button", { name: "Publish saved draft" });
-    expect(publishButton).not.toBeDisabled();
-
-    // Type an edit
-    const headlineInput = screen.getByLabelText("Hero headline");
-    await user.type(headlineInput, " (Edited)");
-
-    // Publish button is disabled with explanatory title and text
-    expect(publishButton).toBeDisabled();
-    expect(screen.getByText("Save your draft before publishing.")).toBeInTheDocument();
-  });
-
-  it("follows editor tabs without duplicate preview page controls and retains viewport toggles", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue({
-      ...defaultSettings,
-      historyText: "Our history started long ago.",
-    });
-
-    render(
-      <SaveCoordinatorProvider>
-        <PublicWebsiteManager enabled />
-        <SaveBar />
-      </SaveCoordinatorProvider>,
-    );
-
-    const preview = await screen.findByRole("region", {
-      name: "Public website draft preview",
-    });
-
-    expect(screen.queryByRole("group", { name: "Preview page" })).not.toBeInTheDocument();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Page" }), "legacy-history");
-    expect(preview).toHaveTextContent("Our history started long ago.");
-
-    await user.click(screen.getByRole("tab", { name: "Appearance" }));
-    expect(preview).toHaveTextContent("Our history started long ago.");
-    await user.click(screen.getByRole("tab", { name: "Pages" }));
-    await user.selectOptions(screen.getByRole("combobox", { name: "Page" }), "home");
-    expect(within(preview).queryByRole("heading", { name: "Our History" })).not.toBeInTheDocument();
-
-    // Toggle viewport to Mobile
-    const mobileBtn = screen.getByRole("button", { name: "Mobile" });
-    await user.click(mobileBtn);
-    expect(mobileBtn).toHaveAttribute("aria-pressed", "true");
-
-    // Verify editorial advice like "Make it welcoming" is NOT present anywhere
-    expect(screen.queryByText(/Make it welcoming/i)).toBeNull();
-    expect(screen.queryByText(/Make it yours/i)).toBeNull();
-    expect(screen.queryByText(/A sentence or two works best/i)).toBeNull();
-  });
-
-  it("switches to Documents tab and renders uploaded documents list", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
-    vi.mocked(api.listOrganizationPublicDocuments).mockResolvedValue([
-      {
-        contentType: "application/pdf",
-        createdAt: "2026-01-01T00:00:00Z",
-        downloadPath: "/api/public/documents/donation-form.pdf",
-        fileId: "file-123",
-        fileName: "donation-form.pdf",
-        id: "doc-123",
-        sizeBytes: 1024 * 50,
-        slug: "donation-form",
-        sortOrder: 0,
-        title: "Mail-In Donation Form",
-        updatedAt: "2026-01-01T00:00:00Z",
-      },
-    ]);
-
-    render(
-      <SaveCoordinatorProvider>
-        <PublicWebsiteManager enabled />
-        <SaveBar />
-      </SaveCoordinatorProvider>,
-    );
-
-    await screen.findByLabelText("Publication state");
     expect(
-      screen.getByRole("region", { name: "Public website draft preview" }),
+      within(confirmDialog).getByRole("button", { name: "Preview first" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Publish saved draft" })).toBeInTheDocument();
+    await user.click(within(confirmDialog).getByRole("button", { name: "Publish changes" }));
 
-    // Click the Documents tab
-    const documentsTab = screen.getByRole("tab", { name: "Documents" });
-    await user.click(documentsTab);
-
-    // Verify preview and draft actions are hidden on Documents tab
-    expect(screen.queryByRole("region", { name: "Public website draft preview" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Save draft" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Publish saved draft" })).toBeNull();
-
-    // Verify document table is rendered (DataTable renders both table rows and responsive mobile cards)
-    const titles = await screen.findAllByText("Mail-In Donation Form");
-    expect(titles.length).toBeGreaterThanOrEqual(1);
-
-    expect(screen.getAllByText("PDF").length).toBeGreaterThanOrEqual(1);
-    expect(
-      screen.getAllByText("/api/public/documents/donation-form.pdf").length,
-    ).toBeGreaterThanOrEqual(1);
-    expect(
-      screen.getAllByRole("button", { name: "Copy link for Mail-In Donation Form" }).length,
-    ).toBeGreaterThanOrEqual(1);
-    expect(
-      screen.getAllByRole("link", { name: "Preview Mail-In Donation Form" })[0],
-    ).toHaveAttribute("href", "/api/public/documents/donation-form.pdf");
-
-    // Switching back to Home restores preview and draft actions
-    await user.click(screen.getByRole("tab", { name: "Pages" }));
-    await user.selectOptions(screen.getByRole("combobox", { name: "Page" }), "home");
-    expect(
-      screen.getByRole("region", { name: "Public website draft preview" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Publish saved draft" })).toBeInTheDocument();
-  });
-  it("keeps a manually chosen new URL across section switches and later title edits", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
-    render(
-      <SaveCoordinatorProvider>
-        <PublicWebsiteManager enabled />
-        <SaveBar />
-      </SaveCoordinatorProvider>,
-    );
-    await screen.findByLabelText("Publication state");
-    await user.click(screen.getByRole("button", { name: "Add page" }));
     await waitFor(() => {
-      expect(screen.getByLabelText("Page title")).toHaveFocus();
+      expect(api.publishOrganizationPublicWebsite).toHaveBeenCalledTimes(1);
     });
-    await user.type(screen.getByLabelText("Page title"), "Our story");
-    expect(screen.getByLabelText("Page URL")).toHaveValue("our-story");
-    await user.clear(screen.getByLabelText("Page URL"));
-    await user.type(screen.getByLabelText("Page URL"), "story");
-    await user.click(screen.getByRole("tab", { name: "Appearance" }));
-    await user.click(screen.getByRole("tab", { name: "Pages" }));
-    await user.type(screen.getByLabelText("Page title"), " together");
-    expect(screen.getByLabelText("Page URL")).toHaveValue("story");
+    await waitFor(() => expect(screen.getByText("Published")).toBeInTheDocument());
   });
 
-  it("keeps local page edits and the SaveBar after a typed draft conflict", async () => {
+  it("gives full section controls over a custom page header so it can be styled or deleted", async () => {
     const user = userEvent.setup();
-    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue({
-      ...defaultSettings,
-      draftRevision: 4,
-      pages: [
-        { id: "story", slug: "story", title: "Story", body: "Original", showInNavigation: true },
-      ],
-    });
-    vi.mocked(api.updateOrganizationPublicWebsiteSettings).mockRejectedValue(
-      new api.AuthApiError("This draft changed in another tab.", 409, "website_draft_conflict"),
-    );
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
+
     render(
       <SaveCoordinatorProvider>
         <PublicWebsiteManager enabled />
-        <SaveBar />
       </SaveCoordinatorProvider>,
     );
-    await screen.findByLabelText("Publication state");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Page" }), "story");
-    await user.type(screen.getByLabelText("Content (Markdown)"), " plus my changes");
-    await user.click(screen.getByRole("button", { name: "Save draft" }));
-    expect(await screen.findByText("This draft changed in another tab.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Content (Markdown)")).toHaveValue("Original plus my changes");
-    expect(screen.getByRole("region", { name: "Unsaved changes" })).toBeInTheDocument();
-    expect(api.updateOrganizationPublicWebsiteSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ expectedDraftRevision: 4 }),
+    await screen.findByTestId("website-visual-editor");
+
+    await user.click(screen.getByRole("button", { name: "Add page" }));
+    const addDialog = screen.getByRole("dialog", { name: "Add a page" });
+    await user.type(within(addDialog).getByLabelText("Page name"), "Our Story");
+    await user.click(within(addDialog).getByRole("button", { name: "Add page" }));
+
+    // The page heading is a regular Main heading & cover photo section with full controls
+    const headerToolbar = screen.getByRole("toolbar", {
+      name: "Main heading & cover photo controls",
+    });
+    expect(within(headerToolbar).getByRole("button", { name: "Change layout" })).toBeVisible();
+    await user.click(
+      within(headerToolbar).getByRole("button", { name: "Delete Main heading & cover photo" }),
     );
+    const deleteDialog = screen.getByRole("dialog", { name: "Delete this section?" });
+    await user.click(within(deleteDialog).getByRole("button", { name: "Delete section" }));
+
+    // Deleting the hero section removes the visible page banner completely (no forced header remains)
+    expect(
+      screen.queryByRole("toolbar", { name: "Main heading & cover photo controls" }),
+    ).toBeNull();
+    expect(screen.queryByLabelText("Add main heading…")).toBeNull();
+  });
+
+  it("opens Appearance, Navigation, and Footer settings directly from header and footer controls", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
+
+    render(
+      <SaveCoordinatorProvider>
+        <PublicWebsiteManager enabled />
+      </SaveCoordinatorProvider>,
+    );
+    await screen.findByTestId("website-visual-editor");
+
+    // Clicking the site header brand opens Appearance settings with logo and header-name guidance
+    await user.click(
+      screen.getByRole("button", { name: "Test Chorus — edit logo and header branding" }),
+    );
+    let dialog = screen.getByRole("dialog", { name: "Website settings" });
+    expect(within(dialog).getByText("Header name: Test Chorus")).toBeVisible();
+    expect(within(dialog).getByRole("tab", { name: "Appearance" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+
+    // Clicking Edit menu opens Navigation tab directly
+    await user.click(screen.getByRole("button", { name: "Edit menu" }));
+    dialog = screen.getByRole("dialog", { name: "Website settings" });
+    expect(within(dialog).getByRole("tab", { name: "Navigation" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+
+    // Clicking Edit footer opens Footer tab directly
+    await user.click(screen.getByRole("button", { name: "Edit footer" }));
+    dialog = screen.getByRole("dialog", { name: "Website settings" });
+    expect(within(dialog).getByRole("tab", { name: "Footer" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+
+    // Preview mode hides header and footer editor bars
+    await user.click(screen.getByRole("button", { name: "Preview" }));
+    expect(screen.queryByRole("toolbar", { name: "Website header controls" })).toBeNull();
+    expect(screen.queryByRole("toolbar", { name: "Website footer controls" })).toBeNull();
   });
 });

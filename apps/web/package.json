@@ -16,12 +16,15 @@
     "@choir/domain": "0.1.0",
     "@choir/ui": "0.1.0",
     "@dnd-kit/core": "6.3.1",
-    "better-auth": "1.7.14",
-    "better-call": "1.4.0",
     "@radix-ui/react-dialog": "^1.1.23",
     "@tanstack/react-query": "^5.102.8",
     "@types/qrcode": "^1.5.6",
+    "better-auth": "1.7.14",
+    "better-call": "1.4.0",
+    "bravoh-loudness": "0.1.0",
     "jsqr": "^1.4.0",
+    "lucide-react": "^1.91.0",
+    "mpg123-decoder": "1.0.3",
     "prosemirror-commands": "1.7.2",
     "prosemirror-history": "1.5.3",
     "prosemirror-keymap": "1.2.3",
@@ -32,9 +35,7 @@
     "qrcode": "^1.5.4",
     "react": "19.2.7",
     "react-dom": "19.2.7",
-    "zod": "4.6.7",
-    "mpg123-decoder": "1.0.3",
-    "bravoh-loudness": "0.1.0"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",

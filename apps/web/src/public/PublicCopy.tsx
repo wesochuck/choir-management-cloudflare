@@ -29,6 +29,25 @@ export function PublicCopy({
               <p key={index}>Image unavailable.</p>
             );
           }
+          const lines = normalized.split("\n").map((line) => line.trim());
+          if (lines.length > 0 && lines.every((line) => /^[-*] /.test(line))) {
+            return (
+              <ul key={index}>
+                {lines.map((line, itemIndex) => (
+                  <li key={itemIndex}>{parseInlineMarkdown(line.slice(2))}</li>
+                ))}
+              </ul>
+            );
+          }
+          if (lines.length > 0 && lines.every((line) => /^\d+\.\s+/.test(line))) {
+            return (
+              <ol key={index}>
+                {lines.map((line, itemIndex) => (
+                  <li key={itemIndex}>{parseInlineMarkdown(line.replace(/^\d+\.\s+/, ""))}</li>
+                ))}
+              </ol>
+            );
+          }
           if (normalized.startsWith("### ")) {
             return <h4 key={index}>{parseInlineMarkdown(normalized.slice(4))}</h4>;
           }

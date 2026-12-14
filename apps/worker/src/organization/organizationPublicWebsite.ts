@@ -1,4 +1,5 @@
 import {
+  publicPerformanceSchema,
   publicWebsiteProjectionPayloadSchema,
   publicWebsiteSettingsRequestSchema,
   publicWebsiteSettingsSchema,
@@ -86,6 +87,27 @@ export async function readOrganizationPublicWebsiteSettings(
   const parsed = publicWebsiteSettingsSchema.safeParse(await response.json().catch(() => null));
   if (!response.ok || !parsed.success) {
     throw new PublicWebsiteError(404, "The Organization website settings were not found.");
+  }
+  return parsed.data;
+}
+
+const publicWebsitePerformancesResponseSchema = z.object({
+  performances: z.array(publicPerformanceSchema).max(100),
+  timezone: z.string().min(1).max(100),
+});
+
+export async function readOrganizationPublicWebsitePerformances(
+  env: Pick<Env, "ORGANIZATION_STORE">,
+  organizationId: string,
+) {
+  const response = await organizationStub(env, organizationId).readPublicWebsitePerformances({
+    organizationId,
+  });
+  const parsed = publicWebsitePerformancesResponseSchema.safeParse(
+    await response.json().catch(() => null),
+  );
+  if (!response.ok || !parsed.success) {
+    throw new PublicWebsiteError(404, "The Organization public performances were not found.");
   }
   return parsed.data;
 }

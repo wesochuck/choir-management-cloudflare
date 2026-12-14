@@ -69,6 +69,7 @@ import {
 } from "./donationRecognitionStore";
 import {
   managePublicWebsiteOperationInStore,
+  readPublicWebsitePerformancesFromStore,
   readPublicWebsiteSettingsFromStore,
   type publicWebsiteOperationSchema,
   canWebsiteEditorReadFileFromStore,
@@ -1155,6 +1156,10 @@ export class OrganizationStore extends DurableObject {
 
   readPublicWebsiteSettings(input: { readonly organizationId: string }) {
     return readPublicWebsiteSettingsFromStore(this.ctx.storage, input.organizationId);
+  }
+
+  readPublicWebsitePerformances(input: { readonly organizationId: string }) {
+    return readPublicWebsitePerformancesFromStore(this.ctx.storage, input.organizationId);
   }
 
   managePublicWebsite(input: z.infer<typeof publicWebsiteOperationSchema>) {

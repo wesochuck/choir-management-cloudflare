@@ -4,6 +4,7 @@ import {
   publicAuditionDetailsResponseSchema,
   publicAuditionSettingsSchema,
   publicDonationReceiptResponseSchema,
+  publicPerformanceSchema,
   publicPollDetailsResponseSchema,
   publicRsvpDetailsResponseSchema,
   publicSponsorArtworkUploadResponseSchema,
@@ -228,6 +229,27 @@ export async function getOrganizationPublicWebsiteSettings(
   return requestJson("/api/organization/website", publicWebsiteSettingsResponseSchema, {
     signal: signal ?? null,
   });
+}
+
+const organizationWebsitePerformancesResponseSchema = z.object({
+  performances: z.array(publicPerformanceSchema),
+  timezone: z.string(),
+});
+
+export type OrganizationWebsitePerformancesResponse = z.infer<
+  typeof organizationWebsitePerformancesResponseSchema
+>;
+
+export async function getOrganizationPublicWebsitePerformances(
+  signal?: AbortSignal,
+): Promise<OrganizationWebsitePerformancesResponse> {
+  return requestJson(
+    "/api/organization/website/performances",
+    organizationWebsitePerformancesResponseSchema,
+    {
+      signal: signal ?? null,
+    },
+  );
 }
 
 export async function updateOrganizationPublicWebsiteSettings(

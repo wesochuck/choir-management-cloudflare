@@ -345,15 +345,34 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
     sections: [
       {
         id: "editing-public-site",
-        heading: "Editing your Structured Public Website",
+        heading: "Editing directly on your public website",
         body: [
-          "Update hero imagery, About and History Markdown pages, public documents, and module-aware navigation for performances, tickets, donations, and auditions. Website Editors can publish public site updates without needing full Organization Administrator access.",
+          "Opening **Public Website** launches a dedicated visual editor showing your live website layout. Click any heading, paragraph, cover photo, or button directly on the canvas to edit it—no HTML or Markdown knowledge is required.",
+          "Formatting tools appear automatically above active text (headings, bold, italic, links, bulleted and numbered lists, inline photos, and clear formatting). Clicking a photo lets you replace it (from your computer, drag-and-drop, or clipboard paste), crop and reposition it for desktop and mobile screens without losing the original photo, update its alternative text, or remove it.",
+          "Clicking a button opens a dialog to change its text, style, and destination—including another website page, upcoming performances, a specific performance, ticket purchases, donations, audition inquiries, an uploaded document, an external website, or an email address.",
         ],
         actionLinks: [
           {
             label: "Open Public Website Editor",
             target: { kind: "feature", featureId: "public-website" },
           },
+        ],
+      },
+      {
+        id: "pages-and-sections",
+        heading: "Managing pages and content sections",
+        body: [
+          "Use the **Pages** sidebar on the left to switch between **Home** and your custom pages, choose **+ Add page** to create a new page with its web address, or open the **⋯** menu beside any custom page to rename, duplicate, hide from or show in navigation, reorder, or delete it.",
+          "Click **+ Add section** between sections to insert predefined blocks such as a cover banner (with 6 visual layouts), rich text, photos, photo galleries, announcements, featured or upcoming performances, donation appeals, audition info, sponsors, contact details, downloadable documents, or dividers. Hover or click any section to change its layout or options, drag or move it up and down, duplicate, hide, or delete it.",
+          "Featured performance sections automatically load your published performances so you can spotlight the next upcoming performance, choose a specific concert, show all upcoming performances, or hide the section.",
+        ],
+      },
+      {
+        id: "settings-preview-publish",
+        heading: "Website settings, autosave, preview, and publishing",
+        body: [
+          "Open **Website settings** at the bottom of the left sidebar to manage **Appearance** (logo, website theme, accent color, default cover layout, and fonts), **Navigation** (menu labels, module links, and external links), **Footer** (contact email, social links, footer copy, and badges/widgets), **Files & documents** (uploaded PDFs and Word documents, which become available immediately), and **Advanced** (website status and Google Ads analytics—available to Organization Owners and Administrators only).",
+          "Draft changes save automatically in the background while staying private to your team, and **Undo** / **Redo** work across text, photos, layouts, buttons, and sections. Use **Preview** to test desktop and mobile views with all editing controls hidden, then select **Publish changes** when you are ready for visitors to see your updates.",
         ],
       },
     ],

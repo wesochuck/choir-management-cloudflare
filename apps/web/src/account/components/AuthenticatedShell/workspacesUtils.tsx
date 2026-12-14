@@ -465,7 +465,14 @@ export function renderOrganizationPage(
       <TicketingManager enabled={focusedEnabled} navigate={navigate} scanOnly />
     ),
     "/admin/venues": <VenuesPage enabled={focusedEnabled} />,
-    "/admin/website": <PublicWebsiteManager enabled={focusedEnabled} />,
+    "/admin/website": (
+      <PublicWebsiteManager
+        enabled={focusedEnabled}
+        onBackToDashboard={() => {
+          navigate("/admin");
+        }}
+      />
+    ),
     "/admin/events": eventsPageElement({
       canManageSetLists,
       canManageTicketing,
