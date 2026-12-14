@@ -158,12 +158,23 @@ for (const pathname of ["/", "/performances"] as const) {
         .poll(() =>
           artwork.evaluate((image: HTMLImageElement) => {
             const box = image.getBoundingClientRect();
-            return image.naturalWidth > 0
-              ? Math.abs(box.width / box.height - image.naturalWidth / image.naturalHeight)
-              : 1;
+            return {
+              loaded: image.naturalWidth > 0,
+              objectFit: getComputedStyle(image).objectFit,
+              ratioDelta: box.height > 0 ? Math.abs(box.width / box.height - 1) : 1,
+            };
           }),
         )
-        .toBeLessThan(0.01);
+        .toEqual({
+          loaded: true,
+          objectFit: "contain",
+          ratioDelta: expect.any(Number),
+        });
+      const ratioDelta = await artwork.evaluate((image: HTMLImageElement) => {
+        const box = image.getBoundingClientRect();
+        return Math.abs(box.width / box.height - 1);
+      });
+      expect(ratioDelta).toBeLessThan(0.01);
       const mapUrl =
         "https://www.google.com/maps/search/?api=1&query=100%20Main%20St%2C%20Lancaster%2C%20OH";
       for (const venueCard of [card, page.locator(`#performance-${freeId}`)]) {
@@ -333,3 +344,114 @@ for (const theme of ["light", "dark"] as const) {
     });
   });
 }
+
+test("past performance cards align mixed-aspect-ratio images on the same baseline", async ({
+  page,
+}) => {
+  const squareId = "77777777-7777-4777-8777-777777777777";
+  const portraitId = "88888888-8888-4888-8888-888888888888";
+  const landscapeId = "99999999-9999-4999-8999-999999999999";
+  const mixedGraphicsProjection = publishedOrganizationProjectionSchema.parse({
+    ...projection,
+    payload: {
+      ...projection.payload,
+      mediaFileIds: [squareId, portraitId, landscapeId],
+      performances: [
+        {
+          ...performance,
+          id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+          title: "Square Graphic Concert",
+          graphicFileId: squareId,
+          isTicketingEnabled: false,
+          startsAt: pastIsoDate({ days: 5 }),
+        },
+        {
+          ...performance,
+          id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+          title: "Portrait Graphic Concert",
+          graphicFileId: portraitId,
+          isTicketingEnabled: false,
+          startsAt: pastIsoDate({ days: 10 }),
+        },
+        {
+          ...performance,
+          id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3",
+          title: "Landscape Graphic Concert",
+          graphicFileId: landscapeId,
+          isTicketingEnabled: false,
+          startsAt: pastIsoDate({ days: 15 }),
+        },
+      ],
+    },
+  });
+
+  await mockHealth(page);
+  await mockAnonymousSession(page);
+  await page.route("**/api/public/logo", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/public/projection", (route) =>
+    route.fulfill({ json: mixedGraphicsProjection }),
+  );
+  await page.route(`**/api/public/media/1/${squareId}`, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="#ffffff"/></svg>',
+    }),
+  );
+  await page.route(`**/api/public/media/1/${portraitId}`, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="650"><rect width="500" height="650" fill="#397a81"/></svg>',
+    }),
+  );
+  await page.route(`**/api/public/media/1/${landscapeId}`, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500"><rect width="800" height="500" fill="#000000"/></svg>',
+    }),
+  );
+
+  await page.setViewportSize({ height: 900, width: 1280 });
+  await page.goto("/");
+
+  await expect(page.getByRole("heading", { name: "Past Performances" })).toBeVisible();
+  const cards = page.locator(".public-performance-card");
+  await expect(cards).toHaveCount(3);
+  await expect
+    .poll(() =>
+      cards.evaluateAll((elements) =>
+        elements.every((el) => {
+          const img = el.querySelector<HTMLImageElement>(":scope > img");
+          return Boolean(img && img.complete && img.naturalWidth > 0);
+        }),
+      ),
+    )
+    .toBe(true);
+
+  const geometry = await cards.evaluateAll((elements) =>
+    elements.map((el) => {
+      const img = el.querySelector<HTMLImageElement>(":scope > img");
+      const body = el.querySelector<HTMLElement>(":scope > div");
+      if (!img || !body) throw new Error("Expected card image and body");
+      const imgBox = img.getBoundingClientRect();
+      const bodyBox = body.getBoundingClientRect();
+      return {
+        bodyTop: bodyBox.top,
+        imgBottom: imgBox.bottom,
+        imgHeight: imgBox.height,
+        imgWidth: imgBox.width,
+        objectFit: getComputedStyle(img).objectFit,
+      };
+    }),
+  );
+
+  const imgBottoms = geometry.map((g) => g.imgBottom);
+  const bodyTops = geometry.map((g) => g.bodyTop);
+  const imgHeights = geometry.map((g) => g.imgHeight);
+  expect(Math.max(...imgBottoms) - Math.min(...imgBottoms)).toBeLessThan(2);
+  expect(Math.max(...bodyTops) - Math.min(...bodyTops)).toBeLessThan(2);
+  expect(Math.max(...imgHeights) - Math.min(...imgHeights)).toBeLessThan(2);
+  for (const g of geometry) {
+    expect(g.objectFit).toBe("contain");
+    expect(Math.abs(g.imgWidth / g.imgHeight - 1)).toBeLessThan(0.01);
+  }
+});
