@@ -191,7 +191,11 @@ function TargetGroupTypeField({
   return (
     <div className="field">
       <span>Target group type</span>
-      <div className="button-group" role="radiogroup" aria-label="Target group type">
+      <div
+        className="inbound-email-dialog-form__radio-group"
+        role="radiogroup"
+        aria-label="Target group type"
+      >
         <button
           aria-checked={kind === "event_rsvp"}
           className={
@@ -238,9 +242,9 @@ function AliasFilterFieldsets({
 }) {
   return (
     <>
-      <fieldset className="field">
+      <fieldset className="inbound-email-dialog-form__fieldset">
         <legend>Roster status</legend>
-        <div className="checkbox-group">
+        <div className="inbound-email-dialog-form__checkbox-list">
           {ALL_STATUSES.map((status) => (
             <label className="checkbox-row" key={status.value}>
               <input
@@ -257,9 +261,9 @@ function AliasFilterFieldsets({
       </fieldset>
 
       {assignableParts.length > 0 ? (
-        <fieldset className="field">
+        <fieldset className="inbound-email-dialog-form__fieldset">
           <legend>Filter by part (leave all unchecked for everyone)</legend>
-          <div className="checkbox-group">
+          <div className="inbound-email-dialog-form__checkbox-list">
             {assignableParts.map((part) => (
               <label className="checkbox-row" key={part.label}>
                 <input
@@ -485,7 +489,7 @@ function InboundEmailAliasDialogBody({
       title={editingAlias ? "Edit email-in address" : "Create email-in address"}
     >
       <form
-        className="stack-md"
+        className="inbound-email-dialog-form"
         id="inbound-email-alias-form"
         onSubmit={(event) => void handleSubmit(event)}
       >

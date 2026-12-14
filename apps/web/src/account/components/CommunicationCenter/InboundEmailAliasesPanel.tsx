@@ -195,9 +195,11 @@ export function InboundEmailAliasesPanel({
       id: "label",
       mobileLabel: "Group",
       render: (alias) => (
-        <div className="stack-2xs">
+        <div className="inbound-email-cell">
           <strong>{alias.label}</strong>
-          <small>{summarizeInboundAliasTarget(alias, formatVoiceParts)}</small>
+          <small className="inbound-email-cell__meta">
+            {summarizeInboundAliasTarget(alias, formatVoiceParts)}
+          </small>
           {alias.eventUnavailable ? (
             <span className="status-pill status-pill--inactive">Event unavailable</span>
           ) : null}
@@ -211,9 +213,9 @@ export function InboundEmailAliasesPanel({
       mobileLabel: "Email-in address",
       render: (alias) =>
         alias.emailAddress ? (
-          <div className="stack-2xs">
-            <code>{alias.emailAddress}</code>
-            <div className="button-group">
+          <div className="inbound-email-cell">
+            <code className="inbound-email-cell__code">{alias.emailAddress}</code>
+            <div className="inbound-email-actions">
               <button
                 className="button button--secondary button--xs"
                 onClick={() => {
@@ -258,7 +260,7 @@ export function InboundEmailAliasesPanel({
       id: "actions",
       mobileLabel: "Actions",
       render: (alias) => (
-        <div className="button-group">
+        <div className="inbound-email-actions inbound-email-actions--end">
           <button
             className="button button--secondary button--xs"
             disabled={busy}
@@ -318,9 +320,9 @@ export function InboundEmailAliasesPanel({
       id: "subject",
       mobileLabel: "Group & Subject",
       render: (item) => (
-        <div className="stack-2xs">
+        <div className="inbound-email-cell">
           <strong>{item.subject || "(No subject)"}</strong>
-          <small>
+          <small className="inbound-email-cell__meta">
             {item.aliasLabel} · From {item.senderName || item.senderEmail}
           </small>
         </div>
@@ -332,21 +334,21 @@ export function InboundEmailAliasesPanel({
       id: "status",
       mobileLabel: "Result",
       render: (item) => (
-        <div className="stack-2xs">
+        <div className="inbound-email-cell">
           <span
             className={`status-pill ${item.status === "queued" ? "status-pill--active" : "status-pill--inactive"}`}
           >
             {eventStatusLabel(item.status)}
           </span>
           {item.status === "queued" ? (
-            <small>
+            <small className="inbound-email-cell__meta">
               {String(item.recipientCount)} {item.recipientCount === 1 ? "recipient" : "recipients"}
               {item.attachmentCount > 0
                 ? ` · ${String(item.attachmentCount)} ${item.attachmentCount === 1 ? "attachment" : "attachments"}`
                 : ""}
             </small>
           ) : item.rejectionReason ? (
-            <small>{item.rejectionReason}</small>
+            <small className="inbound-email-cell__meta">{item.rejectionReason}</small>
           ) : null}
         </div>
       ),
@@ -358,11 +360,11 @@ export function InboundEmailAliasesPanel({
   const recentEvents = aliasesQuery.data?.recentEvents ?? [];
 
   return (
-    <div className="stack-lg">
+    <div className="inbound-email-panel">
       {confirmationDialog}
 
-      <div className="section-heading section-heading--actions">
-        <div>
+      <div className="inbound-email-panel__header">
+        <div className="inbound-email-panel__heading">
           <h2>Email-in group addresses</h2>
           <p className="field-help">
             Email an Event RSVP list or Roster Group directly from your verified administrator email
@@ -410,7 +412,7 @@ export function InboundEmailAliasesPanel({
       )}
 
       {recentEvents.length > 0 ? (
-        <section className="stack-sm">
+        <section className="inbound-email-panel__section">
           <h3>Recent email-in activity</h3>
           <DataTable columns={eventColumns} keySelector={(item) => item.id} rows={recentEvents} />
         </section>

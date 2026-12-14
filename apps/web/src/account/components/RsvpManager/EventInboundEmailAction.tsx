@@ -82,7 +82,7 @@ export function EventInboundEmailAction({
   return (
     <div className="rsvp-inbound-email-action">
       {activeAlias?.emailAddress ? (
-        <div className="button-group">
+        <div className="inbound-email-actions">
           <button
             className="button button--secondary button--control-height"
             onClick={() => {

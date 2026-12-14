@@ -697,7 +697,7 @@ export function RsvpManagerPage({
                 }}
                 notificationFooter={
                   selectedEvent && !rowsLoading && !rowsError ? (
-                    <div className="stack-xs">
+                    <div className="rsvp-notification-footer">
                       {selectedEvent.type === "Performance" ? (
                         <RsvpNotificationAction
                           activePendingCount={counts.pending}

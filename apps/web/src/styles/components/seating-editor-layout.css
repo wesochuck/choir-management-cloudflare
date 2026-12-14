@@ -513,12 +513,6 @@
     font-size: var(--font-size-md);
   }
 
-  .checkbox-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-    gap: var(--spacing-xs) var(--spacing-md);
-  }
-
   .communication-status-options {
     display: flex;
     flex-wrap: wrap;

@@ -115,6 +115,12 @@
     min-width: 0;
   }
 
+  .checkbox-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: var(--spacing-xs) var(--spacing-md);
+  }
+
   .choice-field__title {
     font-weight: var(--font-weight-semibold);
     color: var(--color-text);

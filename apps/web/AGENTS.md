@@ -206,6 +206,15 @@ and check keyboard interaction and a narrow viewport.
     `Remove` vs. `Manage assignments`), use a consistent fixed track width for the action column on
     desktop (with `justify-self: end; white-space: nowrap`, resetting to `stretch` on narrow
     viewports) rather than `auto`, so sibling input columns remain vertically aligned across rows.
+  - Never invent or assume generic CSS utility class names in JSX (such as `stack-*`,
+    `button-group`, or `checkbox-group`). Verify that every non-Tailwind class exists in an
+    always-loaded stylesheet imported by `apps/web/src/styles/theme.css` (for example,
+    `.checkbox-grid` in `forms-layouts.css`), or define scoped semantic classes under
+    `@layer components` using `--spacing-*` tokens.
+  - Keep shared layout classes used across multiple routes (such as `.checkbox-grid` for
+    `.checkbox-row` groups, which are `display: inline-flex`) in an always-loaded stylesheet under
+    `theme.css`—never in a lazy-loaded route stylesheet like `seating-editor-layout.css`—so spacing
+    does not depend on route visit order.
 - Redefine tokens for dark mode instead of adding raw component-level dark-mode overrides.
 - Use the existing `--font-size-*`, `--line-height-*`, `--font-weight-*`, `--radius-*`, and
   `--shadow-*` scales. Adjust the nearest shared token when a scale step is genuinely wrong rather

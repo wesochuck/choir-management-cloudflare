@@ -1774,4 +1774,103 @@
       grid-column: 1 / -1;
     }
   }
+
+  .inbound-email-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-lg);
+  }
+  .inbound-email-panel__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+  }
+  .inbound-email-panel__heading {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-2xs);
+    flex: 1 1 20rem;
+    max-width: 48rem;
+  }
+  .inbound-email-panel__heading h2,
+  .inbound-email-panel__heading p {
+    margin: 0;
+  }
+  .inbound-email-panel__section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+  }
+  .inbound-email-panel__section h3 {
+    margin: 0;
+  }
+  .inbound-email-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spacing-2xs);
+  }
+  .inbound-email-cell__meta {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+  }
+  .inbound-email-cell__code {
+    overflow-wrap: anywhere;
+  }
+  .inbound-email-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+  }
+  .inbound-email-actions--end {
+    justify-content: flex-end;
+  }
+  .inbound-email-dialog-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+  }
+  .inbound-email-dialog-form .field {
+    margin: 0;
+  }
+  .inbound-email-dialog-form__radio-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+  }
+  .inbound-email-dialog-form__fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+    border: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .inbound-email-dialog-form__fieldset legend {
+    padding: 0;
+    margin-bottom: var(--spacing-2xs);
+    font-weight: var(--font-weight-semibold);
+  }
+  .inbound-email-dialog-form__checkbox-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--spacing-lg);
+    row-gap: var(--spacing-xs);
+  }
+  .rsvp-notification-footer {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+  }
+  .rsvp-inbound-email-action {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+  }
 }
