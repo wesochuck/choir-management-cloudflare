@@ -11,5 +11,6 @@ export function calloutButton(home: Home | undefined) {
 
 export function calloutHeading(home: Home | undefined) {
   const heading = home?.heading?.trim();
-  return heading ? heading : defaultCalloutHeading;
+  if (!heading) return defaultCalloutHeading;
+  return heading;
 }
