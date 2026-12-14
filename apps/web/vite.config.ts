@@ -140,6 +140,14 @@ function serviceWorkerPrecachePlugin(): Plugin {
   };
 }
 
+const apiProxyTarget = process.env.VITE_API_PROXY_TARGET ?? "http://127.0.0.1:8787";
+// Preserve the browser's Host header (e.g. fullstack.localhost:5173) so the local
+// Worker resolves tenant hostnames and CSRF origin checks match the Vite origin.
+const apiProxyOptions = {
+  changeOrigin: false,
+  target: apiProxyTarget,
+};
+
 export default defineConfig({
   build: {
     sourcemap: true,
@@ -148,12 +156,12 @@ export default defineConfig({
   plugins: [tailwindcss(), react(), serviceWorkerPrecachePlugin()],
   server: {
     proxy: {
-      "/api": "http://127.0.0.1:8787",
+      "/api": apiProxyOptions,
     },
   },
   preview: {
     proxy: {
-      "/api": "http://127.0.0.1:8787",
+      "/api": apiProxyOptions,
     },
   },
 });

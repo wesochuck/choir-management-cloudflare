@@ -53,6 +53,7 @@
     "qualify:staging:setup-maintenance": "node scripts/qualify-staging-setup-maintenance.mjs",
     "setup:env": "node scripts/setup-developer-environment.mjs",
     "dev": "WRANGLER_LOG_PATH=.wrangler/logs wrangler dev --config apps/worker/wrangler.jsonc",
+    "dev:ui": "node scripts/dev-ui.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint --cache --cache-location .cache/eslint --cache-strategy content .",

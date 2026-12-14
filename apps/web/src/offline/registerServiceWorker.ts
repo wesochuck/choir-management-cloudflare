@@ -1,6 +1,7 @@
 import { isPracticePlayerPath } from "@choir/domain/practiceLinks";
 
 export function registerServiceWorker(): void {
+  if (import.meta.env.DEV) return;
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
   const protocol = window.location.protocol;
   if (protocol !== "http:" && protocol !== "https:") return;

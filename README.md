@@ -50,8 +50,14 @@ Playwright E2E suite and release qualification.
 ```bash
 npm ci
 cp .dev.vars.example apps/worker/.dev.vars
-npm run dev
+npm run dev:ui
 ```
+
+`npm run dev:ui` applies local D1 migrations to `.wrangler/local-ui-state`, starts the local Worker
+(`:8787`) and Vite HMR (`:5173`) together, seeds `http://fullstack.localhost:5173` on first run,
+reuses your local data and sign-in sessions across restarts, and prints captured sign-in codes in
+the terminal. Pass `npm run dev:ui -- --fresh` to reset local state, or run `npm run dev` to start
+only the Worker.
 
 Generate two independent local secrets with separate `openssl rand -base64 48` invocations and
 replace the `BETTER_AUTH_SECRET` and `SIGNED_LINK_SECRET` placeholders in the untracked
