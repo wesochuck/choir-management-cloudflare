@@ -228,6 +228,21 @@ export function DoorAccessQrDialog({
   readonly performance: OrganizationEvent | undefined;
   readonly timezone?: string | undefined;
 }) {
+  if (!open || !performance) return null;
+  return (
+    <DoorAccessQrDialogContent onClose={onClose} performance={performance} timezone={timezone} />
+  );
+}
+
+function DoorAccessQrDialogContent({
+  onClose,
+  performance,
+  timezone,
+}: {
+  readonly onClose: () => void;
+  readonly performance: OrganizationEvent;
+  readonly timezone?: string | undefined;
+}) {
   const queryClient = useQueryClient();
   const { confirm, confirmationDialog } = useConfirmation();
   const nowMs = useTicketingClock();
@@ -235,21 +250,19 @@ export function DoorAccessQrDialog({
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
-  const eventId = performance?.id ?? "";
+  const eventId = performance.id;
   const statusQuery = useQuery({
-    enabled: open && Boolean(eventId),
     queryFn: ({ signal }) => getOrganizationTicketDoorAccess(eventId, signal),
     queryKey: queryKeys.organization.ticketDoorAccess(eventId),
   });
 
   useEffect(() => {
-    if (!open || !eventId) return;
     return () => {
       void queryClient.cancelQueries({
         queryKey: queryKeys.organization.ticketDoorAccess(eventId),
       });
     };
-  }, [eventId, open, queryClient]);
+  }, [eventId, queryClient]);
 
   const status = statusQuery.data;
   const absoluteUrl = buildAbsoluteShareUrl(status);
@@ -292,8 +305,6 @@ export function DoorAccessQrDialog({
   });
 
   const busy = ensureMutation.isPending || revokeMutation.isPending;
-
-  if (!performance) return null;
   const currentPerformance = performance;
   const windowClosed = isDoorWindowClosed(currentPerformance.startsAt, nowMs);
 
@@ -370,7 +381,7 @@ export function DoorAccessQrDialog({
           </DialogClose>
         }
         onClose={handleClose}
-        open={open}
+        open
         title="Door access QR"
       >
         <div className="door-access-dialog__content">
