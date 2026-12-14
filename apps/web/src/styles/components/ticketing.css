@@ -850,6 +850,10 @@
     width: 100%;
   }
 
+  .ticket-dashboard {
+    padding-top: var(--spacing-xs);
+  }
+
   .ticket-dashboard legend,
   .ticket-dashboard__will-call legend {
     padding-inline: var(--spacing-2xs);
@@ -860,56 +864,59 @@
   .ticket-dashboard__intro,
   .ticket-dashboard__section-heading {
     display: flex;
-    align-items: start;
+    align-items: flex-start;
     justify-content: space-between;
-    gap: var(--spacing-md);
+    gap: var(--spacing-sm);
+    flex-wrap: wrap;
   }
 
-  .ticket-dashboard__performance-context {
+  .ticket-dashboard__performance-picker {
     display: flex;
-    align-items: center;
-    gap: var(--spacing-md);
+    align-items: flex-start;
+    gap: var(--spacing-xs);
+    flex: 1 1 18rem;
+    max-width: 28rem;
     min-width: 0;
   }
 
+  .ticket-dashboard__performance-select-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-3xs);
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .ticket-dashboard__performance-meta {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-snug);
+  }
+
   .ticket-dashboard__event-image {
-    width: 6rem;
-    height: 6rem;
-    flex: 0 0 6rem;
-    object-fit: contain;
-    border-radius: var(--radius-md);
+    width: var(--control-height);
+    height: var(--control-height);
+    flex: 0 0 var(--control-height);
+    object-fit: cover;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--color-border);
   }
 
   .ticket-dashboard__section-heading h3 {
     margin: 0;
   }
 
-  .ticket-dashboard__intro p,
   .ticket-dashboard__section-heading p {
     margin: var(--spacing-2xs) 0 0;
     color: var(--color-text-muted);
   }
 
-  .ticket-dashboard__intro .field {
-    width: min(100%, 24rem);
-    flex: 0 1 24rem;
-  }
-
-  .ticket-dashboard__intro .field.ticket-dashboard__performance-field {
-    width: min(100%, 48rem);
-    flex: 0 1 48rem;
-  }
-
-  .ticket-dashboard__performance-control-row {
+  .ticket-dashboard__performance-actions {
     display: flex;
     align-items: center;
     gap: var(--spacing-xs);
     flex-wrap: wrap;
-  }
-
-  .ticket-dashboard__performance-control-row select {
-    flex: 1 1 16rem;
-    min-width: 0;
   }
 
   .ticket-dashboard__will-call-export-button,
@@ -1397,24 +1404,20 @@
     .ticket-dashboard__intro,
     .ticket-dashboard__section-heading {
       flex-direction: column;
+      align-items: stretch;
     }
 
-    .ticket-dashboard__intro .field,
-    .ticket-dashboard__intro .field.ticket-dashboard__performance-field {
-      width: 100%;
+    .ticket-dashboard__performance-picker {
+      max-width: none;
       flex-basis: auto;
     }
 
-    .ticket-dashboard__performance-control-row {
+    .ticket-dashboard__performance-actions {
       flex-direction: column;
       align-items: stretch;
     }
 
-    .ticket-dashboard__performance-control-row select {
-      flex-basis: auto;
-    }
-
-    .ticket-dashboard__performance-control-row select,
+    .ticket-dashboard__door-access-button,
     .ticket-dashboard__will-call-export-button,
     .ticket-dashboard__edit-settings-button {
       width: 100%;

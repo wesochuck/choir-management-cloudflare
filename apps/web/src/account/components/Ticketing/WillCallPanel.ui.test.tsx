@@ -602,9 +602,6 @@ describe("WillCallPanel edit ticket settings navigation", () => {
       "href",
       `/admin/events?eventId=${eventId}&section=tickets&returnTo=%2Fadmin%2Ftickets%3FeventId%3D${eventId}`,
     );
-    expect(
-      screen.getByText("Edit the selected performance's ticket capacity and pricing."),
-    ).toBeInTheDocument();
   });
 
   it("does not render Edit ticket settings link when all performances are selected", () => {
@@ -614,9 +611,6 @@ describe("WillCallPanel edit ticket settings navigation", () => {
     });
 
     expect(screen.queryByRole("link", { name: /Edit ticket settings/i })).not.toBeInTheDocument();
-    expect(
-      screen.queryByText("Edit the selected performance's ticket capacity and pricing."),
-    ).not.toBeInTheDocument();
   });
 
   it("preserves a non-default tab in the returnTo URL", () => {

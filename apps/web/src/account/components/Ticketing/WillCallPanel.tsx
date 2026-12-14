@@ -277,6 +277,43 @@ function WillCallPerformanceMetrics({
   );
 }
 
+function formatPerformanceMeta(performance: OrganizationEvent, timezone?: string): string {
+  let formattedDate: string;
+  try {
+    formattedDate = new Intl.DateTimeFormat(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+      ...(timezone ? { timeZone: timezone } : {}),
+    }).format(new Date(performance.startsAt));
+  } catch {
+    formattedDate = new Date(performance.startsAt).toLocaleString();
+  }
+  const location = performance.location.trim();
+  return location ? `${formattedDate} · ${location}` : formattedDate;
+}
+
+function buildEditTicketSettingsHref(
+  activeTab: TicketingTab,
+  selectedPerformance: OrganizationEvent | undefined,
+): string {
+  if (!selectedPerformance) return "";
+  const returnToPath =
+    typeof window !== "undefined" && window.location.pathname.startsWith("/admin/ticketing")
+      ? "/admin/ticketing"
+      : "/admin/tickets";
+  // Preserve the originating tab across the Events round trip so the admin
+  // lands back where they started. Transient Will-Call search/filter text is
+  // intentionally not serialized (it can contain buyer PII).
+  const returnToParams = new URLSearchParams({ eventId: selectedPerformance.id });
+  if (activeTab !== "willcall") returnToParams.set("tab", activeTab);
+  const returnToUrl = `${returnToPath}?${returnToParams.toString()}`;
+  return `/admin/events?${new URLSearchParams({
+    eventId: selectedPerformance.id,
+    section: "tickets",
+    returnTo: returnToUrl,
+  }).toString()}`;
+}
+
 function WillCallPerformanceSelector({
   activeTab,
   boxOfficeOnly,
@@ -286,6 +323,7 @@ function WillCallPerformanceSelector({
   selectedPerformanceId,
   setSelectedPerformanceId,
   ticketEvents,
+  timezone,
 }: {
   readonly activeTab: TicketingTab;
   readonly boxOfficeOnly: boolean;
@@ -295,84 +333,77 @@ function WillCallPerformanceSelector({
   readonly selectedPerformanceId: string;
   readonly setSelectedPerformanceId: Dispatch<SetStateAction<string>>;
   readonly ticketEvents: readonly OrganizationEvent[];
+  readonly timezone?: string | undefined;
 }) {
-  const returnToPath =
-    typeof window !== "undefined" && window.location.pathname.startsWith("/admin/ticketing")
-      ? "/admin/ticketing"
-      : "/admin/tickets";
-  // Preserve the originating tab across the Events round trip so the admin
-  // lands back where they started. Transient Will-Call search/filter text is
-  // intentionally not serialized (it can contain buyer PII).
-  const returnToParams = new URLSearchParams({ eventId: selectedPerformance?.id ?? "" });
-  if (!selectedPerformance) returnToParams.delete("eventId");
-  if (activeTab !== "willcall") returnToParams.set("tab", activeTab);
-  const returnToUrl = selectedPerformance
-    ? `${returnToPath}?${returnToParams.toString()}`
-    : returnToPath;
-  const editTicketSettingsHref = selectedPerformance
-    ? `/admin/events?${new URLSearchParams({
-        eventId: selectedPerformance.id,
-        section: "tickets",
-        returnTo: returnToUrl,
-      }).toString()}`
-    : "";
+  const editTicketSettingsHref = buildEditTicketSettingsHref(activeTab, selectedPerformance);
 
   return (
-    <div className="field ticket-dashboard__performance-field">
-      <label htmlFor="will-call-select-performance">Select performance</label>
-      <div className="ticket-dashboard__performance-control-row">
-        <select
-          id="will-call-select-performance"
-          onChange={(event) => {
-            setSelectedPerformanceId(event.target.value);
-          }}
-          value={selectedPerformanceId}
-        >
-          <option value="all">All ticketed performances</option>
-          {ticketEvents.map((event) => (
-            <option key={event.id} value={event.id}>
-              {event.title}
-            </option>
-          ))}
-        </select>
-        {selectedPerformance ? (
-          <>
-            <a
-              className="button button--secondary button--control-height ticket-dashboard__will-call-export-button"
-              href={`/api/organization/tickets/will-call?eventId=${encodeURIComponent(selectedPerformance.id)}`}
-            >
-              Download will-call CSV
-            </a>
-            {!boxOfficeOnly ? (
-              <>
-                <button
-                  className="button button--secondary button--control-height ticket-dashboard__door-access-button"
-                  onClick={onOpenDoorAccess}
-                  type="button"
-                >
-                  Door access QR
-                </button>
-                <AppLink
-                  className="button button--secondary button--control-height ticket-dashboard__edit-settings-button"
-                  href={editTicketSettingsHref}
-                  onNavigate={
-                    navigate ??
-                    ((href) => {
-                      window.location.assign(href);
-                    })
-                  }
-                >
-                  Edit ticket settings →
-                </AppLink>
-              </>
-            ) : null}
-          </>
+    <div className="ticket-dashboard__intro">
+      <div className="ticket-dashboard__performance-picker">
+        {selectedPerformance?.publicGraphicFileId ? (
+          <img
+            alt={`Event artwork for ${selectedPerformance.title}`}
+            className="ticket-dashboard__event-image"
+            src={`/api/organization/files/${encodeURIComponent(selectedPerformance.publicGraphicFileId)}`}
+          />
         ) : null}
+        <div className="ticket-dashboard__performance-select-group">
+          <label className="sr-only" htmlFor="will-call-select-performance">
+            Select performance
+          </label>
+          <select
+            id="will-call-select-performance"
+            onChange={(event) => {
+              setSelectedPerformanceId(event.target.value);
+            }}
+            value={selectedPerformanceId}
+          >
+            <option value="all">All ticketed performances</option>
+            {ticketEvents.map((event) => (
+              <option key={event.id} value={event.id}>
+                {event.title}
+              </option>
+            ))}
+          </select>
+          {selectedPerformance ? (
+            <p className="ticket-dashboard__performance-meta">
+              {formatPerformanceMeta(selectedPerformance, timezone)}
+            </p>
+          ) : null}
+        </div>
       </div>
-      {selectedPerformance && !boxOfficeOnly ? (
-        <span className="field-help">
-          Edit the selected performance&apos;s ticket capacity and pricing.
-        </span>
+      {selectedPerformance ? (
+        <div className="ticket-dashboard__performance-actions">
+          {!boxOfficeOnly ? (
+            <button
+              className="button button--secondary button--control-height ticket-dashboard__door-access-button"
+              onClick={onOpenDoorAccess}
+              type="button"
+            >
+              Door access QR
+            </button>
+          ) : null}
+          <a
+            className="button button--secondary button--control-height ticket-dashboard__will-call-export-button"
+            href={`/api/organization/tickets/will-call?eventId=${encodeURIComponent(selectedPerformance.id)}`}
+          >
+            Download will-call CSV
+          </a>
+          {!boxOfficeOnly ? (
+            <AppLink
+              className="button button--secondary button--control-height ticket-dashboard__edit-settings-button"
+              href={editTicketSettingsHref}
+              onNavigate={
+                navigate ??
+                ((href) => {
+                  window.location.assign(href);
+                })
+              }
+            >
+              Edit ticket settings →
+            </AppLink>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );
@@ -750,30 +781,19 @@ export function WillCallPanel({
         </button>
         <fieldset className="ticket-dashboard">
           <legend>Performance summary</legend>
-          <div className="ticket-dashboard__intro">
-            <div className="ticket-dashboard__performance-context">
-              <p>Choose a performance to view ticket sales, revenue, and will-call activity.</p>
-              {selectedPerformance?.publicGraphicFileId ? (
-                <img
-                  alt={`Event artwork for ${selectedPerformance.title}`}
-                  className="ticket-dashboard__event-image"
-                  src={`/api/organization/files/${encodeURIComponent(selectedPerformance.publicGraphicFileId)}`}
-                />
-              ) : null}
-            </div>
-            <WillCallPerformanceSelector
-              activeTab={activeTab}
-              boxOfficeOnly={boxOfficeOnly}
-              navigate={navigate}
-              onOpenDoorAccess={() => {
-                setDoorAccessDialogOpen(true);
-              }}
-              selectedPerformance={selectedPerformance}
-              selectedPerformanceId={selectedPerformanceId}
-              setSelectedPerformanceId={setSelectedPerformanceId}
-              ticketEvents={ticketEvents}
-            />
-          </div>
+          <WillCallPerformanceSelector
+            activeTab={activeTab}
+            boxOfficeOnly={boxOfficeOnly}
+            navigate={navigate}
+            onOpenDoorAccess={() => {
+              setDoorAccessDialogOpen(true);
+            }}
+            selectedPerformance={selectedPerformance}
+            selectedPerformanceId={selectedPerformanceId}
+            setSelectedPerformanceId={setSelectedPerformanceId}
+            ticketEvents={ticketEvents}
+            timezone={timezone}
+          />
           <WillCallSourceFilterBar
             paidOrderCount={paidOrderCount}
             selectedPerformance={selectedPerformance}
