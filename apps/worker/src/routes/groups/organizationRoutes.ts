@@ -50,6 +50,7 @@ import { registerRoutes as registerOrganizationSearchRoutes } from "../organizat
 import { registerRoutes as registerOrganizationSeasonsRoutes } from "../organizationSeasons";
 import { registerRoutes as registerOrganizationSeatingRoutes } from "../organizationSeating";
 import { registerRoutes as registerOrganizationTicketingRoutes } from "../organizationTicketing";
+import { registerRoutes as registerOrganizationTicketDoorAccessRoutes } from "../organizationTicketDoorAccess";
 import { registerRoutes as registerOrganizationTicketingOrdersRoutes } from "../organizationTicketingOrders";
 import { registerRoutes as registerOrganizationTokensRoutes } from "../organizationTokens";
 import { registerRoutes as registerOrganizationWebsiteRoutes } from "../organizationWebsite";
@@ -105,6 +106,7 @@ export function registerOrganizationGroupRoutes(router: Hono<WorkerHonoEnvironme
   registerOrganizationSeasonsRoutes(router);
   registerOrganizationSeatingRoutes(router);
   registerOrganizationTicketingRoutes(router);
+  registerOrganizationTicketDoorAccessRoutes(router);
   registerOrganizationTicketingOrdersRoutes(router);
   registerOrganizationTokensRoutes(router);
   registerOrganizationWebsiteRoutes(router);

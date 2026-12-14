@@ -269,6 +269,57 @@ export function ticketWillCallFilename(eventTitle: string, eventId: string): str
   return `will-call-${safeTitle || eventId}.csv`;
 }
 
+export interface DoorWillCallRow {
+  readonly bundleId?: string | null;
+  readonly buyerName: string;
+  readonly id: string;
+  readonly quantity: number;
+  readonly recipientName?: string | undefined;
+  readonly status: "expired" | "paid" | "pending" | "refunded";
+  readonly type?: "Bundle" | "Single";
+}
+
+export function renderDoorWillCallCsv(rows: readonly DoorWillCallRow[]): string {
+  const header = ["Name", "Last Name", "Quantity", "Status", "Type"];
+  const entries = rows.flatMap((row) => {
+    const recipient = row.recipientName?.trim();
+    const rowType = row.type ?? (row.bundleId ? "Bundle" : "Single");
+    function entry(name: string, status: string, referenceOnly = false) {
+      const lastName = getLastName(name);
+      return {
+        surname: lastName.toLowerCase(),
+        name: name.trim().toLowerCase(),
+        id: row.id,
+        cells: [name, lastName, referenceOnly ? "" : row.quantity, status, rowType],
+      };
+    }
+    if (!recipient) return [entry(row.buyerName, row.status === "paid" ? "Paid" : row.status)];
+    return [
+      entry(row.buyerName, `Gift for ${recipient}`, true),
+      entry(recipient, `Gift from ${row.buyerName}`),
+    ];
+  });
+  entries.sort(
+    (left, right) =>
+      left.surname.localeCompare(right.surname) ||
+      left.name.localeCompare(right.name) ||
+      left.id.localeCompare(right.id),
+  );
+  return [header, ...entries.map(({ cells }) => cells)]
+    .map((cells) => cells.map(csvCell).join(",") + "\r\n")
+    .join("");
+}
+
+export function doorWillCallFilename(eventTitle: string, eventId: string): string {
+  const safeTitle = eventTitle
+    .normalize("NFKD")
+    .replace(/[^a-zA-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .toLowerCase()
+    .slice(0, 80);
+  return `door-will-call-${safeTitle || eventId}.csv`;
+}
+
 export interface TicketCheckoutLineItemsInput {
   readonly discountedSubtotalCents: number;
   readonly donationAmountCents?: number;

@@ -190,6 +190,15 @@ import { validateTicketNumber } from "./ticketingStore/scanning";
 import { migrateOrganization } from "./migrations";
 import { readPracticeShareInStore, savePracticeShareInStore } from "./playerLinkStore";
 import {
+  ensureDoorAccessLinkInStore,
+  readDoorAccessLinkStatusInStore,
+  readDoorAccessSnapshotInStore,
+  readDoorAccessWillCallInStore,
+  redeemDoorAccessShareInStore,
+  revokeDoorAccessLinkInStore,
+  validateDoorAccessTicketScanInStore,
+} from "./ticketDoorAccessStore";
+import {
   readPaymentFeeReconciliationStatus,
   schedulePaymentFeeReconciliationInStore,
 } from "./feeReconciliation";
@@ -485,6 +494,34 @@ export class OrganizationStore extends DurableObject {
 
   readPracticeShare(input: Parameters<typeof readPracticeShareInStore>[1]) {
     return readPracticeShareInStore(this.ctx.storage, input);
+  }
+
+  readDoorAccessLinkStatus(input: Parameters<typeof readDoorAccessLinkStatusInStore>[1]) {
+    return readDoorAccessLinkStatusInStore(this.ctx.storage, input);
+  }
+
+  ensureDoorAccessLink(input: Parameters<typeof ensureDoorAccessLinkInStore>[1]) {
+    return ensureDoorAccessLinkInStore(this.ctx.storage, input);
+  }
+
+  revokeDoorAccessLink(input: Parameters<typeof revokeDoorAccessLinkInStore>[1]) {
+    return revokeDoorAccessLinkInStore(this.ctx.storage, input);
+  }
+
+  redeemDoorAccessShare(input: Parameters<typeof redeemDoorAccessShareInStore>[1]) {
+    return redeemDoorAccessShareInStore(this.ctx.storage, input);
+  }
+
+  readDoorAccessSnapshot(input: Parameters<typeof readDoorAccessSnapshotInStore>[1]) {
+    return readDoorAccessSnapshotInStore(this.ctx.storage, input);
+  }
+
+  readDoorAccessWillCall(input: Parameters<typeof readDoorAccessWillCallInStore>[1]) {
+    return readDoorAccessWillCallInStore(this.ctx.storage, input);
+  }
+
+  validateDoorAccessTicketScan(input: Parameters<typeof validateDoorAccessTicketScanInStore>[1]) {
+    return validateDoorAccessTicketScanInStore(this.ctx.storage, input);
   }
 
   listDonationPublications(input: Parameters<typeof listDonationPublications>[1]) {

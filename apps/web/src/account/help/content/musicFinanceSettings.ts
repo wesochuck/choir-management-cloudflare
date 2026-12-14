@@ -228,7 +228,7 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
   {
     ...meta("box-office-check-in"),
     relatedSlugs: ["ticketing-donations-dues", "settings-audit-export"],
-    glossaryTermIds: ["box-office", "organization"],
+    glossaryTermIds: ["box-office", "door-access-qr", "organization"],
     sections: [
       {
         id: "box-office-will-call",
@@ -301,6 +301,39 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
             label: "Open Team & access",
             target: { kind: "feature", featureId: "organization-settings", query: "tab=team" },
           },
+        ],
+      },
+      {
+        id: "door-access-qr",
+        heading: "Sharing a sign-in-free Door Access QR (Administrators & Owners)",
+        body: [
+          "When show-day door volunteers need quick access without creating an account, Organization Owners and Administrators can generate a [[Door Access QR]] for a single ticketed performance from **Ticketing → Concert Will Call**.",
+          "Scanning the QR opens a dedicated door view locked to that performance. Volunteers can validate tickets with the **Ticket scanner** (camera QR or 12-character **Manual entry**), watch the live-refreshing ticket sales list (buyer and gift recipient names, quantities, bundle badges, and status), and choose **Download will-call CSV** for a names-and-quantities door list. Buyer emails, dollar totals, refunds, and confirmation email resends are never shown or allowed.",
+        ],
+        steps: [
+          {
+            title: "Select the performance",
+            detail:
+              "Open **Ticketing → Concert Will Call** and choose the specific performance in **Select performance**.",
+          },
+          {
+            title: "Generate and share the QR",
+            detail:
+              "Select **Door access QR** and click **Generate door access QR**. Volunteers can scan the QR directly off your screen, or you can **Copy link** or **Download QR code**.",
+          },
+          {
+            title: "Rotate or revoke immediately if needed",
+            detail:
+              "Reopen **Door access QR** at any time to **Rotate QR code** (issuing a fresh code and cutting off the old one) or **Revoke access** (disconnecting open volunteer devices on their next refresh or scan). Active links also expire automatically 24 hours after the performance starts.",
+          },
+        ],
+        callout: {
+          tone: "warning",
+          title: "Keep Door Access QR codes staff-only",
+          body: "Do not post a Door Access QR code publicly. Use Ticketing → Share & QR Codes for public buyer links. Box Office accounts cannot generate, rotate, or revoke Door Access QR codes.",
+        },
+        actionLinks: [
+          { label: "Open Concert Will Call", target: { kind: "feature", featureId: "ticketing" } },
         ],
       },
     ],

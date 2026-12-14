@@ -15,6 +15,7 @@ continue to recognize legacy `Voice Part` aliases.
 | Attendance report  | `Name,<Performer label>,Absences,Presence Count,Total Rehearsals,Attendance Rate %`                | `apps/worker/src/routes/reportsRoutes.ts`                      |
 | Repertoire history | `Title,Composer,Arranger,Catalog ID,Total Performances,Last Performed`                             | `apps/worker/src/routes/reportsRoutes.ts`                      |
 | Will call          | `Name,Last Name,Quantity,Status,Order #,Paid,Buyer Email,Created,Type,ID`                          | `packages/domain/src/ticketing.ts` (`renderTicketWillCallCsv`) |
+| Door will call     | `Name,Last Name,Quantity,Status,Type`                                                              | `packages/domain/src/ticketing.ts` (`renderDoorWillCallCsv`)   |
 
 ## Export timestamp
 

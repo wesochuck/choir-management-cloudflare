@@ -2827,6 +2827,27 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
       "CREATE INDEX idx_ticket_scan_replay ON ticket_scan_events(purchase_id, credential_nonce)",
     ],
   },
+  {
+    version: 167,
+    statements: [
+      // On-demand, revocable per-Performance door-volunteer access links (ADR 0086).
+      `CREATE TABLE ticket_door_access_links (
+        event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+        nonce TEXT NOT NULL,
+        share_slug TEXT NOT NULL,
+        share_code_digest TEXT,
+        issued_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        revoked_at TEXT,
+        created_by TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT`,
+      // Point lookup on public /door/{slug}#{code} redemption; revoked rows stay out of the index.
+      `CREATE UNIQUE INDEX idx_ticket_door_access_links_share_code
+       ON ticket_door_access_links(share_code_digest)
+       WHERE share_code_digest IS NOT NULL AND revoked_at IS NULL`,
+    ],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

@@ -10,6 +10,7 @@ import { registerRoutes as registerPublicEngagementRoutes } from "../publicEngag
 import { registerRoutes as registerPublicRsvpPollsRoutes } from "../publicRsvpPolls";
 import { registerRoutes as registerPlatformHomeRoutes } from "../platformHome";
 import { registerRoutes as registerPublicTicketsRoutes } from "../publicTickets";
+import { registerRoutes as registerPublicTicketDoorAccessRoutes } from "../publicTicketDoorAccess";
 import { registerRoutes as registerRosterInviteEnrollmentRoutes } from "../rosterInviteEnrollment";
 import { registerRoutes as registerPaymentsRoutes } from "../payments";
 import { registerRoutes as registerPublicDocumentsRoutes } from "../publicDocuments";
@@ -24,6 +25,7 @@ export function registerPublicGroupRoutes(router: Hono<WorkerHonoEnvironment>): 
   registerPublicCommerceRoutes(router);
   registerPublicDonationsRoutes(router);
   registerPublicTicketsRoutes(router);
+  registerPublicTicketDoorAccessRoutes(router);
   registerPublicRsvpPollsRoutes(router);
   registerPublicEngagementRoutes(router);
   registerRosterInviteEnrollmentRoutes(router);

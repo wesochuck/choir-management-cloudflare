@@ -4,6 +4,7 @@ import {
   type PlatformMfaStatusResponse,
   type PublishedOrganizationProjection,
 } from "@choir/contracts";
+import { isDoorAccessPath } from "@choir/domain/doorAccessLinks";
 import { isPracticePlayerPath } from "@choir/domain/practiceLinks";
 import { Suspense, type ReactNode } from "react";
 
@@ -95,6 +96,9 @@ const PublicTermsView = lazyWithRetry(() =>
 );
 const PublicTickets = lazyWithRetry(() =>
   import("./public/PublicTickets").then((m) => ({ default: m.PublicTickets })),
+);
+const PublicDoorAccessView = lazyWithRetry(() =>
+  import("./public/PublicDoorAccessView").then((m) => ({ default: m.PublicDoorAccessView })),
 );
 const PublicUnsubscribeView = lazyWithRetry(() =>
   import("./public/PublicUnsubscribeView").then((m) => ({ default: m.PublicUnsubscribeView })),
@@ -304,6 +308,7 @@ function isStandalonePublicRoute(pathname: string): boolean {
     pathname === "/unsubscribe" ||
     pathname === "/checkout/return" ||
     pathname === "/checkout/reminders/stop" ||
+    isDoorAccessPath(pathname) ||
     isPracticePlayerPath(pathname) ||
     pathname === "/forgot-password" ||
     pathname === "/reset-password" ||
@@ -454,6 +459,30 @@ export function resolveDisplayName(
   return "Choir Management";
 }
 
+function renderStandalonePublicContent(pathname: string): ReactNode {
+  if (pathname === "/donate" || pathname.startsWith("/donate/")) {
+    return <PublicDonations pathname={pathname} />;
+  }
+  if (pathname === "/tickets" || pathname.startsWith("/tickets/")) {
+    return <PublicTickets pathname={pathname} />;
+  }
+  if (isDoorAccessPath(pathname)) {
+    return (
+      <Suspense fallback={null}>
+        <PublicDoorAccessView />
+      </Suspense>
+    );
+  }
+  if (isPracticePlayerPath(pathname)) {
+    return (
+      <Suspense fallback={null}>
+        <PublicPlayerView />
+      </Suspense>
+    );
+  }
+  return null;
+}
+
 function renderPublicOrProductRoute(
   pathname: string,
   productShell: ReactNode,
@@ -481,19 +510,8 @@ function renderPublicOrProductRoute(
       </OrganizationLayout>
     );
   }
-  if (pathname === "/donate" || pathname.startsWith("/donate/")) {
-    return <PublicDonations pathname={pathname} />;
-  }
-  if (pathname === "/tickets" || pathname.startsWith("/tickets/")) {
-    return <PublicTickets pathname={pathname} />;
-  }
-  if (isPracticePlayerPath(pathname)) {
-    return (
-      <Suspense fallback={null}>
-        <PublicPlayerView />
-      </Suspense>
-    );
-  }
+  const standaloneContent = renderStandalonePublicContent(pathname);
+  if (standaloneContent) return standaloneContent;
   return isPublicOrganizationRoute(pathname) ? (
     <PublicOrganizationSite
       fallback={allowAccountFallback ? productShell : null}

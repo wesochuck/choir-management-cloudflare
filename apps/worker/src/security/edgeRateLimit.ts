@@ -84,6 +84,9 @@ function getRateLimitExceededMessage(operation: string, limiterName: EdgeRateLim
   if (operation === "practice_share") {
     return "Too many practice player requests. Please try again later.";
   }
+  if (operation.startsWith("door_access_")) {
+    return "Too many door access requests. Please try again later.";
+  }
   return "Too many checkout requests. Please try again later.";
 }
 

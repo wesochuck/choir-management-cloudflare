@@ -81,26 +81,44 @@ function preferredEvent() {
   }
 }
 
+interface ScannerEventOption {
+  readonly id: string;
+  readonly startsAt: string;
+  readonly title: string;
+}
+
 function Performance({
   events,
   eventId,
+  locked,
   timezone,
   onSelect,
   disabled,
 }: {
-  readonly events: readonly OrganizationEvent[];
+  readonly events: readonly ScannerEventOption[];
   readonly eventId: string;
+  readonly locked?: boolean;
   readonly timezone?: string | undefined;
   readonly onSelect: (id: string) => void;
   readonly disabled: boolean;
 }) {
   const selected = events.find((item) => item.id === eventId);
-  const format = (event: OrganizationEvent) =>
+  const format = (event: ScannerEventOption) =>
     new Date(event.startsAt).toLocaleString(undefined, {
       dateStyle: "medium",
       timeStyle: "short",
       timeZone: timezone,
     });
+  if (locked && selected) {
+    return (
+      <div className="ticket-scanner__performance ticket-scanner__performance--locked">
+        <span>
+          {selected.title}
+          <small>{format(selected)}</small>
+        </span>
+      </div>
+    );
+  }
   return (
     <label className="ticket-scanner__performance">
       <span aria-hidden="true">
@@ -266,14 +284,50 @@ function ScannerHeader({
   );
 }
 
+async function runScanValidation(
+  validateScan: (scan: TicketScanRequest) => Promise<TicketScanResult>,
+  scan: TicketScanRequest,
+  onAccessError?: (error: AuthApiError) => void,
+): Promise<TicketScanResult> {
+  try {
+    return await validateScan(scan);
+  } catch (err: unknown) {
+    if (err instanceof AuthApiError && err.code === "invalid_link") {
+      onAccessError?.(err);
+      throw err;
+    }
+    if (err instanceof AuthApiError && err.status === 404) {
+      return { valid: false, reason: "not_found" };
+    }
+    throw err;
+  }
+}
+
+function resolveScannerEventId(
+  availableEvents: readonly ScannerEventOption[],
+  lockedEvent: ScannerEventOption | undefined,
+  preferred: string | null,
+): string {
+  if (lockedEvent) return lockedEvent.id;
+  return availableEvents.find((item) => item.id === preferred)?.id ?? availableEvents[0]?.id ?? "";
+}
+
 export function TicketScanner({
-  events,
+  events = [],
+  lockedEvent,
+  onAccessError,
   timezone,
+  validateScan = validateTicketScan,
 }: {
-  readonly events: readonly OrganizationEvent[];
+  readonly events?: readonly OrganizationEvent[];
+  readonly lockedEvent?: ScannerEventOption | undefined;
+  readonly onAccessError?: ((error: AuthApiError) => void) | undefined;
   readonly timezone?: string | undefined;
+  readonly validateScan?: ((scan: TicketScanRequest) => Promise<TicketScanResult>) | undefined;
 }) {
-  const [preferred, setPreferred] = useState(preferredEvent);
+  const [preferred, setPreferred] = useState(() =>
+    lockedEvent ? lockedEvent.id : preferredEvent(),
+  );
   const [active, setActive] = useState(false);
   const [camera, setCamera] = useState(false);
   const [panel, setPanel] = useState<"manual" | "history" | null>(null);
@@ -282,7 +336,8 @@ export function TicketScanner({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const request = useRef(0);
-  const eventId = events.find((item) => item.id === preferred)?.id ?? events[0]?.id ?? "";
+  const availableEvents: readonly ScannerEventOption[] = lockedEvent ? [lockedEvent] : events;
+  const eventId = resolveScannerEventId(availableEvents, lockedEvent, preferred);
   function reset() {
     request.current++;
     setResult(null);
@@ -291,6 +346,7 @@ export function TicketScanner({
     setPanel(null);
   }
   function select(id: string) {
+    if (lockedEvent) return;
     reset();
     setPreferred(id);
     try {
@@ -311,13 +367,7 @@ export function TicketScanner({
     setResult(null);
     setError(null);
     try {
-      let response: TicketScanResult;
-      try {
-        response = await validateTicketScan(scan);
-      } catch (err: unknown) {
-        if (!(err instanceof AuthApiError && err.status === 404)) throw err;
-        response = { valid: false, reason: "not_found" };
-      }
+      const response = await runScanValidation(validateScan, scan, onAccessError);
       if (request.current !== id) return;
       setResult(response);
       const item = { timestamp: Date.now(), result: response };
@@ -333,8 +383,9 @@ export function TicketScanner({
   }
   const selector = (
     <Performance
-      events={events}
+      events={availableEvents}
       eventId={eventId}
+      locked={Boolean(lockedEvent)}
       timezone={timezone}
       onSelect={select}
       disabled={pending}

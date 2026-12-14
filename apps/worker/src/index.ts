@@ -3,7 +3,7 @@ import {
   normalizedPublicWebsitePages,
   reservedPublicWebsiteSlugs,
 } from "@choir/contracts";
-import { practiceSharePathSlug } from "@choir/domain";
+import { doorAccessPathSlug, practiceSharePathSlug } from "@choir/domain";
 import { resolveOrganization } from "./tenancy/resolveOrganization";
 import { readPublishedOrganization } from "./publication/publishOrganization";
 import {
@@ -38,7 +38,7 @@ function deniesPublicHostShell(url: URL, baseDomain: string): boolean {
   if (url.hostname === baseDomain || url.hostname.endsWith(`.${baseDomain}`)) return false;
   const pathname = url.pathname;
   if (pathname.startsWith("/api/") || pathname.startsWith("/assets/")) return false;
-  if (practiceSharePathSlug(pathname)) return false;
+  if (practiceSharePathSlug(pathname) || doorAccessPathSlug(pathname)) return false;
   const systemRoot = pathname.split("/")[1] ?? "";
   const publicRoots = new Set([
     "performances",
@@ -90,6 +90,7 @@ function applyAssetResponseHeaders(
   contentStatus: number | undefined,
 ): void {
   const isPracticeShare = practiceSharePathSlug(pathname) !== null;
+  const isDoorAccess = doorAccessPathSlug(pathname) !== null;
   if (
     !headers.has("cache-control") ||
     (headers.get("content-type") ?? "").toLowerCase().includes("text/html")
@@ -98,13 +99,13 @@ function applyAssetResponseHeaders(
   }
   setSecurityHeaders(
     headers,
-    isPracticeShare || pathname.startsWith("/checkout/")
+    isPracticeShare || isDoorAccess || pathname.startsWith("/checkout/")
       ? "no-referrer"
       : "strict-origin-when-cross-origin",
     undefined,
     allowsPublicGoogleAds(pathname, contentStatus),
   );
-  if (isPracticeShare) headers.set("x-robots-tag", "noindex");
+  if (isPracticeShare || isDoorAccess) headers.set("x-robots-tag", "noindex");
 }
 
 const worker = {

@@ -21,6 +21,7 @@ const signedLinkPurposeSchema = z.enum([
   "player_public",
   "roster_invite",
   "rsvp",
+  "ticket_door_access",
   "ticket_scan",
   "ticket_receipt",
   "ticket_gift",
@@ -121,6 +122,26 @@ export async function derivePracticeShareCode(
 }
 
 export async function digestPracticeShareCode(code: string): Promise<string> {
+  return encodeBase64Url(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", textEncoder.encode(code))),
+  );
+}
+
+export async function deriveDoorAccessShareCode(
+  secret: string,
+  organizationId: string,
+  eventId: string,
+  nonce: string,
+): Promise<string> {
+  const signature = await signPayload(
+    secret,
+    "ticket_door_access_share",
+    JSON.stringify([organizationId, eventId, nonce]),
+  );
+  return encodeBase64Url(signature.subarray(0, 16));
+}
+
+export async function digestDoorAccessShareCode(code: string): Promise<string> {
   return encodeBase64Url(
     new Uint8Array(await crypto.subtle.digest("SHA-256", textEncoder.encode(code))),
   );

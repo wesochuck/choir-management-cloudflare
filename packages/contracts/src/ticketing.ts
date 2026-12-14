@@ -460,3 +460,97 @@ export const publicTicketLookupResponseSchema = z.object({
   accepted: z.literal(true),
   requestId: requestIdSchema,
 });
+
+export const ticketDoorAccessStateSchema = z.enum(["none", "active", "expired", "revoked"]);
+
+export const ticketDoorAccessStatusSchema = z.object({
+  active: z.boolean(),
+  eventId: z.uuid(),
+  expiresAt: z.iso.datetime().nullable(),
+  issuedAt: z.iso.datetime().nullable(),
+  revokedAt: z.iso.datetime().nullable(),
+  sharePath: z.string().min(1).max(200).nullable(),
+  status: ticketDoorAccessStateSchema,
+});
+
+export const ticketDoorAccessStatusResponseSchema = ticketDoorAccessStatusSchema.extend({
+  requestId: requestIdSchema,
+});
+
+export const ticketDoorAccessCreateRequestSchema = z.object({
+  rotate: z.boolean().default(false),
+});
+
+export const doorAccessExchangeRequestSchema = z.object({
+  code: z.string().regex(/^[A-Za-z0-9_-]{21}[AQgw]$/),
+  slug: z
+    .string()
+    .min(1)
+    .max(48)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+});
+
+export const doorAccessExchangeResponseSchema = z.object({
+  expiresAt: z.iso.datetime(),
+  requestId: requestIdSchema,
+  token: z.string().min(1).max(4096),
+});
+
+export const doorAccessTokenRequestSchema = z.object({
+  token: z.string().min(1).max(4096),
+});
+
+export const doorAccessOrderSchema = z.object({
+  bundleId: z.uuid().nullable().default(null),
+  bundleTitle: z.string().max(500).default(""),
+  buyerName: z.string().min(1).max(200),
+  createdAt: z.iso.datetime(),
+  giftMode: z.enum(["email", "share"]).optional(),
+  id: z.uuid(),
+  quantity: z.number().int().positive(),
+  recipientName: z.string().max(200).optional(),
+  refundRequested: z.boolean().default(false),
+  status: ticketPurchaseStatusSchema,
+});
+
+export const doorAccessPerformanceSchema = z.object({
+  doorsOpenTime: z.string().max(5).default(""),
+  id: z.uuid(),
+  location: z.string().default(""),
+  organizationName: z.string().min(1).max(120),
+  startsAt: z.iso.datetime(),
+  ticketCapacity: z.number().int().positive().nullable(),
+  timezone: z.string().min(1).max(128),
+  title: z.string().min(1).max(500),
+  venueName: z.string().default(""),
+});
+
+export const doorAccessSnapshotResponseSchema = z.object({
+  expiresAt: z.iso.datetime(),
+  orders: z.array(doorAccessOrderSchema).max(2_000),
+  performance: doorAccessPerformanceSchema,
+  requestId: requestIdSchema,
+});
+
+export const doorAccessScanRequestSchema = z.union([
+  z.strictObject({
+    doorToken: z.string().min(1).max(4096),
+    token: z.string().min(1).max(4096),
+  }),
+  z.strictObject({
+    doorToken: z.string().min(1).max(4096),
+    ticketNumber: z
+      .string()
+      .trim()
+      .regex(/^[a-f0-9]{12}$/i)
+      .toLowerCase(),
+  }),
+]);
+
+export type TicketDoorAccessState = z.infer<typeof ticketDoorAccessStateSchema>;
+export type TicketDoorAccessStatus = z.infer<typeof ticketDoorAccessStatusSchema>;
+export type DoorAccessExchangeResponse = z.infer<typeof doorAccessExchangeResponseSchema>;
+export type DoorAccessOrder = z.infer<typeof doorAccessOrderSchema>;
+export type DoorAccessPerformance = z.infer<typeof doorAccessPerformanceSchema>;
+export type DoorAccessSnapshotResponse = z.infer<typeof doorAccessSnapshotResponseSchema>;
+export type DoorAccessScanRequest = z.infer<typeof doorAccessScanRequestSchema>;

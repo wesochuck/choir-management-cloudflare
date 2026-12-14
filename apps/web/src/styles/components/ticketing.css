@@ -913,9 +913,48 @@
   }
 
   .ticket-dashboard__will-call-export-button,
+  .ticket-dashboard__door-access-button,
   .ticket-dashboard__edit-settings-button {
     white-space: nowrap;
     flex-shrink: 0;
+  }
+
+  .door-access-dialog__content,
+  .door-access-dialog__active,
+  .door-access-dialog__inactive,
+  .door-access-dialog__state {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+  }
+
+  .door-access-dialog__summary {
+    color: var(--color-text-muted);
+    line-height: var(--line-height-relaxed);
+  }
+
+  .door-access-dialog__qr-frame {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: var(--spacing-md);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+
+  .door-access-dialog__qr-image {
+    width: min(100%, 16rem);
+    height: auto;
+    border-radius: var(--radius-control);
+    background: #ffffff;
+    padding: var(--spacing-xs);
+  }
+
+  .door-access-dialog__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-xs);
   }
 
   .ticket-dashboard__source-bar {

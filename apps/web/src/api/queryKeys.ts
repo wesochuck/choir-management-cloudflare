@@ -1,4 +1,7 @@
 export const queryKeys = {
+  doorAccess: {
+    snapshot: (token: string) => ["door-access", "snapshot", token] as const,
+  },
   notifications: {
     all: ["notifications"] as const,
     list: (
@@ -107,6 +110,7 @@ export const queryKeys = {
     commerceReportFirstSale: (kind: string, id: string) =>
       ["organization", "commerce-report-first-sale", kind, id] as const,
     ticketConfirmationSettings: ["organization", "ticket-confirmation-settings"] as const,
+    ticketDoorAccess: (eventId: string) => ["organization", "ticket-door-access", eventId] as const,
     ticketOrders: ["organization", "ticket-orders"] as const,
     venues: ["organization", "venues"] as const,
   },

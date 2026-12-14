@@ -2,6 +2,10 @@ import {
   discountCodeListResponseSchema,
   discountCodeRequestSchema,
   discountCodeSchema,
+  doorAccessExchangeRequestSchema,
+  doorAccessExchangeResponseSchema,
+  doorAccessScanRequestSchema,
+  doorAccessSnapshotResponseSchema,
   organizationTicketOrderSchema,
   organizationTicketOrdersResponseSchema,
   publicTicketDiscountAvailabilityRequestSchema,
@@ -14,9 +18,13 @@ import {
   ticketCheckoutResponseSchema,
   ticketBundleSchema,
   ticketBundlesResponseSchema,
+  ticketDoorAccessStatusResponseSchema,
   ticketScanResponseSchema,
   ticketWalletResponseSchema,
   ticketConfirmationSettingsResponseSchema,
+  type DoorAccessExchangeResponse,
+  type DoorAccessScanRequest,
+  type DoorAccessSnapshotResponse,
   type TicketConfirmationSettings,
   type OrganizationTicketOrder,
   type PublicTicketReceipt,
@@ -27,6 +35,7 @@ import {
   type DiscountCodeRequest,
   type TicketBundle,
   type TicketBundleRequest,
+  type TicketDoorAccessStatus,
   type TicketScanRequest,
   type TicketScanResult,
 } from "@choir/contracts";
@@ -231,4 +240,100 @@ export async function updateOrganizationTicketConfirmationSettings(
     method: "PUT",
   });
   return ticketConfirmationSettingsResponseSchema.parse(await response.json());
+}
+
+export async function getOrganizationTicketDoorAccess(
+  eventId: string,
+  signal?: AbortSignal,
+): Promise<TicketDoorAccessStatus> {
+  const response = await request(
+    `/api/organization/tickets/events/${encodeURIComponent(eventId)}/door-access`,
+    { signal: signal ?? null },
+  );
+  return ticketDoorAccessStatusResponseSchema.parse(await response.json());
+}
+
+export async function ensureOrganizationTicketDoorAccess(
+  eventId: string,
+  options: { readonly rotate?: boolean } = {},
+): Promise<TicketDoorAccessStatus> {
+  const response = await request(
+    `/api/organization/tickets/events/${encodeURIComponent(eventId)}/door-access`,
+    {
+      body: JSON.stringify({ rotate: options.rotate ?? false }),
+      method: "POST",
+    },
+  );
+  return ticketDoorAccessStatusResponseSchema.parse(await response.json());
+}
+
+export async function revokeOrganizationTicketDoorAccess(
+  eventId: string,
+): Promise<TicketDoorAccessStatus> {
+  const response = await request(
+    `/api/organization/tickets/events/${encodeURIComponent(eventId)}/door-access`,
+    { method: "DELETE" },
+  );
+  return ticketDoorAccessStatusResponseSchema.parse(await response.json());
+}
+
+export async function exchangeDoorAccessShare(
+  slug: string,
+  code: string,
+  signal?: AbortSignal,
+): Promise<DoorAccessExchangeResponse> {
+  const response = await fetch("/api/public/door/exchange", {
+    body: JSON.stringify(doorAccessExchangeRequestSchema.parse({ code, slug })),
+    headers: { accept: "application/json", "content-type": "application/json" },
+    method: "POST",
+    signal: signal ?? null,
+  });
+  if (!response.ok) throw await responseError(response);
+  return doorAccessExchangeResponseSchema.parse(await response.json());
+}
+
+export async function getDoorAccessSnapshot(
+  token: string,
+  signal?: AbortSignal,
+): Promise<DoorAccessSnapshotResponse> {
+  const response = await fetch("/api/public/door/orders", {
+    body: JSON.stringify({ token }),
+    headers: { accept: "application/json", "content-type": "application/json" },
+    method: "POST",
+    signal: signal ?? null,
+  });
+  if (!response.ok) throw await responseError(response);
+  return doorAccessSnapshotResponseSchema.parse(await response.json());
+}
+
+export async function validateDoorAccessTicketScan(
+  scan: DoorAccessScanRequest,
+): Promise<TicketScanResult> {
+  const response = await fetch("/api/public/door/scan", {
+    body: JSON.stringify(doorAccessScanRequestSchema.parse(scan)),
+    headers: { accept: "application/json", "content-type": "application/json" },
+    method: "POST",
+  });
+  if (!response.ok) throw await responseError(response);
+  return ticketScanResponseSchema.parse(await response.json());
+}
+
+function parseContentDispositionFilename(header: string | null): string {
+  const match = header?.match(/filename="([^"]+)"/i);
+  return match?.[1] ?? "door-will-call.csv";
+}
+
+export async function downloadDoorAccessWillCallCsv(
+  token: string,
+): Promise<{ readonly blob: Blob; readonly filename: string }> {
+  const response = await fetch("/api/public/door/will-call", {
+    body: JSON.stringify({ token }),
+    headers: { accept: "text/csv", "content-type": "application/json" },
+    method: "POST",
+  });
+  if (!response.ok) throw await responseError(response);
+  return {
+    blob: await response.blob(),
+    filename: parseContentDispositionFilename(response.headers.get("content-disposition")),
+  };
 }

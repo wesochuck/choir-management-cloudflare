@@ -72,6 +72,7 @@ const manualScanSchema = validateScanOperationSchema
 export function validateTicketNumber(
   storage: DurableObjectStorage,
   input: z.infer<typeof manualScanSchema>,
+  actorType: "door_access" | "organization_member" = "organization_member",
 ) {
   const { ticketNumber, ...actor } = manualScanSchema.parse(input);
   // A displayed number must resolve uniquely, even across different performances.
@@ -87,20 +88,30 @@ export function validateTicketNumber(
     storage,
     { ...actor, action: "validate_ticket_scan", purchaseId: row.id, scanNonce: row.nonce },
     "manual",
+    actorType,
   );
+}
+
+export function validateTicketScanResult(
+  storage: DurableObjectStorage,
+  operation: z.infer<typeof validateScanOperationSchema>,
+  actorType: "door_access" | "organization_member" = "organization_member",
+) {
+  return recordScan(storage, operation, "qr", actorType);
 }
 
 export function validateTicketScan(
   storage: DurableObjectStorage,
   operation: z.infer<typeof validateScanOperationSchema>,
 ): Response {
-  return Response.json(recordScan(storage, operation, "qr"));
+  return Response.json(recordScan(storage, operation, "qr", "organization_member"));
 }
 
 function recordScan(
   storage: DurableObjectStorage,
   operation: z.infer<typeof validateScanOperationSchema>,
   method: "manual" | "qr",
+  actorType: "door_access" | "organization_member",
 ) {
   const now = Math.floor(Date.now() / 1000);
   const row = storage.sql
@@ -160,9 +171,10 @@ function recordScan(
         `INSERT INTO audit_events
           (id, actor_type, actor_id, action, target_type, target_id,
            request_id, change_summary, occurred_at)
-         VALUES (?, 'organization_member', ?, 'ticket.scan.replayed',
+         VALUES (?, ?, ?, 'ticket.scan.replayed',
            'ticket_purchase', ?, ?, ?, ?)`,
         `ticket-scan-replay:${operation.requestId}`,
+        actorType,
         operation.actorUserId,
         operation.purchaseId,
         operation.requestId,
@@ -174,9 +186,10 @@ function recordScan(
       `INSERT INTO audit_events
         (id, actor_type, actor_id, action, target_type, target_id,
          request_id, change_summary, occurred_at)
-       VALUES (?, 'organization_member', ?, 'ticket.scan.validated',
+       VALUES (?, ?, ?, 'ticket.scan.validated',
         'ticket_purchase', ?, ?, ?, ?)`,
       `ticket-scan:${operation.requestId}`,
+      actorType,
       operation.actorUserId,
       operation.purchaseId,
       operation.requestId,

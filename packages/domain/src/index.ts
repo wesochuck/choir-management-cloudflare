@@ -319,6 +319,7 @@ export {
   isValidTicketDiscountValue,
   normalizeDiscountCode,
   remainingTicketCapacity,
+  renderDoorWillCallCsv,
   renderTicketWillCallCsv,
   ticketOrderQuote,
   ticketBundleSaleEnd,
@@ -327,9 +328,11 @@ export {
   ticketUnitPriceCents,
   defaultTransactionFeeSettings,
   transactionProcessingFeeCents,
+  doorWillCallFilename,
   ticketWillCallFilename,
   ticketCheckoutLineItems,
   calculatePaymentFinancialSummary,
+  type DoorWillCallRow,
   type FinancialOrderInput,
   type PaymentFinancialSummary,
   type TicketCheckoutLineItemsInput,
@@ -459,6 +462,14 @@ export {
 } from "./id3Metadata";
 
 export { ticketSlugBase, ticketSalesPath, isTicketEventShareable } from "./ticketLinks";
+export {
+  DOOR_ACCESS_EXPIRY_AFTER_START_SECONDS,
+  doorAccessCodePattern,
+  doorAccessExpiresAtSeconds,
+  doorAccessPathSlug,
+  doorAccessSlug,
+  isDoorAccessPath,
+} from "./doorAccessLinks";
 export {
   isPracticePlayerPath,
   practiceShareCodePattern,

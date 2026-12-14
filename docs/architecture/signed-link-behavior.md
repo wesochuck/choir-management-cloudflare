@@ -26,16 +26,17 @@ full token or signature.
 
 ## Flow matrix
 
-| Purpose          | Subject/resource                            | Expiry and replay                                        | Revocation                                                   |
-| ---------------- | ------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------ |
-| RSVP             | Profile + event                             | bounded; repeat reads/updates allowed while active       | event/link version and profile access state                  |
-| Poll             | Profile + poll                              | bounded by poll/archive policy; response changes allowed | poll archive/revocation state                                |
-| Player           | event/set list and authorized profile scope | short-lived; repeat media reads allowed                  | event/set-list publication or link version                   |
-| Audition         | audition inquiry                            | bounded; only allowed status/scheduling actions          | audition status/link version                                 |
-| Unsubscribe      | Profile + communication channel             | bounded; idempotent repeated unsubscribe                 | not applicable after successful idempotent preference change |
-| Calendar feed    | Profile                                     | long-lived feed credential                               | explicit per-profile calendar-feed version reset             |
-| Ticket scan      | ticket                                      | no time expiry; stable printable credential              | refund, void, or explicit ticket revocation                  |
-| Private download | actor/session + file                        | very short-lived and single-purpose                      | authorization and file state are rechecked                   |
+| Purpose          | Subject/resource                            | Expiry and replay                                        | Revocation                                                    |
+| ---------------- | ------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------- |
+| RSVP             | Profile + event                             | bounded; repeat reads/updates allowed while active       | event/link version and profile access state                   |
+| Poll             | Profile + poll                              | bounded by poll/archive policy; response changes allowed | poll archive/revocation state                                 |
+| Player           | event/set list and authorized profile scope | short-lived; repeat media reads allowed                  | event/set-list publication or link version                    |
+| Audition         | audition inquiry                            | bounded; only allowed status/scheduling actions          | audition status/link version                                  |
+| Unsubscribe      | Profile + communication channel             | bounded; idempotent repeated unsubscribe                 | not applicable after successful idempotent preference change  |
+| Calendar feed    | Profile                                     | long-lived feed credential                               | explicit per-profile calendar-feed version reset              |
+| Ticket scan      | ticket                                      | no time expiry; stable printable credential              | refund, void, or explicit ticket revocation                   |
+| Ticket door      | ticketed Performance                        | 24h after Performance start; repeat door reads/scans     | immediate admin rotation, revocation, or event cancel/archive |
+| Private download | actor/session + file                        | very short-lived and single-purpose                      | authorization and file state are rechecked                    |
 
 The Organization campaign-email unsubscribe flow is implemented with a one-year signed envelope
 bound to the hostname-resolved Organization and Profile. Delivery snapshots retain only the URL
@@ -99,3 +100,16 @@ concert. Email recovery issues the appropriate purpose for each paid order. Self
 one verified recovery address. A separate half-hour `ticket_gift_claim` link confirms the pending
 address by explicit POST against the stored nonce. Opening the email does not change the recovery
 address.
+
+## Performance Door Access QR
+
+A Door Access QR uses `/door/{slug}#{code}` (ADR 0086). A rate-limited, hostname-scoped POST to
+`/api/public/door/exchange` verifies the slug and SHA-256 digest of `{code}` against the active,
+unrevoked, unexpired `ticket_door_access_links` row and returns a signed `ticket_door_access`
+envelope bound to the Organization, Performance ID, nonce, and 24-hour-post-start expiry. Every
+subsequent POST to `/api/public/door/orders`, `/api/public/door/scan`, and
+`/api/public/door/will-call` resolves the Organization from the hostname first, verifies the signed
+envelope, and rechecks live revocation, rotation nonce, expiry, and Performance status in the
+Organization Durable Object. Responses exclude buyer email addresses and financial amounts, forbid
+refunds and email resends, and use `no-store` and `no-referrer`; the `/door/*` shell uses
+`no-referrer` and `noindex`.

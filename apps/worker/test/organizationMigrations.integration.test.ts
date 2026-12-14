@@ -776,6 +776,38 @@ const populatedUpgrades = [
       expect(legacy().status).toBe("refunded");
     },
   },
+  {
+    version: 167,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      sql.exec(
+        `INSERT INTO events (id, title, type, starts_at, location, is_ticketing_enabled, created_at, updated_at)
+         VALUES ('concert-door', 'Winter Concert', 'Performance', '2026-12-20T19:30:00.000Z', 'Hall', 1, '2026-01-01', '2026-01-01')`,
+      );
+      const readEvent = () =>
+        sql
+          .exec("SELECT id, title, is_ticketing_enabled FROM events WHERE id = 'concert-door'")
+          .one();
+      const before = readEvent();
+      upgrade();
+      expect(readEvent()).toEqual(before);
+
+      sql.exec(
+        `INSERT INTO ticket_door_access_links
+          (event_id, nonce, share_slug, share_code_digest, issued_at, expires_at, revoked_at, created_by, updated_at)
+         VALUES ('concert-door', '11111111-1111-4111-8111-111111111111', 'winter-concert', 'digest-active', 1000, 2000, NULL, 'user-admin', '2026-01-01')`,
+      );
+      const lookup =
+        "SELECT event_id FROM ticket_door_access_links WHERE share_code_digest = ? AND revoked_at IS NULL";
+      expect(sql.exec(lookup, "digest-active").one().event_id).toBe("concert-door");
+      expect(sql.exec("EXPLAIN QUERY PLAN " + lookup, "digest-active").one().detail).toContain(
+        "idx_ticket_door_access_links_share_code",
+      );
+      sql.exec(
+        "UPDATE ticket_door_access_links SET revoked_at = '2026-01-02', share_code_digest = NULL WHERE event_id = 'concert-door'",
+      );
+      expect(sql.exec(lookup, "digest-active").toArray()).toEqual([]);
+    },
+  },
 ];
 
 afterEach(async () => {

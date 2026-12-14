@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   calculatePaymentFinancialSummary,
   canTransitionTicketPurchase,
+  doorWillCallFilename,
   isValidTicketDiscountValue,
   normalizeDiscountCode,
   remainingTicketCapacity,
+  renderDoorWillCallCsv,
   renderTicketWillCallCsv,
   ticketWillCallFilename,
   ticketCheckoutLineItems,
@@ -204,6 +206,44 @@ describe("ticketing rules", () => {
     expect(csv).toContain('"Pat Lee","Lee","1","Paid","#12345678-a","25.00"');
     expect(csv).toContain('"Pat Lee","Lee","","Gift for Jo Van Dyke","#12345678-b",""');
     expect(csv).toContain('"Jo Van Dyke","Van Dyke","1","Gift from Pat Lee","#12345678-b","25.00"');
+  });
+
+  it("renders redacted door will-call CSV with names and quantities only", () => {
+    const csv = renderDoorWillCallCsv([
+      {
+        buyerName: "Zoe Baker",
+        id: "order-a",
+        quantity: 1,
+        status: "paid",
+      },
+      {
+        buyerName: "=Danger Adams",
+        id: "order-b",
+        quantity: 2,
+        recipientName: '=Guest "Alex" Clark',
+        status: "paid",
+      },
+      {
+        bundleId: "season-pass",
+        buyerName: "Sarah Van Dyke",
+        id: "order-c",
+        quantity: 3,
+        status: "paid",
+      },
+    ]);
+    expect(csv.split("\r\n")).toEqual([
+      '"Name","Last Name","Quantity","Status","Type"',
+      `"'=Danger Adams","Adams","","Gift for =Guest ""Alex"" Clark","Single"`,
+      '"Zoe Baker","Baker","1","Paid","Single"',
+      `"'=Guest ""Alex"" Clark","Clark","2","Gift from =Danger Adams","Single"`,
+      '"Sarah Van Dyke","Van Dyke","3","Paid","Bundle"',
+      "",
+    ]);
+    expect(csv).not.toContain("@");
+    expect(csv).not.toContain("order-a");
+    expect(doorWillCallFilename("Winter Concert!", "event-id")).toBe(
+      "door-will-call-winter-concert.csv",
+    );
   });
 
   describe("calculatePaymentFinancialSummary", () => {

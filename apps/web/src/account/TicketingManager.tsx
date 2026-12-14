@@ -955,6 +955,7 @@ export function TicketingManager({
               state={state}
               ticketEvents={ticketEvents}
               ticketSoldLabel={ticketSoldLabel}
+              timezone={timezone}
               visibleOrders={visibleOrders}
               willCallSearch={willCallSearch}
             />

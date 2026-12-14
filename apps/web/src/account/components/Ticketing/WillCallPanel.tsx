@@ -13,6 +13,7 @@ import {
   type WillCallSourceTicketCounts,
 } from "./shared";
 import { AppLink } from "../AuthenticatedShell/navigation";
+import { DoorAccessQrDialog } from "./DoorAccessQrDialog";
 
 function compactSaleDate(value: string): string {
   const date = new Date(value);
@@ -280,6 +281,7 @@ function WillCallPerformanceSelector({
   activeTab,
   boxOfficeOnly,
   navigate,
+  onOpenDoorAccess,
   selectedPerformance,
   selectedPerformanceId,
   setSelectedPerformanceId,
@@ -288,6 +290,7 @@ function WillCallPerformanceSelector({
   readonly activeTab: TicketingTab;
   readonly boxOfficeOnly: boolean;
   readonly navigate?: ((href: string) => void) | undefined;
+  readonly onOpenDoorAccess: () => void;
   readonly selectedPerformance: OrganizationEvent | undefined;
   readonly selectedPerformanceId: string;
   readonly setSelectedPerformanceId: Dispatch<SetStateAction<string>>;
@@ -341,18 +344,27 @@ function WillCallPerformanceSelector({
               Download will-call CSV
             </a>
             {!boxOfficeOnly ? (
-              <AppLink
-                className="button button--secondary button--control-height ticket-dashboard__edit-settings-button"
-                href={editTicketSettingsHref}
-                onNavigate={
-                  navigate ??
-                  ((href) => {
-                    window.location.assign(href);
-                  })
-                }
-              >
-                Edit ticket settings →
-              </AppLink>
+              <>
+                <button
+                  className="button button--secondary button--control-height ticket-dashboard__door-access-button"
+                  onClick={onOpenDoorAccess}
+                  type="button"
+                >
+                  Door access QR
+                </button>
+                <AppLink
+                  className="button button--secondary button--control-height ticket-dashboard__edit-settings-button"
+                  href={editTicketSettingsHref}
+                  onNavigate={
+                    navigate ??
+                    ((href) => {
+                      window.location.assign(href);
+                    })
+                  }
+                >
+                  Edit ticket settings →
+                </AppLink>
+              </>
             ) : null}
           </>
         ) : null}
@@ -638,6 +650,7 @@ export function WillCallPanel({
   state,
   ticketEvents,
   ticketSoldLabel,
+  timezone,
   visibleOrders,
   willCallSearch,
 }: {
@@ -667,6 +680,7 @@ export function WillCallPanel({
   readonly state: OrderState;
   readonly ticketEvents: readonly OrganizationEvent[];
   readonly ticketSoldLabel: string;
+  readonly timezone?: string | undefined;
   readonly visibleOrders: readonly OrganizationTicketOrder[];
   readonly willCallSearch: string;
   readonly showRefunded: boolean;
@@ -674,6 +688,7 @@ export function WillCallPanel({
   const checklist = useRef<HTMLFieldSetElement>(null);
   const { confirm, confirmationDialog } = useConfirmation();
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [doorAccessDialogOpen, setDoorAccessDialogOpen] = useState(false);
 
   async function handleRefundClick(order: OrganizationTicketOrder) {
     const formattedAmount = money(order.amountPaidCents);
@@ -709,6 +724,14 @@ export function WillCallPanel({
   return (
     <>
       {confirmationDialog}
+      <DoorAccessQrDialog
+        onClose={() => {
+          setDoorAccessDialogOpen(false);
+        }}
+        open={doorAccessDialogOpen}
+        performance={boxOfficeOnly ? undefined : selectedPerformance}
+        timezone={timezone}
+      />
       <div
         aria-labelledby={boxOfficeOnly ? undefined : "ticketing-willcall-tab"}
         className="ticket-dashboard__tabpanel"
@@ -742,6 +765,9 @@ export function WillCallPanel({
               activeTab={activeTab}
               boxOfficeOnly={boxOfficeOnly}
               navigate={navigate}
+              onOpenDoorAccess={() => {
+                setDoorAccessDialogOpen(true);
+              }}
               selectedPerformance={selectedPerformance}
               selectedPerformanceId={selectedPerformanceId}
               setSelectedPerformanceId={setSelectedPerformanceId}

@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  doorAccessExchangeRequestSchema,
+  doorAccessOrderSchema,
+  doorAccessScanRequestSchema,
+  doorAccessSnapshotResponseSchema,
   publicTicketPurchaseResponseSchema,
   recipientTicketSchema,
   ticketCheckoutRequestSchema,
   ticketBundleSchema,
+  ticketDoorAccessStatusResponseSchema,
 } from "./index";
 
 it("accepts current and older ticket bundle responses and validates the effective sale end", () => {
@@ -279,5 +284,90 @@ describe("gift receipt and recipient ticket contracts", () => {
     expect(omitted.recipientName).toBeUndefined();
     expect(omitted.recipientEmail).toBeUndefined();
     expect(omitted.giftMessage).toBeUndefined();
+  });
+
+  it("validates door access status, exchange, redacted snapshot, and scan contracts", () => {
+    const status = ticketDoorAccessStatusResponseSchema.parse({
+      active: true,
+      eventId: "11111111-1111-4111-8111-111111111111",
+      expiresAt: "2026-12-21T19:30:00.000Z",
+      issuedAt: "2026-12-20T18:00:00.000Z",
+      requestId: "33333333-3333-4333-8333-333333333333",
+      revokedAt: null,
+      sharePath: "/door/winter-concert#AAAAAAAAAAAAAAAAAAAAAQ",
+      status: "active",
+    });
+    expect(status.active).toBe(true);
+    expect(
+      ticketDoorAccessStatusResponseSchema.parse({
+        active: false,
+        eventId: "11111111-1111-4111-8111-111111111111",
+        expiresAt: null,
+        issuedAt: null,
+        requestId: "33333333-3333-4333-8333-333333333333",
+        revokedAt: null,
+        sharePath: null,
+        status: "none",
+      }).status,
+    ).toBe("none");
+
+    expect(
+      doorAccessExchangeRequestSchema.safeParse({
+        code: "AAAAAAAAAAAAAAAAAAAAAQ",
+        slug: "winter-concert",
+      }).success,
+    ).toBe(true);
+    expect(
+      doorAccessExchangeRequestSchema.safeParse({
+        code: "too-short",
+        slug: "winter-concert",
+      }).success,
+    ).toBe(false);
+
+    const parsedOrder = doorAccessOrderSchema.parse({
+      bundleId: null,
+      buyerName: "Jane Doe",
+      createdAt: "2026-12-20T18:00:00.000Z",
+      id: "22222222-2222-4222-8222-222222222222",
+      quantity: 2,
+      status: "paid",
+    });
+    expect(parsedOrder.bundleTitle).toBe("");
+    expect(parsedOrder.refundRequested).toBe(false);
+    expect("buyerEmail" in parsedOrder).toBe(false);
+    expect("amountPaidCents" in parsedOrder).toBe(false);
+
+    const snapshot = doorAccessSnapshotResponseSchema.parse({
+      expiresAt: "2026-12-21T19:30:00.000Z",
+      orders: [parsedOrder],
+      performance: {
+        id: "11111111-1111-4111-8111-111111111111",
+        organizationName: "Alpha Chorale",
+        startsAt: "2026-12-20T19:30:00.000Z",
+        ticketCapacity: 250,
+        timezone: "America/New_York",
+        title: "Winter Concert",
+      },
+      requestId: "33333333-3333-4333-8333-333333333333",
+    });
+    expect(snapshot.performance.doorsOpenTime).toBe("");
+    expect(snapshot.orders).toHaveLength(1);
+
+    expect(
+      doorAccessScanRequestSchema.parse({
+        doorToken: "door.token",
+        ticketNumber: "ABCDEF123456",
+      }),
+    ).toEqual({
+      doorToken: "door.token",
+      ticketNumber: "abcdef123456",
+    });
+    expect(
+      doorAccessScanRequestSchema.safeParse({
+        doorToken: "door.token",
+        eventId: "11111111-1111-4111-8111-111111111111",
+        token: "ticket.token",
+      }).success,
+    ).toBe(false);
   });
 });

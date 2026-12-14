@@ -211,6 +211,9 @@ describe("Help linkResolver, contextMatcher & terminology", () => {
     expect(searchHelpArticles(helpArticleIndex, "ticket number", boxOfficeViewer)[0]?.slug).toBe(
       "box-office-check-in",
     );
+    expect(searchHelpArticles(helpArticleIndex, "door access qr", boxOfficeViewer)[0]?.slug).toBe(
+      "box-office-check-in",
+    );
     expect(scannerMatches[0]?.slug).toBe("box-office-check-in");
 
     expect(
