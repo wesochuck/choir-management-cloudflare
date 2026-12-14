@@ -378,6 +378,25 @@
     background: var(--color-surface);
   }
 
+  /* Share the artwork row across each group of cards, including missing or failed images.
+     On single-column screens let each poster use its natural height. */
+  @media (width > 48rem) {
+    .public-performance-grid--schedule > article {
+      display: grid;
+      grid-row: span 2;
+      grid-template-rows: subgrid;
+      row-gap: 0;
+    }
+    .public-performance-grid--schedule > article > img {
+      aspect-ratio: 1;
+      align-self: start;
+    }
+    .public-performance-grid--schedule > article > div {
+      grid-row: 2;
+      min-width: 0;
+    }
+  }
+
   .public-performance-card > div {
     @apply p-xl;
   }
@@ -926,6 +945,14 @@
   }
   .homepage-feature > div {
     @apply min-w-0 flex-[1_1_22rem];
+  }
+  .homepage-feature > .button {
+    @apply max-w-full whitespace-normal;
+    overflow-wrap: anywhere;
+  }
+  .homepage-feature h2,
+  .homepage-feature .public-copy {
+    overflow-wrap: anywhere;
   }
   .homepage-feature h2,
   .homepage-feature p {

@@ -568,7 +568,13 @@ describe("Organization public website", () => {
             enabledNavigation: ["tickets"],
             headerFont: "modern-serif",
             heroFileId: FILE_ID,
-            homepage: { layout: "photo-below", featuredId: performance.id, teaser: "News soon" },
+            homepage: {
+              layout: "photo-below",
+              featuredId: performance.id,
+              heading: "Support us",
+              button: { href: "/donate", label: "Give" },
+              teaser: "News soon",
+            },
             heroHeadline: "Alpha sings",
             heroPosition: { x: 25.5, y: 80 },
             pageLabels: {
@@ -601,6 +607,8 @@ describe("Organization public website", () => {
     expect(reloaded.homepage).toEqual({
       layout: "photo-below",
       featuredId: performance.id,
+      heading: "Support us",
+      button: { href: "/donate", label: "Give" },
       teaser: "News soon",
     });
     expect(reloaded.heroPosition).toEqual({ x: 25.5, y: 80 });
@@ -638,7 +646,13 @@ describe("Organization public website", () => {
           settings: {
             googleAdsConversionLabel: "Ticket_purchase-1",
             googleAdsTagId: "AW-123456789",
-            homepage: { layout: "photo-below", featuredId: performance.id, teaser: "News soon" },
+            homepage: {
+              layout: "photo-below",
+              featuredId: performance.id,
+              heading: "Support us",
+              button: { href: "/donate", label: "Give" },
+              teaser: "News soon",
+            },
             heroHeadline: "Alpha sings",
             heroPosition: { x: 25.5, y: 80 },
             pageLabels: {

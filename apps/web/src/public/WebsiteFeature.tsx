@@ -5,6 +5,8 @@ import type {
 import { ticketSalesPath } from "@choir/domain";
 import { useState, useEffect } from "react";
 import { getPublicCommerceProjection } from "../api";
+import { calloutButton, calloutHeading } from "./homepageCallout";
+import { PublicCopy } from "./PublicCopy";
 import { getEventVenueDetails } from "./venueDetails";
 
 export type HomeSchedule = Pick<
@@ -104,7 +106,8 @@ function useSpotlight({ settings, schedule, preview }: Props) {
 export function WebsiteFeature(props: Props) {
   const { settings, schedule, preview } = props;
   const home = settings.homepage;
-  const { event, action } = useSpotlight(props);
+  const { event, action: eventAction } = useSpotlight(props);
+  const action = event ? eventAction : calloutButton(home);
   if (!event && !home?.teaser.trim()) return null;
   return (
     <section className="public-section homepage-feature">
@@ -112,11 +115,11 @@ export function WebsiteFeature(props: Props) {
         <Showtime event={event} timezone={schedule.timezone} />
       ) : (
         <div>
-          <h2>Coming up</h2>
-          <p>{home?.teaser}</p>
+          <h2>{calloutHeading(home)}</h2>
+          <PublicCopy text={home?.teaser} />
         </div>
       )}
-      {preview ? (
+      {!action ? null : preview ? (
         <span className="button button--primary">{action.label}</span>
       ) : (
         <a className="button button--primary" href={action.href}>

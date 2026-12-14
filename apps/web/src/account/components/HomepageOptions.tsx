@@ -1,5 +1,12 @@
 import type { PublicWebsiteSettingsRequest } from "@choir/contracts";
-import { useState } from "react";
+import {
+  calloutButton,
+  calloutHeading,
+  defaultCalloutHeading,
+  defaultCalloutButton,
+} from "../../public/homepageCallout";
+import { MarkdownToolbar } from "./MarkdownToolbar";
+import { useState, useRef } from "react";
 import type { HomepageSchedule } from "./useHomepageSchedule";
 export type { HomepageSchedule } from "./useHomepageSchedule";
 import type { HomeSchedule } from "../../public/WebsiteFeature";
@@ -95,22 +102,102 @@ export function HomepageOptions(props: OptionsProps) {
         </p>
       </div>
       <PerformancePicker {...props} />
-      <div className="field">
-        <label htmlFor="website-teaser">Between-shows message</label>
-        <textarea
-          id="website-teaser"
-          disabled={busy}
-          rows={3}
-          maxLength={240}
-          value={value.teaser}
-          onChange={(e) => {
-            onChange({ ...value, teaser: e.target.value });
-          }}
-        />
-        <p className="field-help">
-          Optional. Shown when there is no active feature. Leave blank to hide it.
-        </p>
-      </div>
+      <CalloutEditor {...props} />
     </>
+  );
+}
+
+function CalloutEditor({ value = defaults, busy, onChange }: OptionsProps) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const button = calloutButton(value);
+  const setMessage = (teaser: string) => {
+    onChange({ ...value, teaser });
+  };
+  return (
+    <details className="min-w-0">
+      <summary className="cursor-pointer wrap-anywhere">
+        Homepage callout
+        {value.teaser.trim() ? ": " + calloutHeading(value) : ""}
+      </summary>
+      <div className="grid gap-md mt-sm">
+        <p className="field-help">
+          Shown when no performance is featured. Leave the message blank to hide the callout.
+        </p>
+        <div className="field">
+          <label htmlFor="callout-heading">Callout heading</label>
+          <input
+            id="callout-heading"
+            disabled={busy}
+            maxLength={120}
+            placeholder={defaultCalloutHeading}
+            value={value.heading ?? ""}
+            onChange={(e) => {
+              onChange({ ...value, heading: e.target.value });
+            }}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="website-teaser">Callout message (Markdown)</label>
+          <MarkdownToolbar
+            disabled={busy}
+            textareaRef={ref}
+            value={value.teaser}
+            onChange={setMessage}
+          />
+          <textarea
+            id="website-teaser"
+            ref={ref}
+            disabled={busy}
+            rows={3}
+            maxLength={240}
+            value={value.teaser}
+            onChange={(e) => {
+              setMessage(e.target.value);
+            }}
+          />
+          <p className="field-help">{value.teaser.length} / 240 characters including formatting</p>
+        </div>
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            disabled={busy}
+            checked={button !== null}
+            onChange={(e) => {
+              onChange({ ...value, button: e.target.checked ? defaultCalloutButton : null });
+            }}
+          />
+          Show callout button
+        </label>
+        {button && (
+          <div className="grid gap-md sm:grid-cols-2">
+            <div className="field">
+              <label htmlFor="callout-label">Button label</label>
+              <input
+                id="callout-label"
+                maxLength={60}
+                disabled={busy}
+                value={button.label}
+                onChange={(e) => {
+                  onChange({ ...value, button: { ...button, label: e.target.value } });
+                }}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="callout-href">Button destination</label>
+              <input
+                id="callout-href"
+                maxLength={2048}
+                disabled={busy}
+                value={button.href}
+                onChange={(e) => {
+                  onChange({ ...value, button: { ...button, href: e.target.value } });
+                }}
+              />
+              <p className="field-help">Site path (such as /donate) or HTTPS address</p>
+            </div>
+          </div>
+        )}
+      </div>
+    </details>
   );
 }
