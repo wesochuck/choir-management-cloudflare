@@ -7,6 +7,7 @@ const firstId = "11111111-1111-4111-8111-111111111111";
 const legacyId = "22222222-2222-4222-8222-222222222222";
 const freeId = "33333333-3333-4333-8333-333333333333";
 const graphicId = "44444444-4444-4444-8444-444444444444";
+const wideGraphicId = "55555555-5555-4555-8555-555555555555";
 const performance = {
   advancePriceCents: 1500,
   dayOfPriceCents: 2000,
@@ -27,7 +28,7 @@ const projection = publishedOrganizationProjectionSchema.parse({
   payload: {
     organizationName: "Community Chorus",
     timezone: "America/New_York",
-    mediaFileIds: [graphicId],
+    mediaFileIds: [graphicId, wideGraphicId],
     settings: {},
     ticketBundles: [],
     performances: [
@@ -47,7 +48,13 @@ const projection = publishedOrganizationProjectionSchema.parse({
         graphicFileId: graphicId,
         publicDetails: "[Program notes](https://partner.example.test/notes)",
       },
-      { ...performance, id: legacyId, title: "Legacy Concert", ticketSlug: null },
+      {
+        ...performance,
+        id: legacyId,
+        title: "Legacy Concert",
+        ticketSlug: null,
+        graphicFileId: wideGraphicId,
+      },
     ],
   },
 });
@@ -135,6 +142,12 @@ for (const pathname of ["/", "/performances"] as const) {
           body: '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="600"><rect width="500" height="600" fill="#397a81"/></svg>',
         }),
       );
+      await page.route(`**/api/public/media/1/${wideGraphicId}`, (route) =>
+        route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="350"><rect width="600" height="350" fill="#397a81"/></svg>',
+        }),
+      );
       await page
         .context()
         .route("https://partner.example.test/notes", (route) =>
@@ -152,7 +165,7 @@ for (const pathname of ["/", "/performances"] as const) {
         "Free Community Concert",
       ]);
       const card = page.locator(`#performance-${firstId}`);
-      const artwork = card.locator(":scope > img");
+      const artwork = card.getByRole("img", { name: "Winter Concert", exact: true });
       await expect(artwork).toBeVisible();
       await expect
         .poll(() =>
@@ -164,6 +177,19 @@ for (const pathname of ["/", "/performances"] as const) {
           }),
         )
         .toBeLessThan(0.01);
+      if (await page.evaluate(() => matchMedia("(width > 48rem)").matches)) {
+        await expect(page.getByRole("img", { name: "Legacy Concert", exact: true })).toBeVisible();
+        const bodies = page.locator(".public-performance-card__body");
+        await expect(bodies).toHaveCount(3);
+        await expect
+          .poll(() =>
+            bodies.evaluateAll((entries) => {
+              const tops = entries.map((entry) => entry.getBoundingClientRect().top);
+              return Math.max(...tops) - Math.min(...tops);
+            }),
+          )
+          .toBeLessThan(1);
+      }
       const mapUrl =
         "https://www.google.com/maps/search/?api=1&query=100%20Main%20St%2C%20Lancaster%2C%20OH";
       for (const venueCard of [card, page.locator(`#performance-${freeId}`)]) {

@@ -103,9 +103,10 @@ function PerformanceCards({
             <PublicGraphicImage
               alt={performance.title}
               src={mediaUrl(projection, performance.graphicFileId)}
+              wrapperClassName="public-performance-card__artwork"
             />
           ) : null}
-          <div>
+          <div className="public-performance-card__body">
             <p>{displayDate(performance.startsAt, projection.payload.timezone)}</p>
             <h3>
               {linkToTickets && performance.isTicketingEnabled ? (
