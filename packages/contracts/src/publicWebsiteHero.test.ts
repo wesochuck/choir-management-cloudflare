@@ -26,3 +26,27 @@ it("reads legacy sites and rejects invalid homepage preferences", () => {
     ).toBe(false);
   }
 });
+
+it("only accepts site paths and credential-free HTTPS for callout buttons", () => {
+  const home = { layout: "overlay", featuredId: null, teaser: "News" };
+  const accepts = (href: string, label = "More") =>
+    publicWebsiteSettingsRequestSchema.safeParse({ homepage: { ...home, button: { href, label } } })
+      .success;
+  for (const url of ["/donate", "https://example.test/opera?year=2026#join"])
+    expect(accepts(url)).toBe(true);
+  for (const url of [
+    "",
+    "javascript:alert(1)",
+    "//evil.test",
+    "/\\evil.test",
+    "/\t/evil.test",
+    "http://example.test",
+    "https://user:pass@example.test",
+  ])
+    expect(accepts(url)).toBe(false);
+  expect(accepts("/", " ")).toBe(false);
+  expect(
+    publicWebsiteSettingsRequestSchema.parse({ homepage: { ...home, button: null } }).homepage
+      ?.button,
+  ).toBeNull();
+});

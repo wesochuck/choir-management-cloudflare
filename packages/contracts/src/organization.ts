@@ -304,6 +304,16 @@ const footerHttpsUrlSchema = z
     }
   }, "Use an HTTPS URL without credentials.");
 
+const calloutDestination = z
+  .string()
+  .trim()
+  .max(2_048)
+  .refine((href) => {
+    if (/[\p{Cc}\s\\]/u.test(href)) return false;
+    if (href.startsWith("/")) return !href.startsWith("//");
+    return /^https:\/\//i.test(href) && footerHttpsUrlSchema.safeParse(href).success;
+  }, "Use a site path such as /donate or a full HTTPS address without credentials for the callout button.");
+
 const footerEmbedSchema = z.object({
   kind: z.enum(["image", "iframe"]),
   title: z.string().trim().min(1).max(200),
@@ -355,7 +365,22 @@ export const publicWebsiteSettingsRequestObjectSchema = z.object({
     .object({
       layout: z.enum(["overlay", "photo-below"]),
       featuredId: z.uuid().nullable(),
-      teaser: z.string().trim().max(240),
+      teaser: z
+        .string()
+        .trim()
+        .max(240, "Use at most 240 characters for the callout message, including Markdown."),
+      heading: z.string().trim().max(120).optional(),
+      button: z
+        .object({
+          label: z
+            .string()
+            .trim()
+            .min(1, "Add a callout button label or turn off the button.")
+            .max(60),
+          href: calloutDestination,
+        })
+        .nullable()
+        .optional(),
     })
     .optional(),
   heroPosition: z

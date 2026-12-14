@@ -92,7 +92,7 @@ function PerformanceCards({
   readonly projection: PublishedOrganizationProjection;
 }) {
   return (
-    <div className="public-performance-grid">
+    <div className="public-performance-grid public-performance-grid--schedule">
       {performances.map((performance) => (
         <article
           className={`public-performance-card${linkToTickets && performance.isTicketingEnabled ? " public-performance-card--linked" : ""}`}

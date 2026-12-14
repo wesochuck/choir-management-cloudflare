@@ -62,12 +62,25 @@ describe("PublicWebsiteManager website publication readiness (#199, #255)", () =
     vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(defaultSettings);
     render(<PublicWebsiteManager enabled />);
     await user.selectOptions(await screen.findByLabelText("Hero layout"), "photo-below");
-    await user.type(screen.getByLabelText("Between-shows message"), "Next season");
+    await user.click(screen.getByText("Homepage callout"));
+    await user.type(screen.getByLabelText("Callout message (Markdown)"), "Next season");
+    await user.type(screen.getByLabelText("Callout heading"), "Support us");
+    const label = screen.getByLabelText("Button label");
+    await user.clear(label);
+    await user.type(label, "Make a gift");
+    const href = screen.getByLabelText("Button destination");
+    await user.clear(href);
+    await user.type(href, "/donate");
     const preview = within(screen.getByLabelText("Public website draft preview"));
     expect(preview.getByText("Next season")).toBeVisible();
     await user.click(preview.getByRole("button", { name: "Mobile" }));
     expect(preview.getByText("Next season")).toBeVisible();
-    expect(preview.queryByRole("link", { name: "See performances" })).toBeNull();
+    expect(preview.getByRole("heading", { name: "Support us" })).toBeVisible();
+    expect(preview.getByText("Make a gift")).toBeVisible();
+    expect(preview.queryByRole("link", { name: "Make a gift" })).toBeNull();
+    await user.click(screen.getByLabelText("Show callout button"));
+    expect(preview.queryByText("Make a gift")).toBeNull();
+    expect(screen.queryByLabelText("Button destination")).toBeNull();
     expect(screen.getByRole("button", { name: "Save draft" })).toBeEnabled();
   });
 
