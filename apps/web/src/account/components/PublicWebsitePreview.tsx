@@ -1,3 +1,4 @@
+import { WebsiteFeature, type HomeSchedule } from "../../public/WebsiteFeature";
 import { normalizedPublicWebsitePages } from "@choir/contracts";
 import { publicPageNavigationLabel } from "../../public/publicPageLabels";
 import { PublicWebsiteHero } from "../../public/PublicWebsiteHero";
@@ -9,6 +10,7 @@ import { DraftWebsiteCopy } from "../../public/WebsiteCopy";
 import { publicWebsiteFontStacks } from "../../public/publicWebsiteFonts";
 
 export interface PublicWebsitePreviewProps {
+  readonly schedule?: HomeSchedule | undefined;
   readonly visible?: boolean;
   readonly onHidePreview?: (() => void) | undefined;
   readonly id?: string;
@@ -122,21 +124,26 @@ function PreviewHeader({
 }
 
 interface PreviewHomeProps {
+  readonly schedule?: HomeSchedule | undefined;
   readonly organizationName: string;
   readonly draft: PublicWebsiteSettingsRequest;
   readonly heroImageUrl: string | null;
 }
 
-function PreviewHome({ draft, heroImageUrl, organizationName }: PreviewHomeProps) {
+function PreviewHome({ schedule, draft, heroImageUrl, organizationName }: PreviewHomeProps) {
   return (
     <>
       <PublicWebsiteHero
+        layout={draft.homepage?.layout}
+        join={draft.enabledNavigation.includes("auditions")}
+        preview
         position={draft.heroPosition}
         headline={draft.heroHeadline}
         subtitle={draft.heroSubtitle}
         imageUrl={heroImageUrl}
         organizationName={organizationName}
       />
+      <WebsiteFeature settings={draft} schedule={schedule} preview />
       {draft.aboutUsText.trim() ? (
         <section className="public-section public-section--narrow" id="about-us">
           <DraftWebsiteCopy text={draft.aboutUsText} />
@@ -173,6 +180,7 @@ function PreviewContentPage({ historyText, heading }: PreviewContentPageProps) {
 }
 
 export function PublicWebsitePreview({
+  schedule,
   visible = true,
   onHidePreview,
   id,
@@ -248,6 +256,7 @@ export function PublicWebsitePreview({
           <main>
             {page === "home" ? (
               <PreviewHome
+                schedule={schedule}
                 draft={draft}
                 heroImageUrl={heroImageUrl}
                 organizationName={organizationName}

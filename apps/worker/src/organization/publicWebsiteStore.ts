@@ -59,6 +59,7 @@ interface SettingsRow {
   readonly enabledNavigationJson: string;
   readonly headerFont: string;
   readonly heroFileId: string | null;
+  readonly homepageJson: string | null;
   readonly heroHeadline: string;
   readonly heroPositionX: number;
   readonly heroPositionY: number;
@@ -122,7 +123,7 @@ function identity(storage: DurableObjectStorage): IdentityRow | undefined {
 function settingsRow(storage: DurableObjectStorage): SettingsRow {
   return storage.sql
     .exec<SettingsRow>(
-      `SELECT hero_headline AS heroHeadline, hero_subtitle AS heroSubtitle,
+      `SELECT homepage_json AS homepageJson, hero_headline AS heroHeadline, hero_subtitle AS heroSubtitle,
         hero_position_x AS heroPositionX, hero_position_y AS heroPositionY,
         about_us_text AS aboutUsText, history_text AS historyText,
         pages_json AS pagesJson, draft_revision AS draftRevision,
@@ -159,6 +160,7 @@ function parsedSettings(row: SettingsRow, organizationName: string) {
     enabledNavigation,
     headerFont: row.headerFont,
     heroFileId: row.heroFileId,
+    ...(row.homepageJson ? { homepage: JSON.parse(row.homepageJson) as unknown } : {}),
     heroHeadline: row.heroHeadline,
     heroPosition: { x: row.heroPositionX, y: row.heroPositionY },
     heroSubtitle: row.heroSubtitle,
@@ -330,6 +332,7 @@ export function readPublicCommerceProjectionFromStore(
     performances,
     settings: {
       ...settings,
+      homepage: undefined,
       // Tracking is activated only by the published website projection.
       googleAdsTagId: "",
       googleAdsConversionLabel: "",
@@ -344,6 +347,15 @@ export function readPublicCommerceProjectionFromStore(
     payload,
     version: row.publicationVersion || 1,
   });
+}
+
+// Never include an arbitrary, removed or other tenant's event ID in a publication.
+function publishedHomepage(
+  home: PublicWebsiteSettingsRequest["homepage"],
+  eligible: ReadonlySet<string>,
+) {
+  if (!home?.featuredId || eligible.has(home.featuredId)) return home;
+  return { ...home, featuredId: null };
 }
 
 function compatibleWebsiteSettings(
@@ -460,11 +472,12 @@ function updateSettings(
   storage.transactionSync(() => {
     storage.sql.exec(
       `UPDATE public_website_settings SET
-        hero_headline = ?, hero_subtitle = ?, about_us_text = ?, history_text = ?,
+        homepage_json = COALESCE(?, homepage_json), hero_headline = ?, hero_subtitle = ?, about_us_text = ?, history_text = ?,
         contact_email = ?, show_branding_header_footer = ?, header_font = ?, body_font = ?,
         hero_file_id = ?, logo_file_id = ?, enabled_navigation_json = ?, updated_at = ?,
         google_ads_conversion_label = ?, google_ads_tag_id = ?, footer_text = ?, footer_embeds_json = ?, hero_position_x = ?, hero_position_y = ?, page_labels_json = ?, pages_json = ?, draft_revision = draft_revision + 1
        WHERE singleton = 1`,
+      operation.settings.homepage ? JSON.stringify(operation.settings.homepage) : null,
       operation.settings.heroHeadline,
       operation.settings.heroSubtitle,
       operation.settings.aboutUsText,
@@ -622,6 +635,7 @@ function beginPublication(
         enabledNavigation: settings.enabledNavigation,
         headerFont: settings.headerFont,
         heroFileId: settings.heroFileId,
+        homepage: publishedHomepage(settings.homepage, publicEventIds),
         heroHeadline: settings.heroHeadline,
         heroPosition: settings.heroPosition,
         heroSubtitle: settings.heroSubtitle,

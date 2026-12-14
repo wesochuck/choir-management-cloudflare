@@ -347,6 +347,8 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
         id: "editing-public-site",
         heading: "Editing your Structured Public Website",
         body: [
+          "In Pages → Home, choose Photo below text to keep the entire photo visible. See performances appears automatically; enable Auditions & Inquiries in Labels & navigation for Sing with us. Choose Text over photo to restore the original layout.",
+          "Load public performances and select a published upcoming show. Its promotion ends when it starts, just like the upcoming schedule. Add a short between-shows message for when no show is featured. Check Desktop and Mobile, save the draft, then publish. To feature a new performance, publish it to the website first.",
           "Update hero imagery, About and History Markdown pages, public documents, and module-aware navigation for performances, tickets, donations, and auditions. Website Editors can publish public site updates without needing full Organization Administrator access.",
         ],
         actionLinks: [

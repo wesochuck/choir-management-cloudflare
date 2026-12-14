@@ -38,3 +38,27 @@ it.each([
   if (subtitle) expect(screen.getByText(subtitle)).toBeVisible();
   expect(container.querySelectorAll("h1")).toHaveLength(1);
 });
+
+it("keeps a full image after the headline and gates the join link", () => {
+  const props = {
+    headline: "Sing",
+    organizationName: "Test",
+    subtitle: "Welcome",
+    imageUrl: "/panorama.jpg",
+    layout: "photo-below",
+  } as const;
+  const { container, rerender } = render(<PublicWebsiteHero {...props} />);
+  expect(screen.getByRole("link", { name: "See performances" })).toHaveAttribute(
+    "href",
+    "/performances",
+  );
+  expect(screen.queryByText("Sing with us")).toBeNull();
+  expect(container.querySelector("section > img:last-child")).toHaveAttribute(
+    "src",
+    "/panorama.jpg",
+  );
+  rerender(<PublicWebsiteHero {...props} join />);
+  expect(screen.getByRole("link", { name: "Sing with us" })).toHaveAttribute("href", "/auditions");
+  rerender(<PublicWebsiteHero {...props} join preview />);
+  expect(screen.queryByRole("link")).toBeNull();
+});

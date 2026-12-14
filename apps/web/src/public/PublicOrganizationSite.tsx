@@ -1,3 +1,4 @@
+import { WebsiteFeature } from "./WebsiteFeature";
 import { GoogleAdsTag } from "./GoogleAdsTag";
 import { WebsiteCopy } from "./WebsiteCopy";
 import { normalizedPublicWebsitePages } from "@choir/contracts";
@@ -269,12 +270,15 @@ function OrganizationHome({
   return (
     <OrganizationLayout pathname={pathname} projection={projection} signedIn={signedIn} tracking>
       <PublicWebsiteHero
+        layout={settings.homepage?.layout}
+        join={settings.enabledNavigation.includes("auditions")}
         position={settings.heroPosition}
         headline={settings.heroHeadline}
         subtitle={settings.heroSubtitle}
         imageUrl={settings.heroFileId ? mediaUrl(projection, settings.heroFileId) : null}
         organizationName={projection.payload.organizationName}
       />
+      <WebsiteFeature settings={settings} schedule={projection.payload} />
       {upcoming.length > 0 ? (
         <section className="public-section">
           <div className="public-section-heading">
