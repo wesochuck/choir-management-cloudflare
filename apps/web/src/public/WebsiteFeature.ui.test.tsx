@@ -54,6 +54,7 @@ it.each([
   });
   await act(async () => {
     render(<WebsiteFeature settings={settings} schedule={schedule()} />);
+    await Promise.resolve();
   });
   expect(screen.getByRole("link", { name: label })).toHaveAttribute(
     "href",
