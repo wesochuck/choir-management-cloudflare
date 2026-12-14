@@ -591,6 +591,7 @@ export function InlinePlainText({
         ref={(node) => {
           ref.current = node;
         }}
+        role="textbox"
       />
     );
   }

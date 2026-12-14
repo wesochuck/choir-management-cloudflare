@@ -717,8 +717,11 @@ async function assertBreakpointSpecificLayout(
     await expect(page.getByRole("button", { name: "Share with members" })).toBeVisible();
   }
   if (path === "/admin/website" && width <= 1024) {
-    await page.getByRole("tab", { name: "Appearance", exact: true }).click();
-    await expect(page.locator(".website-font-preview")).toHaveCount(2);
+    await page.getByRole("button", { name: "Edit logo & theme" }).click();
+    const dialog = page.getByRole("dialog", { name: "Website settings" });
+    await expect(dialog.locator(".website-font-preview")).toHaveCount(2);
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(dialog).toHaveCount(0);
   }
 }
 
@@ -977,7 +980,7 @@ test("public website font selectors show live samples", async ({ page }) => {
   await installResponsiveRoutes(page);
 
   await page.goto("/admin/website");
-  await page.getByRole("tab", { name: "Appearance", exact: true }).click();
+  await page.getByRole("button", { name: "Edit logo & theme" }).click();
   await expect(page.locator(".website-font-preview")).toHaveCount(2);
 
   const headingSample = page.locator(
