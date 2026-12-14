@@ -24,23 +24,7 @@ export function PublicWebsiteHero({
       <section className="public-section homepage-intro">
         <h1 className={heading ? undefined : "sr-only"}>{heading || organizationName}</h1>
         {description ? <p>{description}</p> : null}
-        <div className="homepage-actions">
-          {preview ? (
-            <span className="button button--primary">See performances</span>
-          ) : (
-            <a className="button button--primary" href="/performances">
-              See performances
-            </a>
-          )}
-          {join &&
-            (preview ? (
-              <span className="button button--secondary">Sing with us</span>
-            ) : (
-              <a className="button button--secondary" href="/auditions">
-                Sing with us
-              </a>
-            ))}
-        </div>
+        <HeroActions preview={preview} join={join} />
         {imageUrl ? <img src={imageUrl} alt="" /> : null}
       </section>
     );
@@ -64,5 +48,33 @@ export function PublicWebsiteHero({
         </div>
       ) : null}
     </section>
+  );
+}
+
+function HeroActions({
+  preview,
+  join,
+}: {
+  readonly preview: boolean | undefined;
+  readonly join: boolean | undefined;
+}) {
+  return (
+    <div className="homepage-actions">
+      {preview ? (
+        <span className="button button--primary">See performances</span>
+      ) : (
+        <a className="button button--primary" href="/performances">
+          See performances
+        </a>
+      )}
+      {join &&
+        (preview ? (
+          <span className="button button--secondary">Sing with us</span>
+        ) : (
+          <a className="button button--secondary" href="/auditions">
+            Sing with us
+          </a>
+        ))}
+    </div>
   );
 }

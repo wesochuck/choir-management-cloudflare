@@ -1,4 +1,4 @@
-import { useHomepageSchedule } from "./components/HomepageOptions";
+import { useHomepageSchedule } from "./components/useHomepageSchedule";
 import "../styles/components/website-editor.css";
 import { websiteContentImageIds } from "@choir/domain";
 import { PublicWebsitePagesEditor } from "./components/PublicWebsitePagesEditor";
@@ -370,7 +370,7 @@ export function PublicWebsiteManager({
   const coordinator = useOptionalSaveCoordinator();
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
   const [draft, setDraft] = useState<PublicWebsiteSettingsRequest | null>(null);
-  const schedule = useHomepageSchedule(draft?.homepage?.featuredId);
+  const schedule = useHomepageSchedule(draft);
   const [previewVisible, setPreviewVisible] = useState(true);
   const previewId = useId();
   const previewRef = useRef<HTMLElement | null>(null);

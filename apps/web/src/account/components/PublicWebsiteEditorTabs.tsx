@@ -135,7 +135,9 @@ export function HomeTabContent({
         schedule={schedule}
         busy={busy}
         value={draft.homepage}
-        onChange={(value) => onChange("homepage", value)}
+        onChange={(value) => {
+          onChange("homepage", value);
+        }}
       />
       <div className="field">
         <label htmlFor="website-about">Content (Markdown)</label>

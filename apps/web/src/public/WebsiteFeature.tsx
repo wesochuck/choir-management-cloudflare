@@ -31,7 +31,9 @@ function useLivePerformance(id: string | undefined) {
       .catch(() => {
         if (!controller.signal.aborted) setLive(undefined);
       });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+    };
   }, [id]);
   return live?.id === id ? live : undefined;
 }
@@ -69,7 +71,9 @@ function useFeatureTime(event: Performance | undefined) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!event) return;
-    const refresh = () => setNow(Date.now());
+    const refresh = () => {
+      setNow(Date.now());
+    };
     const boundaries = [
       Date.parse(event.startsAt),
       Date.parse(event.ticketSalesOpenAt ?? ""),
@@ -88,18 +92,23 @@ function useFeatureTime(event: Performance | undefined) {
   }, [event, now]);
   return now;
 }
-export function WebsiteFeature({ settings, schedule, preview = false }: Props) {
-  const home = settings.homepage;
-  const event = schedule?.performances.find((item) => item.id === home?.featuredId);
+function useSpotlight({ settings, schedule, preview }: Props) {
+  const event = schedule?.performances.find((item) => item.id === settings.homepage?.featuredId);
   const ticketed = event?.isTicketingEnabled && settings.enabledNavigation.includes("tickets");
-  const live = useLivePerformance(!preview && ticketed ? event.id : undefined);
-  const now = useFeatureTime(live ?? event);
+  const now = useFeatureTime(event);
   const active = event && Date.parse(event.startsAt) > now;
-  const action = actionFor(active && ticketed ? (preview ? event : live) : undefined, now);
-  if (!active && !home?.teaser.trim()) return null;
+  const sale = active && ticketed ? event : undefined;
+  const live = useLivePerformance(preview ? undefined : sale?.id);
+  return { event: active ? event : undefined, action: actionFor(preview ? sale : live, now) };
+}
+export function WebsiteFeature(props: Props) {
+  const { settings, schedule, preview } = props;
+  const home = settings.homepage;
+  const { event, action } = useSpotlight(props);
+  if (!event && !home?.teaser.trim()) return null;
   return (
     <section className="public-section homepage-feature">
-      {active && schedule ? (
+      {event && schedule ? (
         <Showtime event={event} timezone={schedule.timezone} />
       ) : (
         <div>
