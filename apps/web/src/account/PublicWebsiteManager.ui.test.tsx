@@ -342,4 +342,61 @@ describe("PublicWebsiteManager visual WYSIWYG editor", () => {
     expect(screen.queryByRole("toolbar", { name: "Website header controls" })).toBeNull();
     expect(screen.queryByRole("toolbar", { name: "Website footer controls" })).toBeNull();
   });
+
+  it("reverts unpublished draft changes back to the published website after returning to the editor", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue({
+      ...defaultSettings,
+      heroHeadline: "Draft Experiment Headline",
+      draftRevision: 3,
+      publicationVersion: 2,
+      publishedAt: "2026-12-14T10:00:00.000Z",
+      updatedAt: "2026-12-14T12:00:00.000Z",
+    });
+    vi.mocked(api.getPublishedOrganizationProjection).mockResolvedValue({
+      generatedAt: "2026-12-14T10:00:00.000Z",
+      organizationId: "org-1",
+      version: 2,
+      payload: {
+        mediaFileIds: [],
+        organizationName: "Test Chorus",
+        performances: [],
+        settings: {
+          ...defaultSettings,
+          heroHeadline: "Live Published Headline",
+        },
+        ticketBundles: [],
+        timezone: "America/New_York",
+      },
+    });
+    vi.mocked(api.updateOrganizationPublicWebsiteSettings).mockImplementation((payload) =>
+      Promise.resolve({
+        ...defaultSettings,
+        ...payload,
+        draftRevision: 4,
+        publicationVersion: 2,
+        publishedAt: "2026-12-14T10:00:00.000Z",
+        updatedAt: "2026-12-14T12:05:00.000Z",
+      }),
+    );
+
+    render(
+      <SaveCoordinatorProvider>
+        <PublicWebsiteManager enabled />
+      </SaveCoordinatorProvider>,
+    );
+    await screen.findByTestId("website-visual-editor");
+    expect(screen.getByText("Unpublished changes")).toBeVisible();
+    expect(screen.getByText("Draft Experiment Headline")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Revert to published" }));
+    const dialog = screen.getByRole("dialog", { name: "Revert draft to published website?" });
+    await user.click(within(dialog).getByRole("button", { name: "Revert to published" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Live Published Headline")).toBeVisible();
+    });
+    expect(screen.getByText("Published")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Revert to published" })).toBeNull();
+  });
 });

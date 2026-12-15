@@ -86,7 +86,9 @@ type LoadState =
 const MAX_UNDO_STEPS = 60;
 const AUTOSAVE_DELAY_MS = 1400;
 
-function requestFrom(settings: PublicWebsiteSettings): PublicWebsiteSettingsRequest {
+function requestFrom(
+  settings: PublicWebsiteSettingsRequest & { readonly draftRevision?: number | undefined },
+): PublicWebsiteSettingsRequest {
   return {
     pages: normalizedPublicWebsitePages(settings),
     ...(settings.homeSections !== undefined ? { homeSections: settings.homeSections } : {}),
@@ -209,29 +211,57 @@ function cloneSectionWithFreshIds(section: WebsiteSection): WebsiteSection {
   return { ...copy, id: crypto.randomUUID() };
 }
 
+function hasUnpublishedChanges(options: {
+  readonly verificationStatus: PublicationVerificationStatus;
+  readonly verifiedVersion: number | null;
+  readonly autosaveState: AutosaveState;
+  readonly dirty: boolean;
+  readonly settings: PublicWebsiteSettings;
+  readonly revertedVersion: number | null;
+}): boolean {
+  const { verificationStatus, verifiedVersion, autosaveState, dirty, settings, revertedVersion } =
+    options;
+  if (settings.publicationVersion <= 0) return false;
+  if (dirty) return true;
+  if (verificationStatus === "confirmed" && verifiedVersion === settings.publicationVersion) {
+    return false;
+  }
+  if (revertedVersion !== null && revertedVersion === settings.draftRevision) {
+    return false;
+  }
+  if (autosaveState === "saved") return true;
+  return (
+    settings.publishedAt !== null &&
+    Date.parse(settings.updatedAt) > Date.parse(settings.publishedAt)
+  );
+}
+
 function computeStatusText(options: {
   readonly verificationStatus: PublicationVerificationStatus;
   readonly verifiedVersion: number | null;
   readonly autosaveState: AutosaveState;
   readonly dirty: boolean;
   readonly settings: PublicWebsiteSettings;
+  readonly revertedVersion: number | null;
 }): string {
-  const { verificationStatus, verifiedVersion, autosaveState, dirty, settings } = options;
+  const { verificationStatus, verifiedVersion, autosaveState, dirty, settings, revertedVersion } =
+    options;
   if (verificationStatus === "publishing") return "Publishing…";
   if (verificationStatus === "verifying") return "Checking your website…";
   if (autosaveState === "saving") return "Saving…";
   if (autosaveState === "error" || autosaveState === "conflict") return "Unable to save";
   if (dirty) return "Unsaved changes";
-  if (verificationStatus === "confirmed" && verifiedVersion === settings.publicationVersion) {
+  if (
+    (verificationStatus === "confirmed" && verifiedVersion === settings.publicationVersion) ||
+    (revertedVersion !== null && revertedVersion === settings.draftRevision)
+  ) {
     return "Published";
   }
   if (autosaveState === "saved") return "Draft saved";
-  const unpublished =
-    settings.publicationVersion === 0 ||
-    (settings.publishedAt !== null &&
-      Date.parse(settings.updatedAt) > Date.parse(settings.publishedAt));
-  if (unpublished) return "Unpublished changes";
-  return settings.publicationVersion > 0 ? "Published" : "Draft";
+  if (settings.publicationVersion === 0 || hasUnpublishedChanges(options)) {
+    return "Unpublished changes";
+  }
+  return "Published";
 }
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -1074,6 +1104,7 @@ export function PublicWebsiteManager({
   const [verificationStatus, setVerificationStatus] =
     useState<PublicationVerificationStatus>("idle");
   const [verifiedVersion, setVerifiedVersion] = useState<number | null>(null);
+  const [revertedVersion, setRevertedVersion] = useState<number | null>(null);
   const [verificationError, setVerificationError] = useState<string | null>(null);
 
   const [addPageOpen, setAddPageOpen] = useState(false);
@@ -1171,6 +1202,7 @@ export function PublicWebsiteManager({
         setRedoStack([]);
         draftRevisionRef.current += 1;
         setError(null);
+        setRevertedVersion(null);
         setVerificationError(null);
         return next;
       });
@@ -1636,6 +1668,51 @@ export function PublicWebsiteManager({
     });
   }
 
+  async function handleRevertToPublished() {
+    if (loadState.status !== "ready" || loadState.settings.publicationVersion <= 0) return;
+    const accepted = await confirm({
+      title: "Revert draft to published website?",
+      description:
+        "This discards all unpublished draft changes and restores the version currently live on your public website. Your live website will not be affected.",
+      destructive: true,
+      confirmLabel: "Revert to published",
+    });
+    if (!accepted) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (savingPromiseRef.current) await savingPromiseRef.current;
+      const projection = await getPublishedOrganizationProjection(undefined, { bypassCache: true });
+      if (!projection) {
+        setError("Could not load your published website. Please try again.");
+        return;
+      }
+      const restoredRequest = requestFrom(projection.payload.settings);
+      const updated = await updateOrganizationPublicWebsiteSettings({
+        ...restoredRequest,
+        ...(loadState.settings.draftRevision !== undefined
+          ? { expectedDraftRevision: loadState.settings.draftRevision }
+          : {}),
+      });
+      setLoadState({ status: "ready", settings: updated });
+      setDraft(requestFrom(updated));
+      handleLogoFileSelect(null);
+      setUndoStack([]);
+      setRedoStack([]);
+      setAutosaveState("idle");
+      setRevertedVersion(updated.draftRevision ?? null);
+      setSelectedSectionId(null);
+      const restoredPages = normalizedPublicWebsitePages(updated);
+      if (selectedPageId !== "home" && !restoredPages.some((page) => page.id === selectedPageId)) {
+        setSelectedPageId("home");
+      }
+    } catch (failure: unknown) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleBackClick() {
     if (!onBackToDashboard) return;
     if (dirty && !(await saveDraft())) {
@@ -1672,7 +1749,21 @@ export function PublicWebsiteManager({
     autosaveState,
     dirty,
     settings: loadState.settings,
+    revertedVersion,
   });
+  const canRevertToPublished =
+    !busy &&
+    autosaveState !== "saving" &&
+    verificationStatus !== "publishing" &&
+    verificationStatus !== "verifying" &&
+    hasUnpublishedChanges({
+      verificationStatus,
+      verifiedVersion,
+      autosaveState,
+      dirty,
+      settings: loadState.settings,
+      revertedVersion,
+    });
 
   return (
     <div
@@ -1686,6 +1777,7 @@ export function PublicWebsiteManager({
         busy={busy}
         canBackToDashboard={Boolean(onBackToDashboard)}
         canRedo={redoStack.length > 0}
+        canRevertToPublished={canRevertToPublished}
         canUndo={undoStack.length > 0}
         mobilePagesOpen={mobilePagesOpen}
         onBackClick={() => {
@@ -1700,6 +1792,9 @@ export function PublicWebsiteManager({
         }}
         onRetrySave={() => {
           void saveDraft();
+        }}
+        onRevertToPublished={() => {
+          void handleRevertToPublished();
         }}
         onToggleMobilePages={() => {
           setMobilePagesOpen((open) => !open);

@@ -75,6 +75,19 @@
     margin-top: var(--spacing-lg);
   }
 
+  .public-hero--text-only,
+  .public-hero--photo-only,
+  .public-hero--split {
+    display: block;
+    aspect-ratio: auto;
+    min-height: 0;
+  }
+
+  .public-hero--photo-only,
+  .public-hero--split {
+    background: transparent;
+  }
+
   .public-hero--text-only {
     background: var(--color-surface);
     border-bottom: 1px solid var(--color-border);
@@ -93,9 +106,17 @@
     margin: var(--spacing-lg) auto 0;
   }
 
+  .public-hero--photo-only > div,
+  .public-hero--split > .public-hero__split-inner {
+    width: 100%;
+    max-width: none;
+    padding: 0;
+  }
+
   .public-hero--photo-only .public-hero__media {
     margin: 0;
-    aspect-ratio: 16 / 6;
+    aspect-ratio: 16 / 9;
+    max-height: 36rem;
     border-radius: var(--radius-card);
     overflow: hidden;
   }
@@ -133,7 +154,8 @@
 
   .public-hero--photo-above .public-hero__media,
   .public-hero--photo-below .public-hero__media {
-    aspect-ratio: 21 / 8;
+    aspect-ratio: 16 / 9;
+    max-height: 36rem;
   }
 
   .public-hero--split .public-hero__media img {
@@ -147,6 +169,15 @@
     width: 100%;
     max-width: none;
     padding: var(--spacing-md) 0;
+  }
+
+  .public-hero--photo-beside .public-hero__copy {
+    text-align: left;
+  }
+
+  .public-hero--photo-above .public-hero__actions,
+  .public-hero--photo-below .public-hero__actions {
+    justify-content: center;
   }
 
   @container (max-width: 680px) {

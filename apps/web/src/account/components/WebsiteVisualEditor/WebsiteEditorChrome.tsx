@@ -24,11 +24,17 @@ export type PublicationVerificationStatus =
 function TopbarStatus({
   statusText,
   autosaveState,
+  busy,
+  canRevertToPublished,
+  onRevertToPublished,
   onRetrySave,
   onReloadDraft,
 }: {
   readonly statusText: string;
   readonly autosaveState: AutosaveState;
+  readonly busy: boolean;
+  readonly canRevertToPublished: boolean;
+  readonly onRevertToPublished: () => void;
   readonly onRetrySave: () => void;
   readonly onReloadDraft: () => void;
 }) {
@@ -38,6 +44,16 @@ function TopbarStatus({
         <CheckCircle2 aria-hidden="true" className="website-studio__status-ok" size={15} />
       ) : null}
       <span>{statusText}</span>
+      {canRevertToPublished ? (
+        <button
+          className="website-studio__retry-link"
+          disabled={busy}
+          onClick={onRevertToPublished}
+          type="button"
+        >
+          Revert to published
+        </button>
+      ) : null}
       {autosaveState === "error" ? (
         <button className="website-studio__retry-link" onClick={onRetrySave} type="button">
           Retry
@@ -102,6 +118,8 @@ export function WebsiteEditorTopbar({
   onRedo,
   statusText,
   autosaveState,
+  canRevertToPublished,
+  onRevertToPublished,
   onRetrySave,
   onReloadDraft,
   viewport,
@@ -122,6 +140,8 @@ export function WebsiteEditorTopbar({
   readonly onRedo: () => void;
   readonly statusText: string;
   readonly autosaveState: AutosaveState;
+  readonly canRevertToPublished: boolean;
+  readonly onRevertToPublished: () => void;
   readonly onRetrySave: () => void;
   readonly onReloadDraft: () => void;
   readonly viewport: "desktop" | "mobile";
@@ -199,8 +219,11 @@ export function WebsiteEditorTopbar({
         ) : (
           <TopbarStatus
             autosaveState={autosaveState}
+            busy={busy}
+            canRevertToPublished={canRevertToPublished}
             onReloadDraft={onReloadDraft}
             onRetrySave={onRetrySave}
+            onRevertToPublished={onRevertToPublished}
             statusText={statusText}
           />
         )}
