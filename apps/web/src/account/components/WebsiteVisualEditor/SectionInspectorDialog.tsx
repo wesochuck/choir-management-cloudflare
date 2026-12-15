@@ -1,7 +1,8 @@
-import type { PublicWebsiteDocument, WebsiteSection } from "@choir/contracts";
+import type { PublicWebsiteDocument, WebsiteImageCrop, WebsiteSection } from "@choir/contracts";
 import { Dialog, DialogClose } from "@choir/ui";
-import { Plus, Trash2, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { ArrowDown, ArrowUp, Crop, Plus, Trash2, Upload } from "lucide-react";
+import { useRef, useState, type ClipboardEvent, type DragEvent } from "react";
+import { useImagePaste } from "../../../shared/useImagePaste";
 import {
   displayPerformanceDate,
   type PublicPerformanceItem,
@@ -18,6 +19,9 @@ interface SectionInspectorDialogProps {
   readonly documents: readonly PublicWebsiteDocument[];
   readonly onUploadImage: (file: File) => Promise<string | null>;
   readonly onChange: (next: WebsiteSection) => void;
+  readonly onCropGalleryItem?:
+    | ((sectionId: string, itemId: string, imageUrl: string, crop: WebsiteImageCrop) => void)
+    | undefined;
   readonly onOpenDocumentsManager: () => void;
   readonly onClose: () => void;
 }
@@ -129,95 +133,196 @@ function PhotoGalleryInspector({
   uploading,
   onUpload,
   onChange,
+  onCropItem,
 }: {
   readonly section: Extract<WebsiteSection, { type: "photo_gallery" }>;
   readonly uploading: boolean;
-  readonly onUpload: (file: File | null) => Promise<void>;
+  readonly onUpload: (files: readonly File[]) => Promise<void>;
   readonly onChange: (next: WebsiteSection) => void;
+  readonly onCropItem?:
+    ((itemId: string, imageUrl: string, crop: WebsiteImageCrop) => void) | undefined;
 }) {
   const galleryFileRef = useRef<HTMLInputElement>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const atLimit = section.items.length >= 12;
+  const disabled = uploading || atLimit;
+  const imagePaste = useImagePaste(disabled, galleryFileRef);
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDragOver(false);
+    if (disabled) return;
+    const files = Array.from(event.dataTransfer.files).filter((file) =>
+      file.type.startsWith("image/"),
+    );
+    if (files.length > 0) void onUpload(files);
+  }
+
+  function handleContainerPaste(event: ClipboardEvent<HTMLDivElement>) {
+    if (disabled) return;
+    const files = Array.from(event.clipboardData.files).filter((file) =>
+      file.type.startsWith("image/"),
+    );
+    if (files.length === 0) return;
+    event.preventDefault();
+    void onUpload(files);
+  }
+
   return (
-    <div className="form-stack">
-      <div>
-        <button
-          className="button button--secondary button--sm"
-          disabled={uploading || section.items.length >= 12}
-          onClick={() => {
-            galleryFileRef.current?.click();
-          }}
-          type="button"
-        >
-          <Upload aria-hidden="true" size={15} />
-          <span>{uploading ? "Uploading…" : "Add photo"}</span>
-        </button>
+    <div className="form-stack" onPaste={handleContainerPaste}>
+      <div
+        className={`website-gallery-dropzone${dragOver ? " is-drag-over" : ""}`}
+        onDragLeave={() => {
+          setDragOver(false);
+        }}
+        onDragOver={(event) => {
+          event.preventDefault();
+          if (!disabled) setDragOver(true);
+        }}
+        onDrop={handleDrop}
+      >
+        <div className="website-file-actions">
+          <button
+            className="button button--secondary button--small"
+            disabled={disabled}
+            onClick={() => {
+              galleryFileRef.current?.click();
+            }}
+            type="button"
+          >
+            <Upload aria-hidden="true" size={15} />
+            <span>{uploading ? "Uploading…" : "Add photos"}</span>
+          </button>
+          {imagePaste.button}
+        </div>
+        <p className="field-help">
+          {atLimit
+            ? "Gallery limit reached (12 photos). Remove a photo to add another."
+            : `Drag and drop photos here, paste with Ctrl/⌘V, or choose multiple files (${String(section.items.length)}/12).`}
+        </p>
         <input
+          {...imagePaste.inputProps}
           accept="image/jpeg,image/png,image/webp"
-          hidden
+          className="sr-only"
+          disabled={disabled}
+          multiple
           onChange={(event) => {
-            const file = event.target.files?.[0] ?? null;
-            void onUpload(file);
+            const files = event.target.files ? Array.from(event.target.files) : [];
+            if (files.length > 0) void onUpload(files);
             event.target.value = "";
           }}
           ref={galleryFileRef}
           type="file"
         />
       </div>
-      {section.items.map((item) => (
-        <div className="website-inspector-row" key={item.id}>
-          <img
-            alt={item.alt}
-            className="website-inspector-row__thumb"
-            src={`/api/organization/files/${item.fileId}`}
-          />
-          <div className="website-inspector-row__fields">
-            <label className="field">
-              <span>Alternative text</span>
-              <input
-                maxLength={500}
-                onChange={(event) => {
+      {section.items.map((item, index) => {
+        const imageUrl = `/api/organization/files/${item.fileId}`;
+        const crop = item.crop ?? { x: 50, y: 50 };
+        function movePhoto(toIndex: number) {
+          if (toIndex < 0 || toIndex >= section.items.length) return;
+          const next = [...section.items];
+          const [moved] = next.splice(index, 1);
+          if (moved) next.splice(toIndex, 0, moved);
+          onChange({ ...section, items: next });
+        }
+        return (
+          <div className="website-inspector-row" key={item.id}>
+            <img
+              alt={item.alt}
+              className="website-inspector-row__thumb"
+              src={imageUrl}
+              style={{ objectPosition: `${String(crop.x)}% ${String(crop.y)}%` }}
+            />
+            <div className="website-inspector-row__fields">
+              <label className="field">
+                <span>Alternative text</span>
+                <input
+                  maxLength={500}
+                  onChange={(event) => {
+                    onChange({
+                      ...section,
+                      items: section.items.map((current) =>
+                        current.id === item.id ? { ...current, alt: event.target.value } : current,
+                      ),
+                    });
+                  }}
+                  value={item.alt}
+                />
+              </label>
+              <label className="field">
+                <span>Caption (optional)</span>
+                <input
+                  maxLength={300}
+                  onChange={(event) => {
+                    onChange({
+                      ...section,
+                      items: section.items.map((current) =>
+                        current.id === item.id
+                          ? { ...current, caption: event.target.value }
+                          : current,
+                      ),
+                    });
+                  }}
+                  value={item.caption}
+                />
+              </label>
+            </div>
+            <div className="website-inspector-row__actions">
+              <button
+                aria-label="Move photo up"
+                className="button button--secondary button--sm"
+                disabled={index === 0}
+                onClick={() => {
+                  movePhoto(index - 1);
+                }}
+                title="Move earlier"
+                type="button"
+              >
+                <ArrowUp aria-hidden="true" size={14} />
+              </button>
+              <button
+                aria-label="Move photo down"
+                className="button button--secondary button--sm"
+                disabled={index === section.items.length - 1}
+                onClick={() => {
+                  movePhoto(index + 1);
+                }}
+                title="Move later"
+                type="button"
+              >
+                <ArrowDown aria-hidden="true" size={14} />
+              </button>
+              {onCropItem ? (
+                <button
+                  aria-label="Crop and reposition photo"
+                  className="button button--secondary button--sm"
+                  onClick={() => {
+                    onCropItem(item.id, imageUrl, crop);
+                  }}
+                  title="Crop & reposition"
+                  type="button"
+                >
+                  <Crop aria-hidden="true" size={14} />
+                </button>
+              ) : null}
+              <button
+                aria-label="Remove photo"
+                className="button button--secondary button--sm"
+                onClick={() => {
                   onChange({
                     ...section,
-                    items: section.items.map((current) =>
-                      current.id === item.id ? { ...current, alt: event.target.value } : current,
-                    ),
+                    items: section.items.filter((current) => current.id !== item.id),
                   });
                 }}
-                value={item.alt}
-              />
-            </label>
-            <label className="field">
-              <span>Caption (optional)</span>
-              <input
-                maxLength={300}
-                onChange={(event) => {
-                  onChange({
-                    ...section,
-                    items: section.items.map((current) =>
-                      current.id === item.id
-                        ? { ...current, caption: event.target.value }
-                        : current,
-                    ),
-                  });
-                }}
-                value={item.caption}
-              />
-            </label>
+                title="Remove photo"
+                type="button"
+              >
+                <Trash2 aria-hidden="true" size={14} />
+              </button>
+            </div>
           </div>
-          <button
-            aria-label="Remove photo"
-            className="button button--secondary button--sm"
-            onClick={() => {
-              onChange({
-                ...section,
-                items: section.items.filter((current) => current.id !== item.id),
-              });
-            }}
-            type="button"
-          >
-            <Trash2 aria-hidden="true" size={15} />
-          </button>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -382,6 +487,87 @@ function DocumentsInspector({
         >
           Manage uploaded documents
         </button>
+      </div>
+    </div>
+  );
+}
+
+function HeroInspector({
+  section,
+  uploading,
+  onUploadPhoto,
+  onChange,
+}: {
+  readonly section: Extract<WebsiteSection, { type: "hero" }>;
+  readonly uploading: boolean;
+  readonly onUploadPhoto: (file: File | null) => Promise<void>;
+  readonly onChange: (next: WebsiteSection) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <div className="form-stack">
+      <div className="field">
+        <span>Cover photo</span>
+        {section.imageFileId ? (
+          <div className="image-field-preview">
+            <img
+              alt={section.imageAlt || "Cover photo preview"}
+              className="image-field-preview__thumbnail"
+              src={`/api/organization/files/${section.imageFileId}`}
+            />
+          </div>
+        ) : null}
+        <div className="website-file-actions">
+          <button
+            className="button button--secondary button--small"
+            disabled={uploading}
+            onClick={() => inputRef.current?.click()}
+            type="button"
+          >
+            <Upload aria-hidden="true" size={14} />
+            <span>
+              {uploading
+                ? "Uploading…"
+                : section.imageFileId
+                  ? "Replace cover photo"
+                  : "Upload cover photo"}
+            </span>
+          </button>
+          {section.imageFileId ? (
+            <button
+              className="button button--secondary button--small"
+              disabled={uploading}
+              onClick={() => {
+                onChange({ ...section, imageFileId: null, imageAlt: "" });
+              }}
+              type="button"
+            >
+              <Trash2 aria-hidden="true" size={14} />
+              <span>Remove photo</span>
+            </button>
+          ) : null}
+        </div>
+        <input
+          accept="image/jpeg,image/png,image/webp"
+          aria-label="Upload cover photo"
+          hidden
+          onChange={(event) => {
+            void onUploadPhoto(event.target.files?.[0] ?? null);
+            event.target.value = "";
+          }}
+          ref={inputRef}
+          type="file"
+        />
+        <p className="field-help">JPEG, PNG, or WebP; maximum 5 MB.</p>
+      </div>
+      <div className="field">
+        <span>Layout</span>
+        <HeroLayoutPicker
+          onChange={(layout) => {
+            onChange({ ...section, layout });
+          }}
+          value={section.layout}
+        />
       </div>
     </div>
   );
@@ -605,6 +791,7 @@ export function SectionInspectorDialog({
   documents,
   onUploadImage,
   onChange,
+  onCropGalleryItem,
   onOpenDocumentsManager,
   onClose,
 }: SectionInspectorDialogProps) {
@@ -616,27 +803,58 @@ export function SectionInspectorDialog({
 
   const upcomingPerformances = performances.filter((perf) => Date.parse(perf.startsAt) >= now);
 
-  async function handleGalleryUpload(file: File | null) {
-    if (!file || section?.type !== "photo_gallery") return;
-    setUploading(true);
+  async function handleHeroPhotoUpload(file: File | null) {
+    if (!file || section?.type !== "hero") return;
     setError(null);
+    setUploading(true);
     try {
       const fileId = await onUploadImage(file);
       if (!fileId) return;
-      const defaultAlt =
-        file.name
-          .replace(/\.[^.]+$/, "")
-          .replace(/[-_]+/g, " ")
-          .trim() || "Photo";
-      onChange({
-        ...section,
-        items: [
-          ...section.items,
-          { id: crypto.randomUUID(), fileId, alt: defaultAlt, caption: "" },
-        ],
-      });
+      onChange({ ...section, imageFileId: fileId });
     } catch {
-      setError("The photo could not be uploaded. Try a JPEG, PNG, or WebP under 5 MB.");
+      setError("The cover photo could not be uploaded. Try a JPEG, PNG, or WebP under 5 MB.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleGalleryUpload(files: readonly File[]) {
+    if (files.length === 0 || section?.type !== "photo_gallery") return;
+    const remaining = Math.max(0, 12 - section.items.length);
+    const batch = files.slice(0, remaining);
+    if (batch.length === 0) return;
+    setUploading(true);
+    setError(null);
+    const added: Extract<WebsiteSection, { type: "photo_gallery" }>["items"][number][] = [];
+    let failedCount = 0;
+    try {
+      for (const file of batch) {
+        try {
+          const fileId = await onUploadImage(file);
+          if (!fileId) {
+            failedCount += 1;
+            continue;
+          }
+          const defaultAlt =
+            file.name
+              .replace(/\.[^.]+$/, "")
+              .replace(/[-_]+/g, " ")
+              .trim() || "Photo";
+          added.push({ id: crypto.randomUUID(), fileId, alt: defaultAlt, caption: "" });
+        } catch {
+          failedCount += 1;
+        }
+      }
+      if (added.length > 0) {
+        onChange({ ...section, items: [...section.items, ...added] });
+      }
+      if (failedCount > 0) {
+        setError(
+          failedCount === 1
+            ? "One photo could not be uploaded. Try a JPEG, PNG, or WebP under 5 MB."
+            : `${String(failedCount)} photos could not be uploaded. Try JPEG, PNG, or WebP files under 5 MB.`,
+        );
+      }
     } finally {
       setUploading(false);
     }
@@ -683,7 +901,14 @@ export function SectionInspectorDialog({
           </p>
         ) : null}
 
-        {section.type === "featured_performance" ? (
+        {section.type === "hero" ? (
+          <HeroInspector
+            onChange={onChange}
+            onUploadPhoto={handleHeroPhotoUpload}
+            section={section}
+            uploading={uploading}
+          />
+        ) : section.type === "featured_performance" ? (
           <FeaturedPerformanceInspector
             onChange={onChange}
             section={section}
@@ -693,6 +918,13 @@ export function SectionInspectorDialog({
         ) : section.type === "photo_gallery" ? (
           <PhotoGalleryInspector
             onChange={onChange}
+            onCropItem={
+              onCropGalleryItem
+                ? (itemId, imageUrl, crop) => {
+                    onCropGalleryItem(section.id, itemId, imageUrl, crop);
+                  }
+                : undefined
+            }
             onUpload={handleGalleryUpload}
             section={section}
             uploading={uploading}

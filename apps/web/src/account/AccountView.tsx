@@ -27,11 +27,14 @@ function displayDate(value: number | string): string {
 }
 
 function organizationHref(hostname: string): string {
-  const protocol = hostname === "localhost" || hostname.endsWith(".localhost") ? "http:" : "https:";
+  const isLocal = hostname === "localhost" || hostname.endsWith(".localhost");
+  const protocol = isLocal ? "http:" : "https:";
+  const port = isLocal && typeof window !== "undefined" ? window.location.port : "";
+  const authority = port ? `${hostname}:${port}` : hostname;
   // Explicit workspace entry on the Organization host (issue #147): /login
   // with an existing session resolves to that Organization's workspace
   // instead of landing on the public home page.
-  return `${protocol}//${hostname}/login`;
+  return `${protocol}//${authority}/login`;
 }
 
 function organizationRoleLabel(role: AccountOrganization["role"]): string {

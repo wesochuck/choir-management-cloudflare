@@ -31,6 +31,34 @@ interface EditableSectionWrapperProps {
   readonly children: ReactNode;
 }
 
+function SectionEditButton({
+  sectionType,
+  label,
+  disabled,
+  onEdit,
+}: {
+  readonly sectionType: WebsiteSection["type"];
+  readonly label: string;
+  readonly disabled: boolean;
+  readonly onEdit: () => void;
+}) {
+  if (sectionType === "rich_text") return null;
+  const isHero = sectionType === "hero";
+  return (
+    <button
+      aria-label={isHero ? "Change layout" : `Edit ${label}`}
+      className="website-section-toolbar__btn"
+      disabled={disabled}
+      onClick={onEdit}
+      title={isHero ? "Change layout" : "Section options"}
+      type="button"
+    >
+      <SlidersHorizontal aria-hidden="true" size={14} />
+      <span>{isHero ? "Layout" : "Edit"}</span>
+    </button>
+  );
+}
+
 export function EditableSectionWrapper({
   section,
   index,
@@ -67,7 +95,7 @@ export function EditableSectionWrapper({
     ? { transform: `translate3d(${String(transform.x)}px, ${String(transform.y)}px, 0)` }
     : undefined;
 
-  const label = sectionDisplayName(section.type);
+  const label = sectionDisplayName(section);
 
   return (
     <div
@@ -100,17 +128,12 @@ export function EditableSectionWrapper({
         </button>
         <span className="website-section-toolbar__name">{label}</span>
         {section.hidden ? <span className="website-section-toolbar__pill">Hidden</span> : null}
-        <button
-          aria-label={section.type === "hero" ? "Change layout" : `Edit ${label}`}
-          className="website-section-toolbar__btn"
+        <SectionEditButton
           disabled={disabled}
-          onClick={onEdit}
-          title={section.type === "hero" ? "Change layout" : "Section options"}
-          type="button"
-        >
-          <SlidersHorizontal aria-hidden="true" size={14} />
-          <span>{section.type === "hero" ? "Layout" : "Edit"}</span>
-        </button>
+          label={label}
+          onEdit={onEdit}
+          sectionType={section.type}
+        />
         <button
           aria-label={`Move ${label} up`}
           className="website-section-toolbar__btn"

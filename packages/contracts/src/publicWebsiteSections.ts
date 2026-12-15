@@ -117,6 +117,8 @@ export const publicWebsiteSocialLinkSchema = z.object({
 });
 export type PublicWebsiteSocialLink = z.infer<typeof publicWebsiteSocialLinkSchema>;
 
+const textAlignSchema = z.enum(["left", "center", "right"]);
+
 const sectionBase = {
   id: z.string().min(1).max(128),
   hidden: z.boolean().default(false),
@@ -126,6 +128,7 @@ export const websiteHeroSectionSchema = z.object({
   ...sectionBase,
   type: z.literal("hero"),
   layout: websiteHeroLayoutSchema.default("text_over_photo"),
+  textAlign: textAlignSchema.optional(),
   headline: z.string().trim().max(300).default(""),
   subtitle: z.string().trim().max(1_000).default(""),
   imageFileId: z.uuid().nullable().default(null),
@@ -137,6 +140,7 @@ export const websiteHeroSectionSchema = z.object({
 export const websiteRichTextSectionSchema = z.object({
   ...sectionBase,
   type: z.literal("rich_text"),
+  textAlign: textAlignSchema.optional(),
   heading: z.string().trim().max(200).default(""),
   body: z.string().max(100_000).default(""),
 });
@@ -155,6 +159,7 @@ export const websiteImageTextSectionSchema = z.object({
   ...sectionBase,
   type: z.literal("image_text"),
   layout: z.enum(["image_left", "image_right"]).default("image_left"),
+  textAlign: textAlignSchema.optional(),
   heading: z.string().trim().max(200).default(""),
   body: z.string().max(40_000).default(""),
   fileId: z.uuid().nullable().default(null),
@@ -168,6 +173,7 @@ export const websitePhotoGalleryItemSchema = z.object({
   fileId: z.uuid(),
   alt: z.string().trim().min(1).max(500),
   caption: z.string().trim().max(300).default(""),
+  crop: websiteImageCropSchema.optional(),
 });
 
 export const websitePhotoGallerySectionSchema = z.object({
@@ -180,6 +186,7 @@ export const websitePhotoGallerySectionSchema = z.object({
 export const websiteAnnouncementSectionSchema = z.object({
   ...sectionBase,
   type: z.literal("announcement"),
+  textAlign: textAlignSchema.optional(),
   heading: z.string().trim().max(200).default(""),
   body: z.string().max(10_000).default(""),
   tone: z.enum(["accent", "neutral"]).default("accent"),

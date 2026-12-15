@@ -1,6 +1,5 @@
-import type { WebsiteSectionType } from "@choir/contracts";
 import { Dialog, DialogClose } from "@choir/ui";
-import { sectionCatalog } from "./sectionCatalog";
+import { sectionCatalog, type SectionCatalogId } from "./sectionCatalog";
 
 export function SectionGalleryDialog({
   open,
@@ -8,7 +7,7 @@ export function SectionGalleryDialog({
   onClose,
 }: {
   readonly open: boolean;
-  readonly onSelect: (type: WebsiteSectionType) => void;
+  readonly onSelect: (kind: SectionCatalogId) => void;
   readonly onClose: () => void;
 }) {
   return (
@@ -25,21 +24,24 @@ export function SectionGalleryDialog({
       title="Add a section"
     >
       <div className="website-section-gallery">
-        {sectionCatalog.map((entry) => (
-          <button
-            className="website-section-gallery__card"
-            key={entry.type}
-            onClick={() => {
-              onSelect(entry.type);
-              onClose();
-            }}
-            type="button"
-          >
-            <div className="website-section-gallery__thumb">{entry.thumbnail}</div>
-            <strong>{entry.label}</strong>
-            <span>{entry.description}</span>
-          </button>
-        ))}
+        {sectionCatalog.map((entry) => {
+          const entryId = entry.id ?? entry.type;
+          return (
+            <button
+              className="website-section-gallery__card"
+              key={entryId}
+              onClick={() => {
+                onSelect(entryId);
+                onClose();
+              }}
+              type="button"
+            >
+              <div className="website-section-gallery__thumb">{entry.thumbnail}</div>
+              <strong>{entry.label}</strong>
+              <span>{entry.description}</span>
+            </button>
+          );
+        })}
       </div>
     </Dialog>
   );

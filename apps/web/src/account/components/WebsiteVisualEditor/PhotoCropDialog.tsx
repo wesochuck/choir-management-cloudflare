@@ -8,8 +8,44 @@ interface PhotoCropDialogProps {
   readonly imageUrl: string;
   readonly crop: WebsiteImageCrop;
   readonly title?: string;
+  readonly desktopAspectRatio?: string;
+  readonly mobileAspectRatio?: string;
+  readonly stageMaxWidth?: string | undefined;
+  readonly naturalAspect?: boolean;
   readonly onApply: (next: WebsiteImageCrop) => void;
   readonly onClose: () => void;
+}
+
+function computeCropStageStyle(options: {
+  readonly viewport: "desktop" | "mobile";
+  readonly naturalAspect: boolean;
+  readonly imageUrl: string;
+  readonly size: { readonly width: number; readonly height: number; readonly src: string };
+  readonly desktopAspectRatio: string;
+  readonly mobileAspectRatio: string;
+  readonly stageMaxWidth: string | undefined;
+}): { aspectRatio: string; maxWidth?: string } {
+  const {
+    viewport,
+    naturalAspect,
+    imageUrl,
+    size,
+    desktopAspectRatio,
+    mobileAspectRatio,
+    stageMaxWidth,
+  } = options;
+  const hasNatural = naturalAspect && size.src === imageUrl && size.width > 0 && size.height > 0;
+  const aspectRatio = hasNatural
+    ? `${String(size.width)} / ${String(size.height)}`
+    : viewport === "mobile"
+      ? mobileAspectRatio
+      : desktopAspectRatio;
+  if (viewport !== "desktop") return { aspectRatio };
+  const ratio = hasNatural ? size.width / size.height : null;
+  const naturalMaxWidth =
+    ratio !== null && ratio < 1.2 ? "20rem" : ratio !== null && ratio < 1.5 ? "24rem" : undefined;
+  const maxWidth = naturalMaxWidth ?? stageMaxWidth;
+  return maxWidth ? { aspectRatio, maxWidth } : { aspectRatio };
 }
 
 export function PhotoCropDialog({
@@ -17,6 +53,10 @@ export function PhotoCropDialog({
   imageUrl,
   crop,
   title = "Crop and reposition photo",
+  desktopAspectRatio = "1152 / 416",
+  mobileAspectRatio = "16 / 10",
+  stageMaxWidth,
+  naturalAspect = false,
   onApply,
   onClose,
 }: PhotoCropDialogProps) {
@@ -39,11 +79,16 @@ export function PhotoCropDialog({
   function startDrag(event: PointerEvent<HTMLButtonElement>) {
     if (event.button !== 0 || size.src !== imageUrl) return;
     const box = event.currentTarget.getBoundingClientRect();
+    const baseOverflow = coverImageOverflow(size.width, size.height, box.width, box.height);
+    const zoomExtra = Math.max(0, draft.zoom - 1);
     drag.current = {
       pointerId: event.pointerId,
       start: { x: draft.x, y: draft.y },
       client: { x: event.clientX, y: event.clientY },
-      overflow: coverImageOverflow(size.width, size.height, box.width, box.height),
+      overflow: {
+        x: baseOverflow.x + box.width * zoomExtra,
+        y: baseOverflow.y + box.height * zoomExtra,
+      },
     };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
@@ -78,6 +123,15 @@ export function PhotoCropDialog({
   }
 
   const focal = `${String(draft.x)}% ${String(draft.y)}%`;
+  const stageStyle = computeCropStageStyle({
+    viewport,
+    naturalAspect,
+    imageUrl,
+    size,
+    desktopAspectRatio,
+    mobileAspectRatio,
+    stageMaxWidth,
+  });
 
   return (
     <Dialog
@@ -144,6 +198,7 @@ export function PhotoCropDialog({
               event.currentTarget.releasePointerCapture(event.pointerId);
             }
           }}
+          style={stageStyle}
           type="button"
         >
           <img
@@ -166,7 +221,9 @@ export function PhotoCropDialog({
           <span className="website-crop-stage__hint">Drag or use arrow keys</span>
         </button>
         <p className="field-help" id="photo-crop-instructions">
-          The original photo is always preserved so you can adjust the framing later.
+          {naturalAspect && draft.zoom === 1
+            ? "This layout shows your full photo uncropped at 100%. Increase Zoom to crop and reposition."
+            : "The original photo is always preserved so you can adjust the framing later."}
         </p>
         <label className="field">
           <span>Zoom: {Math.round(draft.zoom * 100)}%</span>

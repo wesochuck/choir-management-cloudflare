@@ -1,9 +1,11 @@
 import type { WebsiteButton, WebsiteHeroLayout, WebsiteImageCrop } from "@choir/contracts";
 import type { ReactNode } from "react";
+import { parseInlineMarkdown } from "./markdownParser";
 
 export interface PublicWebsiteHeroProps {
   readonly position?: WebsiteImageCrop | undefined;
   readonly layout?: WebsiteHeroLayout | undefined;
+  readonly textAlign?: "left" | "center" | "right" | undefined;
   readonly headline: string;
   readonly subtitle: string;
   readonly imageUrl: string | null;
@@ -37,6 +39,7 @@ function HeroButtons({
 function HeroTextBlock({
   headline,
   subtitle,
+  textAlign,
   buttons,
   renderHeadline,
   renderSubtitle,
@@ -46,6 +49,7 @@ function HeroTextBlock({
   PublicWebsiteHeroProps,
   | "headline"
   | "subtitle"
+  | "textAlign"
   | "buttons"
   | "renderHeadline"
   | "renderSubtitle"
@@ -57,9 +61,13 @@ function HeroTextBlock({
   const hasButtons = (buttons?.length ?? 0) > 0 || Boolean(renderButtons);
   if (!renderHeadline && !renderSubtitle && !heading && !description && !hasButtons) return null;
   return (
-    <div className="public-hero__copy">
+    <div className="public-hero__copy" data-text-align={textAlign}>
       {renderHeadline ? renderHeadline(headline) : heading ? <h1>{heading}</h1> : null}
-      {renderSubtitle ? renderSubtitle(subtitle) : description ? <p>{description}</p> : null}
+      {renderSubtitle ? (
+        renderSubtitle(subtitle)
+      ) : description ? (
+        <p>{parseInlineMarkdown(description)}</p>
+      ) : null}
       <HeroButtons
         buttons={buttons}
         renderButtonLink={renderButtonLink}

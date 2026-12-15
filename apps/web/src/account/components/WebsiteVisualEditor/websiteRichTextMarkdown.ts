@@ -22,7 +22,7 @@ type Block =
   | "list_item"
   | "content_image"
   | "text";
-type Style = "link" | "strong" | "em";
+type Style = "link" | "strong" | "em" | "underline";
 
 const sourceAttributes = { source: { default: null }, signature: { default: null } };
 
@@ -122,6 +122,7 @@ export const websiteRichTextSchema = new Schema<Block, Style>({
     },
     strong: { parseDOM: [{ tag: "strong" }, { tag: "b" }], toDOM: () => ["strong", 0] },
     em: { parseDOM: [{ tag: "em" }, { tag: "i" }], toDOM: () => ["em", 0] },
+    underline: { parseDOM: [{ tag: "u" }], toDOM: () => ["u", 0] },
   },
 });
 
@@ -136,10 +137,23 @@ function escapeHtml(text: string): string {
     .replaceAll('"', "&quot;");
 }
 
+function renderMarkdownLinkHtml(
+  fullMatch: string,
+  linkText: string,
+  linkUrl: string,
+  target: string | undefined,
+  depth: number,
+): string {
+  const href = safePublicLinkUrl(linkUrl);
+  if (!href) return escapeHtml(fullMatch);
+  const targetAttr = target === "_self" ? ' target="_self"' : ' target="_blank"';
+  return `<a href="${escapeHtml(href)}"${targetAttr}>${renderInlineMarkdownToHtml(markdownLinkLabel(linkText), depth + 1, false)}</a>`;
+}
+
 function renderInlineMarkdownToHtml(text: string, depth = 0, allowLinks = true): string {
   if (depth >= 8) return escapeHtml(text);
   const tokenRegex = new RegExp(
-    `${allowLinks ? `${markdownLinkSource}|` : ""}\\*\\*([^*]+)\\*\\*|\\*([^*]+)\\*`,
+    `${allowLinks ? `${markdownLinkSource}|` : ""}\\*\\*([^*]+)\\*\\*|\\+\\+([^+]+)\\+\\+|\\*([^*]+)\\*`,
     "g",
   );
   let output = "";
@@ -148,19 +162,15 @@ function renderInlineMarkdownToHtml(text: string, depth = 0, allowLinks = true):
   while ((match = tokenRegex.exec(text)) !== null) {
     if (match.index > lastIndex) output += escapeHtml(text.slice(lastIndex, match.index));
     const fullMatch = match[0];
-    const [linkText, linkUrl, target, boldText, italicText] = allowLinks
+    const [linkText, linkUrl, target, boldText, underlineText, italicText] = allowLinks
       ? match.slice(1)
       : [undefined, undefined, undefined, ...match.slice(1)];
     if (linkText !== undefined && linkUrl !== undefined) {
-      const href = safePublicLinkUrl(linkUrl);
-      if (href) {
-        const targetAttr = target === "_self" ? ' target="_self"' : ' target="_blank"';
-        output += `<a href="${escapeHtml(href)}"${targetAttr}>${renderInlineMarkdownToHtml(markdownLinkLabel(linkText), depth + 1, false)}</a>`;
-      } else {
-        output += escapeHtml(fullMatch);
-      }
+      output += renderMarkdownLinkHtml(fullMatch, linkText, linkUrl, target, depth);
     } else if (boldText !== undefined) {
       output += `<strong>${renderInlineMarkdownToHtml(boldText, depth + 1, allowLinks)}</strong>`;
+    } else if (underlineText !== undefined) {
+      output += `<u>${renderInlineMarkdownToHtml(underlineText, depth + 1, allowLinks)}</u>`;
     } else if (italicText !== undefined) {
       output += `<em>${renderInlineMarkdownToHtml(italicText, depth + 1, allowLinks)}</em>`;
     }
@@ -181,7 +191,7 @@ export function createWebsiteDocument(markdown: string): EditorNode {
 
   function parseInlineContent(text: string): Fragment {
     if (!text) return Fragment.empty;
-    if (/[\\*[]/.test(text)) {
+    if (/[\\*[+]/.test(text)) {
       container.innerHTML = `<p>${renderInlineMarkdownToHtml(text)}</p>`;
       return (
         parser.parse(container, { preserveWhitespace: "full" }).firstChild?.content ??
@@ -274,6 +284,7 @@ function writeInline(block: EditorNode): string {
     const raw = child.text ?? "";
     let text = raw;
     if (raw.trim()) {
+      if (marks.underline.isInSet(child.marks)) text = `++${text}++`;
       if (marks.em.isInSet(child.marks)) text = `*${text}*`;
       if (marks.strong.isInSet(child.marks)) text = `**${text}**`;
     }

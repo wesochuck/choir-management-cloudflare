@@ -40,7 +40,7 @@ function parseInlineTokens(text: string, depth: number, allowLinks: boolean): Re
   // Bounded nesting supports emphasis around links and within labels without nested anchors.
   if (depth >= 8) return [text];
   const tokenRegex = new RegExp(
-    `${allowLinks ? `${markdownLinkSource}|` : ""}\\*\\*([^*]+)\\*\\*|\\*([^*]+)\\*`,
+    `${allowLinks ? `${markdownLinkSource}|` : ""}\\*\\*([^*]+)\\*\\*|\\+\\+([^+]+)\\+\\+|\\*([^*]+)\\*`,
     "g",
   );
   const nodes: ReactNode[] = [];
@@ -53,7 +53,7 @@ function parseInlineTokens(text: string, depth: number, allowLinks: boolean): Re
         ...inlineText(text.slice(lastIndex, match.index), `plain-${String(lastIndex)}`, allowLinks),
       );
     const fullMatch = match[0];
-    const [linkText, linkUrl, target, boldText, italicText] = allowLinks
+    const [linkText, linkUrl, target, boldText, underlineText, italicText] = allowLinks
       ? match.slice(1)
       : [undefined, undefined, undefined, ...match.slice(1)];
     if (linkText !== undefined && linkUrl !== undefined) {
@@ -78,6 +78,14 @@ function parseInlineTokens(text: string, depth: number, allowLinks: boolean): Re
           "strong",
           { key: `bold-${String(keyIndex++)}` },
           ...parseInlineTokens(boldText, depth + 1, allowLinks),
+        ),
+      );
+    } else if (underlineText !== undefined) {
+      nodes.push(
+        React.createElement(
+          "u",
+          { key: `underline-${String(keyIndex++)}` },
+          ...parseInlineTokens(underlineText, depth + 1, allowLinks),
         ),
       );
     } else if (italicText !== undefined) {

@@ -7,17 +7,22 @@ import { EditorState, Selection, TextSelection, type Command } from "prosemirror
 import { EditorView } from "prosemirror-view";
 import "prosemirror-view/style/prosemirror.css";
 import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
   Bold,
   Check,
   Eraser,
   Heading2,
   Heading3,
-  ImagePlus,
   Italic,
   Link2,
   List,
   ListOrdered,
   Pilcrow,
+  Plus,
+  Trash2,
+  Underline,
 } from "lucide-react";
 import type { PublicWebsiteDocument } from "@choir/contracts";
 import { MarkdownLinkEditor } from "../MarkdownLinkEditor";
@@ -37,6 +42,7 @@ function createState(markdown: string) {
       keymap({
         "Mod-b": toggleMark(marks.strong),
         "Mod-i": toggleMark(marks.em),
+        "Mod-u": toggleMark(marks.underline),
         "Mod-z": undo,
         "Mod-Shift-z": redo,
         "Mod-y": redo,
@@ -60,6 +66,9 @@ function activeFormatting(state: EditorState) {
     italic: empty
       ? Boolean(marks.em.isInSet(activeMarks))
       : state.doc.rangeHasMark(from, to, marks.em),
+    underline: empty
+      ? Boolean(marks.underline.isInSet(activeMarks))
+      : state.doc.rangeHasMark(from, to, marks.underline),
     headingLevel: parent.type === nodes.heading ? Number(parent.attrs.level) : 0,
     bulletList: listNode?.type === nodes.bullet_list,
     orderedList: listNode?.type === nodes.ordered_list,
@@ -107,12 +116,78 @@ function linkSelectionFromView(state: EditorState) {
   };
 }
 
+type TextAlign = "left" | "center" | "right";
+
+function AlignmentButtons({
+  textAlign,
+  onChangeTextAlign,
+}: {
+  readonly textAlign?: TextAlign | undefined;
+  readonly onChangeTextAlign?: ((align: TextAlign) => void) | undefined;
+}) {
+  if (!onChangeTextAlign) return null;
+  return (
+    <>
+      <span aria-hidden="true" className="website-float-sep" />
+      <button
+        aria-label="Align left"
+        aria-pressed={textAlign === "left"}
+        className="website-float-btn"
+        onClick={() => {
+          onChangeTextAlign("left");
+        }}
+        title="Align left"
+        type="button"
+      >
+        <AlignLeft aria-hidden="true" size={15} />
+      </button>
+      <button
+        aria-label="Align center"
+        aria-pressed={textAlign === "center"}
+        className="website-float-btn"
+        onClick={() => {
+          onChangeTextAlign("center");
+        }}
+        title="Align center"
+        type="button"
+      >
+        <AlignCenter aria-hidden="true" size={15} />
+      </button>
+      <button
+        aria-label="Align right"
+        aria-pressed={textAlign === "right"}
+        className="website-float-btn"
+        onClick={() => {
+          onChangeTextAlign("right");
+        }}
+        title="Align right"
+        type="button"
+      >
+        <AlignRight aria-hidden="true" size={15} />
+      </button>
+    </>
+  );
+}
+
+function richTextContainerClass(focused: boolean, isEmpty: boolean, collapsed: boolean): string {
+  return [
+    "website-inline-richtext",
+    focused ? "website-inline-richtext--focused" : "",
+    isEmpty ? "website-inline-richtext--empty" : "",
+    collapsed ? "website-inline-richtext--collapsed" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 export function InlineRichTextEditor({
   value,
   placeholder,
   disabled = false,
+  compact = false,
+  textAlign,
+  onChangeTextAlign,
   hostedDocuments,
-  onUploadInlineImage,
   onChange,
   onFocusChange,
   ariaLabel = "Page content",
@@ -120,9 +195,10 @@ export function InlineRichTextEditor({
   readonly value: string;
   readonly placeholder: string;
   readonly disabled?: boolean;
+  readonly compact?: boolean;
+  readonly textAlign?: TextAlign | undefined;
+  readonly onChangeTextAlign?: ((align: TextAlign) => void) | undefined;
   readonly hostedDocuments?: readonly PublicWebsiteDocument[] | undefined;
-  readonly onUploadInlineImage?:
-    ((file: File) => Promise<{ fileId: string; alt: string } | null>) | undefined;
   readonly onChange: (next: string) => void;
   readonly onFocusChange?: ((focused: boolean) => void) | undefined;
   readonly ariaLabel?: string;
@@ -130,11 +206,11 @@ export function InlineRichTextEditor({
   const mountRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const lastMarkdownRef = useRef(value);
-  const imageInputRef = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
   const [format, setFormat] = useState({
     bold: false,
     italic: false,
+    underline: false,
     headingLevel: 0,
     bulletList: false,
     orderedList: false,
@@ -237,6 +313,7 @@ export function InlineRichTextEditor({
       tr = tr
         .removeMark(from, to, marks.strong)
         .removeMark(from, to, marks.em)
+        .removeMark(from, to, marks.underline)
         .removeMark(from, to, marks.link);
     } else {
       tr = tr.setStoredMarks([]);
@@ -244,6 +321,20 @@ export function InlineRichTextEditor({
     view.dispatch(tr);
     setBlockType(nodes.paragraph)(view.state, view.dispatch, view);
     view.focus();
+  }
+
+  function removeCompactContent() {
+    const view = viewRef.current;
+    if (view && !disabled) {
+      view.dispatch(
+        view.state.tr.replaceWith(0, view.state.doc.content.size, nodes.paragraph.create()),
+      );
+      view.dom.blur();
+    }
+    lastMarkdownRef.current = "";
+    onChange("");
+    setFocused(false);
+    onFocusChange?.(false);
   }
 
   function applyLink(text: string, url?: string, newTab = true) {
@@ -272,26 +363,11 @@ export function InlineRichTextEditor({
     });
   }
 
-  async function handleInlineImagePick(file: File | null) {
-    if (!file || !onUploadInlineImage || !viewRef.current) return;
-    const uploaded = await onUploadInlineImage(file);
-    const view = viewRef.current;
-    if (!uploaded) return;
-    const imageNode = nodes.content_image.create({
-      fileId: uploaded.fileId,
-      alt: uploaded.alt,
-      caption: "",
-    });
-    view.dispatch(view.state.tr.replaceSelectionWith(imageNode));
-    view.focus();
-  }
-
   const isEmpty = value.trim().length === 0;
+  const collapsedEmpty = compact && isEmpty && !focused && !disabled;
 
   return (
-    <div
-      className={`website-inline-richtext${focused ? " website-inline-richtext--focused" : ""}${isEmpty ? " website-inline-richtext--empty" : ""}`}
-    >
+    <div className={richTextContainerClass(focused, isEmpty, collapsedEmpty)}>
       {focused && !disabled ? (
         <div
           aria-label="Text formatting toolbar"
@@ -301,51 +377,55 @@ export function InlineRichTextEditor({
           }}
           role="toolbar"
         >
-          <button
-            aria-label="Normal paragraph"
-            aria-pressed={format.headingLevel === 0}
-            className="website-float-btn"
-            onClick={() => {
-              runCommand(setBlockType(nodes.paragraph));
-            }}
-            title="Paragraph"
-            type="button"
-          >
-            <Pilcrow aria-hidden="true" size={15} />
-          </button>
-          <button
-            aria-label="Heading"
-            aria-pressed={format.headingLevel === 2}
-            className="website-float-btn"
-            onClick={() => {
-              runCommand(
-                format.headingLevel === 2
-                  ? setBlockType(nodes.paragraph)
-                  : setBlockType(nodes.heading, { level: 2 }),
-              );
-            }}
-            title="Heading"
-            type="button"
-          >
-            <Heading2 aria-hidden="true" size={15} />
-          </button>
-          <button
-            aria-label="Subheading"
-            aria-pressed={format.headingLevel === 3}
-            className="website-float-btn"
-            onClick={() => {
-              runCommand(
-                format.headingLevel === 3
-                  ? setBlockType(nodes.paragraph)
-                  : setBlockType(nodes.heading, { level: 3 }),
-              );
-            }}
-            title="Subheading"
-            type="button"
-          >
-            <Heading3 aria-hidden="true" size={15} />
-          </button>
-          <span aria-hidden="true" className="website-float-sep" />
+          {!compact ? (
+            <>
+              <button
+                aria-label="Normal paragraph"
+                aria-pressed={format.headingLevel === 0}
+                className="website-float-btn"
+                onClick={() => {
+                  runCommand(setBlockType(nodes.paragraph));
+                }}
+                title="Paragraph"
+                type="button"
+              >
+                <Pilcrow aria-hidden="true" size={15} />
+              </button>
+              <button
+                aria-label="Heading"
+                aria-pressed={format.headingLevel === 2}
+                className="website-float-btn"
+                onClick={() => {
+                  runCommand(
+                    format.headingLevel === 2
+                      ? setBlockType(nodes.paragraph)
+                      : setBlockType(nodes.heading, { level: 2 }),
+                  );
+                }}
+                title="Heading"
+                type="button"
+              >
+                <Heading2 aria-hidden="true" size={15} />
+              </button>
+              <button
+                aria-label="Subheading"
+                aria-pressed={format.headingLevel === 3}
+                className="website-float-btn"
+                onClick={() => {
+                  runCommand(
+                    format.headingLevel === 3
+                      ? setBlockType(nodes.paragraph)
+                      : setBlockType(nodes.heading, { level: 3 }),
+                  );
+                }}
+                title="Subheading"
+                type="button"
+              >
+                <Heading3 aria-hidden="true" size={15} />
+              </button>
+              <span aria-hidden="true" className="website-float-sep" />
+            </>
+          ) : null}
           <button
             aria-label="Bold"
             aria-pressed={format.bold}
@@ -371,6 +451,18 @@ export function InlineRichTextEditor({
             <Italic aria-hidden="true" size={15} />
           </button>
           <button
+            aria-label="Underline"
+            aria-pressed={format.underline}
+            className="website-float-btn"
+            onClick={() => {
+              runCommand(toggleMark(marks.underline));
+            }}
+            title="Underline"
+            type="button"
+          >
+            <Underline aria-hidden="true" size={15} />
+          </button>
+          <button
             aria-label="Insert or edit link"
             className="website-float-btn"
             onClick={() => {
@@ -384,59 +476,45 @@ export function InlineRichTextEditor({
           >
             <Link2 aria-hidden="true" size={15} />
           </button>
-          <span aria-hidden="true" className="website-float-sep" />
-          <button
-            aria-label="Bulleted list"
-            aria-pressed={format.bulletList}
-            className="website-float-btn"
-            onClick={() => {
-              runCommand(
-                format.bulletList ? liftListItem(nodes.list_item) : wrapInList(nodes.bullet_list),
-              );
-            }}
-            title="Bulleted list"
-            type="button"
-          >
-            <List aria-hidden="true" size={15} />
-          </button>
-          <button
-            aria-label="Numbered list"
-            aria-pressed={format.orderedList}
-            className="website-float-btn"
-            onClick={() => {
-              runCommand(
-                format.orderedList ? liftListItem(nodes.list_item) : wrapInList(nodes.ordered_list),
-              );
-            }}
-            title="Numbered list"
-            type="button"
-          >
-            <ListOrdered aria-hidden="true" size={15} />
-          </button>
-          {onUploadInlineImage ? (
+          {!compact ? (
             <>
+              <span aria-hidden="true" className="website-float-sep" />
               <button
-                aria-label="Insert photo"
+                aria-label="Bulleted list"
+                aria-pressed={format.bulletList}
                 className="website-float-btn"
-                onClick={() => imageInputRef.current?.click()}
-                title="Insert photo"
+                onClick={() => {
+                  runCommand(
+                    format.bulletList
+                      ? liftListItem(nodes.list_item)
+                      : wrapInList(nodes.bullet_list),
+                  );
+                }}
+                title="Bulleted list"
                 type="button"
               >
-                <ImagePlus aria-hidden="true" size={15} />
+                <List aria-hidden="true" size={15} />
               </button>
-              <input
-                accept="image/jpeg,image/png,image/webp"
-                hidden
-                onChange={(event) => {
-                  const file = event.target.files?.[0] ?? null;
-                  void handleInlineImagePick(file);
-                  event.target.value = "";
+              <button
+                aria-label="Numbered list"
+                aria-pressed={format.orderedList}
+                className="website-float-btn"
+                onClick={() => {
+                  runCommand(
+                    format.orderedList
+                      ? liftListItem(nodes.list_item)
+                      : wrapInList(nodes.ordered_list),
+                  );
                 }}
-                ref={imageInputRef}
-                type="file"
-              />
+                title="Numbered list"
+                type="button"
+              >
+                <ListOrdered aria-hidden="true" size={15} />
+              </button>
             </>
           ) : null}
+          <AlignmentButtons onChangeTextAlign={onChangeTextAlign} textAlign={textAlign} />
+          <span aria-hidden="true" className="website-float-sep" />
           <button
             aria-label="Clear formatting"
             className="website-float-btn"
@@ -446,6 +524,17 @@ export function InlineRichTextEditor({
           >
             <Eraser aria-hidden="true" size={15} />
           </button>
+          {compact ? (
+            <button
+              aria-label="Remove subtitle"
+              className="website-float-btn website-float-btn--danger"
+              onClick={removeCompactContent}
+              title="Remove subtitle"
+              type="button"
+            >
+              <Trash2 aria-hidden="true" size={15} />
+            </button>
+          ) : null}
           <span aria-hidden="true" className="website-float-sep" />
           <button
             className="website-float-btn website-float-btn--done"
@@ -461,7 +550,26 @@ export function InlineRichTextEditor({
           </button>
         </div>
       ) : null}
-      <div className="website-inline-richtext__mount" ref={mountRef} />
+      {collapsedEmpty ? (
+        <div className="website-inline-richtext__collapsed">
+          <button
+            className="website-add-inline-btn"
+            onClick={(event) => {
+              event.stopPropagation();
+              setFocused(true);
+              onFocusChange?.(true);
+              requestAnimationFrame(() => {
+                viewRef.current?.focus();
+              });
+            }}
+            type="button"
+          >
+            <Plus aria-hidden="true" size={14} />
+            <span>Add subtitle</span>
+          </button>
+        </div>
+      ) : null}
+      <div className="website-inline-richtext__mount" hidden={collapsedEmpty} ref={mountRef} />
       {linkDialog ? (
         <MarkdownLinkEditor
           hostedDocuments={hostedDocuments}
@@ -490,6 +598,8 @@ export function InlinePlainText({
   className = "",
   disabled = false,
   ariaLabel,
+  textAlign,
+  onChangeTextAlign,
   onChange,
 }: {
   readonly value: string;
@@ -499,6 +609,8 @@ export function InlinePlainText({
   readonly className?: string;
   readonly disabled?: boolean;
   readonly ariaLabel: string;
+  readonly textAlign?: TextAlign | undefined;
+  readonly onChangeTextAlign?: ((align: TextAlign) => void) | undefined;
   readonly onChange: (next: string) => void;
 }) {
   const ref = useRef<HTMLElement | null>(null);
@@ -601,11 +713,14 @@ export function InlinePlainText({
       {element}
       {focused && !disabled ? (
         <div
+          aria-label="Text alignment and done"
           className="website-inline-plain__done"
           onMouseDown={(event) => {
             event.preventDefault();
           }}
+          role="toolbar"
         >
+          <AlignmentButtons onChangeTextAlign={onChangeTextAlign} textAlign={textAlign} />
           <button
             className="website-float-btn website-float-btn--done"
             onClick={() => ref.current?.blur()}

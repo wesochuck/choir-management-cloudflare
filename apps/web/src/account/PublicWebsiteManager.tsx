@@ -12,11 +12,22 @@ import {
   type WebsiteButton,
   type WebsiteImageCrop,
   type WebsiteSection,
-  type WebsiteSectionType,
 } from "@choir/contracts";
 import { useConfirmation } from "@choir/ui";
 import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { Menu, Monitor, Palette, Pencil, Plus, RefreshCw, Smartphone } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Crop,
+  Menu,
+  Monitor,
+  Palette,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Smartphone,
+  Trash2,
+} from "lucide-react";
 import {
   type ChangeEvent,
   type ReactNode,
@@ -64,7 +75,10 @@ import {
   RenamePageDialog,
 } from "./components/WebsiteVisualEditor/PageModals";
 import { PhotoCropDialog } from "./components/WebsiteVisualEditor/PhotoCropDialog";
-import { createDefaultSection } from "./components/WebsiteVisualEditor/sectionCatalog";
+import {
+  createDefaultSection,
+  type SectionCatalogId,
+} from "./components/WebsiteVisualEditor/sectionCatalog";
 import { SectionGalleryDialog } from "./components/WebsiteVisualEditor/SectionGalleryDialog";
 import { SectionInspectorDialog } from "./components/WebsiteVisualEditor/SectionInspectorDialog";
 import {
@@ -258,7 +272,10 @@ function computeStatusText(options: {
     return "Published";
   }
   if (autosaveState === "saved") return "Draft saved";
-  if (settings.publicationVersion === 0 || hasUnpublishedChanges(options)) {
+  if (settings.publicationVersion === 0) {
+    return "Not published yet";
+  }
+  if (hasUnpublishedChanges(options)) {
     return "Unpublished changes";
   }
   return "Published";
@@ -660,7 +677,13 @@ interface EditorModalsProps {
   readonly renamingPage: PublicWebsitePage | null;
   readonly sectionGalleryInsertAt: number | null;
   readonly inspectingSection: WebsiteSection | null;
-  readonly cropDialog: { sectionId: string; imageUrl: string; crop: WebsiteImageCrop } | null;
+  readonly sections: readonly WebsiteSection[];
+  readonly cropDialog: {
+    sectionId: string;
+    itemId?: string;
+    imageUrl: string;
+    crop: WebsiteImageCrop;
+  } | null;
   readonly altDialog: { sectionId: string; alt: string } | null;
   readonly buttonDialog: { sectionId: string; button: WebsiteButton | null } | null;
   readonly settingsDialog: { open: boolean; tab: WebsiteSettingsTab };
@@ -670,13 +693,19 @@ interface EditorModalsProps {
   readonly onCloseRenamePage: () => void;
   readonly onRenamePage: (pageId: string, title: string, navLabel?: string) => void;
   readonly onCloseSectionGallery: () => void;
-  readonly onInsertSection: (type: WebsiteSectionType) => void;
+  readonly onInsertSection: (kind: SectionCatalogId) => void;
   readonly onCloseInspector: () => void;
   readonly onUpdateSection: (
     sectionId: string,
     updater: (section: WebsiteSection) => WebsiteSection,
   ) => void;
   readonly onOpenDocumentsSettings: () => void;
+  readonly onOpenCrop: (payload: {
+    sectionId: string;
+    itemId?: string;
+    imageUrl: string;
+    crop: WebsiteImageCrop;
+  }) => void;
   readonly onUploadSectionImage: (file: File) => Promise<string | null>;
   readonly onCloseCrop: () => void;
   readonly onCloseAlt: () => void;
@@ -696,9 +725,56 @@ interface EditorModalsProps {
   readonly onConfirmPublish: () => void;
 }
 
+function findSectionById(
+  sections: readonly WebsiteSection[],
+  id: string | null | undefined,
+): WebsiteSection | null {
+  if (!id) return null;
+  return sections.find((item) => item.id === id) ?? null;
+}
+
+function resolveCropStageShape(section: WebsiteSection | null): {
+  desktopAspectRatio: string;
+  mobileAspectRatio: string;
+  stageMaxWidth?: string;
+  naturalAspect?: boolean;
+} {
+  if (!section) return { desktopAspectRatio: "1152 / 416", mobileAspectRatio: "16 / 10" };
+  if (section.type === "photo_gallery" || section.type === "image_text") {
+    return { desktopAspectRatio: "4 / 3", mobileAspectRatio: "4 / 3", stageMaxWidth: "24rem" };
+  }
+  if (section.type === "image") {
+    if (section.aspect === "square") {
+      return { desktopAspectRatio: "1 / 1", mobileAspectRatio: "1 / 1", stageMaxWidth: "20rem" };
+    }
+    if (section.aspect === "standard") {
+      return { desktopAspectRatio: "4 / 3", mobileAspectRatio: "4 / 3", stageMaxWidth: "24rem" };
+    }
+    return { desktopAspectRatio: "16 / 7", mobileAspectRatio: "16 / 7" };
+  }
+  if (section.type === "hero") {
+    if (section.layout === "photo_beside_text") {
+      return { desktopAspectRatio: "16 / 9", mobileAspectRatio: "16 / 9" };
+    }
+    if (
+      section.layout === "photo_above_text" ||
+      section.layout === "photo_below_text" ||
+      section.layout === "photo_only"
+    ) {
+      return {
+        desktopAspectRatio: "16 / 9",
+        mobileAspectRatio: "16 / 9",
+        naturalAspect: true,
+      };
+    }
+  }
+  return { desktopAspectRatio: "1152 / 416", mobileAspectRatio: "16 / 10" };
+}
+
 function WebsiteEditorModals(props: EditorModalsProps) {
-  const { buttonDialog, cropDialog, altDialog, renamingPage } = props;
+  const { buttonDialog, cropDialog, sections, altDialog, renamingPage } = props;
   const activeButton = buttonDialog?.button ?? null;
+  const cropShape = resolveCropStageShape(findSectionById(sections, cropDialog?.sectionId));
   return (
     <>
       {props.addPageOpen ? (
@@ -736,6 +812,9 @@ function WebsiteEditorModals(props: EditorModalsProps) {
             props.onUpdateSection(next.id, () => next);
           }}
           onClose={props.onCloseInspector}
+          onCropGalleryItem={(sectionId, itemId, imageUrl, crop) => {
+            props.onOpenCrop({ sectionId, itemId, imageUrl, crop });
+          }}
           onOpenDocumentsManager={props.onOpenDocumentsSettings}
           onUploadImage={props.onUploadSectionImage}
           open
@@ -748,18 +827,30 @@ function WebsiteEditorModals(props: EditorModalsProps) {
       {cropDialog ? (
         <PhotoCropDialog
           crop={cropDialog.crop}
+          desktopAspectRatio={cropShape.desktopAspectRatio}
           imageUrl={cropDialog.imageUrl}
+          mobileAspectRatio={cropShape.mobileAspectRatio}
+          naturalAspect={Boolean(cropShape.naturalAspect)}
           onApply={(nextCrop) => {
             props.onUpdateSection(cropDialog.sectionId, (section) => {
               if (section.type === "hero") return { ...section, imageCrop: nextCrop };
               if (section.type === "image" || section.type === "image_text") {
                 return { ...section, crop: nextCrop };
               }
+              if (section.type === "photo_gallery" && cropDialog.itemId) {
+                return {
+                  ...section,
+                  items: section.items.map((item) =>
+                    item.id === cropDialog.itemId ? { ...item, crop: nextCrop } : item,
+                  ),
+                };
+              }
               return section;
             });
           }}
           onClose={props.onCloseCrop}
           open
+          stageMaxWidth={cropShape.stageMaxWidth}
         />
       ) : null}
 
@@ -882,6 +973,7 @@ function createSectionEditCallbacks(options: {
   readonly onOpenAlt: (payload: { sectionId: string; alt: string }) => void;
   readonly onOpenCrop: (payload: {
     sectionId: string;
+    itemId?: string;
     imageUrl: string;
     crop: WebsiteImageCrop;
   }) => void;
@@ -907,6 +999,8 @@ function createSectionEditCallbacks(options: {
       placeholder,
       multiline,
       className,
+      textAlign,
+      onChangeTextAlign,
       onChange,
     }) => (
       <InlinePlainText
@@ -916,29 +1010,33 @@ function createSectionEditCallbacks(options: {
         key={`${sectionId}-${field}`}
         multiline={Boolean(multiline)}
         onChange={onChange}
+        onChangeTextAlign={onChangeTextAlign}
         placeholder={placeholder}
         tag={tag}
+        textAlign={textAlign}
         value={value}
       />
     ),
-    renderRichText: ({ sectionId, field, value, placeholder, onChange }) => (
+    renderRichText: ({
+      sectionId,
+      field,
+      value,
+      placeholder,
+      compact,
+      textAlign,
+      onChangeTextAlign,
+      onChange,
+    }) => (
       <InlineRichTextEditor
         ariaLabel={placeholder}
+        compact={Boolean(compact)}
         disabled={busy}
         hostedDocuments={documents}
         key={`${sectionId}-${field}`}
         onChange={onChange}
-        onUploadInlineImage={async (file) => {
-          const fileId = await uploadSectionImage(file);
-          if (!fileId) return null;
-          const alt =
-            file.name
-              .replace(/\.[^.]+$/, "")
-              .replace(/[-_]+/g, " ")
-              .trim() || "Photo";
-          return { fileId, alt };
-        }}
+        onChangeTextAlign={onChangeTextAlign}
         placeholder={placeholder}
+        textAlign={textAlign}
         value={value}
       />
     ),
@@ -1037,6 +1135,83 @@ function createSectionEditCallbacks(options: {
         <span>Add button</span>
       </button>
     ),
+    renderGalleryItemControls: ({
+      sectionId,
+      itemId,
+      index,
+      total,
+      imageUrl,
+      crop,
+      onMove,
+      onRemove,
+    }) => (
+      <div
+        aria-label="Photo controls"
+        className="public-gallery-card__controls"
+        onClick={(event) => {
+          event.stopPropagation();
+        }}
+        role="toolbar"
+      >
+        {total > 1 ? (
+          <>
+            <button
+              aria-label="Move photo earlier"
+              className="public-gallery-card__ctrl-btn"
+              disabled={busy || index === 0}
+              onClick={() => {
+                onMove(index - 1);
+              }}
+              title="Move earlier"
+              type="button"
+            >
+              <ChevronLeft aria-hidden="true" size={14} />
+            </button>
+            <button
+              aria-label="Move photo later"
+              className="public-gallery-card__ctrl-btn"
+              disabled={busy || index === total - 1}
+              onClick={() => {
+                onMove(index + 1);
+              }}
+              title="Move later"
+              type="button"
+            >
+              <ChevronRight aria-hidden="true" size={14} />
+            </button>
+          </>
+        ) : null}
+        {imageUrl ? (
+          <button
+            aria-label="Crop and reposition photo"
+            className="public-gallery-card__ctrl-btn"
+            disabled={busy}
+            onClick={() => {
+              onOpenCrop({
+                sectionId,
+                itemId,
+                imageUrl,
+                crop: crop ?? { x: 50, y: 50 },
+              });
+            }}
+            title="Crop & reposition"
+            type="button"
+          >
+            <Crop aria-hidden="true" size={14} />
+          </button>
+        ) : null}
+        <button
+          aria-label="Remove photo"
+          className="public-gallery-card__ctrl-btn public-gallery-card__ctrl-btn--danger"
+          disabled={busy}
+          onClick={onRemove}
+          title="Remove photo"
+          type="button"
+        >
+          <Trash2 aria-hidden="true" size={14} />
+        </button>
+      </div>
+    ),
     onEditSection: (section) => {
       onInspectSection(section.id);
     },
@@ -1118,6 +1293,7 @@ export function PublicWebsiteManager({
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const [cropDialog, setCropDialog] = useState<{
     sectionId: string;
+    itemId?: string;
     imageUrl: string;
     crop: WebsiteImageCrop;
   } | null>(null);
@@ -1523,10 +1699,10 @@ export function PublicWebsiteManager({
     );
   }
 
-  function handleInsertSection(type: WebsiteSectionType) {
+  function handleInsertSection(kind: SectionCatalogId) {
     const insertIndex = sectionGalleryInsertAt ?? currentSections.length;
     const created = createDefaultSection(
-      type,
+      kind,
       draft?.theme?.defaultHeroLayout ?? "text_over_photo",
     );
     updateActiveSections((sections) => [
@@ -1536,10 +1712,10 @@ export function PublicWebsiteManager({
     ]);
     setSelectedSectionId(created.id);
     if (
-      type === "featured_performance" ||
-      type === "photo_gallery" ||
-      type === "sponsors" ||
-      type === "documents"
+      kind === "featured_performance" ||
+      kind === "photo_gallery" ||
+      kind === "sponsors" ||
+      kind === "documents"
     ) {
       setInspectingSectionId(created.id);
     }
@@ -1921,6 +2097,7 @@ export function PublicWebsiteManager({
         documents={documents}
         draft={draft}
         inspectingSection={inspectingSection}
+        sections={currentSections}
         logoPreviewUrl={logoPreviewUrl}
         onChangeField={changeField}
         onCloseAddPage={() => {
@@ -1963,6 +2140,7 @@ export function PublicWebsiteManager({
         onLogoFileChange={(event) => {
           handleLogoFileSelect(event.target.files?.[0] ?? null);
         }}
+        onOpenCrop={setCropDialog}
         onOpenDocumentsSettings={() => {
           setSettingsDialog({ open: true, tab: "documents" });
         }}

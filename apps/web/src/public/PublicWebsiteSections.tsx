@@ -7,7 +7,7 @@ import type {
 } from "@choir/contracts";
 import { normalizedPublicWebsitePages } from "@choir/contracts";
 import { ticketSalesPath } from "@choir/domain";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { PublicCopy } from "./PublicCopy";
 import { PublicGraphicImage } from "./PublicGraphicImage";
@@ -131,6 +131,8 @@ export interface SectionEditCallbacks {
     readonly placeholder: string;
     readonly multiline?: boolean;
     readonly className?: string;
+    readonly textAlign?: "left" | "center" | "right" | undefined;
+    readonly onChangeTextAlign?: ((align: "left" | "center" | "right") => void) | undefined;
     readonly onChange: (next: string) => void;
   }) => ReactNode;
   readonly renderRichText: (options: {
@@ -138,6 +140,9 @@ export interface SectionEditCallbacks {
     readonly field: string;
     readonly value: string;
     readonly placeholder: string;
+    readonly compact?: boolean;
+    readonly textAlign?: "left" | "center" | "right" | undefined;
+    readonly onChangeTextAlign?: ((align: "left" | "center" | "right") => void) | undefined;
     readonly onChange: (next: string) => void;
   }) => ReactNode;
   readonly renderEditablePhoto: (options: {
@@ -155,6 +160,18 @@ export interface SectionEditCallbacks {
     readonly button: WebsiteButton;
   }) => ReactNode;
   readonly renderAddButton?: ((sectionId: string) => ReactNode) | undefined;
+  readonly renderGalleryItemControls?:
+    | ((options: {
+        readonly sectionId: string;
+        readonly itemId: string;
+        readonly index: number;
+        readonly total: number;
+        readonly imageUrl: string | null;
+        readonly crop?: WebsiteImageCrop | undefined;
+        readonly onMove: (toIndex: number) => void;
+        readonly onRemove: () => void;
+      }) => ReactNode)
+    | undefined;
   readonly onEditSection?: ((section: WebsiteSection) => void) | undefined;
   readonly onUpdateSection: (
     sectionId: string,
@@ -266,6 +283,8 @@ function HeroSectionView({
 }) {
   const { edit, editMode } = ctx;
   const heroImageUrl = section.imageFileId ? ctx.resolveMediaUrl(section.imageFileId) : null;
+  const heroAlign =
+    section.textAlign ?? (section.layout === "photo_beside_text" ? "left" : "center");
   return (
     <PublicWebsiteHero
       buttons={section.buttons}
@@ -275,6 +294,7 @@ function HeroSectionView({
       layout={section.layout}
       organizationName={ctx.organizationName}
       position={section.imageCrop}
+      textAlign={section.textAlign}
       renderButtonLink={(btn) => renderSectionButton(section.id, btn, ctx)}
       renderButtons={
         editMode && edit
@@ -297,6 +317,12 @@ function HeroSectionView({
                 value,
                 tag: "h1",
                 placeholder: "Add main heading…",
+                textAlign: heroAlign,
+                onChangeTextAlign: (textAlign) => {
+                  edit.onUpdateSection(section.id, (current) =>
+                    current.type === "hero" ? { ...current, textAlign } : current,
+                  );
+                },
                 onChange: (next) => {
                   edit.onUpdateSection(section.id, (current) =>
                     current.type === "hero" ? { ...current, headline: next } : current,
@@ -322,13 +348,18 @@ function HeroSectionView({
       renderSubtitle={
         editMode && edit
           ? (value) =>
-              edit.renderInlineText({
+              edit.renderRichText({
                 sectionId: section.id,
                 field: "subtitle",
                 value,
-                tag: "p",
                 placeholder: "Add subtitle…",
-                multiline: true,
+                compact: true,
+                textAlign: heroAlign,
+                onChangeTextAlign: (textAlign) => {
+                  edit.onUpdateSection(section.id, (current) =>
+                    current.type === "hero" ? { ...current, textAlign } : current,
+                  );
+                },
                 onChange: (next) => {
                   edit.onUpdateSection(section.id, (current) =>
                     current.type === "hero" ? { ...current, subtitle: next } : current,
@@ -351,7 +382,11 @@ function RichTextSectionView({
 }) {
   if (!ctx.editMode && !section.heading.trim() && !section.body.trim()) return null;
   return (
-    <section className="public-section public-section--narrow" id={`section-${section.id}`}>
+    <section
+      className="public-section public-section--narrow"
+      data-text-align={section.textAlign}
+      id={`section-${section.id}`}
+    >
       {ctx.editMode && ctx.edit ? (
         <>
           {ctx.edit.renderInlineText({
@@ -361,6 +396,12 @@ function RichTextSectionView({
             tag: "h2",
             placeholder: "Optional section heading…",
             className: "public-section__inline-heading",
+            textAlign: section.textAlign ?? "left",
+            onChangeTextAlign: (textAlign) => {
+              ctx.edit?.onUpdateSection(section.id, (current) =>
+                current.type === "rich_text" ? { ...current, textAlign } : current,
+              );
+            },
             onChange: (next) => {
               ctx.edit?.onUpdateSection(section.id, (current) =>
                 current.type === "rich_text" ? { ...current, heading: next } : current,
@@ -372,6 +413,12 @@ function RichTextSectionView({
             field: "body",
             value: section.body,
             placeholder: "Click here to write your page content…",
+            textAlign: section.textAlign ?? "left",
+            onChangeTextAlign: (textAlign) => {
+              ctx.edit?.onUpdateSection(section.id, (current) =>
+                current.type === "rich_text" ? { ...current, textAlign } : current,
+              );
+            },
             onChange: (next) => {
               ctx.edit?.onUpdateSection(section.id, (current) =>
                 current.type === "rich_text" ? { ...current, body: next } : current,
@@ -452,14 +499,21 @@ function ImageTextCopy({
   readonly ctx: SharedSectionContext;
 }) {
   if (ctx.editMode && ctx.edit) {
+    const setAlign = (textAlign: "left" | "center" | "right") => {
+      ctx.edit?.onUpdateSection(section.id, (current) =>
+        current.type === "image_text" ? { ...current, textAlign } : current,
+      );
+    };
     return (
-      <div className="public-image-text__copy">
+      <div className="public-image-text__copy" data-text-align={section.textAlign}>
         {ctx.edit.renderInlineText({
           sectionId: section.id,
           field: "heading",
           value: section.heading,
           tag: "h2",
           placeholder: "Add heading…",
+          textAlign: section.textAlign ?? "left",
+          onChangeTextAlign: setAlign,
           onChange: (next) => {
             ctx.edit?.onUpdateSection(section.id, (current) =>
               current.type === "image_text" ? { ...current, heading: next } : current,
@@ -471,6 +525,8 @@ function ImageTextCopy({
           field: "body",
           value: section.body,
           placeholder: "Write text beside your photo…",
+          textAlign: section.textAlign ?? "left",
+          onChangeTextAlign: setAlign,
           onChange: (next) => {
             ctx.edit?.onUpdateSection(section.id, (current) =>
               current.type === "image_text" ? { ...current, body: next } : current,
@@ -486,7 +542,7 @@ function ImageTextCopy({
     );
   }
   return (
-    <div className="public-image-text__copy">
+    <div className="public-image-text__copy" data-text-align={section.textAlign}>
       {section.heading.trim() ? <h2>{section.heading}</h2> : null}
       <PublicCopy imageUrl={ctx.resolveMediaUrl} text={section.body} />
       {section.button ? (
@@ -549,6 +605,16 @@ function ImageTextSectionView({
   );
 }
 
+function reorderGalleryItems<T>(items: readonly T[], fromIndex: number, toIndex: number): T[] {
+  if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || toIndex >= items.length) {
+    return [...items];
+  }
+  const next = [...items];
+  const [moved] = next.splice(fromIndex, 1);
+  if (moved !== undefined) next.splice(toIndex, 0, moved);
+  return next;
+}
+
 function PhotoGallerySectionView({
   section,
   ctx,
@@ -556,7 +622,27 @@ function PhotoGallerySectionView({
   readonly section: Extract<WebsiteSection, { type: "photo_gallery" }>;
   readonly ctx: SharedSectionContext;
 }) {
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+
   if (!ctx.editMode && section.items.length === 0) return null;
+
+  function moveItem(fromIndex: number, toIndex: number) {
+    ctx.edit?.onUpdateSection(section.id, (current) =>
+      current.type === "photo_gallery"
+        ? { ...current, items: reorderGalleryItems(current.items, fromIndex, toIndex) }
+        : current,
+    );
+  }
+
+  function removeItem(itemId: string) {
+    ctx.edit?.onUpdateSection(section.id, (current) =>
+      current.type === "photo_gallery"
+        ? { ...current, items: current.items.filter((item) => item.id !== itemId) }
+        : current,
+    );
+  }
+
   return (
     <section className="public-section public-gallery-section">
       {ctx.editMode && ctx.edit ? (
@@ -577,11 +663,77 @@ function PhotoGallerySectionView({
       ) : null}
       {section.items.length > 0 ? (
         <div className="public-gallery-grid">
-          {section.items.map((item) => {
+          {section.items.map((item, index) => {
             const src = ctx.resolveMediaUrl(item.fileId);
+            const isEditable = Boolean(ctx.editMode && ctx.edit);
+            const isDropTarget = isEditable && dragOverIndex === index && dragIndex !== index;
             return (
-              <figure className="public-gallery-card" key={item.id}>
-                {src ? <img alt={item.alt} decoding="async" loading="lazy" src={src} /> : null}
+              <figure
+                className={`public-gallery-card${isEditable ? " public-gallery-card--editable" : ""}${isDropTarget ? " is-drag-target" : ""}`}
+                draggable={isEditable && section.items.length > 1}
+                key={item.id}
+                onDragEnd={() => {
+                  setDragIndex(null);
+                  setDragOverIndex(null);
+                }}
+                onDragOver={
+                  isEditable
+                    ? (event) => {
+                        if (dragIndex === null) return;
+                        event.preventDefault();
+                        setDragOverIndex(index);
+                      }
+                    : undefined
+                }
+                onDragStart={
+                  isEditable
+                    ? (event) => {
+                        event.stopPropagation();
+                        setDragIndex(index);
+                      }
+                    : undefined
+                }
+                onDrop={
+                  isEditable
+                    ? (event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (dragIndex !== null && dragIndex !== index) {
+                          moveItem(dragIndex, index);
+                        }
+                        setDragIndex(null);
+                        setDragOverIndex(null);
+                      }
+                    : undefined
+                }
+              >
+                <div className="public-gallery-card__media">
+                  {src ? (
+                    <img
+                      alt={item.alt}
+                      decoding="async"
+                      loading="lazy"
+                      src={src}
+                      style={cropImageStyle(item.crop)}
+                    />
+                  ) : null}
+                  {isEditable && ctx.edit?.renderGalleryItemControls
+                    ? ctx.edit.renderGalleryItemControls({
+                        sectionId: section.id,
+                        itemId: item.id,
+                        index,
+                        total: section.items.length,
+                        imageUrl: src,
+                        crop: item.crop,
+                        onMove: (toIndex) => {
+                          moveItem(index, toIndex);
+                        },
+                        onRemove: () => {
+                          removeItem(item.id);
+                        },
+                      })
+                    : null}
+                </div>
                 {item.caption.trim() ? <figcaption>{item.caption}</figcaption> : null}
               </figure>
             );
@@ -615,7 +767,7 @@ function AnnouncementSectionView({
   return (
     <section className="public-section">
       <div className={`public-announcement public-announcement--${section.tone}`}>
-        <div className="public-announcement__body">
+        <div className="public-announcement__body" data-text-align={section.textAlign}>
           {ctx.editMode && ctx.edit ? (
             <>
               {ctx.edit.renderInlineText({
@@ -624,6 +776,12 @@ function AnnouncementSectionView({
                 value: section.heading,
                 tag: "h3",
                 placeholder: "Announcement heading…",
+                textAlign: section.textAlign ?? "left",
+                onChangeTextAlign: (textAlign) => {
+                  ctx.edit?.onUpdateSection(section.id, (current) =>
+                    current.type === "announcement" ? { ...current, textAlign } : current,
+                  );
+                },
                 onChange: (next) => {
                   ctx.edit?.onUpdateSection(section.id, (current) =>
                     current.type === "announcement" ? { ...current, heading: next } : current,
@@ -635,6 +793,12 @@ function AnnouncementSectionView({
                 field: "body",
                 value: section.body,
                 placeholder: "Share an important update or event notice…",
+                textAlign: section.textAlign ?? "left",
+                onChangeTextAlign: (textAlign) => {
+                  ctx.edit?.onUpdateSection(section.id, (current) =>
+                    current.type === "announcement" ? { ...current, textAlign } : current,
+                  );
+                },
                 onChange: (next) => {
                   ctx.edit?.onUpdateSection(section.id, (current) =>
                     current.type === "announcement" ? { ...current, body: next } : current,

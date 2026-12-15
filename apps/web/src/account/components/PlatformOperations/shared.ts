@@ -112,14 +112,20 @@ export function schemaButtonLabel(
   return "Prepare schemas";
 }
 
+function organizationOrigin(hostname: string): string {
+  const isLocal = hostname === "localhost" || hostname.endsWith(".localhost");
+  const protocol = isLocal ? "http:" : "https:";
+  const port = isLocal && typeof window !== "undefined" ? window.location.port : "";
+  const authority = port ? `${hostname}:${port}` : hostname;
+  return `${protocol}//${authority}`;
+}
+
 export function organizationHref(hostname: string): string {
-  const protocol = hostname === "localhost" || hostname.endsWith(".localhost") ? "http:" : "https:";
-  return `${protocol}//${hostname}/admin`;
+  return `${organizationOrigin(hostname)}/admin`;
 }
 
 export function organizationAccessHref(hostname: string): string {
-  const protocol = hostname === "localhost" || hostname.endsWith(".localhost") ? "http:" : "https:";
-  return `${protocol}//${hostname}/platform/access`;
+  return `${organizationOrigin(hostname)}/platform/access`;
 }
 
 function platformProductHref(pathname: string): string {

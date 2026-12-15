@@ -1,7 +1,10 @@
 import type { WebsiteHeroLayout, WebsiteSection, WebsiteSectionType } from "@choir/contracts";
 import type { ReactNode } from "react";
 
+export type SectionCatalogId = WebsiteSectionType | "past_performances";
+
 export interface SectionCatalogEntry {
+  readonly id?: SectionCatalogId;
   readonly type: WebsiteSectionType;
   readonly label: string;
   readonly description: string;
@@ -108,6 +111,7 @@ export const sectionCatalog: readonly SectionCatalogEntry[] = [
     ),
   },
   {
+    id: "upcoming_performances",
     type: "upcoming_performances",
     label: "Upcoming performances",
     description:
@@ -120,6 +124,25 @@ export const sectionCatalog: readonly SectionCatalogEntry[] = [
         <rect fill="#334155" height="4" rx="2" width="22" x="14" y="42" />
         <rect fill="#334155" height="4" rx="2" width="22" x="49" y="42" />
         <rect fill="#334155" height="4" rx="2" width="22" x="84" y="42" />
+      </svg>
+    ),
+  },
+  {
+    id: "past_performances",
+    type: "upcoming_performances",
+    label: "Past performances",
+    description: "Showcase recent concerts and community appearances from past seasons.",
+    thumbnail: (
+      <svg aria-hidden="true" viewBox="0 0 120 68">
+        <rect fill="#e2e8f0" height="44" rx="4" width="30" x="10" y="14" />
+        <rect fill="#e2e8f0" height="44" rx="4" width="30" x="45" y="14" />
+        <rect fill="#e2e8f0" height="44" rx="4" width="30" x="80" y="14" />
+        <rect fill="#64748b" height="4" rx="2" width="22" x="14" y="42" />
+        <rect fill="#64748b" height="4" rx="2" width="22" x="49" y="42" />
+        <rect fill="#64748b" height="4" rx="2" width="22" x="84" y="42" />
+        <circle cx="25" cy="28" fill="#94a3b8" r="6" />
+        <circle cx="60" cy="28" fill="#94a3b8" r="6" />
+        <circle cx="95" cy="28" fill="#94a3b8" r="6" />
       </svg>
     ),
   },
@@ -203,8 +226,15 @@ export const sectionCatalog: readonly SectionCatalogEntry[] = [
   },
 ];
 
-export function sectionDisplayName(type: WebsiteSectionType): string {
-  return sectionCatalog.find((entry) => entry.type === type)?.label ?? "Section";
+export function sectionDisplayName(sectionOrType: WebsiteSection | WebsiteSectionType): string {
+  if (typeof sectionOrType !== "string") {
+    if (sectionOrType.type === "upcoming_performances") {
+      if (sectionOrType.scope === "past") return "Past performances";
+      if (sectionOrType.scope === "both") return "Performances";
+    }
+    return sectionCatalog.find((entry) => entry.type === sectionOrType.type)?.label ?? "Section";
+  }
+  return sectionCatalog.find((entry) => entry.type === sectionOrType)?.label ?? "Section";
 }
 
 function defaultContentSection(
@@ -276,10 +306,20 @@ function defaultContentSection(
 }
 
 export function createDefaultSection(
-  type: WebsiteSectionType,
+  type: SectionCatalogId,
   defaultHeroLayout: WebsiteHeroLayout = "text_over_photo",
 ): WebsiteSection {
   const id = crypto.randomUUID();
+  if (type === "past_performances") {
+    return {
+      id,
+      type: "upcoming_performances",
+      hidden: false,
+      heading: "Past Performances",
+      scope: "past",
+      maxItems: 3,
+    };
+  }
   const content = defaultContentSection(id, type, defaultHeroLayout);
   if (content) return content;
   switch (type) {

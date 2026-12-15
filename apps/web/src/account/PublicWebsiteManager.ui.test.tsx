@@ -400,4 +400,21 @@ describe("PublicWebsiteManager visual WYSIWYG editor", () => {
     expect(screen.getByText("Published")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Revert to published" })).toBeNull();
   });
+
+  it("shows Not published yet without a revert action before the first publish", async () => {
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue({
+      ...defaultSettings,
+      publicationVersion: 0,
+      publishedAt: null,
+    });
+
+    render(
+      <SaveCoordinatorProvider>
+        <PublicWebsiteManager enabled />
+      </SaveCoordinatorProvider>,
+    );
+    await screen.findByTestId("website-visual-editor");
+    expect(screen.getByText("Not published yet")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Revert to published" })).toBeNull();
+  });
 });
