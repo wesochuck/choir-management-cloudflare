@@ -302,7 +302,7 @@ export function NavigationTabContent({ busy, draft, onChange }: TabContentProps)
         </span>
       </label>
       <p className="field-help">
-        Shows the same menu links visitors see on your main website. Save and publish to apply.
+        Shows the same menu links visitors see on your main website. Publish changes to apply.
       </p>
 
       <fieldset className="field">
@@ -327,9 +327,9 @@ export function NavigationTabContent({ busy, draft, onChange }: TabContentProps)
           </label>
         ))}
         <p className="field-help">
-          Enable links only after the matching public module is ready. Standard public links
-          (Performances) appear automatically when content exists. Custom page links are configured
-          in Pages.
+          Enable a link only after that module is ready. Performances appears automatically once at
+          least one performance is published. Show or hide custom pages from the ⋯ menu in the Pages
+          sidebar.
         </p>
       </fieldset>
     </div>

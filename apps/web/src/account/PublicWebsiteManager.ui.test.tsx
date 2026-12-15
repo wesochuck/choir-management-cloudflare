@@ -92,6 +92,7 @@ describe("PublicWebsiteManager visual WYSIWYG editor", () => {
     expect(screen.getByRole("button", { name: "Back to dashboard" })).toBeInTheDocument();
     expect(screen.getByText("Welcome to Our Choir")).toBeInTheDocument();
     expect(screen.getByText("We are an all-volunteer community choir.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add cover photo" })).toBeInTheDocument();
     expect(screen.getByText("Spring Gala Concert")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
     expect(api.updateOrganizationPublicWebsiteSettings).not.toHaveBeenCalled();

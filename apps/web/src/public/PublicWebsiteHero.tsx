@@ -152,10 +152,12 @@ function OverlayHeroSection({
   readonly textBlock: ReactNode;
 }) {
   const useBackgroundImage = Boolean(imageUrl && zoom === 1 && !hasCustomPhotoSlot);
+  const showBackdrop = hasCustomPhotoSlot || (Boolean(imageUrl) && !useBackgroundImage);
   const className = [
     "public-hero",
     imageUrl ? "public-hero--image" : "",
     imageUrl && !useBackgroundImage ? "public-hero--zoomed-image" : "",
+    !imageUrl && hasCustomPhotoSlot ? "public-hero--editable-empty" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -168,8 +170,11 @@ function OverlayHeroSection({
           : undefined
       }
     >
-      {imageUrl && !useBackgroundImage ? (
-        <div aria-hidden={hasCustomPhotoSlot ? undefined : true} className="public-hero__backdrop">
+      {showBackdrop ? (
+        <div
+          aria-hidden={hasCustomPhotoSlot ? undefined : true}
+          className={`public-hero__backdrop${!imageUrl ? " public-hero__backdrop--empty" : ""}`}
+        >
           {renderedPhoto}
         </div>
       ) : null}

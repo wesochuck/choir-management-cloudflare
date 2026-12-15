@@ -99,11 +99,26 @@ export function EditablePhotoFrame({
       {imageUrl ? (
         defaultContent
       ) : (
-        <div className="website-editable-photo__empty">
-          <ImagePlus aria-hidden="true" size={24} />
-          <strong>Add {label.toLowerCase()}</strong>
-          <span>Click to choose, drop an image, or paste from clipboard</span>
-        </div>
+        <>
+          <div className="website-editable-photo__empty">
+            <ImagePlus aria-hidden="true" size={24} />
+            <strong>Add {label.toLowerCase()}</strong>
+            <span>Click to choose, drop an image, or paste from clipboard</span>
+          </div>
+          {!disabled ? (
+            <button
+              className="website-editable-photo__trigger website-editable-photo__trigger--empty"
+              onClick={(event) => {
+                event.stopPropagation();
+                fileInputRef.current?.click();
+              }}
+              type="button"
+            >
+              <ImagePlus aria-hidden="true" size={14} />
+              <span>Add {label.toLowerCase()}</span>
+            </button>
+          ) : null}
+        </>
       )}
 
       {!selected && imageUrl && !disabled ? (
