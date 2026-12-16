@@ -73,6 +73,15 @@
     color-scheme: inherit;
   }
 
+  /* Native <select> controls in WebKit/iPadOS Safari clip descenders (g, y, p, q)
+   * when line-height is too tight or vertical padding squeezes the inner menulist
+   * box inside a fixed height. Use normal line-height and compact block padding so
+   * labels stay vertically centered without clipping. */
+  :where(select) {
+    padding-block: var(--spacing-3xs);
+    line-height: var(--line-height-normal);
+  }
+
   /* Normalize native date and time inputs so iOS Safari does not render its
    * taller UIKit pill chrome or add padding outside width: 100% and
    * --control-height, causing fields to overflow narrow cards. */

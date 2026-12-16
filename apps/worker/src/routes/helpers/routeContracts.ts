@@ -378,6 +378,8 @@ export function calendarMutationMessage(code: string): string {
     return "Ticket sales must open before the performance starts.";
   if (code === "call_time_after_start")
     return "Call time must be at or before the event start time.";
+  if (code === "doors_open_time_after_start")
+    return "Doors open time must be at or before the event start time.";
   if (code === "music_piece_not_found") {
     return "Every set-list music piece must exist in this Organization.";
   }

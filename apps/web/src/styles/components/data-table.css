@@ -669,12 +669,13 @@
     min-width: 3.5rem;
     height: var(--control-height);
     margin: 0;
-    padding: var(--spacing-xs) var(--spacing-sm);
+    padding: var(--spacing-3xs) var(--spacing-sm);
     border: 0;
     border-radius: var(--radius-sm);
     background-color: transparent;
     color: var(--foreground);
     font-size: inherit;
+    line-height: var(--line-height-normal);
     cursor: pointer;
   }
 

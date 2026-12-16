@@ -146,6 +146,22 @@ describe("Calendar events and RSVP integration", () => {
     const rejected = await post("alpha.localhost", "/api/organization/events", cookie, lateCall);
     expect(rejected.status).toBe(400);
     expect(await rejected.json()).toMatchObject({ code: "call_time_after_start" });
+    const lateDoors = {
+      doorsOpenTime: "18:47",
+      startsAt,
+      title: "Late doors",
+      type: "Performance",
+      rsvpDeadlineDate: "2030-01-01",
+      venueId: venue.id,
+    };
+    const rejectedDoors = await post(
+      "alpha.localhost",
+      "/api/organization/events",
+      cookie,
+      lateDoors,
+    );
+    expect(rejectedDoors.status).toBe(400);
+    expect(await rejectedDoors.json()).toMatchObject({ code: "doors_open_time_after_start" });
     const performance = organizationEventSchema.parse(
       await (
         await post("alpha.localhost", "/api/organization/events", cookie, {

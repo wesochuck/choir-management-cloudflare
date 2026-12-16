@@ -500,7 +500,9 @@
 
   .field--compact select {
     min-height: 2.2rem;
+    padding-block: var(--spacing-3xs);
     font-size: var(--font-size-md);
+    line-height: var(--line-height-normal);
     text-transform: none;
     letter-spacing: normal;
   }

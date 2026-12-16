@@ -792,7 +792,8 @@
       background: var(--color-surface);
       color: var(--color-text);
       font-size: var(--font-size-base);
-      padding: var(--spacing-xs) var(--spacing-sm);
+      line-height: var(--line-height-normal);
+      padding: var(--spacing-3xs) var(--spacing-sm);
       box-sizing: border-box;
     }
 

@@ -71,6 +71,139 @@ function SiteHeaderBrand({
   return <PublicOrganizationBrand organizationName={organizationName} publishedLogoUrl={logoUrl} />;
 }
 
+interface HeaderNavItem {
+  readonly href: string;
+  readonly label: string;
+  readonly pageId?: string;
+  readonly external?: boolean;
+  readonly newTab?: boolean;
+}
+
+function PublicSiteNavLinks({
+  isMenuOpen,
+  navigation,
+  onCloseMenu,
+  onSelectInternal,
+  pathname,
+}: {
+  readonly isMenuOpen: boolean;
+  readonly navigation: readonly HeaderNavItem[];
+  readonly onCloseMenu: () => void;
+  readonly onSelectInternal?: ((href: string, pageId?: string) => void) | undefined;
+  readonly pathname: string;
+}) {
+  if (navigation.length === 0) return null;
+  return (
+    <div
+      className="public-site-nav__links"
+      data-open={isMenuOpen ? "true" : "false"}
+      id="public-site-nav-links"
+    >
+      {navigation.map((item) => {
+        const isCurrent =
+          !item.external &&
+          (pathname === item.href || (item.href !== "/" && pathname.startsWith(`${item.href}/`)));
+        if (onSelectInternal && !item.external) {
+          return (
+            <button
+              aria-current={isCurrent ? "page" : undefined}
+              className={`preview-nav-link${isCurrent ? " is-active" : ""}`}
+              key={item.href}
+              onClick={() => {
+                onCloseMenu();
+                onSelectInternal(item.href, item.pageId);
+              }}
+              type="button"
+            >
+              {item.label}
+            </button>
+          );
+        }
+        return (
+          <a
+            aria-current={isCurrent ? "page" : undefined}
+            className={isCurrent ? "is-active" : undefined}
+            href={item.href}
+            key={item.href}
+            onClick={onCloseMenu}
+            rel={item.newTab ? "noopener noreferrer" : undefined}
+            target={item.newTab ? "_blank" : undefined}
+          >
+            {item.label}
+          </a>
+        );
+      })}
+    </div>
+  );
+}
+
+function PublicSiteHeaderActions({
+  hasNavigation,
+  isMenuOpen,
+  onToggleMenu,
+  performerLabel,
+  showAccountLink,
+  signedIn,
+}: {
+  readonly hasNavigation: boolean;
+  readonly isMenuOpen: boolean;
+  readonly onToggleMenu: () => void;
+  readonly performerLabel?: string | undefined;
+  readonly showAccountLink: boolean;
+  readonly signedIn: boolean;
+}) {
+  if (!showAccountLink && !hasNavigation) return null;
+  return (
+    <div className="public-site-nav__actions">
+      {showAccountLink ? (
+        <a className="public-site-account-link" href="/login">
+          {signedIn ? (
+            <svg
+              aria-hidden="true"
+              fill="none"
+              height="18"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+              width="18"
+            >
+              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+          ) : null}
+          {signedIn ? "My dashboard" : `${performerLabel ?? "Performer"} login`}
+        </a>
+      ) : null}
+      {hasNavigation ? (
+        <button
+          aria-controls="public-site-nav-links"
+          aria-expanded={isMenuOpen}
+          aria-label={isMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+          className="public-site-menu-toggle"
+          onClick={onToggleMenu}
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            fill="none"
+            height="18"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="2.2"
+            viewBox="0 0 24 24"
+            width="18"
+          >
+            {isMenuOpen ? <path d="M18 6 6 18M6 6l12 12" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+          </svg>
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 export function PublicSiteHeader({
   settings,
   organizationName,
@@ -141,68 +274,50 @@ export function PublicSiteHeader({
     })),
   ];
 
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPathname, setMenuPathname] = useState(pathname);
+  const isMenuOpen = menuOpen && menuPathname === pathname;
+
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isMenuOpen]);
+
   return (
-    <header className="public-site-header">
+    <header className="public-site-header" data-menu-open={isMenuOpen ? "true" : "false"}>
       <SiteHeaderBrand
         logoUrl={logoUrl}
         onEditBrand={onEditBrand}
         onSelectInternal={onSelectInternal}
         organizationName={organizationName}
       />
-      <nav aria-label="Public website">
-        {navigation.map((item) => {
-          const isCurrent =
-            !item.external &&
-            (pathname === item.href || (item.href !== "/" && pathname.startsWith(`${item.href}/`)));
-          if (onSelectInternal && !item.external) {
-            return (
-              <button
-                aria-current={isCurrent ? "page" : undefined}
-                className={`preview-nav-link${isCurrent ? " is-active" : ""}`}
-                key={item.href}
-                onClick={() => {
-                  onSelectInternal(item.href, item.pageId);
-                }}
-                type="button"
-              >
-                {item.label}
-              </button>
-            );
-          }
-          return (
-            <a
-              aria-current={isCurrent ? "page" : undefined}
-              className={isCurrent ? "is-active" : undefined}
-              href={item.href}
-              key={item.href}
-              rel={item.newTab ? "noopener noreferrer" : undefined}
-              target={item.newTab ? "_blank" : undefined}
-            >
-              {item.label}
-            </a>
-          );
-        })}
-        {showAccountLink ? (
-          <a className="public-site-account-link" href="/login">
-            {signedIn ? (
-              <svg
-                aria-hidden="true"
-                fill="none"
-                height="18"
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-                width="18"
-              >
-                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-                <circle cx="12" cy="7" r="4" />
-              </svg>
-            ) : null}
-            {signedIn ? "My dashboard" : `${performerLabel ?? "Performer"} login`}
-          </a>
-        ) : null}
+      <nav aria-label="Public website" className="public-site-nav">
+        <PublicSiteNavLinks
+          isMenuOpen={isMenuOpen}
+          navigation={navigation}
+          onCloseMenu={() => {
+            setMenuOpen(false);
+          }}
+          onSelectInternal={onSelectInternal}
+          pathname={pathname}
+        />
+        <PublicSiteHeaderActions
+          hasNavigation={navigation.length > 0}
+          isMenuOpen={isMenuOpen}
+          onToggleMenu={() => {
+            setMenuPathname(pathname);
+            setMenuOpen((current) => !(current && menuPathname === pathname));
+          }}
+          performerLabel={performerLabel}
+          showAccountLink={showAccountLink}
+          signedIn={signedIn}
+        />
       </nav>
     </header>
   );

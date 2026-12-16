@@ -1,6 +1,7 @@
 import { ensureTicketSlug, readTicketSlug } from "../ticketSlugs";
 import {
   callTimeAfterStart,
+  doorsOpenTimeAfterStart,
   eventWebsiteVisibility,
   isValidTimeZone,
   utcToZonedLocalDateTime,
@@ -280,11 +281,12 @@ export function writeEvent(
       "SELECT timezone FROM organization_metadata LIMIT 1",
     )
     .one().timezone;
-  if (
-    event.callTime &&
-    callTimeAfterStart(event.callTime, utcToZonedLocalDateTime(event.startsAt, timezone) ?? "")
-  ) {
+  const localStart = utcToZonedLocalDateTime(event.startsAt, timezone) ?? "";
+  if (event.callTime && callTimeAfterStart(event.callTime, localStart)) {
     return Response.json({ code: "call_time_after_start" }, { status: 400 });
+  }
+  if (event.doorsOpenTime && doorsOpenTimeAfterStart(event.doorsOpenTime, localStart)) {
+    return Response.json({ code: "doors_open_time_after_start" }, { status: 400 });
   }
   storage.transactionSync(() => {
     if (event.type === "Performance")

@@ -247,6 +247,14 @@ describe("PublicOrganizationSite navigation visibility and honest empty states (
     expect(within(nav).getByRole("link", { name: "Performances" })).toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "History" })).toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "Tickets" })).toBeInTheDocument();
+    const toggle = within(nav).getByRole("button", { name: "Open navigation menu" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById("public-site-nav-links")).toHaveAttribute("data-open", "true");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(document.getElementById("public-site-nav-links")).toHaveAttribute("data-open", "false");
   });
 
   it("renders honest empty state with contact/about links when directly visiting empty /history", async () => {

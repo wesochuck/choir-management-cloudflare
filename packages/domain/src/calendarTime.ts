@@ -60,6 +60,11 @@ export function callTimeAfterStart(callTime: string, localStart: string): boolea
   return startTime.length === 5 && callTime > startTime;
 }
 
+export function doorsOpenTimeAfterStart(doorsOpenTime: string, localStart: string): boolean {
+  const startTime = localStart.slice(11, 16);
+  return startTime.length === 5 && doorsOpenTime > startTime;
+}
+
 export function zonedLocalDateTimeToUtc(value: string, timezone: string): string | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
   if (!match || !isValidTimeZone(timezone)) return null;

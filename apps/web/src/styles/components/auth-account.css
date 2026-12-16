@@ -406,5 +406,7 @@
 
   .field select {
     min-height: 3.25rem;
+    padding-block: var(--spacing-3xs);
+    line-height: var(--line-height-normal);
   }
 }

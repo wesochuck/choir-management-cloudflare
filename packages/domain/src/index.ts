@@ -42,6 +42,7 @@ export {
   formatTimezoneOption,
   isValidTimeZone,
   callTimeAfterStart,
+  doorsOpenTimeAfterStart,
   utcToZonedLocalDateTime,
   zonedLocalDateTimeToUtc,
 } from "./calendarTime";

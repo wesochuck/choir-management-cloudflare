@@ -250,6 +250,11 @@
     box-sizing: border-box;
   }
 
+  .music-piece-performance-actions > .field select {
+    padding-block: var(--spacing-3xs);
+    line-height: var(--line-height-normal);
+  }
+
   .music-piece-quick-performance {
     display: grid;
     gap: var(--spacing-sm);

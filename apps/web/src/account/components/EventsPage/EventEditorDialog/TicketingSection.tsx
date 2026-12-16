@@ -3,6 +3,7 @@ import type { OrganizationEventRequest } from "@choir/contracts";
 import { TabsContent } from "@choir/ui";
 import type { Dispatch, MouseEvent, SetStateAction } from "react";
 
+import { seedEmptyTimeInputToNoon } from "../../../../shared/timeInputDefaults";
 import { dayOfPriceStartLabel } from "../../../eventPricing";
 import { QRCodeShareCard } from "../../../QRCodeShareCard";
 import type { EventsState } from "../types";
@@ -156,6 +157,7 @@ function TicketOpening({
             value={
               opening.endsWith("Z") ? (utcToZonedLocalDateTime(opening, timezone) ?? "") : opening
             }
+            onPointerDown={seedEmptyTimeInputToNoon}
             onChange={(change) => {
               const local = change.currentTarget.value;
               const next = zonedLocalDateTimeToUtc(local, timezone) ?? local;

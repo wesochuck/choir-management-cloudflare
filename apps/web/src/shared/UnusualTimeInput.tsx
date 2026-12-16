@@ -2,10 +2,12 @@ import { isUnusualTime } from "@choir/domain";
 import { ConfirmDialog } from "@choir/ui";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 
+import { seedEmptyTimeInputToNoon } from "./timeInputDefaults";
+
 type Props = ComponentProps<"input">;
 
 /** Shared advisory confirmation for manually edited Organization-local clock values. */
-export function UnusualTimeInput({ onChange, onBlur, onFocus, ...props }: Props) {
+export function UnusualTimeInput({ onChange, onBlur, onFocus, onPointerDown, ...props }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const baseline = useRef(String(props.value ?? ""));
   const accepted = useRef<string | null>(null);
@@ -51,6 +53,10 @@ export function UnusualTimeInput({ onChange, onBlur, onFocus, ...props }: Props)
       <input
         {...props}
         ref={input}
+        onPointerDown={(event) => {
+          seedEmptyTimeInputToNoon(event);
+          onPointerDown?.(event);
+        }}
         onFocus={(event) => {
           onFocus?.(event);
         }}

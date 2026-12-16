@@ -160,7 +160,7 @@
   }
 
   .public-site-header {
-    @apply justify-between gap-xl min-h-20;
+    @apply relative justify-between gap-xl min-h-20;
   }
 
   .public-site-header--brand-only,
@@ -180,6 +180,34 @@
 
   .public-site-header nav {
     @apply flex-wrap justify-end gap-md min-w-0 wrap-anywhere;
+  }
+
+  .public-site-nav__links {
+    @apply flex flex-wrap items-center justify-end gap-md min-w-0;
+  }
+
+  .public-site-nav__actions {
+    @apply flex items-center gap-xs shrink-0;
+  }
+
+  .public-site-menu-toggle {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--color-surface-raised) 80%, transparent);
+    color: var(--color-text);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .public-site-menu-toggle:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
   }
 
   .public-site-header > *,
@@ -246,8 +274,10 @@
 
   .public-site .public-hero h1 {
     @apply m-0 mt-xs mb-md;
-    font-size: var(--public-hero-title-size, clamp(1.75rem, 5vw, 6rem));
-    line-height: var(--line-height-none);
+    font-size: var(--public-hero-title-size, clamp(1.65rem, 5vw, 4.75rem));
+    line-height: 1.08;
+    overflow-wrap: break-word;
+    text-wrap: balance;
   }
 
   .public-site .public-hero p:last-child {
@@ -670,13 +700,80 @@
       @apply grid-cols-[1fr];
     }
 
-    .public-site-header,
     .public-site-footer {
       @apply flex-col items-start min-h-auto py-md;
     }
 
+    .public-site-header {
+      @apply flex-row items-center justify-between gap-xs min-h-14 py-xs;
+    }
+
+    .public-site-header .public-brand {
+      gap: var(--spacing-xs);
+      min-width: 0;
+    }
+
+    .public-site-header .public-brand__logo {
+      width: 2rem;
+      height: 2rem;
+    }
+
+    .public-site-header .public-brand__name {
+      font-size: var(--font-size-base);
+      line-height: 1.15;
+    }
+
+    .public-site-header .public-site-account-link {
+      min-height: 2.25rem;
+      padding: var(--spacing-3xs) var(--spacing-xs);
+      font-size: var(--font-size-xs);
+      white-space: nowrap;
+    }
+
+    .public-site-menu-toggle {
+      display: inline-flex;
+    }
+
+    .public-site-header nav {
+      @apply flex-nowrap justify-end gap-xs shrink-0;
+    }
+
+    .public-site-nav__links {
+      display: none;
+    }
+
+    .public-site-nav__links[data-open="true"] {
+      position: absolute;
+      inset-inline: calc(-1 * var(--spacing-md));
+      top: 100%;
+      z-index: 30;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--spacing-xs);
+      padding: var(--spacing-sm) var(--spacing-md);
+      background: var(--color-surface);
+      border-top: 1px solid var(--color-border);
+      border-bottom: 1px solid var(--color-border);
+      box-shadow: var(--shadow-lg);
+    }
+
+    .public-site-nav__links[data-open="true"] a,
+    .public-site-nav__links[data-open="true"] .preview-nav-link {
+      display: flex;
+      align-items: center;
+      min-height: 2.5rem;
+      padding: var(--spacing-2xs) var(--spacing-sm);
+      border-radius: var(--radius-control);
+      background: color-mix(in srgb, var(--color-surface-raised) 65%, transparent);
+      font-size: var(--font-size-sm);
+    }
+
     .public-section {
-      @apply py-xl;
+      @apply py-lg;
+    }
+
+    .public-hero + .public-section {
+      padding-top: var(--spacing-md);
     }
 
     .public-section--tickets,
@@ -685,10 +782,6 @@
     .public-donation-receipt,
     .public-sponsor-artwork-view {
       @apply pbs-lg;
-    }
-
-    .public-site-header nav {
-      @apply justify-start;
     }
 
     .hero {

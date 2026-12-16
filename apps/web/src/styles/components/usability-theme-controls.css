@@ -379,7 +379,9 @@
   /* Keep the browser-provided menulist button visible so native selects remain
    * recognizable as dropdowns in every authenticated workspace. */
   .signed-in-shell select {
+    padding-block: var(--spacing-3xs);
     padding-inline-end: 2.25rem;
+    line-height: var(--line-height-normal);
     cursor: pointer;
   }
 
@@ -387,8 +389,8 @@
     min-width: 9rem;
     height: 2.35rem;
     min-height: 2.35rem;
-    padding: var(--spacing-xs) 2.25rem var(--spacing-xs) var(--spacing-sm);
-    line-height: var(--line-height-tight);
+    padding: var(--spacing-3xs) 2.25rem var(--spacing-3xs) var(--spacing-sm);
+    line-height: var(--line-height-normal);
   }
 
   @media (max-width: 40rem) {

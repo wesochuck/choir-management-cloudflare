@@ -178,4 +178,30 @@ describe("event section validation", () => {
     expect(dirty.basics).toBe(true);
     expect(dirty.rsvp).toBe(false);
   });
+
+  it("rejects doors open time after the event start time and allows at-or-before", () => {
+    const after = computeSectionErrors({
+      event: performance({ doorsOpenTime: "19:01" }),
+      eventStart: "2028-12-01T19:00",
+      graphicError: null,
+      state: readyState,
+    });
+    expect(after.schedule).toContain("Doors open time must be at or before the event start time.");
+
+    const exact = computeSectionErrors({
+      event: performance({ doorsOpenTime: "19:00" }),
+      eventStart: "2028-12-01T19:00",
+      graphicError: null,
+      state: readyState,
+    });
+    expect(exact.schedule).toEqual([]);
+
+    const before = computeSectionErrors({
+      event: performance({ doorsOpenTime: "18:30" }),
+      eventStart: "2028-12-01T19:00",
+      graphicError: null,
+      state: readyState,
+    });
+    expect(before.schedule).toEqual([]);
+  });
 });

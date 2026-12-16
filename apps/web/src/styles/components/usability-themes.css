@@ -428,6 +428,11 @@
     font-size: var(--font-size-md);
   }
 
+  .signed-in-main .field select {
+    padding-block: var(--spacing-3xs);
+    line-height: var(--line-height-normal);
+  }
+
   .signed-in-main .field textarea {
     min-height: 5.5rem;
   }

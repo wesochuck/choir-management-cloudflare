@@ -1,5 +1,9 @@
 import type { OrganizationEventRequest, OrganizationVenue } from "@choir/contracts";
-import { callTimeAfterStart, zonedLocalDateTimeToUtc } from "@choir/domain";
+import {
+  callTimeAfterStart,
+  doorsOpenTimeAfterStart,
+  zonedLocalDateTimeToUtc,
+} from "@choir/domain";
 import type { EventsState } from "./types";
 
 export type EventEditorSection =
@@ -116,6 +120,7 @@ function parentErrors(event: OrganizationEventRequest, state: EventsState): stri
 }
 
 export const callTimeError = "Call time must be at or before the event start time.";
+export const doorsOpenTimeError = "Doors open time must be at or before the event start time.";
 
 function scheduleErrors(
   event: OrganizationEventRequest,
@@ -123,7 +128,10 @@ function scheduleErrors(
   state: EventsState,
 ): string[] {
   const errors = startErrors(eventStart, state);
-  if (!errors.length && callTimeAfterStart(event.callTime, eventStart)) errors.push(callTimeError);
+  if (!errors.length) {
+    if (callTimeAfterStart(event.callTime, eventStart)) errors.push(callTimeError);
+    if (doorsOpenTimeAfterStart(event.doorsOpenTime, eventStart)) errors.push(doorsOpenTimeError);
+  }
   return [...errors, ...venueErrors(event, state)];
 }
 
@@ -353,7 +361,9 @@ function firstInvalidScheduleFieldId(event: OrganizationEventRequest, eventStart
   // Venue takes precedence when both start and venue are invalid,
   // matching the mockup's missing-venue emphasis.
   if (!event.venueId) return "events-page-venue";
-  return callTimeAfterStart(event.callTime, eventStart) ? "events-page-call" : "events-page-start";
+  if (callTimeAfterStart(event.callTime, eventStart)) return "events-page-call";
+  if (doorsOpenTimeAfterStart(event.doorsOpenTime, eventStart)) return "events-page-doors-open";
+  return "events-page-start";
 }
 
 function firstInvalidRsvpFieldId(event: OrganizationEventRequest): string {

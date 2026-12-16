@@ -107,6 +107,11 @@
     line-height: var(--line-height-tight);
   }
 
+  .signed-in-main select {
+    padding-block: var(--spacing-3xs);
+    line-height: var(--line-height-normal);
+  }
+
   .signed-in-main .field textarea {
     width: 100%;
     min-height: 6rem;
@@ -242,6 +247,11 @@
   .dialog--responsive input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
   .dialog--responsive select {
     height: var(--control-height);
+  }
+
+  .dialog--responsive select {
+    padding-block: var(--spacing-3xs);
+    line-height: var(--line-height-normal);
   }
 
   .dialog--responsive textarea {

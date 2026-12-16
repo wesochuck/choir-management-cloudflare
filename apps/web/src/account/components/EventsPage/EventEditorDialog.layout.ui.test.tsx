@@ -396,6 +396,40 @@ describe("EventEditorDialog section layout", () => {
     },
   );
 
+  it("shows a real-time inline error when doors open time is after the start time", async () => {
+    const draft: OrganizationEventRequest = {
+      ...emptyEvent,
+      title: "Concert",
+      type: "Performance",
+      venueId: venueHall.id,
+      doorsOpenTime: "19:30",
+    };
+    render(
+      <EventEditorDialog
+        busy={false}
+        dialogOpen
+        editingId={null}
+        error={null}
+        event={draft}
+        eventStart="2027-11-15T19:00"
+        graphicFile={null}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        setEvent={vi.fn()}
+        setEventStart={vi.fn()}
+        setGraphicFile={vi.fn()}
+        state={stateWithVenues([venueHall])}
+      />,
+    );
+    await switchToSection(/Schedule & venue/);
+    const input = screen.getByLabelText("Doors open time (optional)");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAttribute("max", "19:00");
+    expect(
+      screen.getByText("Doors open time must be at or before the event start time."),
+    ).toBeInTheDocument();
+  });
+
   it("renders five sections for Performances with required indicators", () => {
     const performance: OrganizationEventRequest = {
       ...emptyEvent,
