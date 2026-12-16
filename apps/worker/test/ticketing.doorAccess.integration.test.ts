@@ -62,7 +62,7 @@ async function createTicketedPerformance(
       advancePriceCents: 2000,
       dayOfPriceCents: 2500,
       details: "",
-      doorsOpenTime: "18:30",
+      doorsOpenTime: "",
       durationMinutes: 90,
       isTicketingEnabled: true,
       location: "Main Sanctuary",

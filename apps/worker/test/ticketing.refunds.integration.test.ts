@@ -44,7 +44,7 @@ describe("Organization ticket refunds", () => {
             advancePriceCents: 0,
             dayOfPriceCents: 0,
             details: "",
-            doorsOpenTime: "18:30",
+            doorsOpenTime: "",
             durationMinutes: 90,
             isTicketingEnabled: true,
             location: "Downtown",

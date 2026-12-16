@@ -25,7 +25,14 @@ describe("Organization ticketing notifications and reminders", () => {
     "queues confirmation and reminder emails with optional doors-open time %s",
     async (doorsOpenTime) => {
       const cookie = await signIn();
-      const startsAt = new Date(Date.now() + 35 * 60 * 60 * 1000).toISOString();
+      const day1 = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const day2 = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const eveningDay1 = Date.parse(`${day1}T23:59:00.000Z`);
+      const startsAt = new Date(
+        eveningDay1 - Date.now() >= 24 * 60 * 60 * 1000
+          ? eveningDay1
+          : Date.parse(`${day2}T23:59:00.000Z`),
+      ).toISOString();
       const reminderVenue = organizationVenueSchema.parse(
         await (
           await jsonWrite(

@@ -66,7 +66,7 @@ describe("Stripe processor fee reconciliation and refund-aware financials", () =
           {
             advancePriceCents: 5_000,
             dayOfPriceCents: 5_000,
-            doorsOpenTime: "18:30",
+            doorsOpenTime: "",
             durationMinutes: 90,
             isTicketingEnabled: true,
             location: "Concert Hall",
@@ -314,7 +314,7 @@ describe("Stripe processor fee reconciliation and refund-aware financials", () =
           {
             advancePriceCents: 4_000,
             dayOfPriceCents: 4_000,
-            doorsOpenTime: "18:30",
+            doorsOpenTime: "",
             durationMinutes: 60,
             isTicketingEnabled: true,
             location: "Hall",
@@ -464,7 +464,7 @@ describe("Stripe processor fee reconciliation and refund-aware financials", () =
           {
             advancePriceCents: 4_500,
             dayOfPriceCents: 4_500,
-            doorsOpenTime: "18:30",
+            doorsOpenTime: "",
             durationMinutes: 60,
             isTicketingEnabled: true,
             location: "Fee Recovery Hall",
@@ -811,7 +811,7 @@ describe("Stripe processor fee reconciliation and refund-aware financials", () =
           {
             advancePriceCents: 4_500,
             dayOfPriceCents: 4_500,
-            doorsOpenTime: "18:30",
+            doorsOpenTime: "",
             durationMinutes: 60,
             isTicketingEnabled: true,
             location: "Retry Hall",

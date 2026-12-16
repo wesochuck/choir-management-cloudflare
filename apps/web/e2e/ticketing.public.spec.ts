@@ -67,13 +67,18 @@ test.describe("public ticket pages", () => {
     await expect(page.getByRole("heading", { name: "Tickets" })).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Public website" });
     await expect(nav).toBeVisible();
-    await expect(page.getByRole("link", { name: "Performances" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "History" })).toBeVisible();
     const loginLink = page.getByRole("link", { name: "Singer login" });
     await expect(loginLink).toBeVisible();
     await expect(loginLink).toHaveAttribute("href", "/login");
     await loginLink.focus();
     await expect(loginLink).toBeFocused();
+
+    const menuToggle = nav.getByRole("button", { name: "Open navigation menu" });
+    if (await menuToggle.isVisible()) {
+      await menuToggle.click();
+    }
+    await expect(page.getByRole("link", { name: "Performances" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "History" })).toBeVisible();
 
     const ticketsLink = nav.getByRole("link", { exact: true, name: "Tickets" });
     await expect(ticketsLink).toHaveAttribute("aria-current", "page");

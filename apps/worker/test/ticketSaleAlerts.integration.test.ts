@@ -69,7 +69,7 @@ async function setupTestEventAndOptInMember(options: {
           advancePriceCents: 2_000,
           dayOfPriceCents: 2_500,
           details: "Concert details",
-          doorsOpenTime: "18:30",
+          doorsOpenTime: "",
           durationMinutes: 90,
           isTicketingEnabled: true,
           location: "Downtown",

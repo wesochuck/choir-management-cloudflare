@@ -1,4 +1,5 @@
 import { moduleIdSchema } from "@choir/contracts";
+import { zonedLocalDateTimeToUtc } from "@choir/domain";
 import { buildModuleStateResponse } from "../fixtures/builders";
 import { fulfillJson } from "../fixtures/session";
 import type { Page } from "@playwright/test";
@@ -81,7 +82,9 @@ export const bundleId = "6ab6bf88-c618-4bcd-b452-3aadebd28aa6";
 export const purchaseId = "8de2c455-72c5-4117-92a0-b2bc77b05706";
 export const newBundleId = "25fd0bbd-2438-458b-877b-5e5032e31cde";
 export const secondPerformanceId = "0dc9043e-09b7-41f1-bcde-7f26c3f03dc1";
-export const futureDate = futureIsoDate({ days: 300 });
+export const futureDate =
+  zonedLocalDateTimeToUtc(`${futureDateString({ days: 300 })}T19:30`, "America/New_York") ??
+  `${futureDateString({ days: 300 })}T23:30:00.000Z`;
 export const saleEndDate = futureIsoDate({ days: 280 });
 export const saleEndInputValue = `${futureDateString({ days: 280 })}T00:00`;
 export const successToken = "ticket-receipt-token-for-e2e-test";
