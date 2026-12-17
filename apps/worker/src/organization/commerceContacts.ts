@@ -3,6 +3,10 @@ import type { SqlStorageValue } from "@cloudflare/workers-types";
 import { z } from "zod";
 
 import type { ContactStoreStorage } from "./contactStore";
+import {
+  syncPaidDonationContactLists,
+  syncPaidTicketPurchaseContactLists,
+} from "./commerceContactLists";
 
 /**
  * Phase 8 commerce → Contact identity linkage.
@@ -346,8 +350,13 @@ export function linkPaidTicketPurchaseContact(
 ): string | null {
   const row = readTicketLinkRow(storage, purchaseId);
   if (!row) return null;
-  if (row.contactId !== null && contactExists(storage, row.contactId)) return row.contactId;
-  if (row.status !== "paid") return null;
+  if (row.status !== "paid") {
+    return row.contactId !== null && contactExists(storage, row.contactId) ? row.contactId : null;
+  }
+  if (row.contactId !== null && contactExists(storage, row.contactId)) {
+    syncPaidTicketPurchaseContactLists(storage, row.id);
+    return row.contactId;
+  }
   const contactId = resolveOrCreateContactForCommerce(storage, {
     buyerEmail: row.buyerEmail,
     buyerName: row.buyerName,
@@ -362,6 +371,7 @@ export function linkPaidTicketPurchaseContact(
       contactId,
       row.id,
     );
+    syncPaidTicketPurchaseContactLists(storage, row.id);
   }
   return contactId;
 }
@@ -376,8 +386,13 @@ export function linkPaidDonationContact(
 ): string | null {
   const row = readDonationLinkRow(storage, donationId);
   if (!row) return null;
-  if (row.contactId !== null && contactExists(storage, row.contactId)) return row.contactId;
-  if (row.status !== "paid") return null;
+  if (row.status !== "paid") {
+    return row.contactId !== null && contactExists(storage, row.contactId) ? row.contactId : null;
+  }
+  if (row.contactId !== null && contactExists(storage, row.contactId)) {
+    syncPaidDonationContactLists(storage, row.id);
+    return row.contactId;
+  }
   const contactId = resolveOrCreateContactForCommerce(storage, {
     buyerEmail: row.buyerEmail,
     buyerName: row.buyerName,
@@ -392,6 +407,7 @@ export function linkPaidDonationContact(
       contactId,
       row.id,
     );
+    syncPaidDonationContactLists(storage, row.id);
   }
   return contactId;
 }
@@ -517,6 +533,11 @@ export function backfillCommerceContactLinks(
           contactId,
           row.id,
         );
+        if (row.table === "ticket_purchases") {
+          syncPaidTicketPurchaseContactLists(storage, row.id);
+        } else {
+          syncPaidDonationContactLists(storage, row.id);
+        }
         contactsLinked += 1;
       }
     }

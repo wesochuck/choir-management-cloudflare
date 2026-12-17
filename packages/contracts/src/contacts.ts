@@ -204,8 +204,10 @@ const contactListNameFieldSchema = z.string().trim().min(1).max(200);
 export const contactListSchema = z.object({
   createdAt: z.iso.datetime(),
   description: contactListDescriptionFieldSchema,
+  eventStartsAt: z.iso.datetime().nullable().optional(),
   id: z.uuid(),
   name: contactListNameFieldSchema,
+  systemManaged: z.boolean().default(false),
   updatedAt: z.iso.datetime(),
 });
 

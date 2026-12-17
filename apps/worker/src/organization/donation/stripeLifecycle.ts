@@ -10,6 +10,7 @@ import type { z } from "zod";
 import { insertPaymentNotificationRecord } from "../paymentNotificationStore";
 import { renderPaymentMessageTemplate } from "../paymentMessageTemplates";
 import { linkPaidDonationContact, resolveOrCreateContactForCommerce } from "../commerceContacts";
+import { syncPaidDonationContactListsSql } from "../commerceContactLists";
 import { upsertPatronAfterDonation } from "./patrons";
 import { donationById, donationByStripeOperation, donationResult } from "./queries";
 import type {
@@ -188,6 +189,14 @@ function reconcileDuplicateDonation(
     }
     if (row.contactId === null) {
       linkPaidDonationContact(storage, row.id);
+    } else if (row.marketingConsent === 1) {
+      storage.transactionSync(() => {
+        syncPaidDonationContactListsSql(storage.sql, {
+          contactId: row.contactId,
+          marketingConsent: true,
+          occurredAt,
+        });
+      });
     }
   }
   const current = donationById(storage, row.id) ?? row;
@@ -259,6 +268,11 @@ export function completeStripeDonation(
         upsertPatronAfterDonation(storage, row.patronId, row.amountCents, occurredAt);
       }
       enqueuePaidGiftForRecognition(storage, row.id, operation.paidAt ?? occurredAt);
+      syncPaidDonationContactListsSql(storage.sql, {
+        contactId: donationContactId,
+        marketingConsent: row.marketingConsent === 1,
+        occurredAt,
+      });
       insertDonationConfirmation(
         storage,
         { ...row, contactId: donationContactId, status: "paid" },
@@ -297,6 +311,14 @@ export function completeStripeDonation(
     }
     if (row.contactId === null) {
       linkPaidDonationContact(storage, row.id);
+    } else if (row.marketingConsent === 1) {
+      storage.transactionSync(() => {
+        syncPaidDonationContactListsSql(storage.sql, {
+          contactId: row.contactId,
+          marketingConsent: true,
+          occurredAt,
+        });
+      });
     }
   }
 

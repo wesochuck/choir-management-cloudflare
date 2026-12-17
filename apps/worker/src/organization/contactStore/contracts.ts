@@ -20,6 +20,7 @@ export type ContactStoreErrorCode =
   | "contact_missing_identity"
   | "contact_profile_not_found"
   | "contact_list_not_found"
+  | "contact_list_system_managed"
   | "contact_import_not_found"
   | "contact_import_conflict"
   | "validation_failed";

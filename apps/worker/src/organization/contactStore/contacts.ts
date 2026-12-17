@@ -7,6 +7,7 @@ import {
 } from "@choir/contracts";
 import { hasAcceptableContactIdentity, mergeContactCommunicationStatus } from "@choir/domain";
 
+import { removeContactFromMarketingOptInList } from "../commerceContactLists";
 import {
   ContactStoreError,
   type ContactStoreStorage,
@@ -460,6 +461,9 @@ function persistPreferenceUpdate(
     now,
     now,
   );
+  if (channel === "email" && status === "unsubscribed") {
+    removeContactFromMarketingOptInList(storage.sql, input.contactId);
+  }
 }
 
 export function updateContactInStore(

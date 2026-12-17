@@ -61,8 +61,10 @@ export interface ContactListRow {
   readonly [column: string]: SqlStorageValue;
   readonly createdAt: string;
   readonly description: string | null;
+  readonly eventStartsAt?: string | null;
   readonly id: string;
   readonly name: string;
+  readonly systemKey?: string | null;
   readonly updatedAt: string;
 }
 
@@ -192,8 +194,10 @@ export function parseListRow(row: ContactListRow): ContactList {
   return contactListSchema.parse({
     createdAt: row.createdAt,
     description: row.description,
+    eventStartsAt: row.eventStartsAt ?? null,
     id: row.id,
     name: row.name,
+    systemManaged: row.systemKey !== null && row.systemKey !== undefined && row.systemKey !== "",
     updatedAt: row.updatedAt,
   });
 }

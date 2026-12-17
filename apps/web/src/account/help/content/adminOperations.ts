@@ -106,6 +106,8 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
         heading: "Community Contacts & Auditions",
         body: [
           "Keep patrons, alumni, and newsletter subscribers in **Contacts** separately from your active performing roster. Use **Auditions & Inquiries** to publish audition slots, review submissions, and convert accepted candidates into roster profiles.",
+          "Under **Contacts → Lists**, paid ticket purchases automatically populate an **Auto-managed** list for each performance (`<Concert Title> — Ticket Purchasers`, including every concert in a Ticket Bundle) and an Organization-wide **All Ticket Purchasers** list. Ticket buyers and donors who opt into marketing emails are also added to the **Auto-managed** **Marketing Opt-In** list and automatically removed from it if they unsubscribe. Past concert lists are hidden by default to keep the table focused; select **Show past concert lists** to view or message them.",
+          "Organization Owners and Administrators can rename auto-managed lists, edit their descriptions, view or adjust members, and select **New message** to email them in **Communications**, while deletion is prevented so future purchases continue to populate the same lists.",
         ],
         actionLinks: [
           { label: "Manage Contacts", target: { kind: "feature", featureId: "contacts" } },

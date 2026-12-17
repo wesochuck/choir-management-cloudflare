@@ -13,6 +13,7 @@ import { storedDonationSettings } from "../donationSettingsStore";
 import { claimSponsorArtworkForDonationInStore } from "../sponsorArtworkClaims";
 import { transactionFeeSettingsFromStore } from "../transactionFeeSettingsStore";
 import { resolveOrCreateContactForCommerce } from "../commerceContacts";
+import { syncPaidDonationContactListsSql } from "../commerceContactLists";
 import { findOrCreatePatron, upsertPatronAfterDonation } from "./patrons";
 import {
   donationByCheckoutRequest,
@@ -277,6 +278,11 @@ export function createDonationCheckout(
       recordPublicationArtwork(storage, operation.donationId, artworkFileId, submittedArtworkAt);
       if (!pending) {
         enqueuePaidGiftForRecognition(storage, operation.donationId, now);
+        syncPaidDonationContactListsSql(storage.sql, {
+          contactId: donationContactId,
+          marketingConsent: operation.checkout.marketingConsent,
+          occurredAt: now,
+        });
       }
       storage.sql.exec(
         `INSERT INTO payment_attempts

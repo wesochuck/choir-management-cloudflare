@@ -37,6 +37,7 @@ test("creates an inline list with selected contacts in both themes", async ({ pa
         id: listId,
         name: "Concert friends",
         description: null,
+        systemManaged: false,
         createdAt: timestamp,
         updatedAt: timestamp,
       };

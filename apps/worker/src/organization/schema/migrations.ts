@@ -11,6 +11,7 @@ import {
 import { z } from "zod";
 
 import { backfillMissingBuiltinTasks } from "../complianceStore";
+import { backfillCommerceContactListsInMigration } from "../commerceContactLists";
 import {
   refreshUnmodifiedDonationConfirmationTemplate,
   refreshUnmodifiedPaymentMessageTemplates,
@@ -2933,6 +2934,23 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
       "ALTER TABLE public_website_settings ADD COLUMN extra_links_json TEXT",
       "ALTER TABLE public_website_settings ADD COLUMN hero_position_zoom REAL CHECK (hero_position_zoom IS NULL OR (hero_position_zoom >= 1 AND hero_position_zoom <= 3))",
     ],
+  },
+  {
+    version: 171,
+    statements: [
+      // Auto-managed commerce Contact Lists (per-concert, All Ticket Purchasers, Marketing Opt-In).
+      "ALTER TABLE contact_lists ADD COLUMN system_key TEXT",
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_contact_lists_system_key
+       ON contact_lists(system_key)
+       WHERE system_key IS NOT NULL`,
+    ],
+  },
+  {
+    version: 172,
+    statements: [],
+    apply(sql) {
+      backfillCommerceContactListsInMigration(sql);
+    },
   },
 ] as const;
 

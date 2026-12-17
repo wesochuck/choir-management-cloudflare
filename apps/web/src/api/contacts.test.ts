@@ -366,4 +366,12 @@ describe("organization contacts browser client", () => {
     );
     expect(message).toContain("Organization Owners and Administrators");
   });
+
+  it("maps system-managed list deletion errors to an actionable message", () => {
+    const message = contactErrorMessage(
+      new AuthApiError("Conflict", 409, "contact_list_system_managed"),
+      "fallback",
+    );
+    expect(message).toContain("cannot be deleted");
+  });
 });

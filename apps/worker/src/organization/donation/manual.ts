@@ -19,6 +19,7 @@ import { enqueuePaidGiftForRecognition } from "../donationRecognitionStore";
 import type { z } from "zod";
 
 import { resolveOrCreateContactForCommerce } from "../commerceContacts";
+import { syncPaidDonationContactListsSql } from "../commerceContactLists";
 import { storedDonationSettings } from "../donationSettingsStore";
 import { findOrCreatePatron, upsertPatronAfterDonation } from "./patrons";
 import { donationById, donationResult } from "./queries";
@@ -199,6 +200,11 @@ export function createManualDonation(
       artworkUploadedAt ?? now,
     );
     enqueuePaidGiftForRecognition(storage, operation.donationId, occurredAt);
+    syncPaidDonationContactListsSql(storage.sql, {
+      contactId: manualContactId,
+      marketingConsent: donation.marketingConsent,
+      occurredAt: now,
+    });
     const thankYouEmailQueued = shouldEmailThankYou
       ? queueManualDonationThankYouEmailInTransaction(storage, {
           donationId: operation.donationId,

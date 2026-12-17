@@ -937,6 +937,93 @@ const populatedUpgrades = [
       });
     },
   },
+  {
+    version: 171,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      sql.exec(
+        `INSERT INTO contact_lists (id, name, description, created_at, updated_at)
+         VALUES ('list-legacy-171', 'Newsletter', 'Existing list', '2026-06-01T00:00:00.000Z', '2026-06-01T00:00:00.000Z')`,
+      );
+      const readLegacy = () =>
+        sql
+          .exec("SELECT id, name, description FROM contact_lists WHERE id = 'list-legacy-171'")
+          .one();
+      const before = readLegacy();
+      upgrade();
+      expect(readLegacy()).toEqual(before);
+      expect(
+        sql
+          .exec<{ readonly systemKey: string | null }>(
+            "SELECT system_key AS systemKey FROM contact_lists WHERE id = 'list-legacy-171'",
+          )
+          .one().systemKey,
+      ).toBeNull();
+      sql.exec(
+        `INSERT INTO contact_lists (id, name, description, system_key, created_at, updated_at)
+         VALUES ('list-system-171', 'All Ticket Purchasers', NULL, 'all_ticket_purchasers',
+                 '2026-06-01T00:00:00.000Z', '2026-06-01T00:00:00.000Z')`,
+      );
+      expect(() =>
+        sql.exec(
+          `INSERT INTO contact_lists (id, name, description, system_key, created_at, updated_at)
+           VALUES ('list-system-dup', 'Duplicate', NULL, 'all_ticket_purchasers',
+                   '2026-06-01T00:00:00.000Z', '2026-06-01T00:00:00.000Z')`,
+        ),
+      ).toThrow();
+    },
+  },
+  {
+    version: 172,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      const eventId = "11111111-1111-4111-8111-111111111111";
+      const now = "2026-06-01T12:00:00.000Z";
+      sql.exec(
+        `INSERT INTO events
+          (id, title, type, starts_at, created_at, updated_at,
+           is_ticketing_enabled, advance_price_cents, day_of_price_cents)
+         VALUES (?, 'Summer Concert', 'Performance', '2026-07-01T19:00:00.000Z', ?, ?, 1, 2000, 2500)`,
+        eventId,
+        now,
+        now,
+      );
+      sql.exec(
+        `INSERT INTO ticket_purchases
+          (id, checkout_request_id, event_id, event_title, event_starts_at, event_timezone,
+           buyer_name, buyer_email, quantity, unit_price_cents, fee_cents, amount_paid_cents,
+           provider_session_id, provider_payment_id, status, marketing_opt_in,
+           created_at, updated_at, contact_id)
+         VALUES ('22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333',
+                 ?, 'Summer Concert', '2026-07-01T19:00:00.000Z', 'UTC',
+                 'Legacy Patron', 'patron@example.test', 2, 2000, 0, 4000,
+                 'cs_v172_1', 'pi_v172_1', 'paid', 1, ?, ?, NULL)`,
+        eventId,
+        now,
+        now,
+      );
+      upgrade();
+      expect(
+        sql
+          .exec<{ readonly name: string; readonly systemKey: string | null }>(
+            "SELECT name, system_key AS systemKey FROM contact_lists WHERE system_key IS NOT NULL ORDER BY system_key ASC",
+          )
+          .toArray(),
+      ).toEqual([
+        { name: "All Ticket Purchasers", systemKey: "all_ticket_purchasers" },
+        {
+          name: "Summer Concert — Ticket Purchasers",
+          systemKey: `event_ticket_purchasers:${eventId}`,
+        },
+        { name: "Marketing Opt-In", systemKey: "marketing_opt_in" },
+      ]);
+      expect(
+        sql
+          .exec<{ readonly count: number }>(
+            "SELECT COUNT(*) AS count FROM contact_list_memberships",
+          )
+          .one().count,
+      ).toBe(3);
+    },
+  },
 ];
 
 afterEach(async () => {

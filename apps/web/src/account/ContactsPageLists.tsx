@@ -17,6 +17,8 @@ import {
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
 import {
   EMPTY_CONTACT_LIST_VALUES,
+  filterVisibleContactLists,
+  isPastConcertContactList,
   validateContactListValues,
   type ContactListFormValues,
 } from "./contactListUtils";
@@ -92,11 +94,13 @@ export interface ContactListRow extends ContactList {
 
 /** Pure lists table (no dialogs) for component-test coverage. */
 export function ContactListsTable({
+  emptyMessage = "No contact lists yet",
   onDelete,
   onEdit,
   onViewMembers,
   rows,
 }: {
+  readonly emptyMessage?: string;
   readonly onDelete: (list: ContactList) => void;
   readonly onEdit: (list: ContactList) => void;
   readonly onViewMembers: (list: ContactList) => void;
@@ -108,7 +112,14 @@ export function ContactListsTable({
         {
           header: "Name",
           id: "name",
-          render: (list) => <strong>{list.name}</strong>,
+          render: (list) => (
+            <span className="inline-flex flex-wrap items-center gap-2">
+              <strong>{list.name}</strong>
+              {list.systemManaged ? (
+                <span className="status-pill status-pill--neutral">Auto-managed</span>
+              ) : null}
+            </span>
+          ),
           sortValue: (list) => list.name,
         },
         {
@@ -160,21 +171,23 @@ export function ContactListsTable({
               >
                 Edit
               </button>
-              <button
-                aria-label={`Delete ${list.name}`}
-                className="button button--danger button--small"
-                onClick={() => {
-                  onDelete(list);
-                }}
-                type="button"
-              >
-                Delete
-              </button>
+              {list.systemManaged ? null : (
+                <button
+                  aria-label={`Delete ${list.name}`}
+                  className="button button--danger button--small"
+                  onClick={() => {
+                    onDelete(list);
+                  }}
+                  type="button"
+                >
+                  Delete
+                </button>
+              )}
             </div>
           ),
         },
       ]}
-      emptyMessage="No contact lists yet"
+      emptyMessage={emptyMessage}
       initialSort={{ columnId: "name", direction: "asc" }}
       keySelector={(list) => list.id}
       onRowClick={onViewMembers}
@@ -240,6 +253,8 @@ export function ContactsListsTab({ enabled }: { readonly enabled: boolean }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [viewingList, setViewingList] = useState<ContactList | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [showPastConcerts, setShowPastConcerts] = useState(false);
+  const [referenceTimeMs] = useState(() => Date.now());
   const { confirm, confirmationDialog } = useConfirmation();
 
   const listsQuery = useQuery({
@@ -261,6 +276,16 @@ export function ContactsListsTab({ enabled }: { readonly enabled: boolean }) {
     }
     return lists.map((list) => ({ ...list, memberCount: membershipCounts.get(list.id) ?? 0 }));
   }, [allContactsQuery.data, listsQuery.data]);
+
+  const pastConcertCount = useMemo(
+    () => rows.filter((row) => isPastConcertContactList(row, referenceTimeMs)).length,
+    [referenceTimeMs, rows],
+  );
+
+  const visibleRows = useMemo(
+    () => filterVisibleContactLists(rows, showPastConcerts, referenceTimeMs),
+    [referenceTimeMs, rows, showPastConcerts],
+  );
 
   const viewingMembers = useMemo(() => {
     if (!viewingList) return [];
@@ -401,7 +426,20 @@ export function ContactsListsTab({ enabled }: { readonly enabled: boolean }) {
 
   return (
     <>
-      <div className="page-toolbar page-toolbar--end">
+      <div className="page-toolbar">
+        <label className="checkbox-row" htmlFor="contact-lists-show-past-concerts">
+          <input
+            checked={showPastConcerts}
+            id="contact-lists-show-past-concerts"
+            onChange={(event) => {
+              setShowPastConcerts(event.target.checked);
+            }}
+            type="checkbox"
+          />
+          <span>
+            Show past concert lists{pastConcertCount > 0 ? ` (${String(pastConcertCount)})` : ""}
+          </span>
+        </label>
         <button className="button button--primary" onClick={openCreate} type="button">
           Create list
         </button>
@@ -428,15 +466,20 @@ export function ContactsListsTab({ enabled }: { readonly enabled: boolean }) {
         <>
           <div className="table-heading">
             <h2>Contact lists</h2>
-            <span>{rows.length} shown</span>
+            <span>{visibleRows.length} shown</span>
           </div>
           <ContactListsTable
+            emptyMessage={
+              pastConcertCount > 0 && !showPastConcerts
+                ? "No active contact lists. Check “Show past concert lists” to view past concerts."
+                : "No contact lists yet"
+            }
             onDelete={(list) => {
               void removeList(list);
             }}
             onEdit={openEdit}
             onViewMembers={setViewingList}
-            rows={rows}
+            rows={visibleRows}
           />
         </>
       ) : null}

@@ -82,6 +82,7 @@ function matchContactStoreErrorCode(value: string): ContactStoreErrorCode | null
     case "contact_missing_identity":
     case "contact_profile_not_found":
     case "contact_list_not_found":
+    case "contact_list_system_managed":
     case "validation_failed":
       return value;
     default:
@@ -136,6 +137,15 @@ function contactProblem(
             requestId,
           },
           status: 404,
+        };
+      case "contact_list_system_managed":
+        return {
+          problem: {
+            code,
+            message: "Auto-managed contact lists can be renamed or edited, but cannot be deleted.",
+            requestId,
+          },
+          status: 409,
         };
       case "contact_duplicate_email":
         return {

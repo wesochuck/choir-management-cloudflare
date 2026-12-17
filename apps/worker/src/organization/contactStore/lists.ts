@@ -23,6 +23,13 @@ import {
   type ContactListRow,
 } from "./shared";
 
+const CONTACT_LIST_SELECT = `SELECT l.id, l.name, l.description, l.system_key AS systemKey,
+  e.starts_at AS eventStartsAt, l.created_at AS createdAt, l.updated_at AS updatedAt
+  FROM contact_lists l
+  LEFT JOIN events e
+    ON l.system_key LIKE 'event_ticket_purchasers:%'
+   AND e.id = SUBSTR(l.system_key, 25)`;
+
 export function listContactListsFromStore(
   storage: ContactStoreStorage,
   organizationId: string | null,
@@ -30,8 +37,7 @@ export function listContactListsFromStore(
   assertOrganization(storage, organizationId);
   const rows = storage.sql
     .exec<ContactListRow>(
-      `SELECT id, name, description, created_at AS createdAt, updated_at AS updatedAt
-       FROM contact_lists ORDER BY name COLLATE NOCASE ASC, id ASC LIMIT 500`,
+      `${CONTACT_LIST_SELECT} ORDER BY l.name COLLATE NOCASE ASC, l.id ASC LIMIT 500`,
     )
     .toArray();
   return { lists: rows.map(parseListRow) };
@@ -78,10 +84,7 @@ export function createContactListInStore(
     });
   });
   const row = storage.sql
-    .exec<ContactListRow>(
-      `SELECT id, name, description, created_at AS createdAt, updated_at AS updatedAt FROM contact_lists WHERE id = ? LIMIT 1`,
-      input.listId,
-    )
+    .exec<ContactListRow>(`${CONTACT_LIST_SELECT} WHERE l.id = ? LIMIT 1`, input.listId)
     .toArray()
     .at(0);
   if (!row) throw new ContactStoreError("contact_list_not_found", "Contact list was not created.");
@@ -116,7 +119,7 @@ export function updateContactListInStore(
 
   const existing = storage.sql
     .exec<ContactListRow>(
-      `SELECT id, name, description, created_at AS createdAt, updated_at AS updatedAt FROM contact_lists WHERE id = ? LIMIT 1`,
+      `SELECT id, name, description, system_key AS systemKey, created_at AS createdAt, updated_at AS updatedAt FROM contact_lists WHERE id = ? LIMIT 1`,
       input.listId,
     )
     .toArray()
@@ -146,10 +149,7 @@ export function updateContactListInStore(
     });
   });
   const row = storage.sql
-    .exec<ContactListRow>(
-      `SELECT id, name, description, created_at AS createdAt, updated_at AS updatedAt FROM contact_lists WHERE id = ? LIMIT 1`,
-      input.listId,
-    )
+    .exec<ContactListRow>(`${CONTACT_LIST_SELECT} WHERE l.id = ? LIMIT 1`, input.listId)
     .toArray()
     .at(0);
   if (!row) throw new ContactStoreError("contact_list_not_found", "Contact list not found.");
@@ -175,10 +175,19 @@ export function deleteContactListInStore(
   requireUuid(input.requestId);
   assertOrganization(storage, input.organizationId);
   const existing = storage.sql
-    .exec("SELECT 1 FROM contact_lists WHERE id = ? LIMIT 1", input.listId)
-    .toArray();
-  if (existing.length === 0)
-    throw new ContactStoreError("contact_list_not_found", "Contact list not found.");
+    .exec<{ readonly systemKey: string | null }>(
+      "SELECT system_key AS systemKey FROM contact_lists WHERE id = ? LIMIT 1",
+      input.listId,
+    )
+    .toArray()
+    .at(0);
+  if (!existing) throw new ContactStoreError("contact_list_not_found", "Contact list not found.");
+  if (existing.systemKey !== null && existing.systemKey !== "") {
+    throw new ContactStoreError(
+      "contact_list_system_managed",
+      "Auto-managed contact lists cannot be deleted.",
+    );
+  }
   const membershipCount =
     storage.sql
       .exec<{ readonly count: number }>(

@@ -14,7 +14,11 @@ import {
   ContactsListsTab,
   type ContactListRow,
 } from "./ContactsPageLists";
-import { validateContactListValues } from "./contactListUtils";
+import {
+  filterVisibleContactLists,
+  isPastConcertContactList,
+  validateContactListValues,
+} from "./contactListUtils";
 
 const LIST_NEWSLETTER = "33333333-3333-4333-8333-333333333333";
 const LIST_AUDIENCE = "55555555-5555-4555-8555-555555555555";
@@ -179,6 +183,73 @@ describe("ContactListsTable", () => {
       />,
     );
     expect(html).toContain("No contact lists yet");
+  });
+
+  it("shows an Auto-managed badge and omits Delete for system-managed lists", () => {
+    const systemRow: ContactListRow = {
+      ...newsletter,
+      id: "99999999-9999-4999-8999-999999999999",
+      name: "All Ticket Purchasers",
+      systemManaged: true,
+      memberCount: 4,
+    };
+    const html = renderToString(
+      <ContactListsTable
+        onDelete={() => undefined}
+        onEdit={() => undefined}
+        onViewMembers={() => undefined}
+        rows={[systemRow, { ...audience, memberCount: 1 }]}
+      />,
+    );
+    expect(html).toContain("Auto-managed");
+    expect(html).toContain('aria-label="Rename All Ticket Purchasers"');
+    expect(html).not.toContain('aria-label="Delete All Ticket Purchasers"');
+    expect(html).toContain('aria-label="Delete Concert Audience"');
+  });
+
+  it("hides past concert-specific lists by default and reveals them when toggled on", () => {
+    const nowMs = Date.parse("2026-06-01T12:00:00.000Z");
+    const pastConcert: ContactListRow = {
+      ...newsletter,
+      eventStartsAt: "2026-05-01T19:00:00.000Z",
+      id: "88888888-8888-4888-8888-888888888888",
+      name: "May Gala — Ticket Purchasers",
+      systemManaged: true,
+      memberCount: 10,
+    };
+    const upcomingConcert: ContactListRow = {
+      ...newsletter,
+      eventStartsAt: "2026-07-01T19:00:00.000Z",
+      id: "77777777-7777-4777-8777-777777777777",
+      name: "July Concert — Ticket Purchasers",
+      systemManaged: true,
+      memberCount: 5,
+    };
+    const allPurchasers: ContactListRow = {
+      ...newsletter,
+      eventStartsAt: null,
+      id: "66666666-6666-4666-8666-666666666666",
+      name: "All Ticket Purchasers",
+      systemManaged: true,
+      memberCount: 15,
+    };
+    const combined = [pastConcert, upcomingConcert, allPurchasers, { ...audience, memberCount: 1 }];
+
+    expect(isPastConcertContactList(pastConcert, nowMs)).toBe(true);
+    expect(isPastConcertContactList(upcomingConcert, nowMs)).toBe(false);
+    expect(isPastConcertContactList(allPurchasers, nowMs)).toBe(false);
+
+    expect(filterVisibleContactLists(combined, false, nowMs).map((row) => row.name)).toEqual([
+      "July Concert — Ticket Purchasers",
+      "All Ticket Purchasers",
+      "Concert Audience",
+    ]);
+    expect(filterVisibleContactLists(combined, true, nowMs).map((row) => row.name)).toEqual([
+      "May Gala — Ticket Purchasers",
+      "July Concert — Ticket Purchasers",
+      "All Ticket Purchasers",
+      "Concert Audience",
+    ]);
   });
 });
 

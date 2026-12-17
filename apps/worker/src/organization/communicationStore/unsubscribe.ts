@@ -1,5 +1,9 @@
 import type { SqlStorageValue } from "@cloudflare/workers-types";
 
+import {
+  removeContactFromMarketingOptInList,
+  removeProfileContactsFromMarketingOptInList,
+} from "../commerceContactLists";
 import { unsubscribeContactOperationSchema, unsubscribeOperationSchema } from "./contracts";
 import { identityMatches } from "./shared";
 
@@ -39,6 +43,7 @@ export async function unsubscribeCommunicationProfileInStore(
       now,
       now,
     );
+    removeProfileContactsFromMarketingOptInList(storage.sql, operation.profileId);
     storage.sql.exec(
       `INSERT INTO audit_events (id, actor_type, actor_id, action, target_type, target_id,
         request_id, change_summary, occurred_at)
@@ -107,6 +112,7 @@ export async function unsubscribeCommunicationContactInStore(
       now,
       now,
     );
+    removeContactFromMarketingOptInList(storage.sql, operation.contactId);
     storage.sql.exec(
       `INSERT INTO audit_events (id, actor_type, actor_id, action, target_type, target_id,
         request_id, change_summary, occurred_at)

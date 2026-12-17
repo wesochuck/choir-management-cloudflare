@@ -28,6 +28,7 @@ import { transactionFeeSettingsFromStore } from "../transactionFeeSettingsStore"
 import { storedDonationSettings } from "../donationSettingsStore";
 import { insertLinkedTicketDonation } from "../donation/linkedLifecycle";
 import { resolveOrCreateContactForCommerce } from "../commerceContacts";
+import { syncPaidTicketPurchaseContactListsSql } from "../commerceContactLists";
 import {
   bundleEventIds,
   enrichPurchaseWithCurrentVenue,
@@ -614,6 +615,15 @@ export function createFakeCheckout(
         const purchase = purchaseByRequest(storage, operation.checkout.checkoutRequestId);
         if (!purchase) throw new Error("Ticket purchase missing after insert");
         queueTicketConfirmation(storage, purchase, occurredAt);
+        syncPaidTicketPurchaseContactListsSql(storage.sql, {
+          bundleId: resolution.bundleId,
+          contactId: purchaseContactId,
+          eventId: primaryEvent.id,
+          eventTitle: primaryEvent.title,
+          marketingOptIn: operation.checkout.marketingOptIn,
+          occurredAt,
+          purchaseId: operation.purchaseId,
+        });
       }
       storage.sql.exec(
         `INSERT INTO audit_events

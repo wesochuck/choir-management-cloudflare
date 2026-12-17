@@ -316,6 +316,8 @@ export function contactErrorMessage(error: unknown, fallback: string): string {
         return "The contact was not found in this Organization. It may have been deleted.";
       case "contact_list_not_found":
         return "The contact list was not found in this Organization. It may have been deleted.";
+      case "contact_list_system_managed":
+        return "Auto-managed contact lists can be renamed or edited, but cannot be deleted.";
       case "contact_profile_not_found":
         return "The linked Organization Profile was not found in this Organization.";
       case "contact_missing_identity":
