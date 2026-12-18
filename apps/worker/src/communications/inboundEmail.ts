@@ -144,8 +144,12 @@ async function parseAndAuthorizeInboundMessage(
   }
 
   const parsed = await PostalMime.parse(rawBuffer);
+  // Per Cloudflare Email Workers guidance, inspect only the first Authentication-Results
+  // header in raw MIME order rather than message.headers.get(), which joins repeated fields.
+  const firstAuthenticationResults =
+    parsed.headers.find((header) => header.key === "authentication-results")?.value ?? null;
   const authCheck = verifyInboundEmailAuthentication({
-    authenticationResultsHeader: message.headers.get("authentication-results"),
+    authenticationResultsHeader: firstAuthenticationResults,
     autoSubmittedHeader: message.headers.get("auto-submitted"),
     envelopeFrom: message.from,
     inboundBaseAddress: baseAddress,

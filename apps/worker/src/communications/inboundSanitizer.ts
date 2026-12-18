@@ -1,28 +1,11 @@
+import sanitizeHtml from "sanitize-html";
+
 import { escapeEmailHtml } from "./emailPresentation";
 
 export const MAX_INBOUND_SUBJECT_LENGTH = 300;
 export const MAX_INBOUND_BODY_LENGTH = 100_000;
 
-const STRIP_WITH_CONTENT_TAGS = [
-  "script",
-  "style",
-  "head",
-  "title",
-  "iframe",
-  "object",
-  "embed",
-  "form",
-  "input",
-  "button",
-  "select",
-  "textarea",
-  "svg",
-  "math",
-  "noscript",
-  "template",
-];
-
-const ALLOWED_TAGS = new Set([
+const ALLOWED_TAGS = [
   "a",
   "b",
   "blockquote",
@@ -51,9 +34,27 @@ const ALLOWED_TAGS = new Set([
   "tr",
   "u",
   "ul",
-]);
+];
 
-const VOID_TAGS = new Set(["br", "hr"]);
+const NON_TEXT_TAGS = [
+  "script",
+  "style",
+  "head",
+  "title",
+  "iframe",
+  "object",
+  "embed",
+  "form",
+  "input",
+  "button",
+  "select",
+  "textarea",
+  "svg",
+  "math",
+  "noscript",
+  "template",
+  "option",
+];
 
 function isSafeLinkHref(rawHref: string): boolean {
   const trimmed = rawHref.trim();
@@ -79,66 +80,64 @@ function decodeBasicEntities(value: string): string {
     .replaceAll("&#x27;", "'");
 }
 
-function extractAttribute(attributes: string, name: string): string | null {
-  const pattern = new RegExp(
-    `\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>` + "`" + `]+))`,
-    "i",
-  );
-  const match = pattern.exec(attributes);
-  if (!match) return null;
-  return decodeBasicEntities(match[1] ?? match[2] ?? match[3] ?? "").trim();
+function filterSpanAttribute(value: string | undefined): string | null {
+  const trimmed = value?.trim() ?? "";
+  return /^[1-9][0-9]?$/.test(trimmed) ? trimmed : null;
 }
 
-function sanitizeTagAttributes(tagName: string, rawAttributes: string): string {
-  if (tagName === "a") {
-    const href = extractAttribute(rawAttributes, "href");
-    if (!href || !isSafeLinkHref(href)) return "";
-    return ` href="${escapeEmailHtml(href)}" rel="noopener noreferrer" style="color:#1b4d3e;font-weight:700;text-decoration:underline;"`;
-  }
-  if (tagName === "td" || tagName === "th") {
-    const parts: string[] = [];
-    const colspan = extractAttribute(rawAttributes, "colspan");
-    if (colspan && /^[1-9][0-9]?$/.test(colspan)) parts.push(` colspan="${colspan}"`);
-    const rowspan = extractAttribute(rawAttributes, "rowspan");
-    if (rowspan && /^[1-9][0-9]?$/.test(rowspan)) parts.push(` rowspan="${rowspan}"`);
-    return parts.join("");
-  }
-  return "";
-}
+const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
+  allowedAttributes: {
+    a: ["href", "rel", "style"],
+    td: ["colspan", "rowspan"],
+    th: ["colspan", "rowspan"],
+  },
+  allowedSchemes: ["http", "https", "mailto"],
+  allowedSchemesAppliedToAttributes: ["href"],
+  allowedTags: ALLOWED_TAGS,
+  allowProtocolRelative: false,
+  disallowedTagsMode: "discard",
+  nonTextTags: NON_TEXT_TAGS,
+  transformTags: {
+    a: (_tagName, attribs) => {
+      const href = attribs.href?.trim() ?? "";
+      if (!href || !isSafeLinkHref(href)) {
+        return { attribs: {}, tagName: "a" };
+      }
+      return {
+        attribs: {
+          href,
+          rel: "noopener noreferrer",
+          style: "color:#1b4d3e;font-weight:700;text-decoration:underline;",
+        },
+        tagName: "a",
+      };
+    },
+    td: (tagName, attribs) => {
+      const next: sanitizeHtml.Attributes = {};
+      const colspan = filterSpanAttribute(attribs.colspan);
+      if (colspan) next.colspan = colspan;
+      const rowspan = filterSpanAttribute(attribs.rowspan);
+      if (rowspan) next.rowspan = rowspan;
+      return { attribs: next, tagName };
+    },
+    th: (tagName, attribs) => {
+      const next: sanitizeHtml.Attributes = {};
+      const colspan = filterSpanAttribute(attribs.colspan);
+      if (colspan) next.colspan = colspan;
+      const rowspan = filterSpanAttribute(attribs.rowspan);
+      if (rowspan) next.rowspan = rowspan;
+      return { attribs: next, tagName };
+    },
+  },
+};
 
 /**
- * Strictly sanitize inbound email HTML using a deterministic tag/attribute allowlist.
+ * Strictly sanitize inbound email HTML using `sanitize-html` (real HTML parser + allowlist).
  * Removes scripts, styles, forms, iframes, SVGs, event handlers, unsafe URLs, and cid: images.
  */
 export function sanitizeInboundHtml(rawHtml: string): string {
-  let working = rawHtml.slice(0, MAX_INBOUND_BODY_LENGTH * 2);
-  // Remove HTML comments first.
-  working = working.replace(/<!--[\s\S]*?-->/g, "");
-  // Remove dangerous elements together with their inner content.
-  for (const tag of STRIP_WITH_CONTENT_TAGS) {
-    const paired = new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?<\\/${tag}\\s*>`, "gi");
-    const selfClosing = new RegExp(`<${tag}\\b[^>]*\\/?>`, "gi");
-    working = working.replace(paired, "").replace(selfClosing, "");
-  }
-
-  // Filter every remaining tag against ALLOWED_TAGS.
-  const sanitized = working.replace(
-    /<(\/?)([a-z][a-z0-9-]*)([^>]*)>/gi,
-    (_full, closingSlash: string, rawTagName: string, rawAttributes: string) => {
-      const tagName = rawTagName.toLowerCase();
-      if (!ALLOWED_TAGS.has(tagName)) return "";
-      if (closingSlash === "/") {
-        return VOID_TAGS.has(tagName) ? "" : `</${tagName}>`;
-      }
-      if (VOID_TAGS.has(tagName)) {
-        return `<${tagName} />`;
-      }
-      const attrs = sanitizeTagAttributes(tagName, rawAttributes);
-      return `<${tagName}${attrs}>`;
-    },
-  );
-
-  return sanitized.trim().slice(0, MAX_INBOUND_BODY_LENGTH);
+  const bounded = rawHtml.slice(0, MAX_INBOUND_BODY_LENGTH * 2);
+  return sanitizeHtml(bounded, SANITIZE_OPTIONS).trim().slice(0, MAX_INBOUND_BODY_LENGTH);
 }
 
 /**
@@ -161,12 +160,13 @@ export function plainTextToSafeEmailHtml(rawText: string): string {
 }
 
 function htmlToPlainText(sanitizedHtml: string): string {
-  return decodeBasicEntities(
-    sanitizedHtml
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<\/(?:p|div|li|h[1-4]|blockquote|tr)>/gi, "\n\n")
-      .replace(/<[^>]+>/g, ""),
-  )
+  const stripped = sanitizeHtml(sanitizedHtml, {
+    allowedAttributes: {},
+    allowedTags: [],
+    disallowedTagsMode: "discard",
+    nonTextTags: NON_TEXT_TAGS,
+  });
+  return decodeBasicEntities(stripped)
     .replace(/\n{3,}/g, "\n\n")
     .trim()
     .slice(0, MAX_INBOUND_BODY_LENGTH);

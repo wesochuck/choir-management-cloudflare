@@ -56,6 +56,12 @@ const steps = [
   },
   {
     job: "static",
+    label: "Check no regex HTML parsing",
+    command: "node",
+    args: ["scripts/check-no-regex-html-parsing.mjs"],
+  },
+  {
+    job: "static",
     label: "Lint",
     command: "npm",
     args: ["run", "lint"],

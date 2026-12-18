@@ -26,14 +26,20 @@ function buildRawMimeEmail(input: {
     readonly filename: string;
     readonly mimeType: string;
   };
+  readonly authResults?: readonly string[];
   readonly body: string;
   readonly from: string;
   readonly messageId: string;
   readonly subject: string;
   readonly to: string;
 }): Uint8Array {
+  const fromDomain = input.from.split("@")[1] ?? "";
+  const authResultHeaders = (
+    input.authResults ?? [`mx.cloudflare.net; dmarc=pass header.from=${fromDomain}`]
+  ).map((value) => `Authentication-Results: ${value}`);
   if (!input.attachment) {
     const raw = [
+      ...authResultHeaders,
       `From: ${input.from}`,
       `To: ${input.to}`,
       `Subject: ${input.subject}`,
@@ -49,6 +55,7 @@ function buildRawMimeEmail(input: {
   const boundary = "----=_Part_Test_Boundary_12345";
   const base64Attachment = btoa(input.attachment.content);
   const raw = [
+    ...authResultHeaders,
     `From: ${input.from}`,
     `To: ${input.to}`,
     `Subject: ${input.subject}`,
@@ -84,7 +91,7 @@ function createFakeForwardableMessage(input: {
     headers.set(
       "authentication-results",
       input.authResults ??
-        `cloudflare.com; dmarc=pass header.from=${input.from.split("@")[1] ?? ""}`,
+        `mx.cloudflare.net; dmarc=pass header.from=${input.from.split("@")[1] ?? ""}`,
     );
   }
   const rawStream = new ReadableStream<Uint8Array>({
@@ -233,11 +240,16 @@ describe("inbound email group aliases integration", () => {
       })
       .parse(await aliasCreateRes.json()).alias;
 
-    // 1. Adversarial: Spoofed DMARC failure is rejected at SMTP level.
+    // 1. Adversarial: Spoofed DMARC failure is rejected at SMTP level even if a later
+    // Authentication-Results header claims dmarc=pass.
     const spoofed = createFakeForwardableMessage({
-      authResults: "cloudflare.com; dmarc=fail header.from=example.test",
+      authResults: "mx.cloudflare.net; dmarc=fail header.from=example.test",
       from: managerEmail,
       rawBytes: buildRawMimeEmail({
+        authResults: [
+          "mx.cloudflare.net; dmarc=fail header.from=example.test",
+          "attacker.example; dmarc=pass header.from=example.test",
+        ],
         body: "Spoofed message",
         from: managerEmail,
         messageId: "<spoof-1@example.test>",
@@ -248,6 +260,26 @@ describe("inbound email group aliases integration", () => {
     });
     await handleInboundEmail(spoofed.message, env);
     expect(spoofed.rejectedReason()).toContain("DMARC");
+
+    // 1b. Adversarial: Untrusted primary authserv-id cannot be bypassed by a later
+    // Authentication-Results header claiming mx.cloudflare.net.
+    const untrustedFirstHeader = createFakeForwardableMessage({
+      from: managerEmail,
+      rawBytes: buildRawMimeEmail({
+        authResults: [
+          "attacker.example; dmarc=pass header.from=example.test",
+          "mx.cloudflare.net; dmarc=pass header.from=example.test",
+        ],
+        body: "Spoofed authserv-id",
+        from: managerEmail,
+        messageId: "<spoof-2@example.test>",
+        subject: "Spoofed",
+        to: createdAlias.emailAddress,
+      }),
+      to: createdAlias.emailAddress,
+    });
+    await handleInboundEmail(untrustedFirstHeader.message, env);
+    expect(untrustedFirstHeader.rejectedReason()).toContain("Untrusted");
 
     // 2. Adversarial: Admin of Beta Chorus emailing Alpha Chorus's alias is rejected.
     const crossOrg = createFakeForwardableMessage({

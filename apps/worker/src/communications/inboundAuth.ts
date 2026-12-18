@@ -1,5 +1,7 @@
 import { normalizeEmail } from "@choir/domain";
 
+export const DEFAULT_TRUSTED_AUTHSERV_IDS = ["mx.cloudflare.net"] as const;
+
 export interface InboundAuthCheckInput {
   readonly authenticationResultsHeader: string | null;
   readonly autoSubmittedHeader: string | null;
@@ -8,6 +10,7 @@ export interface InboundAuthCheckInput {
   readonly parsedFromAddresses: readonly string[];
   readonly platformFromAddress?: string | null | undefined;
   readonly precedenceHeader: string | null;
+  readonly trustedAuthServIds?: readonly string[] | undefined;
 }
 
 export type InboundAuthResult =
@@ -37,26 +40,121 @@ interface ParsedAuthMethod {
   readonly result: string;
 }
 
-function parseAuthenticationResults(header: string): readonly ParsedAuthMethod[] {
-  const clauses = header.split(";").slice(1);
-  const methods: ParsedAuthMethod[] = [];
-  for (const rawClause of clauses) {
-    const clause = rawClause.trim();
-    if (!clause) continue;
-    const match = /^([a-z0-9-]+)\s*=\s*([a-z0-9_-]+)/i.exec(clause);
-    if (!match?.[1] || !match[2]) continue;
-    const method = match[1].toLowerCase();
-    const result = match[2].toLowerCase();
-    const dMatch = /\bheader\.d\s*=\s*"?([a-z0-9.-]+)"?/i.exec(clause);
-    const fromMatch = /\bheader\.from\s*=\s*"?([a-z0-9.-]+)"?/i.exec(clause);
-    methods.push({
-      headerD: dMatch?.[1]?.toLowerCase() ?? null,
-      headerFrom: fromMatch?.[1]?.toLowerCase() ?? null,
-      method,
-      result,
-    });
+interface ParsedAuthResults {
+  readonly authServId: string;
+  readonly methods: readonly ParsedAuthMethod[];
+}
+
+interface CommentStripState {
+  commentDepth: number;
+  escaped: boolean;
+  inQuotes: boolean;
+  out: string;
+}
+
+function advanceCommentStripState(state: CommentStripState, ch: string): void {
+  if (state.escaped) {
+    if (state.commentDepth === 0) state.out += ch;
+    state.escaped = false;
+    return;
   }
-  return methods;
+  if (ch === "\\" && (state.inQuotes || state.commentDepth > 0)) {
+    if (state.commentDepth === 0) state.out += ch;
+    state.escaped = true;
+    return;
+  }
+  if (state.commentDepth > 0) {
+    if (ch === "(") state.commentDepth += 1;
+    else if (ch === ")") {
+      state.commentDepth -= 1;
+      if (state.commentDepth === 0) state.out += " ";
+    }
+    return;
+  }
+  if (ch === '"') {
+    state.inQuotes = !state.inQuotes;
+    state.out += ch;
+  } else if (!state.inQuotes && ch === "(") {
+    state.commentDepth = 1;
+  } else {
+    state.out += ch;
+  }
+}
+
+/**
+ * Strip RFC 5322 comments `( ... )` while respecting double-quoted strings and escapes.
+ * Returns null if a comment or quoted string is unclosed (fail closed).
+ */
+function stripRfc5322Comments(value: string): string | null {
+  const state: CommentStripState = { commentDepth: 0, escaped: false, inQuotes: false, out: "" };
+  for (const ch of value) {
+    advanceCommentStripState(state, ch);
+  }
+  if (state.commentDepth !== 0 || state.inQuotes || state.escaped) return null;
+  return state.out;
+}
+
+/** Split on `;` outside double-quoted strings so quoted values cannot inject clauses. */
+function splitSemicolonOutsideQuotes(value: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let inQuotes = false;
+  let escaped = false;
+
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i] ?? "";
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\" && inQuotes) {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+      continue;
+    }
+    if (!inQuotes && ch === ";") {
+      parts.push(value.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(value.slice(start));
+  return parts;
+}
+
+function parseAuthMethodClause(rawClause: string): ParsedAuthMethod | null {
+  const clause = rawClause.trim();
+  if (!clause) return null;
+  const match = /^([a-z0-9-]+)\s*=\s*([a-z0-9_-]+)/i.exec(clause);
+  if (!match?.[1] || !match[2]) return null;
+  const dMatch = /(?:^|\s)header\.d\s*=\s*"?([a-z0-9.-]+)"?(?=\s|$)/i.exec(clause);
+  const fromMatch = /(?:^|\s)header\.from\s*=\s*"?([a-z0-9.-]+)"?(?=\s|$)/i.exec(clause);
+  return {
+    headerD: dMatch?.[1]?.toLowerCase().replace(/\.+$/, "") ?? null,
+    headerFrom: fromMatch?.[1]?.toLowerCase().replace(/\.+$/, "") ?? null,
+    method: match[1].toLowerCase(),
+    result: match[2].toLowerCase(),
+  };
+}
+
+function parseAuthenticationResults(header: string): ParsedAuthResults | null {
+  const stripped = stripRfc5322Comments(header);
+  if (stripped === null) return null;
+
+  const segments = splitSemicolonOutsideQuotes(stripped);
+  const authServSegment = segments[0]?.trim() ?? "";
+  // RFC 8601: authserv-id [CFWS authres-version]
+  const authServToken = /^([^\s;]+)/.exec(authServSegment)?.[1]?.toLowerCase().replace(/\.+$/, "");
+  if (!authServToken) return null;
+
+  const methods: ParsedAuthMethod[] = [];
+  for (const rawClause of segments.slice(1)) {
+    const parsed = parseAuthMethodClause(rawClause);
+    if (parsed) methods.push(parsed);
+  }
+  return { authServId: authServToken, methods };
 }
 
 function checkLoopHeaders(input: InboundAuthCheckInput): string | null {
@@ -75,13 +173,27 @@ function evaluateAuthMethods(
   authHeader: string,
   senderDomain: string,
   envelopeFrom: string,
+  trustedAuthServIds: readonly string[],
 ): string | null {
-  const methods = parseAuthenticationResults(authHeader);
+  const parsed = parseAuthenticationResults(authHeader);
+  if (!parsed) {
+    return "Email authentication results could not be parsed.";
+  }
+
+  const allowedAuthServIds = new Set(
+    trustedAuthServIds.map((id) => id.trim().toLowerCase().replace(/\.+$/, "")).filter(Boolean),
+  );
+  if (!allowedAuthServIds.has(parsed.authServId)) {
+    return "Untrusted email authentication service.";
+  }
+
+  const { methods } = parsed;
   const dmarcEntries = methods.filter((entry) => entry.method === "dmarc");
   const dmarcPassed = dmarcEntries.some(
     (entry) =>
       entry.result === "pass" &&
-      (entry.headerFrom === null || domainsAlign(entry.headerFrom, senderDomain)),
+      entry.headerFrom !== null &&
+      domainsAlign(entry.headerFrom, senderDomain),
   );
   if (dmarcPassed) return null;
 
@@ -143,6 +255,11 @@ export function verifyInboundEmailAuthentication(input: InboundAuthCheckInput): 
     return { ok: false, reason: "Missing email authentication results." };
   }
 
-  const authError = evaluateAuthMethods(authHeader, senderDomain, envelopeFrom);
+  const authError = evaluateAuthMethods(
+    authHeader,
+    senderDomain,
+    envelopeFrom,
+    input.trustedAuthServIds ?? DEFAULT_TRUSTED_AUTHSERV_IDS,
+  );
   return authError ? { ok: false, reason: authError } : { ok: true, senderEmail };
 }

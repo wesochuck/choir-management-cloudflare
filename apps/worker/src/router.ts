@@ -87,33 +87,41 @@ router.use("*", async (context, next) => {
   await next();
 });
 
-function resolveCorsOrigin(
-  requestOrigin: string | undefined,
-  requestUrl: URL,
-  baseDomain: string,
-): string | null {
-  const candidate = requestOrigin ?? requestUrl.origin;
+function resolveCorsOrigin(requestOrigin: string | undefined, requestUrl: URL): string | null {
+  if (!requestOrigin) return null;
   try {
-    const originUrl = new URL(candidate);
-    if (baseDomain === "localhost") {
-      if (originUrl.hostname === "localhost" || originUrl.hostname.endsWith(".localhost")) {
-        return candidate;
-      }
-      return null;
-    }
-    if (originUrl.hostname === baseDomain || originUrl.hostname.endsWith(`.${baseDomain}`)) {
-      return candidate;
+    const originUrl = new URL(requestOrigin);
+    // Restrict credentialed CORS to the exact request origin so sibling tenant
+    // subdomains cannot make credentialed cross-origin API calls to one another.
+    if (originUrl.origin === requestUrl.origin) {
+      return originUrl.origin;
     }
   } catch {
-    // Fall back on invalid origin URLs
+    // Reject malformed Origin headers
   }
   return null;
 }
 
+function appendVaryHeader(headers: Headers, value: string): void {
+  const existing = headers.get("vary");
+  if (!existing) {
+    headers.set("vary", value);
+    return;
+  }
+  const tokens = existing
+    .split(",")
+    .map((part) => part.trim().toLowerCase())
+    .filter(Boolean);
+  if (!tokens.includes(value.toLowerCase())) {
+    headers.set("vary", `${existing}, ${value}`);
+  }
+}
+
 function setCorsHeaders(headers: Headers, allowOrigin: string | null): void {
+  appendVaryHeader(headers, "Origin");
   if (!allowOrigin) return;
   headers.set("access-control-allow-origin", allowOrigin);
-  headers.set("access-control-allow-methods", "GET, POST, PUT, DELETE, OPTIONS");
+  headers.set("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
   headers.set("access-control-allow-headers", "Content-Type, Authorization, X-Choir-Bootstrap");
   headers.set("access-control-allow-credentials", "true");
   headers.set("access-control-max-age", "86400");
@@ -122,11 +130,7 @@ function setCorsHeaders(headers: Headers, allowOrigin: string | null): void {
 router.use("*", async (context, next) => {
   if (context.req.method === "OPTIONS") {
     const requestUrl = new URL(context.req.url);
-    const allowOrigin = resolveCorsOrigin(
-      context.req.header("origin"),
-      requestUrl,
-      context.env.PRODUCT_BASE_DOMAIN,
-    );
+    const allowOrigin = resolveCorsOrigin(context.req.header("origin"), requestUrl);
     setCorsHeaders(context.res.headers, allowOrigin);
     return context.body(null, 204);
   }
@@ -163,11 +167,7 @@ router.use("*", async (context, next) => {
       ? "no-referrer"
       : "strict-origin-when-cross-origin",
   );
-  const allowOrigin = resolveCorsOrigin(
-    context.req.header("origin"),
-    requestUrl,
-    context.env.PRODUCT_BASE_DOMAIN,
-  );
+  const allowOrigin = resolveCorsOrigin(context.req.header("origin"), requestUrl);
   setCorsHeaders(context.res.headers, allowOrigin);
 });
 

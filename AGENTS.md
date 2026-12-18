@@ -50,6 +50,10 @@ documentation before changing hosted resources.
   `scheduler.ts` and request work through the shared wake helpers.
 - Preserve quality, size, security, isolation, accessibility, and migration gates. Follow the web
   design system and keep eyebrow kickers out (`npm run check:no-eyebrows`).
+- Use established parsers instead of custom regex or string-splitting parsers: `postal-mime` for
+  MIME/email headers, `sanitize-html` (or `HTMLRewriter` in Workers) for HTML sanitization and
+  stripping, `packages/domain/src/csvRows.ts` for CSV, `new URL()` for URLs, and `zod` for untrusted
+  payloads. `npm run check:no-regex-html` enforces the HTML rule in CI.
 
 ## Help for major projects
 

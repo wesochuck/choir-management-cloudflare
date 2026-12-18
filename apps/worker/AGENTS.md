@@ -57,6 +57,14 @@ These instructions inherit the repository root `AGENTS.md` and apply under `apps
 - Private R2 downloads require authorization. Public assets use immutable versioned URLs.
 - Validate every untrusted HTTP, queue, webhook, provider, import, and export boundary with Zod and
   explicit size limits.
+- Do not roll custom regex/string parsers for structured or untrusted formats:
+  - **MIME / raw email:** `postal-mime` (read ordered `parsed.headers`, e.g. only the first
+    `Authentication-Results` header; never rely on `message.headers.get("authentication-results")`).
+  - **HTML sanitization / stripping:** `sanitize-html` (or Cloudflare `HTMLRewriter`); never regex
+    tag or comment stripping.
+  - **CSV:** `packages/domain/src/csvRows.ts`.
+  - **URLs:** `new URL()`. If a new format needs parsing (XML, iCalendar, RFC headers), pick a
+    maintained library or document the exception in the helper and ADR.
 - Enforce cross-field and referential rules at the shared contract and Organization store layers,
   with UI validation as an affordance rather than an integrity boundary.
 - SQL tests must execute against real SQLite schema migrations (via Node `DatabaseSync` or

@@ -36,6 +36,16 @@ export default defineConfig(async () => ({
     }),
   ],
   test: {
+    // sanitize-html ships CommonJS with a postcss -> nanoid/non-secure chain that
+    // breaks vitest-pool-workers' unbundled CJS shim; pre-bundle it like Wrangler does.
+    deps: {
+      optimizer: {
+        ssr: {
+          enabled: true,
+          include: ["sanitize-html"],
+        },
+      },
+    },
     // RELEASE_QUALIFICATION=1 (set by `npm run check:release`) forbids focused
     // tests even outside CI. The key is omitted entirely otherwise so plain
     // integration runs keep the default local `.only` behavior.
