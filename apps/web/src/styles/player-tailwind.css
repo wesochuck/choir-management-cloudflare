@@ -1,0 +1,12 @@
+@layer theme, base, components, components-print, utilities;
+@import "tailwindcss" source(none);
+@source "../public/PlayerApp.tsx";
+@source "../public/PublicPlayerView.tsx";
+@source "../public/player/PublicPracticePlayer.tsx";
+@source "../public/player/components";
+@source "../auth/JoinRosterView.tsx";
+@source "../../../../packages/ui/src/Sheet.tsx";
+@source "../../../../packages/ui/src/NumberInput.tsx";
+@source "../../../../packages/ui/src/Dialog.tsx";
+@source "../../../../packages/ui/src/DropdownMenu.tsx";
+@import "./tailwind-theme.css";

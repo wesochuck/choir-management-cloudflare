@@ -1,7 +1,7 @@
 /* === Practice Player standalone stylesheet ===
  * Minimal critical stylesheet for public /player route.
  */
-@import "../main.css";
+@import "./player-tailwind.css";
 @import "./tokens.css";
 @import "./base.css";
 @import "./components/forms-layouts.css";
