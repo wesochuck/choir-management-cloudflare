@@ -9,6 +9,8 @@ import {
   computePreviewRevision,
   computeTransferCounts,
   mapProfileSummary,
+  EVENT_ROSTER_COLUMNS,
+  PROFILE_COLUMNS,
   type EventRosterRow,
   type PreviewProfileReconciliationInput,
   type ProfileReconciliationStoreStorage,
@@ -126,10 +128,16 @@ export function findEventRosterConflicts(
   conflicts: ProfileReconciliationConflictInventory["eventRosterConflicts"],
 ): void {
   const sourceEventRosters = storage.sql
-    .exec<EventRosterRow>("SELECT * FROM event_rosters WHERE profile_id = ?", sourceProfileId)
+    .exec<EventRosterRow>(
+      `SELECT ${EVENT_ROSTER_COLUMNS} FROM event_rosters WHERE profile_id = ?`,
+      sourceProfileId,
+    )
     .toArray();
   const targetEventRosters = storage.sql
-    .exec<EventRosterRow>("SELECT * FROM event_rosters WHERE profile_id = ?", targetProfileId)
+    .exec<EventRosterRow>(
+      `SELECT ${EVENT_ROSTER_COLUMNS} FROM event_rosters WHERE profile_id = ?`,
+      targetProfileId,
+    )
     .toArray();
 
   const targetEventMap = new Map(targetEventRosters.map((r) => [r.event_id, r]));
@@ -313,7 +321,10 @@ export function validateProfilesForPreview(
   }
 
   const sourceRows = storage.sql
-    .exec<RawProfileRow>("SELECT * FROM profiles WHERE id = ? LIMIT 1", input.sourceProfileId)
+    .exec<RawProfileRow>(
+      `SELECT ${PROFILE_COLUMNS} FROM profiles WHERE id = ? LIMIT 1`,
+      input.sourceProfileId,
+    )
     .toArray();
   const source = sourceRows[0];
   if (!source) {
@@ -324,7 +335,10 @@ export function validateProfilesForPreview(
   }
 
   const targetRows = storage.sql
-    .exec<RawProfileRow>("SELECT * FROM profiles WHERE id = ? LIMIT 1", input.targetProfileId)
+    .exec<RawProfileRow>(
+      `SELECT ${PROFILE_COLUMNS} FROM profiles WHERE id = ? LIMIT 1`,
+      input.targetProfileId,
+    )
     .toArray();
   const target = targetRows[0];
   if (!target) {

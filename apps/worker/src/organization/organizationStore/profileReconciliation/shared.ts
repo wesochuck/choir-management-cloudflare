@@ -56,6 +56,12 @@ export interface CommitProfileReconciliationInput {
   readonly targetProfileId: string;
 }
 
+export const PROFILE_COLUMNS =
+  "id, display_name, phone, voice_part, global_status, status_is_manual, notes, show_in_directory, do_not_email, is_section_leader, photo_file_id, last_bounce_at, bounce_reason, provider_email_suppressed, provider_email_suppressed_at, provider_email_suppressed_reason, hidden, merged_into_profile_id, created_at, updated_at";
+
+export const EVENT_ROSTER_COLUMNS =
+  "event_id, profile_id, rsvp, rsvp_note, attendance, folder_number, folder_returned, folder_returned_at, created_at, updated_at";
+
 export interface RawProfileRow {
   readonly [column: string]: SqlStorageValue;
   readonly bounce_reason?: string;

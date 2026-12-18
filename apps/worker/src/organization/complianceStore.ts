@@ -76,6 +76,9 @@ export const DEFAULT_COMPLIANCE_TASKS: readonly {
   },
 ];
 
+const COMPLIANCE_TASK_COLUMNS =
+  "id, kind, template_key, source, title, description, reference_url, applicable, archived, recurrence_months, next_due_date, last_completed_date, next_reminder_at, reminder_interval_days, responsible_membership_id, responsible_user_id";
+
 interface ComplianceTaskRow {
   readonly [column: string]: SqlStorageValue;
   readonly applicable: number;
@@ -805,7 +808,7 @@ export function findDueComplianceReminders(
   const archivedFilter = hasCatalog ? "AND task.archived = 0" : "";
   const rows = storage.sql
     .exec<ComplianceTaskRow>(
-      `SELECT * FROM organization_compliance_tasks task
+      `SELECT ${COMPLIANCE_TASK_COLUMNS} FROM organization_compliance_tasks task
        WHERE task.applicable = 1
          ${archivedFilter}
          ${sourceFilter}
@@ -869,7 +872,7 @@ export function recordComplianceInboxNoticesInStore(
 ): { readonly recorded: number } {
   const task = storage.sql
     .exec<ComplianceTaskRow>(
-      "SELECT * FROM organization_compliance_tasks WHERE id = ? LIMIT 1",
+      `SELECT ${COMPLIANCE_TASK_COLUMNS} FROM organization_compliance_tasks WHERE id = ? LIMIT 1`,
       input.taskId,
     )
     .toArray()

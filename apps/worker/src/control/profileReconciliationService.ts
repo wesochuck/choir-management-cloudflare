@@ -28,6 +28,9 @@ interface MemberRow {
   readonly userId: string;
 }
 
+const PROFILE_RECONCILIATION_COLUMNS =
+  "id, organization_id, membership_id, source_profile_id, target_profile_id, actor_user_id, idempotency_key, request_digest, preview_revision, field_choices_json, state, created_at, updated_at";
+
 interface D1ReconciliationRow {
   readonly actor_user_id: string;
   readonly created_at: number;
@@ -278,7 +281,7 @@ async function reserveReconciliationInD1(
     return success(undefined);
   } catch {
     const raced = await env.CONTROL_DB.prepare(
-      `SELECT * FROM organization_profile_reconciliations
+      `SELECT ${PROFILE_RECONCILIATION_COLUMNS} FROM organization_profile_reconciliations
        WHERE organization_id = ? AND idempotency_key = ? LIMIT 1`,
     )
       .bind(input.organizationId, input.idempotencyKey)
@@ -379,7 +382,7 @@ export async function executeProfileReconciliation(
 
   // 1. Check idempotency in D1
   const existing = await env.CONTROL_DB.prepare(
-    `SELECT * FROM organization_profile_reconciliations
+    `SELECT ${PROFILE_RECONCILIATION_COLUMNS} FROM organization_profile_reconciliations
      WHERE organization_id = ? AND idempotency_key = ? LIMIT 1`,
   )
     .bind(input.organizationId, input.idempotencyKey)
@@ -440,7 +443,7 @@ export async function getProfileReconciliationStatus(
 ): Promise<D1ReconciliationRow | null> {
   return database
     .prepare(
-      `SELECT * FROM organization_profile_reconciliations
+      `SELECT ${PROFILE_RECONCILIATION_COLUMNS} FROM organization_profile_reconciliations
        WHERE id = ? AND organization_id = ? LIMIT 1`,
     )
     .bind(input.id, input.organizationId)

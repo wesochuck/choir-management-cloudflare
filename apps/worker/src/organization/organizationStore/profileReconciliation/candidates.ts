@@ -1,7 +1,11 @@
 import type { SqlStorageValue } from "@cloudflare/workers-types";
 import type { ProfileReconciliationCandidate } from "@choir/contracts";
 
-import type { ProfileReconciliationStoreStorage, RawProfileRow } from "./shared";
+import {
+  PROFILE_COLUMNS,
+  type ProfileReconciliationStoreStorage,
+  type RawProfileRow,
+} from "./shared";
 
 export function computeCandidateMatchReasons(
   candidate: RawProfileRow,
@@ -47,14 +51,17 @@ export function findReconciliationCandidatesInStore(
   },
 ): readonly ProfileReconciliationCandidate[] {
   const sourceRows = storage.sql
-    .exec<RawProfileRow>("SELECT * FROM profiles WHERE id = ? LIMIT 1", input.sourceProfileId)
+    .exec<RawProfileRow>(
+      `SELECT ${PROFILE_COLUMNS} FROM profiles WHERE id = ? LIMIT 1`,
+      input.sourceProfileId,
+    )
     .toArray();
   const source = sourceRows[0];
   if (!source) return [];
 
   const candidates = storage.sql
     .exec<RawProfileRow>(
-      `SELECT * FROM profiles
+      `SELECT ${PROFILE_COLUMNS} FROM profiles
        WHERE id <> ? AND merged_into_profile_id IS NULL AND hidden = 0
        ORDER BY display_name COLLATE NOCASE ASC LIMIT 100`,
       source.id,

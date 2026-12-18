@@ -6,6 +6,8 @@ import {
   checkOrganizationId,
   parseFieldChoices,
   type CommitProfileReconciliationInput,
+  EVENT_ROSTER_COLUMNS,
+  PROFILE_COLUMNS,
   type EventRosterRow,
   type PrepareProfileReconciliationInput,
   type ProfileReconciliationStoreStorage,
@@ -92,13 +94,16 @@ export function combineEventRosters(
   now: string,
 ): void {
   const sourceEventRosters = storage.sql
-    .exec<EventRosterRow>("SELECT * FROM event_rosters WHERE profile_id = ?", sourceId)
+    .exec<EventRosterRow>(
+      `SELECT ${EVENT_ROSTER_COLUMNS} FROM event_rosters WHERE profile_id = ?`,
+      sourceId,
+    )
     .toArray();
 
   for (const sRoster of sourceEventRosters) {
     const tRoster = storage.sql
       .exec<EventRosterRow>(
-        "SELECT * FROM event_rosters WHERE event_id = ? AND profile_id = ? LIMIT 1",
+        `SELECT ${EVENT_ROSTER_COLUMNS} FROM event_rosters WHERE event_id = ? AND profile_id = ? LIMIT 1`,
         sRoster.event_id,
         targetId,
       )
@@ -299,7 +304,10 @@ export function propagateCommunicationSuppressions(
       readonly channel: string;
       readonly reason: string;
       readonly source_message_id: string;
-    }>("SELECT * FROM communication_suppressions WHERE profile_id = ? AND active = 1", sourceId)
+    }>(
+      "SELECT channel, reason, source_message_id, active FROM communication_suppressions WHERE profile_id = ? AND active = 1",
+      sourceId,
+    )
     .toArray();
 
   for (const sup of sourceSuppressions) {
@@ -365,12 +373,15 @@ export function validateCommitProfiles(
   readonly target?: RawProfileRow;
 } {
   const target = storage.sql
-    .exec<RawProfileRow>("SELECT * FROM profiles WHERE id = ? LIMIT 1", input.targetProfileId)
+    .exec<RawProfileRow>(
+      `SELECT ${PROFILE_COLUMNS} FROM profiles WHERE id = ? LIMIT 1`,
+      input.targetProfileId,
+    )
     .toArray()
     .at(0);
   const source = storage.sql
     .exec<RawProfileRow>(
-      "SELECT * FROM profiles WHERE id = ? LIMIT 1",
+      `SELECT ${PROFILE_COLUMNS} FROM profiles WHERE id = ? LIMIT 1`,
       input.expectedSourceProfileId,
     )
     .toArray()

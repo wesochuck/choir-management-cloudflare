@@ -31,6 +31,12 @@ export interface RosterInviteLinkRow {
   readonly revoked_by_user_id: string | null;
 }
 
+const ROSTER_INVITE_LINK_COLUMNS =
+  "id, organization_id, label, nonce, max_uses, committed_uses, active_reservations, expires_at, revoked_at, revoked_by_user_id, revocation_version, created_by_user_id, created_at";
+
+const ROSTER_INVITE_ENROLLMENT_COLUMNS =
+  "id, organization_id, link_id, user_id, profile_id, canonical_profile_id, profile_mode, membership_id, preexisting_membership, state, idempotency_key, request_digest, fencing_version, reservation_lease_expires_at, retry_count, last_error_code, created_at, updated_at";
+
 export interface RosterInviteEnrollmentRow {
   readonly [column: string]: unknown;
   readonly canonical_profile_id?: string | null | undefined;
@@ -151,7 +157,7 @@ export async function listRosterInviteLinks(
 ): Promise<readonly RosterInviteLinkSummary[]> {
   const rows = await database
     .prepare(
-      `SELECT * FROM organization_roster_invite_links
+      `SELECT ${ROSTER_INVITE_LINK_COLUMNS} FROM organization_roster_invite_links
        WHERE organization_id = ?
        ORDER BY created_at DESC LIMIT 100`,
     )
@@ -171,7 +177,7 @@ export async function generateRosterInviteShareUrl(
   },
 ): Promise<{ readonly expiresAt: string; readonly id: string; readonly shareUrl: string } | null> {
   const row = await env.CONTROL_DB.prepare(
-    `SELECT * FROM organization_roster_invite_links
+    `SELECT ${ROSTER_INVITE_LINK_COLUMNS} FROM organization_roster_invite_links
      WHERE id = ? AND organization_id = ? LIMIT 1`,
   )
     .bind(input.linkId, input.organizationId)
@@ -210,7 +216,7 @@ export async function findActiveRosterInvite(
   now = Date.now(),
 ): Promise<ActiveRosterInviteSummary | null> {
   const row = await env.CONTROL_DB.prepare(
-    `SELECT * FROM organization_roster_invite_links
+    `SELECT ${ROSTER_INVITE_LINK_COLUMNS} FROM organization_roster_invite_links
      WHERE organization_id = ?
        AND revoked_at IS NULL
        AND expires_at > ?
@@ -307,7 +313,7 @@ export async function validateRosterInviteToken(
   }
 
   const link = await env.CONTROL_DB.prepare(
-    `SELECT * FROM organization_roster_invite_links
+    `SELECT ${ROSTER_INVITE_LINK_COLUMNS} FROM organization_roster_invite_links
      WHERE id = ? AND organization_id = ? LIMIT 1`,
   )
     .bind(verified.resourceId, expectedOrganizationId)
@@ -464,7 +470,7 @@ export async function redeemRosterInvite(
 
   // Check existing enrollment for this (organization, user) or (organization, idempotencyKey)
   let enrollment = await env.CONTROL_DB.prepare(
-    `SELECT * FROM organization_roster_invite_enrollments
+    `SELECT ${ROSTER_INVITE_ENROLLMENT_COLUMNS} FROM organization_roster_invite_enrollments
      WHERE organization_id = ? AND (user_id = ? OR idempotency_key = ?)
      LIMIT 1`,
   )
@@ -617,14 +623,14 @@ export async function redeemRosterInvite(
       }
 
       enrollment = await env.CONTROL_DB.prepare(
-        `SELECT * FROM organization_roster_invite_enrollments WHERE id = ? LIMIT 1`,
+        `SELECT ${ROSTER_INVITE_ENROLLMENT_COLUMNS} FROM organization_roster_invite_enrollments WHERE id = ? LIMIT 1`,
       )
         .bind(enrollmentId)
         .first<RosterInviteEnrollmentRow>();
     } catch {
       // Competing reservation won the race; re-fetch existing
       enrollment = await env.CONTROL_DB.prepare(
-        `SELECT * FROM organization_roster_invite_enrollments
+        `SELECT ${ROSTER_INVITE_ENROLLMENT_COLUMNS} FROM organization_roster_invite_enrollments
          WHERE organization_id = ? AND user_id = ? LIMIT 1`,
       )
         .bind(input.organizationId, input.actorUserId)
@@ -831,7 +837,7 @@ export async function getRosterInviteEnrollmentStatus(
 ): Promise<RosterInviteEnrollmentRow | null> {
   const row = await database
     .prepare(
-      `SELECT * FROM organization_roster_invite_enrollments
+      `SELECT ${ROSTER_INVITE_ENROLLMENT_COLUMNS} FROM organization_roster_invite_enrollments
        WHERE id = ? AND organization_id = ? AND user_id = ? LIMIT 1`,
     )
     .bind(input.enrollmentId, input.organizationId, input.actorUserId)

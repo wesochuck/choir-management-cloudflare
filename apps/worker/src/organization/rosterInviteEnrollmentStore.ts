@@ -27,6 +27,9 @@ export interface CommitRosterInviteEnrollmentInput {
   readonly verifiedEmail?: string;
 }
 
+const PREPARED_ENROLLMENT_COLUMNS =
+  "enrollment_id, user_id, profile_id, profile_mode, display_name, phone, voice_part, verified_email, show_in_directory, status, created_at, updated_at";
+
 export interface PreparedEnrollmentRow {
   readonly [column: string]: SqlStorageValue;
   readonly created_at: string;
@@ -267,7 +270,7 @@ export function getRosterInviteOptionsInStore(
     // Check if there is already a committed enrollment for this user in this store
     const committedRow = storage.sql
       .exec<PreparedEnrollmentRow>(
-        `SELECT * FROM prepared_roster_invite_enrollments
+        `SELECT ${PREPARED_ENROLLMENT_COLUMNS} FROM prepared_roster_invite_enrollments
          WHERE user_id = ? AND status = 'committed'
          LIMIT 1`,
         input.userId,
@@ -336,7 +339,7 @@ export function prepareRosterInviteEnrollmentInStore(
   return storage.transactionSync(() => {
     const existing = storage.sql
       .exec<PreparedEnrollmentRow>(
-        `SELECT * FROM prepared_roster_invite_enrollments WHERE enrollment_id = ? LIMIT 1`,
+        `SELECT ${PREPARED_ENROLLMENT_COLUMNS} FROM prepared_roster_invite_enrollments WHERE enrollment_id = ? LIMIT 1`,
         input.enrollmentId,
       )
       .toArray()
@@ -421,7 +424,7 @@ export function commitRosterInviteEnrollmentInStore(
   return storage.transactionSync(() => {
     const prepared = storage.sql
       .exec<PreparedEnrollmentRow>(
-        `SELECT * FROM prepared_roster_invite_enrollments WHERE enrollment_id = ? LIMIT 1`,
+        `SELECT ${PREPARED_ENROLLMENT_COLUMNS} FROM prepared_roster_invite_enrollments WHERE enrollment_id = ? LIMIT 1`,
         input.enrollmentId,
       )
       .toArray()
@@ -575,7 +578,7 @@ export function getRosterInviteEnrollmentResultInStore(
 
   const row = storage.sql
     .exec<PreparedEnrollmentRow>(
-      `SELECT * FROM prepared_roster_invite_enrollments WHERE enrollment_id = ? LIMIT 1`,
+      `SELECT ${PREPARED_ENROLLMENT_COLUMNS} FROM prepared_roster_invite_enrollments WHERE enrollment_id = ? LIMIT 1`,
       input.enrollmentId,
     )
     .toArray()
