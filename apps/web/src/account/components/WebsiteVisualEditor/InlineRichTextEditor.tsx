@@ -169,6 +169,29 @@ function AlignmentButtons({
   );
 }
 
+function CompactRemoveButton({
+  compact,
+  compactLabel,
+  onClick,
+}: {
+  readonly compact: boolean;
+  readonly compactLabel: string;
+  readonly onClick: () => void;
+}) {
+  if (!compact) return null;
+  return (
+    <button
+      aria-label={`Remove ${compactLabel}`}
+      className="website-float-btn website-float-btn--danger"
+      onClick={onClick}
+      title={`Remove ${compactLabel}`}
+      type="button"
+    >
+      <Trash2 aria-hidden="true" size={15} />
+    </button>
+  );
+}
+
 function richTextContainerClass(focused: boolean, isEmpty: boolean, collapsed: boolean): string {
   return [
     "website-inline-richtext",
@@ -185,6 +208,7 @@ export function InlineRichTextEditor({
   placeholder,
   disabled = false,
   compact = false,
+  compactLabel = "subtitle",
   textAlign,
   onChangeTextAlign,
   hostedDocuments,
@@ -196,6 +220,7 @@ export function InlineRichTextEditor({
   readonly placeholder: string;
   readonly disabled?: boolean;
   readonly compact?: boolean;
+  readonly compactLabel?: string;
   readonly textAlign?: TextAlign | undefined;
   readonly onChangeTextAlign?: ((align: TextAlign) => void) | undefined;
   readonly hostedDocuments?: readonly PublicWebsiteDocument[] | undefined;
@@ -206,7 +231,9 @@ export function InlineRichTextEditor({
   const mountRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const lastMarkdownRef = useRef(value);
+  const disabledRef = useRef(disabled);
   const [focused, setFocused] = useState(false);
+  const [limitReached, setLimitReached] = useState(false);
   const [format, setFormat] = useState({
     bold: false,
     italic: false,
@@ -232,7 +259,7 @@ export function InlineRichTextEditor({
     lastMarkdownRef.current = readLatestValue();
     const view = new EditorView(mount, {
       state: createState(lastMarkdownRef.current),
-      editable: () => !disabled,
+      editable: () => !disabledRef.current,
       attributes: {
         class: "public-copy website-inline-richtext__editor",
         role: "textbox",
@@ -270,8 +297,10 @@ export function InlineRichTextEditor({
           const markdown = websiteDocumentMarkdown(nextState.doc);
           if (markdown.length <= 100_000) {
             lastMarkdownRef.current = markdown;
+            setLimitReached(false);
             emitChange(markdown);
           } else {
+            setLimitReached(true);
             this.updateState(this.state);
             return;
           }
@@ -286,7 +315,15 @@ export function InlineRichTextEditor({
       viewRef.current = null;
       view.destroy();
     };
-  }, [ariaLabel, disabled, placeholder]);
+  }, [ariaLabel, placeholder]);
+
+  useLayoutEffect(() => {
+    disabledRef.current = disabled;
+    const view = viewRef.current;
+    if (view) {
+      view.setProps({ editable: () => !disabled });
+    }
+  }, [disabled]);
 
   useLayoutEffect(() => {
     const view = viewRef.current;
@@ -524,17 +561,11 @@ export function InlineRichTextEditor({
           >
             <Eraser aria-hidden="true" size={15} />
           </button>
-          {compact ? (
-            <button
-              aria-label="Remove subtitle"
-              className="website-float-btn website-float-btn--danger"
-              onClick={removeCompactContent}
-              title="Remove subtitle"
-              type="button"
-            >
-              <Trash2 aria-hidden="true" size={15} />
-            </button>
-          ) : null}
+          <CompactRemoveButton
+            compact={compact}
+            compactLabel={compactLabel}
+            onClick={removeCompactContent}
+          />
           <span aria-hidden="true" className="website-float-sep" />
           <button
             className="website-float-btn website-float-btn--done"
@@ -565,11 +596,17 @@ export function InlineRichTextEditor({
             type="button"
           >
             <Plus aria-hidden="true" size={14} />
-            <span>Add subtitle</span>
+            <span>Add {compactLabel}</span>
           </button>
         </div>
       ) : null}
       <div className="website-inline-richtext__mount" hidden={collapsedEmpty} ref={mountRef} />
+      {limitReached ? (
+        <p className="field-help" role="alert">
+          Maximum text length reached (100,000 characters). Shorten this section before adding more
+          text.
+        </p>
+      ) : null}
       {linkDialog ? (
         <MarkdownLinkEditor
           hostedDocuments={hostedDocuments}

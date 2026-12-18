@@ -265,21 +265,6 @@ export function NavigationTabContent({ busy, draft, onChange }: TabContentProps)
 
   return (
     <div className="form-stack">
-      <div className="field">
-        <label htmlFor="website-contact-email">Public contact email</label>
-        <input
-          disabled={busy}
-          id="website-contact-email"
-          maxLength={254}
-          onChange={(event) => {
-            onChange("contactEmail", event.target.value);
-          }}
-          type="email"
-          value={draft.contactEmail}
-        />
-        <p className="field-help">Displayed in the public website footer when provided.</p>
-      </div>
-
       <PublicWebsitePageLabelsEditor
         draft={draft}
         busy={busy}

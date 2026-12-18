@@ -136,7 +136,7 @@
     padding: var(--spacing-sm) var(--spacing-md);
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
-    background: color-mix(in srgb, var(--surface-muted) 65%, transparent);
+    background: color-mix(in srgb, var(--color-surface-muted) 65%, transparent);
   }
 
   .reports-kpi--filter {

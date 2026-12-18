@@ -190,17 +190,17 @@ describe("Upcoming performances placeholder in MessageComposer", () => {
     );
     expect(screen.getByRole("button", { name: "Review & send" })).toBeEnabled();
 
-    // Adding Contacts excludes unpublished performance and triggers blocking conflict banner
+    // Switching to Contacts & Lists excludes unpublished performance and triggers blocking conflict banner
     await user.click(screen.getByRole("button", { name: "Edit recipients" }));
-    await user.click(screen.getByRole("checkbox", { name: "Contacts" }));
+    await user.click(screen.getByRole("radio", { name: /Contacts & Lists/i }));
 
     expect(preview).toHaveTextContent("No upcoming performances scheduled.");
     const banner = screen.getByRole("alert", { name: "Message personalization conflict" });
     expect(banner).toHaveTextContent("There are no upcoming published performances scheduled");
     expect(screen.getByRole("button", { name: "Review & send" })).toBeDisabled();
 
-    // Unchecking Contacts restores Members-only visibility and unblocks sending
-    await user.click(screen.getByRole("checkbox", { name: "Contacts" }));
+    // Switching back to Members restores Members-only visibility and unblocks sending
+    await user.click(screen.getByRole("radio", { name: /^Members/i }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Review & send" })).toBeEnabled();
   });

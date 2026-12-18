@@ -400,8 +400,11 @@ async function handleRoute(
 }
 
 async function editRecipients(page: Page): Promise<void> {
-  if (!(await page.getByRole("button", { name: "Done editing", exact: true }).isVisible())) {
-    await page.getByRole("button", { name: "Edit recipients", exact: true }).click();
+  const doneEditing = page.getByRole("button", { name: "Done editing", exact: true });
+  const editButton = page.getByRole("button", { name: "Edit recipients", exact: true });
+  await expect(doneEditing.or(editButton)).toBeVisible();
+  if (!(await doneEditing.isVisible())) {
+    await editButton.click();
   }
 }
 
@@ -416,10 +419,8 @@ test("opens an attendee email with the event and Yes response selected", async (
   const rsvpPicker = recipients.getByLabel("Member RSVP response");
   await expect(eventPicker).toHaveValue(eventId);
   await expect(recipients.getByLabel("Delivery channel")).toHaveValue("Email");
-  await expect(recipients.getByRole("checkbox", { name: "Members", exact: true })).toBeChecked();
-  await expect(
-    recipients.getByRole("checkbox", { name: "Contacts", exact: true }),
-  ).not.toBeChecked();
+  await expect(recipients.getByRole("radio", { name: /^Members/i })).toBeChecked();
+  await expect(recipients.getByRole("radio", { name: /Contacts & Lists/i })).not.toBeChecked();
   await expect(rsvpPicker).toBeVisible();
   await expect(rsvpPicker).toHaveValue("Yes");
   const eventBox = await eventPicker.boundingBox();
@@ -450,6 +451,10 @@ test("opens an attendee email with the event and Yes response selected", async (
     });
   await eventPicker.selectOption({ label: "No event selected" });
   await expect(rsvpPicker).toBeHidden();
+  const showPastEvents = recipients.getByRole("checkbox", { name: /Show past events/i });
+  if (await showPastEvents.isVisible()) {
+    await showPastEvents.check();
+  }
   await eventPicker.selectOption(eventId);
   await expect(rsvpPicker).toHaveValue("Yes");
   await expect
@@ -471,29 +476,27 @@ test("preserves all selected audiences and automatically computes reach preview"
 
   await editRecipients(page);
   const recipientPanel = page.locator(".communication-recipient-panel");
-  const ticketBuyers = recipientPanel.getByRole("checkbox", { name: "Ticket Buyers" });
-  const donors = recipientPanel.getByRole("checkbox", { name: "Donors" });
+  const membersRadio = recipientPanel.getByRole("radio", { name: /^Members/i });
+  const contactsRadio = recipientPanel.getByRole("radio", { name: /Contacts & Lists/i });
 
-  await expect(recipientPanel.getByRole("checkbox", { name: "Members" })).toBeChecked();
+  await expect(membersRadio).toBeChecked();
   const reachResponse = page.waitForResponse(
     (res) =>
       res.url().includes("/api/organization/communications/reach-preview") &&
-      res.request().postData()?.includes("Donors") === true,
+      res.request().postData()?.includes('"Contacts"') === true,
   );
-  await ticketBuyers.click();
-  await donors.click();
+  await contactsRadio.check();
   await reachResponse;
 
   // Automatic reach calculation
   await expect(recipientPanel.getByRole("status")).toContainText("2 people can receive this email");
-  await expect(recipientPanel.getByRole("checkbox", { name: "Members" })).toBeChecked();
-  await expect(ticketBuyers).toBeChecked();
-  await expect(donors).toBeChecked();
+  await expect(contactsRadio).toBeChecked();
+  await expect(membersRadio).not.toBeChecked();
 
   await expect
     .poll(() => previewBodies[previewBodies.length - 1])
     .toMatchObject({
-      audience: { targetAudiences: ["Members", "Ticket Buyers", "Donors"] },
+      audience: { targetAudiences: ["Contacts"] },
     });
 });
 
@@ -510,12 +513,8 @@ test("reviews and queues an event-specific ticket-holder service notice", async 
   await subject.fill("Performance update");
   await body.fill("Your performance has been canceled.");
 
-  await recipientPanel.getByRole("checkbox", { name: "Ticket Buyers" }).check();
-  await recipientPanel.getByRole("checkbox", { name: "Members" }).uncheck();
-  await recipientPanel
-    .getByRole("radio", { name: "Important notice for current ticket holders" })
-    .check();
-  await expect(recipientPanel.getByLabel("Event (required)")).toBeVisible();
+  await recipientPanel.getByRole("radio", { name: /Ticket-holder notice/i }).check();
+  await expect(recipientPanel.getByLabel("Performance (required)")).toBeVisible();
   await expect(
     recipientPanel.getByText("Select the affected performance to contact its ticket holders."),
   ).toBeVisible();
@@ -526,7 +525,13 @@ test("reviews and queues an event-specific ticket-holder service notice", async 
       response.url().includes("/api/organization/communications/reach-preview") &&
       response.request().postData()?.includes('"ticketBuyerMode":"ticket_service"') === true,
   );
-  await recipientPanel.getByLabel("Event (required)").selectOption(eventId);
+  const showPastPerformances = recipientPanel.getByRole("checkbox", {
+    name: /Show past performances/i,
+  });
+  if (await showPastPerformances.isVisible()) {
+    await showPastPerformances.check();
+  }
+  await recipientPanel.getByLabel("Performance (required)").selectOption(eventId);
   await expect(recipientPanel.getByLabel("Member RSVP response")).toBeHidden();
   await serviceReach;
   await expect
@@ -837,6 +842,10 @@ test.describe("Organization timezone previews", () => {
 
     await page.goto("/admin/communications?tab=compose");
     await editRecipients(page);
+    const showPastEvents = page.getByRole("checkbox", { name: /Show past events/i });
+    if (await showPastEvents.isVisible()) {
+      await showPastEvents.check();
+    }
     await page.getByLabel("Event (optional)").selectOption(eventId);
 
     const message = page.getByRole("textbox", { name: "Message body" });
@@ -901,9 +910,7 @@ test("uses the same recipient name placeholder for ticket buyers and mixed audie
     personalize.getByRole("button", { name: /\{singerName\}|\{buyerName\}/ }),
   ).toHaveCount(0);
 
-  await recipientPanel.getByRole("checkbox", { name: "Ticket Buyers" }).check();
-  await expect(recipientButton).toBeVisible();
-  await recipientPanel.getByRole("checkbox", { name: "Members" }).uncheck();
+  await recipientPanel.getByRole("radio", { name: /Contacts & Lists/i }).check();
   await expect(recipientButton).toBeVisible();
 
   const message = page.getByRole("textbox", { name: "Message body" });
@@ -1251,6 +1258,10 @@ test("shows conflict warning when audience becomes incompatible with placeholder
 
   await page.goto("/admin/communications?tab=compose");
   await editRecipients(page);
+  const showPastEvents = page.getByRole("checkbox", { name: /Show past events/i });
+  if (await showPastEvents.isVisible()) {
+    await showPastEvents.check();
+  }
   await page.getByLabel("Event (optional)").selectOption(eventId);
 
   const message = page.getByRole("textbox", { name: "Message body" });
@@ -1259,10 +1270,10 @@ test("shows conflict warning when audience becomes incompatible with placeholder
   // No conflict yet because audience is Members only
   await expect(page.locator(".communication-conflict-banner")).toHaveCount(0);
 
-  // Add Ticket Buyers to audience
+  // Switch to Contacts & Lists
   await editRecipients(page);
   const recipientPanel = page.locator(".communication-recipient-panel");
-  await recipientPanel.getByRole("checkbox", { name: "Ticket Buyers" }).click();
+  await recipientPanel.getByRole("radio", { name: /Contacts & Lists/i }).check();
 
   // Conflict banner appears
   const conflictBanner = page.locator(".communication-conflict-banner");
@@ -1730,6 +1741,7 @@ test("wide composer keeps recipient summary, writing, and preview together", asy
   const previewBodies: unknown[] = [];
   await page.route("**/api/**", (route) => handleRoute(route, previewBodies));
   await page.goto("/admin/communications?tab=compose");
+  await page.getByRole("button", { name: "Done editing", exact: true }).click();
   await expect(page.getByRole("button", { name: "Edit recipients", exact: true })).toBeVisible();
   await expect(page.getByLabel("Delivery channel", { exact: true })).toHaveCount(0);
   const message = page.getByRole("textbox", { name: "Message body" });
@@ -1875,10 +1887,8 @@ for (const entryPoint of ["table", "members"] as const) {
     await expect(page).toHaveURL(`/admin/communications?tab=compose&contactListId=${listId}`);
     await editRecipients(page);
     const recipients = page.locator(".communication-recipient-panel");
-    await expect(recipients.getByRole("checkbox", { name: "Contacts", exact: true })).toBeChecked();
-    await expect(
-      recipients.getByRole("checkbox", { name: "Members", exact: true }),
-    ).not.toBeChecked();
+    await expect(recipients.getByRole("radio", { name: /Contacts & Lists/i })).toBeChecked();
+    await expect(recipients.getByRole("radio", { name: /^Members/i })).not.toBeChecked();
     await expect(
       recipients.getByRole("checkbox", { name: "Concert friends", exact: true }),
     ).toBeChecked();
@@ -2009,12 +2019,12 @@ test("inserts upcoming performances placeholder, filters by audience, and previe
     "/tickets/season-gala",
   );
 
-  // Adding Contacts hides the unpublished Private School Outreach performance
+  // Switching to Contacts & Lists hides the unpublished Private School Outreach performance
   await editRecipients(page);
   await page
     .locator(".communication-recipient-panel")
-    .getByRole("checkbox", { name: "Contacts", exact: true })
-    .click();
+    .getByRole("radio", { name: /Contacts & Lists/i })
+    .check();
   await expect(preview).not.toContainText("Private School Outreach");
   await expect(preview).toContainText("Season Gala Concert");
   await page.getByRole("button", { name: "Done editing", exact: true }).click();
@@ -2614,6 +2624,7 @@ test("clicking Send test docks the test email input above the sticky action bar 
   const previewBodies: unknown[] = [];
   await page.route("**/api/**", (route) => handleRoute(route, previewBodies));
   await page.goto("/admin/communications?tab=compose");
+  await page.getByRole("button", { name: "Done editing", exact: true }).click();
   await expect(page.getByRole("button", { name: "Edit recipients", exact: true })).toBeVisible();
 
   await page.getByLabel("Subject", { exact: true }).fill("Concert logistics");

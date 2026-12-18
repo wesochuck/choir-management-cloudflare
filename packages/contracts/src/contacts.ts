@@ -201,12 +201,25 @@ const contactListDescriptionFieldSchema = z.string().max(2_000).nullable().optio
 const contactListRequestDescriptionFieldSchema = z.string().trim().max(2_000).nullable().optional();
 const contactListNameFieldSchema = z.string().trim().min(1).max(200);
 
+export const contactListSystemKeyKindSchema = z.enum([
+  "marketing_opt_in",
+  "all_ticket_purchasers",
+  "all_donors",
+  "event_ticket_purchasers",
+  "donation_publication_donors",
+]);
+
+export type ContactListSystemKeyKind = z.infer<typeof contactListSystemKeyKindSchema>;
+
 export const contactListSchema = z.object({
   createdAt: z.iso.datetime(),
   description: contactListDescriptionFieldSchema,
+  eventId: z.uuid().nullable().optional(),
   eventStartsAt: z.iso.datetime().nullable().optional(),
   id: z.uuid(),
   name: contactListNameFieldSchema,
+  publicationClosedAt: z.iso.datetime().nullable().optional(),
+  systemKeyKind: contactListSystemKeyKindSchema.nullable().optional(),
   systemManaged: z.boolean().default(false),
   updatedAt: z.iso.datetime(),
 });

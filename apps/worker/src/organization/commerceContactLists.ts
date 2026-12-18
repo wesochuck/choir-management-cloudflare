@@ -15,16 +15,22 @@ import type { ContactStoreStorage } from "./contactStore/contracts";
  */
 
 export const ALL_TICKET_PURCHASERS_SYSTEM_KEY = "all_ticket_purchasers";
+export const ALL_DONORS_SYSTEM_KEY = "all_donors";
 export const MARKETING_OPT_IN_SYSTEM_KEY = "marketing_opt_in";
 export const EVENT_TICKET_PURCHASERS_SYSTEM_KEY_PREFIX = "event_ticket_purchasers:";
+export const DONATION_PUBLICATION_DONORS_SYSTEM_KEY_PREFIX = "donation_publication_donors:";
 
 const ALL_TICKET_PURCHASERS_NAME = "All Ticket Purchasers";
 const ALL_TICKET_PURCHASERS_DESCRIPTION =
   "Automatically populated with contacts who have purchased tickets.";
+const ALL_DONORS_NAME = "All Donors";
+const ALL_DONORS_DESCRIPTION =
+  "Automatically populated with contacts who have made a paid donation.";
 const MARKETING_OPT_IN_NAME = "Marketing Opt-In";
 const MARKETING_OPT_IN_DESCRIPTION =
   "Automatically populated with ticket buyers and donors who opted into marketing emails.";
 const CONCERT_LIST_SUFFIX = " — Ticket Purchasers";
+const PUBLICATION_DONOR_LIST_SUFFIX = " — Donors";
 const MAX_LIST_NAME_LENGTH = 200;
 const MAX_LIST_DESCRIPTION_LENGTH = 2_000;
 
@@ -34,6 +40,25 @@ export type ContactListSql = ContactStoreStorage["sql"];
 
 export function eventTicketPurchasersSystemKey(eventId: string): string {
   return `${EVENT_TICKET_PURCHASERS_SYSTEM_KEY_PREFIX}${eventId}`;
+}
+
+export function donationPublicationDonorsSystemKey(publicationId: string): string {
+  return `${DONATION_PUBLICATION_DONORS_SYSTEM_KEY_PREFIX}${publicationId}`;
+}
+
+export function formatPublicationDonorListName(publicationName: string): string {
+  const trimmed = publicationName.trim();
+  const base = trimmed.length > 0 ? trimmed : "Publication";
+  const maxBaseLength = MAX_LIST_NAME_LENGTH - PUBLICATION_DONOR_LIST_SUFFIX.length;
+  const bounded =
+    base.length > maxBaseLength ? `${base.slice(0, maxBaseLength - 1).trimEnd()}…` : base;
+  return `${bounded}${PUBLICATION_DONOR_LIST_SUFFIX}`;
+}
+
+export function formatPublicationDonorListDescription(publicationName: string): string {
+  const trimmed = publicationName.trim();
+  const label = trimmed.length > 0 ? trimmed : "this publication";
+  return `Automatically populated with donors for ${label}.`.slice(0, MAX_LIST_DESCRIPTION_LENGTH);
 }
 
 export function formatConcertTicketListName(eventTitle: string): string {
@@ -232,24 +257,66 @@ export function syncPaidTicketPurchaseContactListsSql(
   }
 }
 
+function resolveDonationPublication(
+  sql: ContactListSql,
+  donationId: string | undefined,
+): { readonly id: string; readonly name: string } | null {
+  if (!donationId) return null;
+  const row = sql
+    .exec<{
+      readonly [column: string]: SqlStorageValue;
+      readonly id: string;
+      readonly name: string;
+    }>(
+      `SELECT p.id, p.name
+       FROM donation_publication_facts f
+       JOIN donation_publications p ON p.id = f.publication_id
+       WHERE f.donation_id = ?
+       LIMIT 1`,
+      donationId,
+    )
+    .toArray()
+    .at(0);
+  return row ? { id: row.id, name: row.name } : null;
+}
+
 export function syncPaidDonationContactListsSql(
   sql: ContactListSql,
   input: {
     readonly contactId: string | null;
+    readonly donationId?: string | undefined;
     readonly marketingConsent: boolean;
     readonly occurredAt: string;
   },
 ): void {
-  if (!input.contactId || !input.marketingConsent) return;
+  if (!input.contactId) return;
   if (!contactExistsSql(sql, input.contactId)) return;
-  if (isContactEmailUnsubscribedSql(sql, input.contactId)) return;
+  const publication = resolveDonationPublication(sql, input.donationId);
+  if (publication) {
+    addContactToSystemList(sql, {
+      contactId: input.contactId,
+      defaultDescription: formatPublicationDonorListDescription(publication.name),
+      defaultName: formatPublicationDonorListName(publication.name),
+      now: input.occurredAt,
+      systemKey: donationPublicationDonorsSystemKey(publication.id),
+    });
+  }
   addContactToSystemList(sql, {
     contactId: input.contactId,
-    defaultDescription: MARKETING_OPT_IN_DESCRIPTION,
-    defaultName: MARKETING_OPT_IN_NAME,
+    defaultDescription: ALL_DONORS_DESCRIPTION,
+    defaultName: ALL_DONORS_NAME,
     now: input.occurredAt,
-    systemKey: MARKETING_OPT_IN_SYSTEM_KEY,
+    systemKey: ALL_DONORS_SYSTEM_KEY,
   });
+  if (input.marketingConsent && !isContactEmailUnsubscribedSql(sql, input.contactId)) {
+    addContactToSystemList(sql, {
+      contactId: input.contactId,
+      defaultDescription: MARKETING_OPT_IN_DESCRIPTION,
+      defaultName: MARKETING_OPT_IN_NAME,
+      now: input.occurredAt,
+      systemKey: MARKETING_OPT_IN_SYSTEM_KEY,
+    });
+  }
 }
 
 interface TicketPurchaseListRow {
@@ -312,11 +379,12 @@ export function syncPaidDonationContactLists(
     )
     .toArray()
     .at(0);
-  if (row?.status !== "paid" || row.contactId === null || row.marketingConsent !== 1) return;
+  if (row?.status !== "paid" || row.contactId === null) return;
   storage.transactionSync(() => {
     syncPaidDonationContactListsSql(storage.sql, {
       contactId: row.contactId,
-      marketingConsent: true,
+      donationId: row.id,
+      marketingConsent: row.marketingConsent === 1,
       occurredAt,
     });
   });
@@ -513,7 +581,64 @@ export function backfillCommerceContactListsInMigration(
     }
     syncPaidDonationContactListsSql(sql, {
       contactId,
+      donationId: donation.id,
       marketingConsent: true,
+      occurredAt: donation.createdAt || now,
+    });
+  }
+}
+
+interface MigrationAllDonationRow {
+  readonly [column: string]: SqlStorageValue;
+  readonly buyerEmail: string;
+  readonly buyerName: string;
+  readonly contactId: string | null;
+  readonly createdAt: string;
+  readonly id: string;
+  readonly marketingConsent: number;
+}
+
+/**
+ * One-time migration backfill (v173): enrolls all historical paid donations
+ * (including non-marketing donors) into the global All Donors list and their
+ * linked Donation Publication donor list while keeping Marketing Opt-In
+ * strictly limited to opted-in, non-unsubscribed Contacts.
+ */
+export function backfillDonorContactListsInMigration(
+  sql: ContactListSql,
+  now = new Date().toISOString(),
+): void {
+  const paidDonations = sql
+    .exec<MigrationAllDonationRow>(
+      `SELECT id, buyer_name AS buyerName, buyer_email AS buyerEmail,
+         contact_id AS contactId, marketing_consent AS marketingConsent,
+         created_at AS createdAt
+       FROM donations
+       WHERE status = 'paid'
+       ORDER BY created_at ASC, id ASC`,
+    )
+    .toArray();
+  for (const donation of paidDonations) {
+    const contactId = resolveOrCreateContactInMigration(sql, {
+      buyerEmail: donation.buyerEmail,
+      buyerName: donation.buyerName,
+      existingContactId: donation.contactId,
+      marketingOptIn: donation.marketingConsent === 1,
+      now: donation.createdAt || now,
+      source: "donation",
+    });
+    if (contactId === null) continue;
+    if (donation.contactId === null) {
+      sql.exec(
+        "UPDATE donations SET contact_id = ? WHERE id = ? AND contact_id IS NULL",
+        contactId,
+        donation.id,
+      );
+    }
+    syncPaidDonationContactListsSql(sql, {
+      contactId,
+      donationId: donation.id,
+      marketingConsent: donation.marketingConsent === 1,
       occurredAt: donation.createdAt || now,
     });
   }

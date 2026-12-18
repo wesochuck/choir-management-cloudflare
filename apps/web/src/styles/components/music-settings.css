@@ -312,7 +312,7 @@
   }
 
   .music-catalog-active-filter strong {
-    color: var(--color-text-emphasis);
+    color: var(--color-text);
   }
 
   .music-genre-filter {

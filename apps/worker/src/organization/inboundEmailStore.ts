@@ -57,6 +57,8 @@ export const inboundRelayStoredMetadataSchema = z.object({
 export type InboundRelayStoredMetadata = z.infer<typeof inboundRelayStoredMetadataSchema>;
 
 interface AliasRow extends Record<string, SqlStorageValue> {
+  readonly contactListId: string | null;
+  readonly contactListName: string | null;
   readonly createdAt: string;
   readonly createdBy: string;
   readonly enabled: number;
@@ -68,7 +70,7 @@ interface AliasRow extends Record<string, SqlStorageValue> {
   readonly eventType: "Performance" | "Rehearsal" | "Other" | null;
   readonly globalStatusesJson: string;
   readonly id: string;
-  readonly kind: "event_rsvp" | "roster_group";
+  readonly kind: "event_rsvp" | "roster_group" | "contact_list";
   readonly label: string;
   readonly lastUsedAt: string | null;
   readonly routingTag: string;
@@ -95,16 +97,19 @@ interface EventRow extends Record<string, SqlStorageValue> {
 
 const ALIAS_SELECT = `
   SELECT a.id, a.label, a.routing_tag AS routingTag, a.kind,
-         a.event_id AS eventId, a.rsvp_filter AS rsvpFilter,
+         a.event_id AS eventId, a.contact_list_id AS contactListId,
+         a.rsvp_filter AS rsvpFilter,
          a.global_statuses_json AS globalStatusesJson,
          a.voice_parts_json AS voicePartsJson,
          a.enabled, a.created_by AS createdBy,
          a.created_at AS createdAt, a.updated_at AS updatedAt,
          a.last_used_at AS lastUsedAt,
          e.title AS eventTitle, e.type AS eventType, e.starts_at AS eventStartsAt,
-         e.is_archived AS eventArchived, e.is_canceled AS eventCanceled
+         e.is_archived AS eventArchived, e.is_canceled AS eventCanceled,
+         cl.name AS contactListName
   FROM inbound_email_aliases a
   LEFT JOIN events e ON e.id = a.event_id
+  LEFT JOIN contact_lists cl ON cl.id = a.contact_list_id
 `;
 
 function parseStringArray(json: string, fallback: readonly string[]): string[] {
@@ -129,8 +134,13 @@ function mapAliasRow(row: AliasRow, baseAddress: string | null): InboundEmailAli
       row.eventTitle === null ||
       row.eventArchived === 1 ||
       row.eventCanceled === 1);
+  const contactListUnavailable =
+    row.kind === "contact_list" && (row.contactListId === null || row.contactListName === null);
 
   return inboundEmailAliasSchema.parse({
+    contactListId: row.contactListId,
+    contactListName: row.contactListName,
+    contactListUnavailable,
     createdAt: row.createdAt,
     createdBy: row.createdBy,
     emailAddress: formatInboundEmailAddress(baseAddress, row.routingTag),
@@ -264,12 +274,108 @@ export function listInboundEmailAliasesFromStore(
   };
 }
 
+function validateAliasTargetOnCreate(
+  storage: InboundEmailStorage,
+  req: InboundEmailAliasCreateRequest,
+): { readonly code: string; readonly ok: false; readonly status: 404 | 409 } | null {
+  if (req.kind === "event_rsvp" && req.eventId) {
+    const event = storage.sql
+      .exec<{ readonly isArchived: number; readonly isCanceled: number }>(
+        "SELECT is_archived AS isArchived, is_canceled AS isCanceled FROM events WHERE id = ? LIMIT 1",
+        req.eventId,
+      )
+      .toArray()
+      .at(0);
+    if (!event) {
+      return { code: "event_not_found", ok: false, status: 404 };
+    }
+    if (event.isArchived === 1 || event.isCanceled === 1) {
+      return { code: "event_unavailable", ok: false, status: 409 };
+    }
+  }
+  if (req.kind === "contact_list" && req.contactListId) {
+    const list = storage.sql
+      .exec<{ readonly id: string }>(
+        "SELECT id FROM contact_lists WHERE id = ? LIMIT 1",
+        req.contactListId,
+      )
+      .toArray()
+      .at(0);
+    if (!list) {
+      return { code: "contact_list_not_found", ok: false, status: 404 };
+    }
+  }
+  return null;
+}
+
+function validateContactListOnUpdate(
+  storage: InboundEmailStorage,
+  existing: AliasRow,
+  req: InboundEmailAliasUpdateRequest,
+):
+  | { readonly nextContactListId: string | null; readonly ok: true }
+  | { readonly code: string; readonly ok: false; readonly status: 400 | 404 } {
+  if (
+    existing.kind !== "contact_list" &&
+    req.contactListId !== undefined &&
+    req.contactListId !== null
+  ) {
+    return { code: "validation_failed", ok: false, status: 400 };
+  }
+  if (existing.kind !== "contact_list" || req.contactListId === undefined) {
+    return { nextContactListId: existing.contactListId, ok: true };
+  }
+  if (req.contactListId === null) {
+    return { code: "validation_failed", ok: false, status: 400 };
+  }
+  const list = storage.sql
+    .exec<{ readonly id: string }>(
+      "SELECT id FROM contact_lists WHERE id = ? LIMIT 1",
+      req.contactListId,
+    )
+    .toArray()
+    .at(0);
+  if (!list) {
+    return { code: "contact_list_not_found", ok: false, status: 404 };
+  }
+  return { nextContactListId: req.contactListId, ok: true };
+}
+
+function checkAliasAvailability(alias: InboundEmailAlias): EvaluateInboundIntakeResult | null {
+  if (!alias.enabled) {
+    return {
+      alias,
+      decision: "reject",
+      reason: `The email-in address "${alias.label}" is currently paused.`,
+      status: "rejected_alias_disabled",
+    };
+  }
+  if (alias.kind === "event_rsvp" && alias.eventUnavailable) {
+    return {
+      alias,
+      decision: "reject",
+      reason: `The linked event for "${alias.label}" is archived, canceled, or no longer available.`,
+      status: "rejected_event_unavailable",
+    };
+  }
+  if (alias.kind === "contact_list" && alias.contactListUnavailable) {
+    return {
+      alias,
+      decision: "reject",
+      reason: `The linked contact list for "${alias.label}" no longer exists.`,
+      status: "rejected_event_unavailable",
+    };
+  }
+  return null;
+}
+
 export function createInboundEmailAliasInStore(
   storage: InboundEmailStorage,
   input: {
     readonly actorUserId: string;
     readonly baseAddress: string | null;
     readonly organizationId: string;
+    readonly organizationSlug?: string | null | undefined;
     readonly request: InboundEmailAliasCreateRequest;
     readonly requestId: string;
     readonly routingTag?: string | undefined;
@@ -289,7 +395,7 @@ export function createInboundEmailAliasInStore(
   const aliasId = crypto.randomUUID();
   const routingTag = input.routingTag
     ? inboundEmailRoutingTagSchema.parse(input.routingTag)
-    : buildInboundRoutingTag(req.label);
+    : buildInboundRoutingTag(req.label, undefined, input.organizationSlug);
 
   return storage.transactionSync(() => {
     const countRow = storage.sql
@@ -300,32 +406,20 @@ export function createInboundEmailAliasInStore(
       return { code: "inbound_alias_limit_reached", ok: false, status: 409 } as const;
     }
 
-    if (req.kind === "event_rsvp" && req.eventId) {
-      const event = storage.sql
-        .exec<{ readonly isArchived: number; readonly isCanceled: number }>(
-          "SELECT is_archived AS isArchived, is_canceled AS isCanceled FROM events WHERE id = ? LIMIT 1",
-          req.eventId,
-        )
-        .toArray()
-        .at(0);
-      if (!event) {
-        return { code: "event_not_found", ok: false, status: 404 } as const;
-      }
-      if (event.isArchived === 1 || event.isCanceled === 1) {
-        return { code: "event_unavailable", ok: false, status: 409 } as const;
-      }
-    }
+    const targetError = validateAliasTargetOnCreate(storage, req);
+    if (targetError) return targetError;
 
     storage.sql.exec(
       `INSERT INTO inbound_email_aliases
-        (id, label, routing_tag, kind, event_id, rsvp_filter, global_statuses_json,
-         voice_parts_json, enabled, created_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (id, label, routing_tag, kind, event_id, contact_list_id, rsvp_filter,
+         global_statuses_json, voice_parts_json, enabled, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       aliasId,
       req.label,
       routingTag,
       req.kind,
       req.kind === "event_rsvp" ? req.eventId : null,
+      req.kind === "contact_list" ? req.contactListId : null,
       req.kind === "event_rsvp" ? req.rsvpFilter : "All",
       JSON.stringify(req.globalStatuses),
       JSON.stringify(req.voiceParts),
@@ -339,6 +433,7 @@ export function createInboundEmailAliasInStore(
       action: "inbound_email_alias.created",
       actorUserId: input.actorUserId,
       changeSummary: {
+        contactListId: req.contactListId,
         enabled: req.enabled,
         eventId: req.eventId,
         kind: req.kind,
@@ -391,9 +486,12 @@ export function updateInboundEmailAliasInStore(
     if (!existing) {
       return { code: "inbound_alias_not_found", ok: false, status: 404 } as const;
     }
-    if (existing.kind === "roster_group" && req.rsvpFilter && req.rsvpFilter !== "All") {
+    if (existing.kind !== "event_rsvp" && req.rsvpFilter && req.rsvpFilter !== "All") {
       return { code: "validation_failed", ok: false, status: 400 } as const;
     }
+    const listCheck = validateContactListOnUpdate(storage, existing, req);
+    if (!listCheck.ok) return listCheck;
+    const { nextContactListId } = listCheck;
 
     const nextLabel = req.label ?? existing.label;
     const nextEnabled = req.enabled !== undefined ? (req.enabled ? 1 : 0) : existing.enabled;
@@ -408,11 +506,12 @@ export function updateInboundEmailAliasInStore(
 
     storage.sql.exec(
       `UPDATE inbound_email_aliases
-       SET label = ?, enabled = ?, rsvp_filter = ?, global_statuses_json = ?,
-           voice_parts_json = ?, updated_at = ?
+       SET label = ?, enabled = ?, contact_list_id = ?, rsvp_filter = ?,
+           global_statuses_json = ?, voice_parts_json = ?, updated_at = ?
        WHERE id = ?`,
       nextLabel,
       nextEnabled,
+      nextContactListId,
       nextRsvp,
       nextStatuses,
       nextVoiceParts,
@@ -450,6 +549,7 @@ export function rotateInboundEmailAliasInStore(
     readonly baseAddress: string | null;
     readonly nextRoutingTag?: string | undefined;
     readonly organizationId: string;
+    readonly organizationSlug?: string | null | undefined;
     readonly requestId: string;
   },
 ):
@@ -471,7 +571,7 @@ export function rotateInboundEmailAliasInStore(
 
     const nextTag = input.nextRoutingTag
       ? inboundEmailRoutingTagSchema.parse(input.nextRoutingTag)
-      : buildInboundRoutingTag(existing.label);
+      : buildInboundRoutingTag(existing.label, undefined, input.organizationSlug);
 
     storage.sql.exec(
       "UPDATE inbound_email_aliases SET routing_tag = ?, updated_at = ? WHERE id = ?",
@@ -611,22 +711,8 @@ export function evaluateInboundEmailIntakeInStore(
       status: "rejected_module_disabled",
     };
   }
-  if (!alias.enabled) {
-    return {
-      alias,
-      decision: "reject",
-      reason: `The email-in address "${alias.label}" is currently paused.`,
-      status: "rejected_alias_disabled",
-    };
-  }
-  if (alias.kind === "event_rsvp" && alias.eventUnavailable) {
-    return {
-      alias,
-      decision: "reject",
-      reason: `The linked event for "${alias.label}" is archived, canceled, or no longer available.`,
-      status: "rejected_event_unavailable",
-    };
-  }
+  const availabilityRejection = checkAliasAvailability(alias);
+  if (availabilityRejection) return availabilityRejection;
 
   const oneHourAgo = new Date(nowMs - 60 * 60 * 1_000).toISOString();
   const oneDayAgo = new Date(nowMs - 24 * 60 * 60 * 1_000).toISOString();

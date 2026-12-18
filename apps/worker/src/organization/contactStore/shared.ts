@@ -61,9 +61,11 @@ export interface ContactListRow {
   readonly [column: string]: SqlStorageValue;
   readonly createdAt: string;
   readonly description: string | null;
+  readonly eventId?: string | null;
   readonly eventStartsAt?: string | null;
   readonly id: string;
   readonly name: string;
+  readonly publicationClosedAt?: string | null;
   readonly systemKey?: string | null;
   readonly updatedAt: string;
 }
@@ -190,13 +192,44 @@ export function parsePreferenceRow(row: PreferenceRow): ContactCommunicationPref
   };
 }
 
+function parseSystemKeyMetadata(systemKey: string | null | undefined): {
+  readonly eventId: string | null;
+  readonly systemKeyKind: ContactList["systemKeyKind"];
+} {
+  if (!systemKey) return { eventId: null, systemKeyKind: null };
+  if (systemKey === "marketing_opt_in") {
+    return { eventId: null, systemKeyKind: "marketing_opt_in" };
+  }
+  if (systemKey === "all_ticket_purchasers") {
+    return { eventId: null, systemKeyKind: "all_ticket_purchasers" };
+  }
+  if (systemKey === "all_donors") {
+    return { eventId: null, systemKeyKind: "all_donors" };
+  }
+  if (systemKey.startsWith("event_ticket_purchasers:")) {
+    const candidate = systemKey.slice("event_ticket_purchasers:".length);
+    return {
+      eventId: uuidSchema.safeParse(candidate).success ? candidate : null,
+      systemKeyKind: "event_ticket_purchasers",
+    };
+  }
+  if (systemKey.startsWith("donation_publication_donors:")) {
+    return { eventId: null, systemKeyKind: "donation_publication_donors" };
+  }
+  return { eventId: null, systemKeyKind: null };
+}
+
 export function parseListRow(row: ContactListRow): ContactList {
+  const { eventId, systemKeyKind } = parseSystemKeyMetadata(row.systemKey);
   return contactListSchema.parse({
     createdAt: row.createdAt,
     description: row.description,
+    eventId: row.eventId ?? eventId,
     eventStartsAt: row.eventStartsAt ?? null,
     id: row.id,
     name: row.name,
+    publicationClosedAt: row.publicationClosedAt ?? null,
+    systemKeyKind,
     systemManaged: row.systemKey !== null && row.systemKey !== undefined && row.systemKey !== "",
     updatedAt: row.updatedAt,
   });

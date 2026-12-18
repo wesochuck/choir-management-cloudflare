@@ -45,24 +45,89 @@ function renderPanel(overrides: Partial<Parameters<typeof RecipientContextPanel>
 }
 
 describe("RecipientContextPanel Contacts audience", () => {
-  it("offers Contacts alongside Members, Ticket Buyers, and Donors", () => {
+  it("offers the three-option recipient radio selector by default", () => {
     const html = renderPanel();
-    for (const option of ["Members", "Contacts", "Ticket Buyers", "Donors"]) {
-      expect(html).toContain(option);
-    }
+    expect(html).toContain('type="radio"');
+    expect(html).toContain("Members");
+    expect(html).toContain("Contacts &amp; Lists");
+    expect(html).toContain("Ticket-holder notice");
   });
 
-  it("exposes list checkboxes when Contacts is selected", () => {
+  it("groups auto-managed and custom lists with Preview and Edit links", () => {
+    const autoList = contactListSchema.parse({
+      createdAt: "2026-08-01T00:00:00.000Z",
+      description: null,
+      id: "55555555-5555-4555-8555-555555555555",
+      name: "Marketing Opt-In",
+      systemKeyKind: "marketing_opt_in",
+      systemManaged: true,
+      updatedAt: "2026-08-02T00:00:00.000Z",
+    });
     const html = renderPanel({
       audience: {
         ...defaultAudience,
         contactListIds: [LIST_NEWSLETTER],
         targetAudiences: ["Contacts"],
       },
+      contactLists: [autoList, ...contactLists],
     });
     expect(html).toContain("Contact lists");
+    expect(html).toContain("Auto-managed lists");
+    expect(html).toContain("Custom lists");
+    expect(html).toContain("Marketing Opt-In");
     expect(html).toContain("Newsletter");
     expect(html).toContain("2026 Audience");
+    expect(html).toContain("Manage lists");
+    expect(html).toContain("Preview");
+    expect(html).toContain("Edit");
+  });
+
+  it("hides past concert and closed publication lists by default and warns on multiple concerts", () => {
+    const pastConcert = contactListSchema.parse({
+      createdAt: "2026-08-01T00:00:00.000Z",
+      description: null,
+      eventId: "11111111-1111-4111-8111-111111111111",
+      eventStartsAt: "2026-09-01T00:00:00.000Z",
+      id: "66666666-6666-4666-8666-666666666666",
+      name: "Fall Concert — Ticket Purchasers",
+      systemKeyKind: "event_ticket_purchasers",
+      systemManaged: true,
+      updatedAt: "2026-08-02T00:00:00.000Z",
+    });
+    const closedPublication = contactListSchema.parse({
+      createdAt: "2026-08-01T00:00:00.000Z",
+      description: null,
+      id: "77777777-7777-4777-8777-777777777777",
+      name: "2025 Season Program — Donors",
+      publicationClosedAt: "2026-10-01T00:00:00.000Z",
+      systemKeyKind: "donation_publication_donors",
+      systemManaged: true,
+      updatedAt: "2026-08-02T00:00:00.000Z",
+    });
+    const upcomingConcert = contactListSchema.parse({
+      createdAt: "2026-08-01T00:00:00.000Z",
+      description: null,
+      eventId: "22222222-2222-4222-8222-222222222222",
+      eventStartsAt: "2027-02-01T00:00:00.000Z",
+      id: "88888888-8888-4888-8888-888888888888",
+      name: "Winter Gala — Ticket Purchasers",
+      systemKeyKind: "event_ticket_purchasers",
+      systemManaged: true,
+      updatedAt: "2026-08-02T00:00:00.000Z",
+    });
+    const html = renderPanel({
+      audience: {
+        ...defaultAudience,
+        contactListIds: [pastConcert.id, upcomingConcert.id],
+        targetAudiences: ["Contacts"],
+      },
+      contactLists: [pastConcert, closedPublication, upcomingConcert],
+      nowMs: Date.parse("2026-12-04T15:00:00.000Z"),
+    });
+    expect(html).toContain("Show past &amp; closed lists (2)");
+    expect(html).not.toContain("2025 Season Program — Donors");
+    expect(html).toContain("Multiple concert lists are selected");
+    expect(html).toContain("{{UPCOMING_PERFORMANCES}}");
   });
 
   it("hides list selection until Contacts is selected", () => {
@@ -112,11 +177,9 @@ describe("RecipientContextPanel Contacts audience", () => {
         ticketBuyerMode: "ticket_service",
       },
     });
-    expect(html).toContain("Ticket buyer audience");
-    expect(html).toContain("Important notice for current ticket holders");
+    expect(html).toContain("Ticket-holder service notice:");
     expect(html).toContain("even if they did not opt in to marketing email");
-    expect(html).toContain("Event ");
-    expect(html).toContain("(required)");
+    expect(html).toContain("Performance (required)");
     expect(html).toContain('aria-invalid="true"');
     expect(html).toContain("Select the affected performance to contact its ticket holders.");
   });
@@ -171,7 +234,7 @@ describe("RecipientContextPanel Contacts audience", () => {
     );
   });
 
-  it("orders upcoming events soonest-first above most-recent-first past events", () => {
+  it("orders upcoming events soonest-first and hides past events behind a toggle unless selected", () => {
     const makeEvent = (id: string, title: string, startsAt: string): OrganizationEvent =>
       organizationEventSchema.parse({
         createdAt: "2026-08-01T00:00:00.000Z",
@@ -183,37 +246,47 @@ describe("RecipientContextPanel Contacts audience", () => {
       });
 
     const nowMs = Date.parse("2026-12-04T15:00:00.000Z");
-    const html = renderPanel({
-      events: [
-        makeEvent(
-          "11111111-1111-4111-8111-111111111111",
-          "Far Future Concert",
-          "2026-12-14T19:00:00.000Z",
-        ),
-        makeEvent(
-          "22222222-2222-4222-8222-222222222222",
-          "Next Up Concert",
-          "2026-12-05T19:00:00.000Z",
-        ),
-        makeEvent(
-          "33333333-3333-4333-8333-333333333333",
-          "Old Past Rehearsal",
-          "2026-09-21T19:00:00.000Z",
-        ),
-        makeEvent(
-          "44444444-4444-4444-8444-444444444444",
-          "Recent Past Rehearsal",
-          "2026-11-30T19:00:00.000Z",
-        ),
-      ],
+    const events = [
+      makeEvent(
+        "11111111-1111-4111-8111-111111111111",
+        "Far Future Concert",
+        "2026-12-14T19:00:00.000Z",
+      ),
+      makeEvent(
+        "22222222-2222-4222-8222-222222222222",
+        "Next Up Concert",
+        "2026-12-05T19:00:00.000Z",
+      ),
+      makeEvent(
+        "33333333-3333-4333-8333-333333333333",
+        "Old Past Rehearsal",
+        "2026-09-21T19:00:00.000Z",
+      ),
+      makeEvent(
+        "44444444-4444-4444-8444-444444444444",
+        "Recent Past Rehearsal",
+        "2026-11-30T19:00:00.000Z",
+      ),
+    ];
+    const html = renderPanel({ events, nowMs, timezone: "America/New_York" });
+
+    expect(html).toContain("Show past events (2)");
+    expect(html.indexOf("Next Up Concert")).toBeLessThan(html.indexOf("Far Future Concert"));
+    expect(html).not.toContain("Old Past Rehearsal");
+    expect(html).not.toContain("Recent Past Rehearsal");
+
+    const withSelectedPast = renderPanel({
+      audience: {
+        ...defaultAudience,
+        eventId: "33333333-3333-4333-8333-333333333333",
+      },
+      events,
       nowMs,
       timezone: "America/New_York",
     });
-
-    expect(html).toContain('<optgroup label="Upcoming events">');
-    expect(html).toContain('<optgroup label="Past events">');
-    expect(html.indexOf("Next Up Concert")).toBeLessThan(html.indexOf("Far Future Concert"));
-    expect(html.indexOf("Far Future Concert")).toBeLessThan(html.indexOf("Recent Past Rehearsal"));
-    expect(html.indexOf("Recent Past Rehearsal")).toBeLessThan(html.indexOf("Old Past Rehearsal"));
+    expect(withSelectedPast).toContain('<optgroup label="Upcoming events">');
+    expect(withSelectedPast).toContain('<optgroup label="Past events">');
+    expect(withSelectedPast).toContain("Old Past Rehearsal");
+    expect(withSelectedPast).not.toContain("Recent Past Rehearsal");
   });
 });

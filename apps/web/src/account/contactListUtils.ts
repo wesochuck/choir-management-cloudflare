@@ -15,19 +15,23 @@ export function validateContactListValues(values: ContactListFormValues): string
 }
 
 export function isPastConcertContactList(
-  list: Pick<ContactList, "eventStartsAt">,
+  list: Pick<ContactList, "eventStartsAt" | "publicationClosedAt">,
   nowMs = Date.now(),
 ): boolean {
-  if (!list.eventStartsAt) return false;
-  const startsAtMs = Date.parse(list.eventStartsAt);
-  return Number.isFinite(startsAtMs) && startsAtMs < nowMs;
+  if (list.eventStartsAt) {
+    const startsAtMs = Date.parse(list.eventStartsAt);
+    if (Number.isFinite(startsAtMs) && startsAtMs < nowMs) return true;
+  }
+  if (list.publicationClosedAt) {
+    const closedAtMs = Date.parse(list.publicationClosedAt);
+    if (Number.isFinite(closedAtMs) && closedAtMs <= nowMs) return true;
+  }
+  return false;
 }
 
-export function filterVisibleContactLists<T extends Pick<ContactList, "eventStartsAt">>(
-  lists: readonly T[],
-  showPastConcerts: boolean,
-  nowMs = Date.now(),
-): readonly T[] {
+export function filterVisibleContactLists<
+  T extends Pick<ContactList, "eventStartsAt" | "publicationClosedAt">,
+>(lists: readonly T[], showPastConcerts: boolean, nowMs = Date.now()): readonly T[] {
   if (showPastConcerts) return lists;
   return lists.filter((list) => !isPastConcertContactList(list, nowMs));
 }

@@ -581,18 +581,6 @@ function SimpleSectionOptions({
   readonly onChange: (next: WebsiteSection) => void;
 }) {
   switch (section.type) {
-    case "hero":
-      return (
-        <div className="field">
-          <span>Layout</span>
-          <HeroLayoutPicker
-            onChange={(layout) => {
-              onChange({ ...section, layout });
-            }}
-            value={section.layout}
-          />
-        </div>
-      );
     case "image":
       return (
         <label className="field">

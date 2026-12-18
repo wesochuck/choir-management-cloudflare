@@ -1,6 +1,6 @@
 import type { PublicWebsiteDocument } from "@choir/contracts";
 import { DataTable, Dialog, DialogClose, useConfirmation } from "@choir/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   AuthApiError,
@@ -60,8 +60,17 @@ export function PublicWebsiteDocumentsEditor() {
   const [file, setFile] = useState<File | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
   const { confirm, confirmationDialog } = useConfirmation();
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -111,7 +120,11 @@ export function PublicWebsiteDocumentsEditor() {
       await navigator.clipboard.writeText(fullUrl);
       setCopiedId(doc.id);
       setSuccess(`Copied public link for ${doc.title}.`);
-      window.setTimeout(() => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
         setCopiedId((current) => (current === doc.id ? null : current));
       }, 2000);
     } catch {
@@ -317,7 +330,7 @@ export function PublicWebsiteDocumentsEditor() {
             rows={documents}
           />
 
-          <div className="public-website-documents-actions" style={{ marginTop: "1rem" }}>
+          <div className="public-website-documents-actions mt-4">
             <button
               className="button button--primary"
               disabled={busy || documents.length >= 50}
@@ -335,6 +348,11 @@ export function PublicWebsiteDocumentsEditor() {
         closeDialog={closeDialog}
         dialogError={dialogError}
         dialogOpen={dialogOpen}
+        dirty={
+          editingDocument
+            ? title !== editingDocument.title || file !== null
+            : Boolean(title.trim() || file)
+        }
         editingDocument={editingDocument}
         onSave={() => void saveDocument()}
         setFile={setFile}
@@ -352,6 +370,7 @@ function PublicWebsiteDocumentDialog({
   closeDialog,
   dialogError,
   dialogOpen,
+  dirty,
   editingDocument,
   onSave,
   setFile,
@@ -362,21 +381,37 @@ function PublicWebsiteDocumentDialog({
   readonly closeDialog: () => void;
   readonly dialogError: string | null;
   readonly dialogOpen: boolean;
+  readonly dirty: boolean;
   readonly editingDocument: PublicWebsiteDocument | null;
   readonly onSave: () => void;
   readonly setFile: (file: File | null) => void;
   readonly setTitle: (title: string) => void;
   readonly title: string;
 }) {
+  const formId = "public-website-document-form";
   return (
     <Dialog
       description="Upload a PDF or Word (.docx) document to make it publicly viewable or downloadable on your website."
+      dirty={dirty}
+      footer={
+        <>
+          <DialogClose asChild>
+            <button className="button button--secondary" type="button">
+              Cancel
+            </button>
+          </DialogClose>
+          <button className="button button--primary" disabled={busy} form={formId} type="submit">
+            {busy ? "Saving…" : editingDocument ? "Save changes" : "Upload document"}
+          </button>
+        </>
+      }
       onClose={closeDialog}
       open={dialogOpen}
       title={editingDocument ? "Edit hosted document" : "Upload hosted document"}
     >
       <form
         className="form-stack"
+        id={formId}
         onSubmit={(event) => {
           event.preventDefault();
           onSave();
@@ -428,17 +463,6 @@ function PublicWebsiteDocumentDialog({
             download as attachments.
           </p>
         )}
-
-        <div className="dialog__actions">
-          <DialogClose asChild>
-            <button className="button button--secondary" type="button">
-              Cancel
-            </button>
-          </DialogClose>
-          <button className="button button--primary" disabled={busy} type="submit">
-            {busy ? "Saving…" : editingDocument ? "Save changes" : "Upload document"}
-          </button>
-        </div>
       </form>
     </Dialog>
   );

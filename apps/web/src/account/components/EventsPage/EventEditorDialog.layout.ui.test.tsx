@@ -142,7 +142,7 @@ describe("EventEditorDialog section layout", () => {
     expect(screen.getByLabelText("Contacts")).not.toBeChecked();
     await user.click(screen.getByLabelText("Contacts"));
     expect(
-      screen.getByText("No contact lists yet. The message will reach all eligible contacts."),
+      screen.getByText(/No contact lists yet\. The message will reach all eligible contacts\./),
     ).toBeInTheDocument();
     await waitFor(() => {
       expect(previewOrganizationCommunicationReach).toHaveBeenCalled();

@@ -312,6 +312,7 @@ export function CommunicationCenterView({
 
           {activeSection === "email-in" ? (
             <InboundEmailAliasesPanel
+              contactLists={contactLists}
               enabled
               events={events}
               formatVoiceParts={model.formatVoiceParts}

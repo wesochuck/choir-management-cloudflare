@@ -24,11 +24,15 @@ import {
 } from "./shared";
 
 const CONTACT_LIST_SELECT = `SELECT l.id, l.name, l.description, l.system_key AS systemKey,
-  e.starts_at AS eventStartsAt, l.created_at AS createdAt, l.updated_at AS updatedAt
+  e.id AS eventId, e.starts_at AS eventStartsAt, dp.closed_at AS publicationClosedAt,
+  l.created_at AS createdAt, l.updated_at AS updatedAt
   FROM contact_lists l
   LEFT JOIN events e
     ON l.system_key LIKE 'event_ticket_purchasers:%'
-   AND e.id = SUBSTR(l.system_key, 25)`;
+   AND e.id = SUBSTR(l.system_key, 25)
+  LEFT JOIN donation_publications dp
+    ON l.system_key LIKE 'donation_publication_donors:%'
+   AND dp.id = SUBSTR(l.system_key, 29)`;
 
 export function listContactListsFromStore(
   storage: ContactStoreStorage,

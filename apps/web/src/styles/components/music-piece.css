@@ -232,7 +232,7 @@
   .music-piece-performance-link button:hover,
   .music-piece-performance-link button:focus-visible {
     background: var(--color-danger);
-    color: var(--color-on-danger);
+    color: var(--color-danger-foreground);
   }
 
   .music-piece-performance-actions {
@@ -548,7 +548,7 @@
     overflow-y: auto;
     padding: var(--spacing-lg);
   }
-  .music-editor-content:focus {
+  .music-editor-content:focus:not(:focus-visible) {
     outline: none;
   }
   .dialog--music-editor .music-editor-mobile-nav {

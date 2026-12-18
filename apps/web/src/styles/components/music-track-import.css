@@ -470,7 +470,7 @@
   }
 
   .track-import-action-btn:hover {
-    color: var(--color-primary-hover);
+    color: var(--color-primary-strong);
   }
 
   .track-import-progress-card,

@@ -11,7 +11,10 @@ import {
 import { z } from "zod";
 
 import { backfillMissingBuiltinTasks } from "../complianceStore";
-import { backfillCommerceContactListsInMigration } from "../commerceContactLists";
+import {
+  backfillCommerceContactListsInMigration,
+  backfillDonorContactListsInMigration,
+} from "../commerceContactLists";
 import {
   refreshUnmodifiedDonationConfirmationTemplate,
   refreshUnmodifiedPaymentMessageTemplates,
@@ -2951,6 +2954,54 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
     apply(sql) {
       backfillCommerceContactListsInMigration(sql);
     },
+  },
+  {
+    version: 173,
+    statements: [],
+    apply(sql) {
+      backfillDonorContactListsInMigration(sql);
+    },
+  },
+  {
+    version: 174,
+    statements: [
+      // Expand Email-In Group Aliases to support single Contact List targets (ADR 0087 extension).
+      `CREATE TABLE inbound_email_aliases_next (
+        id TEXT PRIMARY KEY,
+        label TEXT NOT NULL,
+        routing_tag TEXT NOT NULL UNIQUE,
+        kind TEXT NOT NULL CHECK (kind IN ('event_rsvp', 'roster_group', 'contact_list')),
+        event_id TEXT REFERENCES events(id) ON DELETE SET NULL,
+        contact_list_id TEXT REFERENCES contact_lists(id) ON DELETE SET NULL,
+        rsvp_filter TEXT NOT NULL DEFAULT 'Yes' CHECK (rsvp_filter IN ('All', 'Yes', 'No', 'Pending')),
+        global_statuses_json TEXT NOT NULL DEFAULT '["Active"]',
+        voice_parts_json TEXT NOT NULL DEFAULT '[]',
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        last_used_at TEXT
+      ) STRICT`,
+      `INSERT INTO inbound_email_aliases_next (
+        id, label, routing_tag, kind, event_id, contact_list_id, rsvp_filter,
+        global_statuses_json, voice_parts_json, enabled, created_by,
+        created_at, updated_at, last_used_at
+      )
+      SELECT
+        id, label, routing_tag, kind, event_id, NULL, rsvp_filter,
+        global_statuses_json, voice_parts_json, enabled, created_by,
+        created_at, updated_at, last_used_at
+      FROM inbound_email_aliases`,
+      "DROP TABLE inbound_email_aliases",
+      "ALTER TABLE inbound_email_aliases_next RENAME TO inbound_email_aliases",
+      `CREATE INDEX idx_inbound_email_aliases_event
+       ON inbound_email_aliases(event_id)
+       WHERE event_id IS NOT NULL`,
+      // Supports fast lookup of contact-list aliases without scanning roster or event aliases.
+      `CREATE INDEX idx_inbound_email_aliases_contact_list
+       ON inbound_email_aliases(contact_list_id)
+       WHERE contact_list_id IS NOT NULL`,
+    ],
   },
 ] as const;
 

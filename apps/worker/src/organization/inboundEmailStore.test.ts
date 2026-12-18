@@ -50,6 +50,7 @@ describe("inboundEmailStore", () => {
       baseAddress: "groups@staging.musicsite.org",
       organizationId: DEFAULT_CONTACT_TEST_ORG_ID,
       request: {
+        contactListId: null,
         enabled: true,
         eventId,
         globalStatuses: ["Active"],
@@ -118,6 +119,7 @@ describe("inboundEmailStore", () => {
       baseAddress: "groups@invalid.example",
       organizationId: DEFAULT_CONTACT_TEST_ORG_ID,
       request: {
+        contactListId: null,
         enabled: true,
         eventId,
         globalStatuses: ["Active"],

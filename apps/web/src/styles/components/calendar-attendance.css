@@ -293,10 +293,6 @@
     text-underline-offset: 2px;
   }
 
-  :root[data-theme="dark"] .attendance-undo-bar__action {
-    color: var(--color-primary);
-  }
-
   .attendance-undo-bar--error .attendance-undo-bar__action {
     color: var(--color-danger);
   }

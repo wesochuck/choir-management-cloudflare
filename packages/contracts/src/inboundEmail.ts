@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { requestIdSchema } from "./primitives";
 
-export const inboundEmailAliasKindSchema = z.enum(["event_rsvp", "roster_group"]);
+export const inboundEmailAliasKindSchema = z.enum(["event_rsvp", "roster_group", "contact_list"]);
 export const inboundEmailAliasRsvpFilterSchema = z.enum(["All", "Yes", "No", "Pending"]);
 export const inboundEmailAliasGlobalStatusSchema = z.enum(["Active", "Idle", "Inactive"]);
 
@@ -24,6 +24,9 @@ export const inboundEmailRoutingTagSchema = z
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 
 export const inboundEmailAliasSchema = z.object({
+  contactListId: z.uuid().nullable().default(null),
+  contactListName: z.string().max(200).nullable().default(null),
+  contactListUnavailable: z.boolean().default(false),
   createdAt: z.iso.datetime(),
   createdBy: z.string().min(1).max(128),
   emailAddress: z.email().max(320).nullable(),
@@ -46,6 +49,7 @@ export const inboundEmailAliasSchema = z.object({
 
 export const inboundEmailAliasCreateRequestSchema = z
   .object({
+    contactListId: z.uuid().nullable().default(null),
     enabled: z.boolean().default(true),
     eventId: z.uuid().nullable().default(null),
     globalStatuses: z.array(inboundEmailAliasGlobalStatusSchema).min(1).max(3).default(["Active"]),
@@ -76,9 +80,38 @@ export const inboundEmailAliasCreateRequestSchema = z
         path: ["rsvpFilter"],
       });
     }
+    if (value.kind === "contact_list" && value.contactListId === null) {
+      context.addIssue({
+        code: "custom",
+        message: "Select a contact list for a contact list email-in address.",
+        path: ["contactListId"],
+      });
+    }
+    if (value.kind === "contact_list" && value.eventId !== null) {
+      context.addIssue({
+        code: "custom",
+        message: "A contact list email-in address cannot be linked to an event.",
+        path: ["eventId"],
+      });
+    }
+    if (value.kind === "contact_list" && value.rsvpFilter !== "All") {
+      context.addIssue({
+        code: "custom",
+        message: "Contact list email-in addresses cannot filter by RSVP status.",
+        path: ["rsvpFilter"],
+      });
+    }
+    if (value.kind !== "contact_list" && value.contactListId !== null) {
+      context.addIssue({
+        code: "custom",
+        message: "Only contact list email-in addresses can reference a contact list.",
+        path: ["contactListId"],
+      });
+    }
   });
 
 export const inboundEmailAliasUpdateRequestSchema = z.object({
+  contactListId: z.uuid().nullable().optional(),
   enabled: z.boolean().optional(),
   globalStatuses: z.array(inboundEmailAliasGlobalStatusSchema).min(1).max(3).optional(),
   label: z.string().trim().min(1).max(120).optional(),

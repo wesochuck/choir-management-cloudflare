@@ -767,7 +767,7 @@
   .ticket-template-card__subject {
     margin: var(--spacing-3xs) 0 0;
     font-size: var(--font-size-sm);
-    color: var(--color-text-subtle);
+    color: var(--color-text-muted);
   }
 
   .ticket-template-card__preview {
@@ -798,7 +798,7 @@
   .ticket-template-placeholders__hint {
     margin: 0 0 var(--spacing-xs);
     font-size: var(--font-size-xs);
-    color: var(--color-text-subtle);
+    color: var(--color-text-muted);
   }
 
   .ticket-template-placeholders__grid {

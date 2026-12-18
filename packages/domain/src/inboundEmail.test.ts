@@ -19,6 +19,18 @@ describe("inboundEmail domain helpers", () => {
     );
     expect(longTag.endsWith("-12345678")).toBe(true);
     expect(longTag.length).toBeLessThanOrEqual(49);
+
+    expect(buildInboundRoutingTag("All Active Members", "6b6nhzan", "Harmony Choir")).toBe(
+      "harmony-choir-all-active-members-6b6nhzan",
+    );
+    const longOrgTag = buildInboundRoutingTag(
+      "Very Long Annual Holiday Gala Concert With Guest Orchestra",
+      "12345678",
+      "super-long-community-choir-organization-slug",
+    );
+    expect(longOrgTag.startsWith("super-long-communi-")).toBe(true);
+    expect(longOrgTag.endsWith("-12345678")).toBe(true);
+    expect(longOrgTag.length).toBeLessThanOrEqual(49);
   });
 
   it("formats and parses subaddressed recipient tags strictly", () => {
@@ -90,6 +102,22 @@ describe("inboundEmail domain helpers", () => {
       targetAudiences: ["Members"],
       voiceParts: [],
     });
+
+    const listId = "33333333-3333-4333-8333-333333333333";
+    const listAudience = audienceFromInboundEmailAlias({
+      contactListId: listId,
+      eventId: null,
+      globalStatuses: ["Active"],
+      kind: "contact_list",
+      rsvpFilter: "All",
+      voiceParts: [],
+    });
+    expect(listAudience).toMatchObject({
+      contactListIds: [listId],
+      eventId: null,
+      rsvp: "All",
+      targetAudiences: ["Contacts"],
+    });
   });
 
   it("summarizes targets with On Break terminology for Idle status", () => {
@@ -113,5 +141,30 @@ describe("inboundEmail domain helpers", () => {
         voiceParts: [],
       }),
     ).toBe("Active, On Break roster");
+
+    expect(
+      summarizeInboundAliasTarget({
+        contactListId: "33333333-3333-4333-8333-333333333333",
+        contactListName: "Marketing Opt-In",
+        eventId: null,
+        globalStatuses: ["Active"],
+        kind: "contact_list",
+        rsvpFilter: "All",
+        voiceParts: [],
+      }),
+    ).toBe("Contact list: Marketing Opt-In");
+
+    expect(
+      summarizeInboundAliasTarget({
+        contactListId: null,
+        contactListName: null,
+        contactListUnavailable: true,
+        eventId: null,
+        globalStatuses: ["Active"],
+        kind: "contact_list",
+        rsvpFilter: "All",
+        voiceParts: [],
+      }),
+    ).toBe("Contact list unavailable");
   });
 });

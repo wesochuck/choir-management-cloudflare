@@ -250,6 +250,7 @@ export function WebsiteEditorSidebar({
   selectedPageId,
   pages,
   busy,
+  onCloseMobilePages,
   onSelectPage,
   onAddPage,
   onOpenSettings,
@@ -263,6 +264,7 @@ export function WebsiteEditorSidebar({
   readonly selectedPageId: string;
   readonly pages: readonly PublicWebsitePage[];
   readonly busy: boolean;
+  readonly onCloseMobilePages: () => void;
   readonly onSelectPage: (id: string) => void;
   readonly onAddPage: () => void;
   readonly onOpenSettings: () => void;
@@ -273,133 +275,154 @@ export function WebsiteEditorSidebar({
   readonly onDeletePage: (page: PublicWebsitePage) => void;
 }) {
   return (
-    <aside
-      aria-label="Website pages and settings"
-      className={`website-studio__sidebar${mobilePagesOpen ? " is-open" : ""}`}
-    >
-      <h2 className="website-studio__sidebar-title">Pages</h2>
-
-      <nav aria-label="Website pages" className="website-studio__page-list">
-        <div className={`website-studio__page-row${selectedPageId === "home" ? " is-active" : ""}`}>
+    <>
+      {mobilePagesOpen ? (
+        <div
+          aria-hidden="true"
+          className="website-studio__sidebar-backdrop"
+          onClick={onCloseMobilePages}
+        />
+      ) : null}
+      <aside
+        aria-label="Website pages and settings"
+        className={`website-studio__sidebar${mobilePagesOpen ? " is-open" : ""}`}
+      >
+        <div className="website-studio__sidebar-header">
+          <h2 className="website-studio__sidebar-title">Pages</h2>
           <button
-            aria-current={selectedPageId === "home" ? "page" : undefined}
-            className="website-studio__page-btn"
-            onClick={() => {
-              onSelectPage("home");
-            }}
+            aria-label="Close pages menu"
+            className="website-studio__icon-btn website-studio__sidebar-close-btn"
+            onClick={onCloseMobilePages}
             type="button"
           >
-            <Home aria-hidden="true" size={17} />
-            <span>Home</span>
+            <X aria-hidden="true" size={18} />
           </button>
         </div>
 
-        {pages.map((page, pageIndex) => {
-          const isSelected = selectedPageId === page.id;
-          return (
-            <div
-              className={`website-studio__page-row${isSelected ? " is-active" : ""}`}
-              key={page.id}
+        <nav aria-label="Website pages" className="website-studio__page-list">
+          <div
+            className={`website-studio__page-row${selectedPageId === "home" ? " is-active" : ""}`}
+          >
+            <button
+              aria-current={selectedPageId === "home" ? "page" : undefined}
+              className="website-studio__page-btn"
+              onClick={() => {
+                onSelectPage("home");
+              }}
+              type="button"
             >
-              <button
-                aria-current={isSelected ? "page" : undefined}
-                className="website-studio__page-btn"
-                onClick={() => {
-                  onSelectPage(page.id);
-                }}
-                type="button"
+              <Home aria-hidden="true" size={17} />
+              <span>Home</span>
+            </button>
+          </div>
+
+          {pages.map((page, pageIndex) => {
+            const isSelected = selectedPageId === page.id;
+            return (
+              <div
+                className={`website-studio__page-row${isSelected ? " is-active" : ""}`}
+                key={page.id}
               >
-                <FileText aria-hidden="true" size={17} />
-                <span className="website-studio__page-name">{page.title || "Untitled page"}</span>
-                {!page.showInNavigation ? (
-                  <EyeOff
-                    aria-label="Hidden from navigation"
-                    className="website-studio__page-hidden-icon"
-                    size={14}
-                  />
-                ) : null}
-              </button>
-              <DropdownMenu
-                accessibleLabel={`Options for ${page.title || "Untitled page"}`}
-                items={[
-                  {
-                    id: "rename",
-                    label: "Rename",
-                    onSelect: () => {
-                      onRenamePage(page);
+                <button
+                  aria-current={isSelected ? "page" : undefined}
+                  className="website-studio__page-btn"
+                  onClick={() => {
+                    onSelectPage(page.id);
+                  }}
+                  type="button"
+                >
+                  <FileText aria-hidden="true" size={17} />
+                  <span className="website-studio__page-name">{page.title || "Untitled page"}</span>
+                  {!page.showInNavigation ? (
+                    <EyeOff
+                      aria-label="Hidden from navigation"
+                      className="website-studio__page-hidden-icon"
+                      size={14}
+                    />
+                  ) : null}
+                </button>
+                <DropdownMenu
+                  accessibleLabel={`Options for ${page.title || "Untitled page"}`}
+                  items={[
+                    {
+                      id: "rename",
+                      label: "Rename",
+                      onSelect: () => {
+                        onRenamePage(page);
+                      },
                     },
-                  },
-                  {
-                    id: "duplicate",
-                    label: "Duplicate",
-                    disabled: pages.length >= 50,
-                    onSelect: () => {
-                      onDuplicatePage(page);
+                    {
+                      id: "duplicate",
+                      label: "Duplicate",
+                      disabled: pages.length >= 50,
+                      onSelect: () => {
+                        onDuplicatePage(page);
+                      },
                     },
-                  },
-                  {
-                    id: "visibility",
-                    label: page.showInNavigation ? "Hide from navigation" : "Show in navigation",
-                    onSelect: () => {
-                      onTogglePageVisibility(page);
+                    {
+                      id: "visibility",
+                      label: page.showInNavigation ? "Hide from navigation" : "Show in navigation",
+                      onSelect: () => {
+                        onTogglePageVisibility(page);
+                      },
                     },
-                  },
-                  {
-                    id: "move-up",
-                    label: "Move up",
-                    disabled: pageIndex === 0,
-                    onSelect: () => {
-                      onMovePage(page.id, -1);
+                    {
+                      id: "move-up",
+                      label: "Move up",
+                      disabled: pageIndex === 0,
+                      onSelect: () => {
+                        onMovePage(page.id, -1);
+                      },
                     },
-                  },
-                  {
-                    id: "move-down",
-                    label: "Move down",
-                    disabled: pageIndex === pages.length - 1,
-                    onSelect: () => {
-                      onMovePage(page.id, 1);
+                    {
+                      id: "move-down",
+                      label: "Move down",
+                      disabled: pageIndex === pages.length - 1,
+                      onSelect: () => {
+                        onMovePage(page.id, 1);
+                      },
                     },
-                  },
-                  {
-                    id: "delete",
-                    label: "Delete",
-                    tone: "danger",
-                    onSelect: () => {
-                      onDeletePage(page);
+                    {
+                      id: "delete",
+                      label: "Delete",
+                      tone: "danger",
+                      onSelect: () => {
+                        onDeletePage(page);
+                      },
                     },
-                  },
-                ]}
-                trigger={
-                  <button
-                    aria-label={`More options for ${page.title || "Untitled page"}`}
-                    className="website-studio__page-menu-btn"
-                    type="button"
-                  >
-                    <MoreHorizontal aria-hidden="true" size={16} />
-                  </button>
-                }
-              />
-            </div>
-          );
-        })}
-      </nav>
+                  ]}
+                  trigger={
+                    <button
+                      aria-label={`More options for ${page.title || "Untitled page"}`}
+                      className="website-studio__page-menu-btn"
+                      type="button"
+                    >
+                      <MoreHorizontal aria-hidden="true" size={16} />
+                    </button>
+                  }
+                />
+              </div>
+            );
+          })}
+        </nav>
 
-      <button
-        className="website-studio__add-page-btn"
-        disabled={busy || pages.length >= 50}
-        onClick={onAddPage}
-        type="button"
-      >
-        <Plus aria-hidden="true" size={17} />
-        <span>Add page</span>
-      </button>
+        <button
+          className="website-studio__add-page-btn"
+          disabled={busy || pages.length >= 50}
+          onClick={onAddPage}
+          type="button"
+        >
+          <Plus aria-hidden="true" size={17} />
+          <span>Add page</span>
+        </button>
 
-      <hr className="website-studio__sidebar-divider" />
+        <hr className="website-studio__sidebar-divider" />
 
-      <button className="website-studio__settings-btn" onClick={onOpenSettings} type="button">
-        <Settings aria-hidden="true" size={17} />
-        <span>Website settings</span>
-      </button>
-    </aside>
+        <button className="website-studio__settings-btn" onClick={onOpenSettings} type="button">
+          <Settings aria-hidden="true" size={17} />
+          <span>Website settings</span>
+        </button>
+      </aside>
+    </>
   );
 }

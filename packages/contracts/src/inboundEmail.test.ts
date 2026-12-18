@@ -58,6 +58,49 @@ describe("inboundEmail contracts", () => {
     ).toBe(true);
   });
 
+  it("accepts a valid contact_list alias and rejects mismatched fields", () => {
+    const listId = "33333333-3333-4333-8333-333333333333";
+    expect(
+      inboundEmailAliasCreateRequestSchema.safeParse({
+        contactListId: listId,
+        eventId: null,
+        kind: "contact_list",
+        label: "Marketing Opt-In",
+        rsvpFilter: "All",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      inboundEmailAliasCreateRequestSchema.safeParse({
+        contactListId: null,
+        eventId: null,
+        kind: "contact_list",
+        label: "Missing list",
+        rsvpFilter: "All",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      inboundEmailAliasCreateRequestSchema.safeParse({
+        contactListId: listId,
+        eventId: EVENT_ID,
+        kind: "contact_list",
+        label: "Has event",
+        rsvpFilter: "All",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      inboundEmailAliasCreateRequestSchema.safeParse({
+        contactListId: listId,
+        eventId: null,
+        kind: "roster_group",
+        label: "Wrong kind",
+        rsvpFilter: "All",
+      }).success,
+    ).toBe(false);
+  });
+
   it("validates routing tags and alias shape", () => {
     expect(inboundEmailRoutingTagSchema.safeParse("winter-concert-k7m2x9pq").success).toBe(true);
     expect(inboundEmailRoutingTagSchema.safeParse("UPPER-CASE").success).toBe(false);

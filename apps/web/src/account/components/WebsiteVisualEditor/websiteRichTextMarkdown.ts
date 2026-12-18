@@ -41,7 +41,12 @@ export const websiteRichTextSchema = new Schema<Block, Style>({
       content: "inline*",
       group: "block",
       defining: true,
-      parseDOM: [1, 2, 3].map((level) => ({ tag: `h${String(level)}`, attrs: { level } })),
+      parseDOM: [
+        { tag: "h1", attrs: { level: 1 } },
+        { tag: "h2", attrs: { level: 1 } },
+        { tag: "h3", attrs: { level: 2 } },
+        { tag: "h4", attrs: { level: 3 } },
+      ],
       toDOM: (node) => [`h${String(Number(node.attrs.level) + 1)}`, 0],
     },
     bullet_list: {

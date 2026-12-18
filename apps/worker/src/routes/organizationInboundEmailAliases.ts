@@ -26,8 +26,22 @@ function inboundBaseAddressFromEnv(value: string | undefined): string | null {
   return parsed.success ? parsed.data.toLowerCase() : null;
 }
 
+async function resolveOrganizationSlug(
+  db: D1Database,
+  organizationId: string,
+): Promise<string | null> {
+  const row = await db
+    .prepare("SELECT slug FROM organizations WHERE id = ? LIMIT 1")
+    .bind(organizationId)
+    .first<{ readonly slug: string }>();
+  const trimmed = row?.slug.trim() ?? "";
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 function errorMessageForCode(code: string): string {
   switch (code) {
+    case "contact_list_not_found":
+      return "The selected contact list was not found.";
     case "event_not_found":
       return "The selected event was not found.";
     case "event_unavailable":
@@ -159,16 +173,21 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     }
 
     const baseAddress = inboundBaseAddressFromEnv(context.env.INBOUND_EMAIL_BASE_ADDRESS);
+    const organizationSlug = await resolveOrganizationSlug(
+      context.env.CONTROL_DB,
+      authorization.organizationId,
+    );
     const stub = organizationStoreStub(context.env, authorization.organizationId);
     const requestId = context.get("requestId");
 
     // Attempt up to 3 fresh tags if a rare global tag collision occurs in D1.
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      const routingTag = buildInboundRoutingTag(parsed.data.label);
+      const routingTag = buildInboundRoutingTag(parsed.data.label, undefined, organizationSlug);
       const created = await stub.createInboundEmailAlias({
         actorUserId: authorization.userId,
         baseAddress,
         organizationId: authorization.organizationId,
+        organizationSlug,
         request: parsed.data,
         requestId,
         routingTag,
@@ -312,6 +331,10 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         );
       }
       const baseAddress = inboundBaseAddressFromEnv(context.env.INBOUND_EMAIL_BASE_ADDRESS);
+      const organizationSlug = await resolveOrganizationSlug(
+        context.env.CONTROL_DB,
+        authorization.organizationId,
+      );
       const requestId = context.get("requestId");
       const stub = organizationStoreStub(context.env, authorization.organizationId);
 
@@ -320,6 +343,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         aliasId: parsedId.data,
         baseAddress,
         organizationId: authorization.organizationId,
+        organizationSlug,
         requestId,
       });
       if (!rotated.ok) {

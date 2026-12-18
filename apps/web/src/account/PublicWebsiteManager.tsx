@@ -34,6 +34,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -100,6 +101,102 @@ type LoadState =
 const MAX_UNDO_STEPS = 60;
 const AUTOSAVE_DELAY_MS = 1400;
 
+interface DraftHistoryState {
+  readonly draft: PublicWebsiteSettingsRequest | null;
+  readonly undoStack: readonly PublicWebsiteSettingsRequest[];
+  readonly redoStack: readonly PublicWebsiteSettingsRequest[];
+  readonly lastPushAt: number;
+  readonly revision: number;
+}
+
+type DraftHistoryAction =
+  | { readonly type: "init"; readonly draft: PublicWebsiteSettingsRequest }
+  | {
+      readonly type: "reset";
+      readonly draft: PublicWebsiteSettingsRequest;
+      readonly bumpRevision?: boolean;
+    }
+  | {
+      readonly type: "patchAfterSave";
+      readonly updater: (current: PublicWebsiteSettingsRequest) => PublicWebsiteSettingsRequest;
+    }
+  | {
+      readonly type: "update";
+      readonly updater: (current: PublicWebsiteSettingsRequest) => PublicWebsiteSettingsRequest;
+      readonly coalesce: boolean;
+      readonly now: number;
+    }
+  | { readonly type: "undo" }
+  | { readonly type: "redo" };
+
+const initialDraftHistory: DraftHistoryState = {
+  draft: null,
+  undoStack: [],
+  redoStack: [],
+  lastPushAt: 0,
+  revision: 0,
+};
+
+function applyHistoryUpdate(
+  state: DraftHistoryState,
+  action: Extract<DraftHistoryAction, { type: "update" }>,
+): DraftHistoryState {
+  if (!state.draft) return state;
+  const next = action.updater(state.draft);
+  if (next === state.draft) return state;
+  const shouldCoalesce = action.coalesce && action.now - state.lastPushAt < 650;
+  return {
+    draft: next,
+    undoStack: shouldCoalesce
+      ? state.undoStack
+      : [...state.undoStack.slice(-(MAX_UNDO_STEPS - 1)), state.draft],
+    redoStack: [],
+    lastPushAt: action.now,
+    revision: state.revision + 1,
+  };
+}
+
+function stepHistory(state: DraftHistoryState, direction: "undo" | "redo"): DraftHistoryState {
+  const source = direction === "undo" ? state.undoStack : state.redoStack;
+  const target = direction === "undo" ? state.redoStack : state.undoStack;
+  const candidate = source.at(-1);
+  if (!candidate || !state.draft) return state;
+  const nextSource = source.slice(0, -1);
+  const nextTarget = [...target.slice(-(MAX_UNDO_STEPS - 1)), state.draft];
+  return {
+    draft: { ...candidate, expectedDraftRevision: state.draft.expectedDraftRevision },
+    undoStack: direction === "undo" ? nextSource : nextTarget,
+    redoStack: direction === "undo" ? nextTarget : nextSource,
+    lastPushAt: state.lastPushAt,
+    revision: state.revision + 1,
+  };
+}
+
+function draftHistoryReducer(
+  state: DraftHistoryState,
+  action: DraftHistoryAction,
+): DraftHistoryState {
+  switch (action.type) {
+    case "init":
+      return state.draft ? state : { ...state, draft: action.draft };
+    case "reset":
+      return {
+        draft: action.draft,
+        undoStack: [],
+        redoStack: [],
+        lastPushAt: 0,
+        revision: action.bumpRevision ? state.revision + 1 : state.revision,
+      };
+    case "patchAfterSave":
+      return state.draft ? { ...state, draft: action.updater(state.draft) } : state;
+    case "update":
+      return applyHistoryUpdate(state, action);
+    case "undo":
+    case "redo":
+      return stepHistory(state, action.type);
+  }
+}
+
 function requestFrom(
   settings: PublicWebsiteSettingsRequest & { readonly draftRevision?: number | undefined },
 ): PublicWebsiteSettingsRequest {
@@ -154,6 +251,15 @@ function validateImage(file: File | null): string | null {
     return "Choose a JPEG, PNG, or WebP photo.";
   }
   return file.size <= 5 * 1024 * 1024 ? null : "Photos must be 5 MB or smaller.";
+}
+
+function formatValidationIssue(
+  issues: readonly { readonly path: readonly PropertyKey[]; readonly message: string }[],
+): string {
+  const first = issues[0];
+  if (!first) return "Check your website settings.";
+  const path = first.path.map(String).join(" → ");
+  return path ? `${path}: ${first.message}` : first.message;
 }
 
 function errorMessage(error: unknown): string {
@@ -288,17 +394,27 @@ function isEditableElement(target: EventTarget | null): boolean {
 
 function useEditorKeyboardShortcuts(options: {
   readonly previewMode: boolean;
+  readonly mobilePagesOpen: boolean;
+  readonly onCloseMobilePages: () => void;
   readonly onExitPreview: () => void;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
 }) {
-  const { previewMode, onExitPreview, onUndo, onRedo } = options;
+  const { previewMode, mobilePagesOpen, onCloseMobilePages, onExitPreview, onUndo, onRedo } =
+    options;
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && previewMode) {
-        event.preventDefault();
-        onExitPreview();
-        return;
+      if (event.key === "Escape") {
+        if (mobilePagesOpen) {
+          event.preventDefault();
+          onCloseMobilePages();
+          return;
+        }
+        if (previewMode) {
+          event.preventDefault();
+          onExitPreview();
+          return;
+        }
       }
       if (previewMode || isEditableElement(event.target)) return;
       if (!event.metaKey && !event.ctrlKey) return;
@@ -315,7 +431,7 @@ function useEditorKeyboardShortcuts(options: {
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [onExitPreview, onRedo, onUndo, previewMode]);
+  }, [mobilePagesOpen, onCloseMobilePages, onExitPreview, onRedo, onUndo, previewMode]);
 }
 
 function EditableChromeRegion({
@@ -467,7 +583,7 @@ function WebsiteEditorCanvas({
       {!previewMode ? (
         <div className="website-studio__canvas-bar">
           <div className="website-studio__canvas-meta">
-            <h1>{activePageTitle}</h1>
+            <h2>{activePageTitle}</h2>
             <span className="website-studio__canvas-hint">
               Click text, a photo, or a button to edit it.
             </span>
@@ -1257,9 +1373,8 @@ export function PublicWebsiteManager({
 }) {
   const { confirm, confirmationDialog } = useConfirmation();
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
-  const [draft, setDraft] = useState<PublicWebsiteSettingsRequest | null>(null);
-  const [undoStack, setUndoStack] = useState<readonly PublicWebsiteSettingsRequest[]>([]);
-  const [redoStack, setRedoStack] = useState<readonly PublicWebsiteSettingsRequest[]>([]);
+  const [history, dispatchHistory] = useReducer(draftHistoryReducer, initialDraftHistory);
+  const { draft, undoStack, redoStack, revision: draftRevision } = history;
   const [performances, setPerformances] = useState<readonly PublicPerformanceItem[]>([]);
   const [timezone, setTimezone] = useState("UTC");
   const [documents, setDocuments] = useState<readonly PublicWebsiteDocument[]>([]);
@@ -1303,14 +1418,14 @@ export function PublicWebsiteManager({
     button: WebsiteButton | null;
   } | null>(null);
 
-  const draftRevisionRef = useRef(0);
-  const lastHistoryPushRef = useRef(0);
   const savingPromiseRef = useRef<Promise<boolean> | null>(null);
   const latestDraftRef = useRef<PublicWebsiteSettingsRequest | null>(null);
+  const historyRef = useRef(history);
 
   useEffect(() => {
     latestDraftRef.current = draft;
-  }, [draft]);
+    historyRef.current = history;
+  }, [draft, history]);
 
   const logoPreviewUrl =
     logoBlobUrl ?? (draft?.logoFileId ? `/api/organization/files/${draft.logoFileId}` : null);
@@ -1322,6 +1437,14 @@ export function PublicWebsiteManager({
   }, [logoBlobUrl]);
 
   function handleLogoFileSelect(file: File | null) {
+    if (file) {
+      const validationErr = validateImage(file);
+      if (validationErr) {
+        setError(validationErr);
+        return;
+      }
+      setError(null);
+    }
     setLogoFile(file);
     setLogoBlobUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
@@ -1335,7 +1458,7 @@ export function PublicWebsiteManager({
     getOrganizationPublicWebsiteSettings(controller.signal)
       .then((settings) => {
         setLoadState({ settings, status: "ready" });
-        setDraft((current) => current ?? requestFrom(settings));
+        dispatchHistory({ type: "init", draft: requestFrom(settings) });
       })
       .catch((failure: unknown) => {
         if (!(failure instanceof DOMException && failure.name === "AbortError")) {
@@ -1365,23 +1488,15 @@ export function PublicWebsiteManager({
       updater: (current: PublicWebsiteSettingsRequest) => PublicWebsiteSettingsRequest,
       options?: { readonly coalesce?: boolean },
     ) => {
-      setDraft((current) => {
-        if (!current) return current;
-        const next = updater(current);
-        if (next === current) return current;
-        const now = Date.now();
-        const shouldCoalesce = Boolean(options?.coalesce) && now - lastHistoryPushRef.current < 650;
-        if (!shouldCoalesce) {
-          setUndoStack((stack) => [...stack.slice(-(MAX_UNDO_STEPS - 1)), current]);
-        }
-        lastHistoryPushRef.current = now;
-        setRedoStack([]);
-        draftRevisionRef.current += 1;
-        setError(null);
-        setRevertedVersion(null);
-        setVerificationError(null);
-        return next;
+      dispatchHistory({
+        type: "update",
+        updater,
+        coalesce: Boolean(options?.coalesce),
+        now: Date.now(),
       });
+      setError(null);
+      setRevertedVersion(null);
+      setVerificationError(null);
     },
     [],
   );
@@ -1397,39 +1512,19 @@ export function PublicWebsiteManager({
   );
 
   const handleUndo = useCallback(() => {
-    setUndoStack((stack) => {
-      const previous = stack.at(-1);
-      if (!previous) return stack;
-      setDraft((current) => {
-        if (current) setRedoStack((redo) => [...redo.slice(-(MAX_UNDO_STEPS - 1)), current]);
-        draftRevisionRef.current += 1;
-        return {
-          ...previous,
-          expectedDraftRevision: current?.expectedDraftRevision ?? previous.expectedDraftRevision,
-        };
-      });
-      return stack.slice(0, -1);
-    });
+    dispatchHistory({ type: "undo" });
   }, []);
 
   const handleRedo = useCallback(() => {
-    setRedoStack((stack) => {
-      const next = stack.at(-1);
-      if (!next) return stack;
-      setDraft((current) => {
-        if (current) setUndoStack((undo) => [...undo.slice(-(MAX_UNDO_STEPS - 1)), current]);
-        draftRevisionRef.current += 1;
-        return {
-          ...next,
-          expectedDraftRevision: current?.expectedDraftRevision ?? next.expectedDraftRevision,
-        };
-      });
-      return stack.slice(0, -1);
-    });
+    dispatchHistory({ type: "redo" });
   }, []);
 
   useEditorKeyboardShortcuts({
     previewMode,
+    mobilePagesOpen,
+    onCloseMobilePages: () => {
+      setMobilePagesOpen(false);
+    },
     onExitPreview: () => {
       setPreviewMode(false);
     },
@@ -1444,7 +1539,12 @@ export function PublicWebsiteManager({
     const validation = publicWebsiteSettingsRequestSchema.safeParse(snapshot);
     const logoErr = validateImage(logoFile);
     if (!validation.success || logoErr) {
-      setError(logoErr ?? validation.error?.issues[0]?.message ?? "Check your website settings.");
+      setError(
+        logoErr ??
+          (validation.success
+            ? "Check your website settings."
+            : formatValidationIssue(validation.error.issues)),
+      );
       setAutosaveState("error");
       return false;
     }
@@ -1453,7 +1553,7 @@ export function PublicWebsiteManager({
       setAutosaveState("saving");
       setError(null);
       const uploadedIds: string[] = [];
-      const saveRevision = draftRevisionRef.current;
+      const saveRevision = draftRevision;
       try {
         const logoUpload = logoFile
           ? await uploadPrivateOrganizationFile(logoFile, logoFile.name, "website")
@@ -1465,27 +1565,33 @@ export function PublicWebsiteManager({
         });
         const retainedIds = new Set(websiteContentImageIds(saved));
         const previousLogo = loadState.settings.logoFileId;
-        if (previousLogo && previousLogo !== saved.logoFileId && !retainedIds.has(previousLogo)) {
+        const logoInHistory =
+          previousLogo !== null &&
+          (historyRef.current.undoStack.some((entry) => entry.logoFileId === previousLogo) ||
+            historyRef.current.redoStack.some((entry) => entry.logoFileId === previousLogo));
+        if (
+          previousLogo &&
+          previousLogo !== saved.logoFileId &&
+          !retainedIds.has(previousLogo) &&
+          !logoInHistory
+        ) {
           await deletePrivateOrganizationFile(previousLogo, "website").catch(() => undefined);
         }
         setLoadState({ settings: saved, status: "ready" });
-        if (draftRevisionRef.current === saveRevision) {
-          setDraft(requestFrom(saved));
+        if (historyRef.current.revision === saveRevision) {
+          dispatchHistory({ type: "reset", draft: requestFrom(saved) });
           handleLogoFileSelect(null);
           setAutosaveState("saved");
         } else {
-          setDraft((current) =>
-            current
-              ? {
-                  ...current,
-                  expectedDraftRevision: saved.draftRevision ?? 0,
-                  logoFileId:
-                    current.logoFileId === snapshot.logoFileId
-                      ? saved.logoFileId
-                      : current.logoFileId,
-                }
-              : current,
-          );
+          dispatchHistory({
+            type: "patchAfterSave",
+            updater: (current) => ({
+              ...current,
+              expectedDraftRevision: saved.draftRevision ?? 0,
+              logoFileId:
+                current.logoFileId === snapshot.logoFileId ? saved.logoFileId : current.logoFileId,
+            }),
+          });
           setAutosaveState("idle");
         }
         return true;
@@ -1510,7 +1616,7 @@ export function PublicWebsiteManager({
 
     savingPromiseRef.current = promise;
     return promise;
-  }, [loadState, logoFile]);
+  }, [draftRevision, loadState, logoFile]);
 
   useEffect(() => {
     if (!dirty || busy || autosaveState === "conflict" || autosaveState === "error") return;
@@ -1538,10 +1644,8 @@ export function PublicWebsiteManager({
     dirty,
     discard: () => {
       if (loadState.status === "ready") {
-        setDraft(requestFrom(loadState.settings));
+        dispatchHistory({ type: "reset", draft: requestFrom(loadState.settings) });
         handleLogoFileSelect(null);
-        setUndoStack([]);
-        setRedoStack([]);
         setAutosaveState("idle");
         setError(null);
       }
@@ -1642,9 +1746,7 @@ export function PublicWebsiteManager({
     try {
       const fresh = await getOrganizationPublicWebsiteSettings();
       setLoadState({ settings: fresh, status: "ready" });
-      setDraft(requestFrom(fresh));
-      setUndoStack([]);
-      setRedoStack([]);
+      dispatchHistory({ type: "reset", draft: requestFrom(fresh) });
       setAutosaveState("idle");
       setError(null);
     } catch (failure: unknown) {
@@ -1671,33 +1773,39 @@ export function PublicWebsiteManager({
     [currentSections, inspectingSectionId],
   );
 
-  function updateActiveSections(
-    updater: (sections: readonly WebsiteSection[]) => WebsiteSection[],
-    options?: { readonly coalesce?: boolean },
-  ) {
-    applyDraftChange((current) => {
-      if (selectedPageId === "home") {
-        return syncHomeShadowFields(current, updater(normalizedHomeSections(current)));
-      }
-      const nextPages = normalizedPublicWebsitePages(current).map((page) =>
-        page.id === selectedPageId
-          ? syncPageShadowFields(page, updater(normalizedPageSections(page)))
-          : page,
-      );
-      return { ...current, pages: nextPages };
-    }, options);
-  }
+  const updateActiveSections = useCallback(
+    (
+      updater: (sections: readonly WebsiteSection[]) => WebsiteSection[],
+      options?: { readonly coalesce?: boolean },
+    ) => {
+      applyDraftChange((current) => {
+        if (selectedPageId === "home") {
+          return syncHomeShadowFields(current, updater(normalizedHomeSections(current)));
+        }
+        const nextPages = normalizedPublicWebsitePages(current).map((page) =>
+          page.id === selectedPageId
+            ? syncPageShadowFields(page, updater(normalizedPageSections(page)))
+            : page,
+        );
+        return { ...current, pages: nextPages };
+      }, options);
+    },
+    [applyDraftChange, selectedPageId],
+  );
 
-  function updateSectionById(
-    sectionId: string,
-    updater: (section: WebsiteSection) => WebsiteSection,
-    options?: { readonly coalesce?: boolean },
-  ) {
-    updateActiveSections(
-      (sections) => sections.map((item) => (item.id === sectionId ? updater(item) : item)),
-      options,
-    );
-  }
+  const updateSectionById = useCallback(
+    (
+      sectionId: string,
+      updater: (section: WebsiteSection) => WebsiteSection,
+      options?: { readonly coalesce?: boolean },
+    ) => {
+      updateActiveSections(
+        (sections) => sections.map((item) => (item.id === sectionId ? updater(item) : item)),
+        options,
+      );
+    },
+    [updateActiveSections],
+  );
 
   function handleInsertSection(kind: SectionCatalogId) {
     const insertIndex = sectionGalleryInsertAt ?? currentSections.length;
@@ -1871,10 +1979,8 @@ export function PublicWebsiteManager({
           : {}),
       });
       setLoadState({ status: "ready", settings: updated });
-      setDraft(requestFrom(updated));
+      dispatchHistory({ type: "reset", draft: requestFrom(updated) });
       handleLogoFileSelect(null);
-      setUndoStack([]);
-      setRedoStack([]);
       setAutosaveState("idle");
       setRevertedVersion(updated.draftRevision ?? null);
       setSelectedSectionId(null);
@@ -2003,6 +2109,9 @@ export function PublicWebsiteManager({
             mobilePagesOpen={mobilePagesOpen}
             onAddPage={() => {
               setAddPageOpen(true);
+            }}
+            onCloseMobilePages={() => {
+              setMobilePagesOpen(false);
             }}
             onDeletePage={(page) => {
               void handleDeletePage(page);
@@ -2139,6 +2248,7 @@ export function PublicWebsiteManager({
         onInsertSection={handleInsertSection}
         onLogoFileChange={(event) => {
           handleLogoFileSelect(event.target.files?.[0] ?? null);
+          event.target.value = "";
         }}
         onOpenCrop={setCropDialog}
         onOpenDocumentsSettings={() => {

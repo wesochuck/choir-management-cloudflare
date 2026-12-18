@@ -2,6 +2,7 @@ import type { CommunicationAudienceRequest } from "@choir/contracts";
 
 const CROCKFORD_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
 const ROUTING_TAG_SLUG_MAX_LENGTH = 40;
+const ROUTING_TAG_ORG_SLUG_MAX_LENGTH = 18;
 export const INBOUND_ROUTING_CODE_LENGTH = 8;
 
 /**
@@ -18,26 +19,41 @@ export function generateInboundRoutingCode(randomBytes?: Uint8Array): string {
   return code;
 }
 
-/**
- * Build a human-readable, lowercase `[a-z0-9-]` subaddress routing tag:
- * `<slug>-<code>`, bounded to <= 49 chars so `groups+<tag>` stays well under
- * the 64-character RFC 5321 local-part limit.
- */
-export function buildInboundRoutingTag(label: string, randomCode?: string): string {
-  const normalizedSlug = label
+function normalizeRoutingSlug(value: string, maxLength: number): string {
+  return value
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, ROUTING_TAG_SLUG_MAX_LENGTH)
+    .slice(0, maxLength)
     .replace(/-+$/g, "");
+}
+
+/**
+ * Build a human-readable, lowercase `[a-z0-9-]` subaddress routing tag:
+ * `[<org-slug>-]<slug>-<code>`, bounded to <= 49 chars so `groups+<tag>` stays
+ * well under the 64-character RFC 5321 local-part limit.
+ */
+export function buildInboundRoutingTag(
+  label: string,
+  randomCode?: string,
+  organizationSlug?: string | null,
+): string {
+  const orgSlug = organizationSlug
+    ? normalizeRoutingSlug(organizationSlug, ROUTING_TAG_ORG_SLUG_MAX_LENGTH)
+    : "";
+  const labelBudget = orgSlug
+    ? Math.max(8, ROUTING_TAG_SLUG_MAX_LENGTH - orgSlug.length - 1)
+    : ROUTING_TAG_SLUG_MAX_LENGTH;
+  const labelSlug = normalizeRoutingSlug(label, labelBudget) || "group";
+  const prefix = orgSlug ? `${orgSlug}-${labelSlug}` : labelSlug;
   const code = (randomCode ?? generateInboundRoutingCode())
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "")
     .slice(0, INBOUND_ROUTING_CODE_LENGTH);
   const safeCode = code.length >= 4 ? code : generateInboundRoutingCode();
-  return normalizedSlug.length > 0 ? `${normalizedSlug}-${safeCode}` : `group-${safeCode}`;
+  return `${prefix}-${safeCode}`;
 }
 
 /**
@@ -96,10 +112,13 @@ export function parseInboundRecipientTag(
 }
 
 export interface InboundEmailAliasTargetLike {
+  readonly contactListId?: string | null | undefined;
+  readonly contactListName?: string | null | undefined;
+  readonly contactListUnavailable?: boolean | undefined;
   readonly eventId: string | null;
   readonly eventTitle?: string | null | undefined;
   readonly globalStatuses: readonly ("Active" | "Idle" | "Inactive")[];
-  readonly kind: "event_rsvp" | "roster_group";
+  readonly kind: "event_rsvp" | "roster_group" | "contact_list";
   readonly rsvpFilter: "All" | "Yes" | "No" | "Pending";
   readonly voiceParts: readonly string[];
 }
@@ -111,6 +130,22 @@ export interface InboundEmailAliasTargetLike {
 export function audienceFromInboundEmailAlias(
   alias: InboundEmailAliasTargetLike,
 ): CommunicationAudienceRequest {
+  if (alias.kind === "contact_list") {
+    return {
+      contactEmailStatus: null,
+      contactIds: [],
+      contactListIds: alias.contactListId ? [alias.contactListId] : [],
+      contactSmsStatus: null,
+      contactSource: null,
+      eventId: null,
+      globalStatuses: ["Active"],
+      profileIds: [],
+      rsvp: "All",
+      targetAudiences: ["Contacts"],
+      ticketBuyerMode: "marketing",
+      voiceParts: [],
+    };
+  }
   return {
     contactEmailStatus: null,
     contactIds: [],
@@ -144,6 +179,11 @@ export function summarizeInboundAliasTarget(
   alias: InboundEmailAliasTargetLike,
   formatVoiceParts?: (parts: readonly string[]) => string,
 ): string {
+  if (alias.kind === "contact_list") {
+    if (alias.contactListUnavailable) return "Contact list unavailable";
+    const name = alias.contactListName?.trim();
+    return name && name.length > 0 ? `Contact list: ${name}` : "Contact list";
+  }
   const parts: string[] = [];
   if (alias.kind === "event_rsvp") {
     const title = alias.eventTitle?.trim();

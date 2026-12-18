@@ -96,6 +96,8 @@ export function EditableSectionWrapper({
     : undefined;
 
   const label = sectionDisplayName(section);
+  const addDisabled = disabled || total >= 40;
+  const maxReachedTitle = total >= 40 ? "Maximum of 40 sections reached" : undefined;
 
   return (
     <div
@@ -157,9 +159,9 @@ export function EditableSectionWrapper({
         <button
           aria-label={`Duplicate ${label}`}
           className="website-section-toolbar__btn"
-          disabled={disabled}
+          disabled={addDisabled}
           onClick={onDuplicate}
-          title="Duplicate section"
+          title={maxReachedTitle ?? "Duplicate section"}
           type="button"
         >
           <Copy aria-hidden="true" size={14} />
@@ -195,11 +197,12 @@ export function EditableSectionWrapper({
       <div className="website-add-section-divider">
         <button
           className="website-add-section-btn"
-          disabled={disabled}
+          disabled={addDisabled}
           onClick={(event) => {
             event.stopPropagation();
             onAddAfter();
           }}
+          title={maxReachedTitle}
           type="button"
         >
           <Plus aria-hidden="true" size={14} />

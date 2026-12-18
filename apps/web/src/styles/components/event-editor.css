@@ -765,7 +765,7 @@
     }
 
     .event-editor__rail {
-      display: none !important;
+      display: none;
     }
 
     .event-editor__mobile-nav {

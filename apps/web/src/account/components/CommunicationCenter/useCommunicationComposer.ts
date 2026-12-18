@@ -137,7 +137,7 @@ export function useCommunicationComposer({
   );
   const [audience, setAudience] = useState<CommunicationAudienceRequest>(initialAudience);
   const audienceRef = useRef<CommunicationAudienceRequest>(initialAudience);
-  const [recipientsExpanded, setRecipientsExpanded] = useState(Boolean(initialNav.attendeeEventId));
+  const [recipientsExpanded, setRecipientsExpanded] = useState(true);
 
   const [channel, setChannel] = useState<CommunicationChannel>("Email");
   const [contentMarkdown, setContentMarkdown] = useState(
@@ -247,7 +247,7 @@ export function useCommunicationComposer({
     clearDeliveryDetails();
     setError(null);
     setSuccessNotice(null);
-    setRecipientsExpanded(false);
+    setRecipientsExpanded(true);
     setMessageMode("compose");
     setActiveSection("messages");
   }, [

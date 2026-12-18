@@ -1024,6 +1024,91 @@ const populatedUpgrades = [
       ).toBe(3);
     },
   },
+  {
+    version: 173,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      const now = "2026-06-01T12:00:00.000Z";
+      sql.exec(
+        `INSERT INTO donations
+          (id, checkout_request_id, status, amount_cents, buyer_name, buyer_email,
+           provider_session_id, created_at, updated_at, marketing_consent, contact_id)
+         VALUES ('44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555',
+                 'paid', 5000, 'Historical Donor', 'donor-v173@example.test',
+                 'cs_v173_1', ?, ?, 0, NULL)`,
+        now,
+        now,
+      );
+      upgrade();
+      expect(
+        sql
+          .exec<{ readonly name: string; readonly systemKey: string | null }>(
+            "SELECT name, system_key AS systemKey FROM contact_lists WHERE system_key IS NOT NULL ORDER BY system_key ASC",
+          )
+          .toArray(),
+      ).toEqual([{ name: "All Donors", systemKey: "all_donors" }]);
+      expect(
+        sql
+          .exec<{ readonly count: number }>(
+            "SELECT COUNT(*) AS count FROM contact_list_memberships",
+          )
+          .one().count,
+      ).toBe(1);
+    },
+  },
+  {
+    version: 174,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      const now = "2026-06-01T12:00:00.000Z";
+      const listId = "66666666-6666-4666-8666-666666666666";
+      sql.exec(
+        `INSERT INTO contact_lists (id, name, created_at, updated_at)
+         VALUES (?, 'Newsletter', ?, ?)`,
+        listId,
+        now,
+        now,
+      );
+      sql.exec(
+        `INSERT INTO inbound_email_aliases
+          (id, label, routing_tag, kind, event_id, rsvp_filter,
+           global_statuses_json, voice_parts_json, enabled, created_by,
+           created_at, updated_at, last_used_at)
+         VALUES ('77777777-7777-4777-8777-777777777777', 'All Active', 'all-active-12345678',
+                 'roster_group', NULL, 'All', '["Active"]', '[]', 1, 'user-1', ?, ?, NULL)`,
+        now,
+        now,
+      );
+      upgrade();
+      expect(
+        sql
+          .exec<{
+            readonly contactListId: string | null;
+            readonly kind: string;
+            readonly routingTag: string;
+          }>(
+            "SELECT kind, routing_tag AS routingTag, contact_list_id AS contactListId FROM inbound_email_aliases",
+          )
+          .toArray(),
+      ).toEqual([{ contactListId: null, kind: "roster_group", routingTag: "all-active-12345678" }]);
+      sql.exec(
+        `INSERT INTO inbound_email_aliases
+          (id, label, routing_tag, kind, event_id, contact_list_id, rsvp_filter,
+           global_statuses_json, voice_parts_json, enabled, created_by,
+           created_at, updated_at, last_used_at)
+         VALUES ('88888888-8888-4888-8888-888888888888', 'Newsletter', 'org-newsletter-87654321',
+                 'contact_list', NULL, ?, 'All', '["Active"]', '[]', 1, 'user-1', ?, ?, NULL)`,
+        listId,
+        now,
+        now,
+      );
+      expect(
+        sql
+          .exec<{ readonly contactListId: string | null; readonly kind: string }>(
+            "SELECT kind, contact_list_id AS contactListId FROM inbound_email_aliases WHERE id = '88888888-8888-4888-8888-888888888888'",
+          )
+          .toArray(),
+      ).toEqual([{ contactListId: listId, kind: "contact_list" }]);
+    },
+  },
 ];
 
 afterEach(async () => {

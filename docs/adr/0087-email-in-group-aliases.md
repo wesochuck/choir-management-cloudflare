@@ -75,5 +75,13 @@ Group without signing into the portal or opening the Communications composer.
   `email_provider_routes.source_kind` to include `'inbound_relay_receipt'`.
 - Organization schema migration `168` adds `inbound_email_aliases`, `inbound_email_events`,
   `communication_message_attachments`, and nullable `communication_messages.inbound_relay_json`.
+- Organization schema migration `174` extends `inbound_email_aliases` with `kind = 'contact_list'`
+  and nullable `contact_list_id` (`REFERENCES contact_lists(id) ON DELETE SET NULL`), allowing
+  verified Owners and Administrators to email any single manual or auto-managed Contact List under
+  the same sender authentication, rate-limit, consent/suppression, and 500-recipient guardrails.
+  Deleted custom Contact Lists fail closed using `rejected_event_unavailable` with an explanatory
+  reason. Newly created and rotated routing tags prepend the normalized Organization slug
+  (`<org-slug>-<label-slug>-<8-char-code>`, bounded under RFC 5321 local-part limits) while
+  preserving existing routing tags verbatim.
 - All changes are forward-only and additive; older Worker versions ignore the new tables and
   nullable column without disrupting existing Communications, RSVP, or feedback workflows.

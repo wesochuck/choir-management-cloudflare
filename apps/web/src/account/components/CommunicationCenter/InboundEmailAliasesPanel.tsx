@@ -1,4 +1,5 @@
 import type {
+  ContactList,
   InboundEmailAlias,
   InboundEmailAliasCreateRequest,
   InboundEmailAliasUpdateRequest,
@@ -24,6 +25,7 @@ import { InboundEmailAliasDialog } from "./InboundEmailAliasDialog";
 import { displayDate } from "./utils";
 
 interface InboundEmailAliasesPanelProps {
+  readonly contactLists?: readonly ContactList[] | undefined;
   readonly enabled: boolean;
   readonly events: readonly OrganizationEvent[];
   readonly formatVoiceParts: (parts: readonly string[]) => string;
@@ -52,7 +54,40 @@ function eventStatusLabel(status: InboundEmailEvent["status"]): string {
   }
 }
 
+function InboundEmailAliasesContent({
+  aliasColumns,
+  aliases,
+  error,
+  loading,
+}: {
+  readonly aliasColumns: readonly DataTableColumn<InboundEmailAlias>[];
+  readonly aliases: readonly InboundEmailAlias[];
+  readonly error: boolean;
+  readonly loading: boolean;
+}) {
+  if (loading) return <p role="status">Loading email-in addresses…</p>;
+  if (error) {
+    return (
+      <p className="notice notice--error" role="alert">
+        Unable to load email-in addresses right now.
+      </p>
+    );
+  }
+  if (aliases.length === 0) {
+    return (
+      <div className="empty-state">
+        <p>
+          No email-in addresses yet. Create one for an upcoming event RSVP list, roster group, or
+          contact list so directors can email groups straight from their inbox.
+        </p>
+      </div>
+    );
+  }
+  return <DataTable columns={aliasColumns} keySelector={(alias) => alias.id} rows={aliases} />;
+}
+
 export function InboundEmailAliasesPanel({
+  contactLists = [],
   enabled,
   events,
   formatVoiceParts,
@@ -394,22 +429,12 @@ export function InboundEmailAliasesPanel({
         </p>
       ) : null}
 
-      {aliasesQuery.isLoading ? (
-        <p role="status">Loading email-in addresses…</p>
-      ) : aliasesQuery.isError ? (
-        <p className="notice notice--error" role="alert">
-          Unable to load email-in addresses right now.
-        </p>
-      ) : aliases.length === 0 ? (
-        <div className="empty-state">
-          <p>
-            No email-in addresses yet. Create one for an upcoming event RSVP list or roster group so
-            directors can email singers straight from their inbox.
-          </p>
-        </div>
-      ) : (
-        <DataTable columns={aliasColumns} keySelector={(alias) => alias.id} rows={aliases} />
-      )}
+      <InboundEmailAliasesContent
+        aliasColumns={aliasColumns}
+        aliases={aliases}
+        error={aliasesQuery.isError}
+        loading={aliasesQuery.isLoading}
+      />
 
       {recentEvents.length > 0 ? (
         <section className="inbound-email-panel__section">
@@ -420,6 +445,7 @@ export function InboundEmailAliasesPanel({
 
       <InboundEmailAliasDialog
         busy={busy}
+        contactLists={contactLists}
         editingAlias={editingAlias}
         error={dialogError}
         events={events}

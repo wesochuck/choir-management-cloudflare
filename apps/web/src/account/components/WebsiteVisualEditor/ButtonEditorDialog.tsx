@@ -300,9 +300,20 @@ export function ButtonEditorDialog({
     onClose();
   }
 
+  const dirty =
+    label !== initial.label ||
+    style !== initial.style ||
+    kind !== initial.kind ||
+    pageId !== initial.pageId ||
+    performanceId !== initial.performanceId ||
+    documentPath !== initial.documentPath ||
+    externalUrl !== initial.externalUrl ||
+    newTab !== initial.newTab ||
+    email !== initial.email;
+
   return (
     <Dialog
-      dirty
+      dirty={dirty}
       footer={
         <>
           {onRemove && button ? (

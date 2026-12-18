@@ -16,6 +16,104 @@ interface EditablePhotoFrameProps {
   readonly onRemove: () => void;
 }
 
+function PhotoToolbar({
+  label,
+  onReplace,
+  onOpenCrop,
+  onOpenAltText,
+  onRemove,
+}: {
+  readonly label: string;
+  readonly onReplace: () => void;
+  readonly onOpenCrop: () => void;
+  readonly onOpenAltText: () => void;
+  readonly onRemove: () => void;
+}) {
+  return (
+    <div
+      aria-label={`${label} actions`}
+      className="website-editable-photo__toolbar"
+      onClick={(event) => {
+        event.stopPropagation();
+      }}
+      role="toolbar"
+    >
+      <button className="website-float-btn" onClick={onReplace} type="button">
+        <ImagePlus aria-hidden="true" size={14} />
+        <span>Replace photo</span>
+      </button>
+      <button className="website-float-btn" onClick={onOpenCrop} type="button">
+        <Crop aria-hidden="true" size={14} />
+        <span>Crop</span>
+      </button>
+      <button className="website-float-btn" onClick={onOpenAltText} type="button">
+        <Type aria-hidden="true" size={14} />
+        <span>Alt text</span>
+      </button>
+      <button
+        aria-label="Remove photo"
+        className="website-float-btn website-float-btn--danger"
+        onClick={onRemove}
+        type="button"
+      >
+        <Trash2 aria-hidden="true" size={14} />
+        <span>Remove</span>
+      </button>
+    </div>
+  );
+}
+
+function EmptyPhotoSlot({
+  label,
+  canInteract,
+  onPickFile,
+}: {
+  readonly label: string;
+  readonly canInteract: boolean;
+  readonly onPickFile: () => void;
+}) {
+  const lower = label.toLowerCase();
+  return (
+    <>
+      <div className="website-editable-photo__empty">
+        <ImagePlus aria-hidden="true" size={24} />
+        <strong>Add {lower}</strong>
+        <span>Click to choose, drop an image, or paste from clipboard</span>
+      </div>
+      {canInteract ? (
+        <button
+          className="website-editable-photo__trigger website-editable-photo__trigger--empty"
+          onClick={(event) => {
+            event.stopPropagation();
+            onPickFile();
+          }}
+          type="button"
+        >
+          <ImagePlus aria-hidden="true" size={14} />
+          <span>Add {lower}</span>
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+function photoFrameClassName(options: {
+  readonly selected: boolean;
+  readonly dragOver: boolean;
+  readonly hasImage: boolean;
+  readonly aspectClass?: string | undefined;
+}): string {
+  return [
+    "website-editable-photo",
+    options.selected ? "is-selected" : "",
+    options.dragOver ? "is-drag-over" : "",
+    !options.hasImage ? "is-empty" : "",
+    options.aspectClass ?? "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 export function EditablePhotoFrame({
   imageUrl,
   label,
@@ -58,9 +156,23 @@ export function EditablePhotoFrame({
     }
   }
 
+  const hasImage = Boolean(imageUrl);
+  const canInteractEmpty = !hasImage && !disabled;
+
+  function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.target !== event.currentTarget) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (hasImage) setSelected(true);
+      else fileInputRef.current?.click();
+    } else if (event.key === "Escape") {
+      setSelected(false);
+    }
+  }
+
   return (
     <div
-      className={`website-editable-photo${selected ? " is-selected" : ""}${dragOver ? " is-drag-over" : ""}${!imageUrl ? " is-empty" : ""}${aspectClass ? ` ${aspectClass}` : ""}`}
+      className={photoFrameClassName({ selected, dragOver, hasImage, aspectClass })}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) {
           setSelected(false);
@@ -68,7 +180,7 @@ export function EditablePhotoFrame({
       }}
       onClick={(event) => {
         event.stopPropagation();
-        if (!imageUrl) {
+        if (!hasImage) {
           fileInputRef.current?.click();
         } else {
           setSelected(true);
@@ -82,43 +194,20 @@ export function EditablePhotoFrame({
         if (!disabled) setDragOver(true);
       }}
       onDrop={handleDrop}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          if (!imageUrl) fileInputRef.current?.click();
-          else setSelected(true);
-        } else if (event.key === "Escape") {
-          setSelected(false);
-        }
-      }}
+      onKeyDown={handleKeyDown}
       onPaste={handlePaste}
       role="group"
       aria-label={label}
-      tabIndex={disabled ? -1 : 0}
+      tabIndex={disabled || !hasImage ? -1 : 0}
     >
-      {imageUrl ? (
+      {hasImage ? (
         defaultContent
       ) : (
-        <>
-          <div className="website-editable-photo__empty">
-            <ImagePlus aria-hidden="true" size={24} />
-            <strong>Add {label.toLowerCase()}</strong>
-            <span>Click to choose, drop an image, or paste from clipboard</span>
-          </div>
-          {!disabled ? (
-            <button
-              className="website-editable-photo__trigger website-editable-photo__trigger--empty"
-              onClick={(event) => {
-                event.stopPropagation();
-                fileInputRef.current?.click();
-              }}
-              type="button"
-            >
-              <ImagePlus aria-hidden="true" size={14} />
-              <span>Add {label.toLowerCase()}</span>
-            </button>
-          ) : null}
-        </>
+        <EmptyPhotoSlot
+          canInteract={canInteractEmpty}
+          label={label}
+          onPickFile={() => fileInputRef.current?.click()}
+        />
       )}
 
       {!selected && imageUrl && !disabled ? (
@@ -136,43 +225,16 @@ export function EditablePhotoFrame({
       ) : null}
 
       {selected && imageUrl && !disabled ? (
-        <div
-          aria-label={`${label} actions`}
-          className="website-editable-photo__toolbar"
-          onClick={(event) => {
-            event.stopPropagation();
+        <PhotoToolbar
+          label={label}
+          onOpenAltText={onOpenAltText}
+          onOpenCrop={onOpenCrop}
+          onRemove={() => {
+            onRemove();
+            setSelected(false);
           }}
-          role="toolbar"
-        >
-          <button
-            className="website-float-btn"
-            onClick={() => fileInputRef.current?.click()}
-            type="button"
-          >
-            <ImagePlus aria-hidden="true" size={14} />
-            <span>Replace photo</span>
-          </button>
-          <button className="website-float-btn" onClick={onOpenCrop} type="button">
-            <Crop aria-hidden="true" size={14} />
-            <span>Crop</span>
-          </button>
-          <button className="website-float-btn" onClick={onOpenAltText} type="button">
-            <Type aria-hidden="true" size={14} />
-            <span>Alt text</span>
-          </button>
-          <button
-            aria-label="Remove photo"
-            className="website-float-btn website-float-btn--danger"
-            onClick={() => {
-              onRemove();
-              setSelected(false);
-            }}
-            type="button"
-          >
-            <Trash2 aria-hidden="true" size={14} />
-            <span>Remove</span>
-          </button>
-        </div>
+          onReplace={() => fileInputRef.current?.click()}
+        />
       ) : null}
 
       <input

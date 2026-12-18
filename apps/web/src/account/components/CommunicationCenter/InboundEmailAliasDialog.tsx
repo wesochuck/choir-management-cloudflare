@@ -1,5 +1,6 @@
 import {
   inboundEmailAliasRsvpFilterSchema,
+  type ContactList,
   type InboundEmailAlias,
   type InboundEmailAliasCreateRequest,
   type InboundEmailAliasGlobalStatus,
@@ -19,9 +20,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type SyntheticEvent } from "react";
 
 import { previewOrganizationCommunicationReach } from "../../../api";
+import { isPastConcertContactList } from "../../contactListUtils";
 
 interface InboundEmailAliasDialogProps {
   readonly busy: boolean;
+  readonly contactLists?: readonly ContactList[] | undefined;
   readonly defaultEventId?: string | null | undefined;
   readonly editingAlias?: InboundEmailAlias | null | undefined;
   readonly error: string | null;
@@ -57,7 +60,11 @@ function suggestLabel(
   event: OrganizationEvent | undefined,
   rsvpFilter: InboundEmailAliasRsvpFilter,
   voiceParts: readonly string[],
+  contactList: ContactList | undefined,
 ): string {
+  if (kind === "contact_list") {
+    return (contactList?.name ?? "Contact List").slice(0, 120);
+  }
   if (kind === "event_rsvp" && event) {
     const rsvpPart = formatInboundRsvpFilterLabel(rsvpFilter).split(" ")[0] ?? rsvpFilter;
     return `${event.title} — ${rsvpPart}`.slice(0, 120);
@@ -72,25 +79,28 @@ function initialDraftValues(
   editingAlias: InboundEmailAlias | null,
   defaultEventId: string | null,
   activeEvents: readonly OrganizationEvent[],
+  contactLists: readonly ContactList[],
 ) {
-  const kind: InboundEmailAliasKind = editingAlias
-    ? editingAlias.kind
-    : defaultEventId || activeEvents.length > 0
-      ? "event_rsvp"
-      : "roster_group";
-  const eventId = editingAlias
-    ? (editingAlias.eventId ?? "")
-    : (defaultEventId ?? activeEvents[0]?.id ?? "");
-  const rsvpFilter: InboundEmailAliasRsvpFilter = editingAlias
-    ? editingAlias.rsvpFilter
-    : kind === "event_rsvp"
-      ? "Yes"
-      : "All";
-  const globalStatuses: readonly InboundEmailAliasGlobalStatus[] = editingAlias
-    ? editingAlias.globalStatuses
-    : ["Active"];
-  const voiceParts: readonly string[] = editingAlias ? editingAlias.voiceParts : [];
-  return { eventId, globalStatuses, kind, rsvpFilter, voiceParts };
+  if (editingAlias) {
+    return {
+      contactListId: editingAlias.contactListId ?? "",
+      eventId: editingAlias.eventId ?? "",
+      globalStatuses: editingAlias.globalStatuses,
+      kind: editingAlias.kind,
+      rsvpFilter: editingAlias.rsvpFilter,
+      voiceParts: editingAlias.voiceParts,
+    };
+  }
+  const kind: InboundEmailAliasKind =
+    defaultEventId || activeEvents.length > 0 ? "event_rsvp" : "roster_group";
+  return {
+    contactListId: contactLists[0]?.id ?? "",
+    eventId: defaultEventId ?? activeEvents[0]?.id ?? "",
+    globalStatuses: ["Active"] as readonly InboundEmailAliasGlobalStatus[],
+    kind,
+    rsvpFilter: (kind === "event_rsvp" ? "Yes" : "All") as InboundEmailAliasRsvpFilter,
+    voiceParts: [] as readonly string[],
+  };
 }
 
 function EventRsvpFields({
@@ -179,12 +189,73 @@ function AliasReachNotice({
   );
 }
 
+function ContactListTargetField({
+  contactListId,
+  contactLists,
+  onChange,
+}: {
+  readonly contactListId: string;
+  readonly contactLists: readonly ContactList[];
+  readonly onChange: (nextId: string) => void;
+}) {
+  const [defaultNowMs] = useState(() => Date.now());
+  const autoLists = contactLists.filter(
+    (list) =>
+      list.systemManaged &&
+      (!isPastConcertContactList(list, defaultNowMs) || list.id === contactListId),
+  );
+  const customLists = contactLists.filter((list) => !list.systemManaged);
+
+  return (
+    <label className="field">
+      <span>Contact list</span>
+      <select
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+        required
+        value={contactListId}
+      >
+        {contactLists.length === 0 ? (
+          <option value="">No contact lists available</option>
+        ) : (
+          <>
+            {autoLists.length > 0 ? (
+              <optgroup label="Auto-managed lists">
+                {autoLists.map((list) => (
+                  <option key={list.id} value={list.id}>
+                    {list.name}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
+            {customLists.length > 0 ? (
+              <optgroup label="Custom lists">
+                {customLists.map((list) => (
+                  <option key={list.id} value={list.id}>
+                    {list.name}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
+          </>
+        )}
+      </select>
+      <span className="field-hint">
+        Marketing consent, unsubscribes, and the 500-recipient inbound limit apply to every send.
+      </span>
+    </label>
+  );
+}
+
 function TargetGroupTypeField({
   kind,
+  onSelectContactList,
   onSelectEvent,
   onSelectGroup,
 }: {
   readonly kind: InboundEmailAliasKind;
+  readonly onSelectContactList: () => void;
   readonly onSelectEvent: () => void;
   readonly onSelectGroup: () => void;
 }) {
@@ -221,6 +292,19 @@ function TargetGroupTypeField({
           type="button"
         >
           Roster group
+        </button>
+        <button
+          aria-checked={kind === "contact_list"}
+          className={
+            kind === "contact_list"
+              ? "button button--primary button--sm"
+              : "button button--secondary button--sm"
+          }
+          onClick={onSelectContactList}
+          role="radio"
+          type="button"
+        >
+          Contact list
         </button>
       </div>
     </div>
@@ -284,6 +368,7 @@ function AliasFilterFieldsets({
 }
 
 function isAliasDialogDirty(input: {
+  readonly contactListId: string;
   readonly editingAlias: InboundEmailAlias | null;
   readonly effectiveLabel: string;
   readonly globalStatuses: readonly InboundEmailAliasGlobalStatus[];
@@ -293,6 +378,7 @@ function isAliasDialogDirty(input: {
   if (!input.editingAlias) return input.effectiveLabel.trim().length > 0;
   return (
     input.effectiveLabel.trim() !== input.editingAlias.label ||
+    input.contactListId !== (input.editingAlias.contactListId ?? "") ||
     input.rsvpFilter !== input.editingAlias.rsvpFilter ||
     JSON.stringify(input.globalStatuses) !== JSON.stringify(input.editingAlias.globalStatuses) ||
     JSON.stringify(input.voiceParts) !== JSON.stringify(input.editingAlias.voiceParts)
@@ -305,6 +391,7 @@ function submitLabel(busy: boolean, editing: boolean): string {
 }
 
 function buildPreviewAudience(input: {
+  readonly contactListId: string;
   readonly eventId: string;
   readonly globalStatuses: readonly InboundEmailAliasGlobalStatus[];
   readonly kind: InboundEmailAliasKind;
@@ -312,6 +399,8 @@ function buildPreviewAudience(input: {
   readonly voiceParts: readonly string[];
 }) {
   return audienceFromInboundEmailAlias({
+    contactListId:
+      input.kind === "contact_list" && input.contactListId ? input.contactListId : null,
     eventId: input.kind === "event_rsvp" && input.eventId ? input.eventId : null,
     globalStatuses: input.globalStatuses.length > 0 ? input.globalStatuses : ["Active"],
     kind: input.kind,
@@ -322,21 +411,36 @@ function buildPreviewAudience(input: {
 
 function isAliasDialogSubmittable(input: {
   readonly busy: boolean;
+  readonly contactListId: string;
   readonly editing: boolean;
   readonly eventId: string;
   readonly globalStatuses: readonly InboundEmailAliasGlobalStatus[];
   readonly kind: InboundEmailAliasKind;
   readonly label: string;
 }): boolean {
-  if (input.busy || input.label.trim().length === 0 || input.globalStatuses.length === 0) {
-    return false;
-  }
+  if (input.busy || input.label.trim().length === 0) return false;
+  if (input.kind === "contact_list") return input.contactListId.length > 0;
+  if (input.globalStatuses.length === 0) return false;
   return input.editing || input.kind === "roster_group" || input.eventId.length > 0;
+}
+
+function canPreviewAlias(input: {
+  readonly contactListId: string;
+  readonly eventId: string;
+  readonly globalStatuses: readonly InboundEmailAliasGlobalStatus[];
+  readonly kind: InboundEmailAliasKind;
+  readonly open: boolean;
+}): boolean {
+  if (!input.open) return false;
+  if (input.kind === "contact_list") return input.contactListId.length > 0;
+  if (input.globalStatuses.length === 0) return false;
+  return input.kind === "roster_group" || input.eventId.length > 0;
 }
 
 function InboundEmailAliasDialogBody({
   activeEvents,
   busy,
+  contactLists,
   defaultEventId,
   editingAlias,
   error,
@@ -348,6 +452,7 @@ function InboundEmailAliasDialogBody({
 }: {
   readonly activeEvents: readonly OrganizationEvent[];
   readonly busy: boolean;
+  readonly contactLists: readonly ContactList[];
   readonly defaultEventId: string | null;
   readonly editingAlias: InboundEmailAlias | null;
   readonly error: string | null;
@@ -357,7 +462,7 @@ function InboundEmailAliasDialogBody({
   readonly open: boolean;
   readonly rosterConfiguration: OrganizationRosterConfiguration | null;
 }) {
-  const initial = initialDraftValues(editingAlias, defaultEventId, activeEvents);
+  const initial = initialDraftValues(editingAlias, defaultEventId, activeEvents, contactLists);
   const assignableParts = useMemo(
     () =>
       rosterConfiguration
@@ -368,6 +473,7 @@ function InboundEmailAliasDialogBody({
 
   const [kind, setKind] = useState<InboundEmailAliasKind>(initial.kind);
   const [eventId, setEventId] = useState<string>(initial.eventId);
+  const [contactListId, setContactListId] = useState<string>(initial.contactListId);
   const [rsvpFilter, setRsvpFilter] = useState<InboundEmailAliasRsvpFilter>(initial.rsvpFilter);
   const [globalStatuses, setGlobalStatuses] = useState<readonly InboundEmailAliasGlobalStatus[]>(
     initial.globalStatuses,
@@ -379,15 +485,27 @@ function InboundEmailAliasDialogBody({
     () => activeEvents.find((item) => item.id === eventId),
     [activeEvents, eventId],
   );
-  const effectiveLabel = customLabel ?? suggestLabel(kind, selectedEvent, rsvpFilter, voiceParts);
+  const selectedContactList = useMemo(
+    () => contactLists.find((item) => item.id === contactListId),
+    [contactLists, contactListId],
+  );
+  const effectiveLabel =
+    customLabel ?? suggestLabel(kind, selectedEvent, rsvpFilter, voiceParts, selectedContactList);
 
   const previewAudience = useMemo(
-    () => buildPreviewAudience({ eventId, globalStatuses, kind, rsvpFilter, voiceParts }),
-    [eventId, globalStatuses, kind, rsvpFilter, voiceParts],
+    () =>
+      buildPreviewAudience({
+        contactListId,
+        eventId,
+        globalStatuses,
+        kind,
+        rsvpFilter,
+        voiceParts,
+      }),
+    [contactListId, eventId, globalStatuses, kind, rsvpFilter, voiceParts],
   );
 
-  const canPreview =
-    open && globalStatuses.length > 0 && (kind === "roster_group" || eventId.length > 0);
+  const canPreview = canPreviewAlias({ contactListId, eventId, globalStatuses, kind, open });
   const reachQuery = useQuery({
     enabled: canPreview,
     queryFn: ({ signal }) =>
@@ -401,17 +519,19 @@ function InboundEmailAliasDialogBody({
   const dirty = useMemo(
     () =>
       isAliasDialogDirty({
+        contactListId,
         editingAlias,
         effectiveLabel,
         globalStatuses,
         rsvpFilter,
         voiceParts,
       }),
-    [editingAlias, effectiveLabel, globalStatuses, rsvpFilter, voiceParts],
+    [contactListId, editingAlias, effectiveLabel, globalStatuses, rsvpFilter, voiceParts],
   );
 
   const canSubmit = isAliasDialogSubmittable({
     busy,
+    contactListId,
     editing: Boolean(editingAlias),
     eventId,
     globalStatuses,
@@ -439,8 +559,17 @@ function InboundEmailAliasDialogBody({
   async function handleSubmit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedLabel = effectiveLabel.trim();
-    if (!trimmedLabel || globalStatuses.length === 0) return;
+    if (!trimmedLabel) return;
     if (editingAlias) {
+      if (editingAlias.kind === "contact_list") {
+        if (!contactListId) return;
+        await onUpdate(editingAlias.id, {
+          contactListId,
+          label: trimmedLabel,
+        });
+        return;
+      }
+      if (globalStatuses.length === 0) return;
       await onUpdate(editingAlias.id, {
         globalStatuses: [...globalStatuses],
         label: trimmedLabel,
@@ -449,8 +578,24 @@ function InboundEmailAliasDialogBody({
       });
       return;
     }
+    if (kind === "contact_list") {
+      if (!contactListId) return;
+      await onCreate({
+        contactListId,
+        enabled: true,
+        eventId: null,
+        globalStatuses: ["Active"],
+        kind: "contact_list",
+        label: trimmedLabel,
+        rsvpFilter: "All",
+        voiceParts: [],
+      });
+      return;
+    }
+    if (globalStatuses.length === 0) return;
     if (kind === "event_rsvp" && !eventId) return;
     await onCreate({
+      contactListId: null,
       enabled: true,
       eventId: kind === "event_rsvp" ? eventId : null,
       globalStatuses: [...globalStatuses],
@@ -502,6 +647,11 @@ function InboundEmailAliasDialogBody({
         {!editingAlias ? (
           <TargetGroupTypeField
             kind={kind}
+            onSelectContactList={() => {
+              setKind("contact_list");
+              setRsvpFilter("All");
+              if (!contactListId && contactLists[0]) setContactListId(contactLists[0].id);
+            }}
             onSelectEvent={() => {
               setKind("event_rsvp");
               setRsvpFilter("Yes");
@@ -525,6 +675,14 @@ function InboundEmailAliasDialogBody({
           />
         ) : null}
 
+        {kind === "contact_list" ? (
+          <ContactListTargetField
+            contactListId={contactListId}
+            contactLists={contactLists}
+            onChange={setContactListId}
+          />
+        ) : null}
+
         <label className="field">
           <span>Label</span>
           <input
@@ -538,13 +696,15 @@ function InboundEmailAliasDialogBody({
           />
         </label>
 
-        <AliasFilterFieldsets
-          assignableParts={assignableParts}
-          globalStatuses={globalStatuses}
-          onTogglePart={toggleVoicePart}
-          onToggleStatus={toggleStatus}
-          voiceParts={voiceParts}
-        />
+        {kind !== "contact_list" ? (
+          <AliasFilterFieldsets
+            assignableParts={assignableParts}
+            globalStatuses={globalStatuses}
+            onTogglePart={toggleVoicePart}
+            onToggleStatus={toggleStatus}
+            voiceParts={voiceParts}
+          />
+        ) : null}
 
         <AliasReachNotice
           emailCount={reachQuery.data?.email ?? null}
@@ -557,6 +717,7 @@ function InboundEmailAliasDialogBody({
 
 export function InboundEmailAliasDialog({
   busy,
+  contactLists = [],
   defaultEventId = null,
   editingAlias = null,
   error,
@@ -573,6 +734,7 @@ export function InboundEmailAliasDialog({
     <InboundEmailAliasDialogBody
       activeEvents={activeEvents}
       busy={busy}
+      contactLists={contactLists}
       defaultEventId={defaultEventId}
       editingAlias={editingAlias}
       error={error}
