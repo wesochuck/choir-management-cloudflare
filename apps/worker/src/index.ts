@@ -36,29 +36,30 @@ function deniesAmbiguousContentPath(pathname: string): boolean {
   return !isPublicContentPath(pathname);
 }
 
+const PUBLIC_HOST_ROOTS = new Set([
+  "performances",
+  "tickets",
+  "donate",
+  "checkout",
+  "auditions",
+  "join",
+  "rsvp",
+  "poll",
+  "unsubscribe",
+  "player",
+  "privacy",
+  "terms",
+  "documents",
+]);
+
 function deniesPublicHostShell(url: URL, baseDomain: string): boolean {
   if (url.hostname === baseDomain || url.hostname.endsWith(`.${baseDomain}`)) return false;
   const pathname = url.pathname;
   if (pathname.startsWith("/api/") || pathname.startsWith("/assets/")) return false;
   if (practiceSharePathSlug(pathname) || doorAccessPathSlug(pathname)) return false;
   const systemRoot = pathname.split("/")[1] ?? "";
-  const publicRoots = new Set([
-    "performances",
-    "tickets",
-    "donate",
-    "checkout",
-    "auditions",
-    "join",
-    "rsvp",
-    "poll",
-    "unsubscribe",
-    "player",
-    "privacy",
-    "terms",
-    "documents",
-  ]);
   return (
-    (reservedPublicWebsiteSlugs.has(systemRoot) && !publicRoots.has(systemRoot)) ||
+    (reservedPublicWebsiteSlugs.has(systemRoot) && !PUBLIC_HOST_ROOTS.has(systemRoot)) ||
     pathname.includes("%")
   );
 }
@@ -112,13 +113,13 @@ function applyAssetResponseHeaders(
 
 const worker = {
   async fetch(request: Request, env: Env, executionContext: ExecutionContext): Promise<Response> {
-    const loginRedirect = await customDomainLoginRedirect(request, env);
+    const requestUrl = new URL(request.url);
+    const loginRedirect = await customDomainLoginRedirect(request, env, requestUrl);
     if (loginRedirect) {
       setSecurityHeaders(loginRedirect.headers, "no-referrer");
       loginRedirect.headers.set("cache-control", "no-store");
       return loginRedirect;
     }
-    const requestUrl = new URL(request.url);
     const pathname = requestUrl.pathname;
     if (
       deniesAmbiguousContentPath(pathname) ||

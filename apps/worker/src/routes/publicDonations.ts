@@ -386,14 +386,16 @@ export function registerPublicDonationsRoutesWithOptions(
         sizeBytes: artwork.sizeBytes,
       });
 
-      for (const supersededFileId of reservation.supersededFileIds) {
-        await reclaimPrivateOrganizationFile(context.env, {
-          actorUserId: "public_sponsor",
-          fileId: supersededFileId,
-          organizationId: resolved.value.organizationId,
-          requestId: requestIdValue,
-        }).catch(() => undefined);
-      }
+      await Promise.allSettled(
+        reservation.supersededFileIds.map((supersededFileId) =>
+          reclaimPrivateOrganizationFile(context.env, {
+            actorUserId: "public_sponsor",
+            fileId: supersededFileId,
+            organizationId: resolved.value.organizationId,
+            requestId: requestIdValue,
+          }).catch(() => undefined),
+        ),
+      );
 
       return context.json(
         {

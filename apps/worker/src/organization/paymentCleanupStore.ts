@@ -24,48 +24,53 @@ export function expireStalePaymentsInStore(
   const cutoff = new Date(new Date(now).getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
   let expired = 0;
   storage.transactionSync(() => {
-    const tickets = storage.sql
-      .exec<{ readonly id: string }>(
-        `SELECT id FROM ticket_purchases
+    storage.sql.exec(
+      `UPDATE payment_attempts SET status = 'expired', expired_at = ?, updated_at = ?
+       WHERE status = 'pending' AND resource_id IN (
+         SELECT id FROM ticket_purchases
          WHERE status = 'pending' AND (
            (expires_at IS NOT NULL AND expires_at != '' AND expires_at < ?)
            OR created_at < ?
-         )`,
-        now,
-        cutoff,
-      )
-      .toArray();
-    storage.sql.exec(
-      `UPDATE ticket_purchases SET status = 'expired', expired_at = ?, updated_at = ?
-       WHERE status = 'pending' AND (
-         (expires_at IS NOT NULL AND expires_at != '' AND expires_at < ?)
-         OR created_at < ?
+         )
        )`,
       now,
       now,
       now,
       cutoff,
     );
-    for (const ticket of tickets) {
-      storage.sql.exec(
-        `UPDATE payment_attempts SET status = 'expired', expired_at = ?, updated_at = ?
-         WHERE resource_id = ? AND status = 'pending'`,
-        now,
-        now,
-        ticket.id,
-      );
-      storage.sql.exec(
-        `UPDATE discount_code_redemptions
-         SET status = 'released', released_at = ?, updated_at = ?
-         WHERE purchase_id = ? AND status = 'pending'`,
-        now,
-        now,
-        ticket.id,
-      );
-    }
-    const donations = storage.sql
+    storage.sql.exec(
+      `UPDATE discount_code_redemptions
+       SET status = 'released', released_at = ?, updated_at = ?
+       WHERE status = 'pending' AND purchase_id IN (
+         SELECT id FROM ticket_purchases
+         WHERE status = 'pending' AND (
+           (expires_at IS NOT NULL AND expires_at != '' AND expires_at < ?)
+           OR created_at < ?
+         )
+       )`,
+      now,
+      now,
+      now,
+      cutoff,
+    );
+    const expiredTickets = storage.sql
       .exec<{ readonly id: string }>(
-        `SELECT id FROM donations
+        `UPDATE ticket_purchases SET status = 'expired', expired_at = ?, updated_at = ?
+         WHERE status = 'pending' AND (
+           (expires_at IS NOT NULL AND expires_at != '' AND expires_at < ?)
+           OR created_at < ?
+         )
+         RETURNING id`,
+        now,
+        now,
+        now,
+        cutoff,
+      )
+      .toArray().length;
+    storage.sql.exec(
+      `UPDATE payment_attempts SET status = 'expired', expired_at = ?, updated_at = ?
+       WHERE status = 'pending' AND resource_id IN (
+         SELECT id FROM donations
          WHERE status = 'pending' AND (
            (expires_at IS NOT NULL AND expires_at != '' AND expires_at < ?)
            OR created_at < ?
@@ -73,47 +78,45 @@ export function expireStalePaymentsInStore(
            AND NOT EXISTS (
              SELECT 1 FROM donation_expirations expiration
              WHERE expiration.donation_id = donations.id
-           )`,
+           )
+       )`,
+      now,
+      now,
+      now,
+      cutoff,
+    );
+    const expiredDonations = storage.sql
+      .exec<{ readonly donation_id: string }>(
+        `INSERT OR IGNORE INTO donation_expirations (donation_id, stripe_event_id, expired_at)
+         SELECT id, 'cleanup:' || id, ? FROM donations
+         WHERE status = 'pending' AND (
+           (expires_at IS NOT NULL AND expires_at != '' AND expires_at < ?)
+           OR created_at < ?
+         )
+           AND NOT EXISTS (
+             SELECT 1 FROM donation_expirations expiration
+             WHERE expiration.donation_id = donations.id
+           )
+         RETURNING donation_id`,
+        now,
         now,
         cutoff,
       )
-      .toArray();
-    for (const donation of donations) {
-      storage.sql.exec(
-        `INSERT OR IGNORE INTO donation_expirations (donation_id, stripe_event_id, expired_at)
-         VALUES (?, ?, ?)`,
-        donation.id,
-        `cleanup:${donation.id}`,
-        now,
-      );
-      storage.sql.exec(
-        `UPDATE payment_attempts SET status = 'expired', expired_at = ?, updated_at = ?
-         WHERE resource_id = ? AND status = 'pending'`,
-        now,
-        now,
-        donation.id,
-      );
-    }
-    const dues = storage.sql
-      .exec<{ readonly id: string }>(
-        `SELECT id FROM dues
+      .toArray().length;
+    const expiredDues = storage.sql
+      .exec<{ readonly dues_id: string }>(
+        `INSERT OR IGNORE INTO dues_expirations (dues_id, stripe_event_id, expired_at)
+         SELECT id, 'cleanup:' || id, ? FROM dues
          WHERE status = 'pending' AND created_at < ?
            AND NOT EXISTS (
              SELECT 1 FROM dues_expirations expiration
              WHERE expiration.dues_id = dues.id
-           )`,
+           )
+         RETURNING dues_id`,
+        now,
         cutoff,
       )
-      .toArray();
-    for (const due of dues) {
-      storage.sql.exec(
-        `INSERT OR IGNORE INTO dues_expirations (dues_id, stripe_event_id, expired_at)
-         VALUES (?, ?, ?)`,
-        due.id,
-        `cleanup:${due.id}`,
-        now,
-      );
-    }
+      .toArray().length;
     storage.sql.exec(
       `UPDATE payment_attempts SET status = 'expired', expired_at = ?, updated_at = ?
        WHERE status = 'pending' AND created_at < ?`,
@@ -121,7 +124,7 @@ export function expireStalePaymentsInStore(
       now,
       cutoff,
     );
-    expired = tickets.length + donations.length + dues.length;
+    expired = expiredTickets + expiredDonations + expiredDues;
     if (expired > 0) {
       storage.sql.exec(
         `INSERT OR IGNORE INTO audit_events

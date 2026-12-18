@@ -1,5 +1,4 @@
 import { type ProblemDetails } from "@choir/contracts";
-import { singerEventSchema } from "@choir/contracts";
 import { listMemberSchedule } from "../calendar/organizationCalendar";
 import { readOrganizationMemberDashboard } from "../organization/organizationMemberDashboard";
 import { generatePublicPlayerToken } from "../organization/organizationPlayerLinks";
@@ -48,11 +47,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         authorization.organizationId,
         profileId,
       );
-      if (
-        !schedule.some(
-          (event) => singerEventSchema.parse(event).practice.sourceEventId === eventId.data,
-        )
-      ) {
+      if (!schedule.some((event) => event.practice.sourceEventId === eventId.data)) {
         return context.json(
           {
             code: "not_found",

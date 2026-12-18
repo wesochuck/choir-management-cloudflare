@@ -22,8 +22,32 @@ import { readOrganizationStore } from "../organization/rpc/repository";
 import { createZipArchive } from "../organization/zipArchive";
 import {
   readPrivateOrganizationFile,
+  readPrivateOrganizationFileByMetadata,
   readPrivateOrganizationFileMetadata,
 } from "../storage/privateFiles";
+
+const SCORE_BUNDLE_FETCH_CONCURRENCY = 6;
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  mapper: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(limit, items.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < items.length) {
+        const index = nextIndex++;
+        const item = items[index];
+        if (item === undefined) continue;
+        results[index] = await mapper(item);
+      }
+    }),
+  );
+  return results;
+}
 
 import type { Hono } from "hono";
 
@@ -99,30 +123,40 @@ async function collectZipFilesForSetList(
     });
   }
 
-  let totalBytes = 0;
-  const presentFileIds = new Set<string>();
-  for (const item of resolved) {
-    const metadata = await readPrivateOrganizationFileMetadata(env, organizationId, item.fileId);
-    if (!metadata) continue;
-    presentFileIds.add(item.fileId);
-    totalBytes += metadata.sizeBytes;
-  }
+  const metadataResults = await mapWithConcurrency(
+    resolved,
+    SCORE_BUNDLE_FETCH_CONCURRENCY,
+    async (item) => ({
+      item,
+      metadata: await readPrivateOrganizationFileMetadata(env, organizationId, item.fileId),
+    }),
+  );
+  const presentItems = metadataResults.filter(
+    (
+      entry,
+    ): entry is {
+      readonly item: (typeof resolved)[number];
+      readonly metadata: NonNullable<typeof entry.metadata>;
+    } => entry.metadata !== null,
+  );
+  const totalBytes = presentItems.reduce((sum, entry) => sum + entry.metadata.sizeBytes, 0);
   if (totalBytes > SCORE_BUNDLE_MAX_BYTES) {
     return { status: "too_large", totalBytes };
   }
 
-  const filesToZip: { data: Uint8Array; fileName: string }[] = [];
-  for (const item of resolved) {
-    if (!presentFileIds.has(item.fileId)) continue;
-    const fileRecord = await readPrivateOrganizationFile(env, organizationId, item.fileId);
-    if (!fileRecord) continue;
-    const buffer = await fileRecord.object.arrayBuffer();
-    filesToZip.push({
-      data: new Uint8Array(buffer),
-      fileName: item.fileName,
-    });
-  }
-  return { files: filesToZip, status: "ready" };
+  const fetchedFiles = await mapWithConcurrency(
+    presentItems,
+    SCORE_BUNDLE_FETCH_CONCURRENCY,
+    async ({ item, metadata }) => {
+      const fileRecord = await readPrivateOrganizationFileByMetadata(env, organizationId, metadata);
+      const buffer = await fileRecord.object.arrayBuffer();
+      return {
+        data: new Uint8Array(buffer),
+        fileName: item.fileName,
+      };
+    },
+  );
+  return { files: fetchedFiles, status: "ready" };
 }
 
 function resolveScoreKeyAndFile(
@@ -135,6 +169,20 @@ function resolveScoreKeyAndFile(
     return { fileId: piece.scoreFileIds[requestedKey], key: requestedKey };
   }
   return resolveMemberScoreFile(piece, memberVoicePart, parentPiece);
+}
+
+async function resolveScoreDownloadVoicePart(
+  env: WorkerHonoEnvironment["Bindings"],
+  organizationId: string,
+  profileId: string | null,
+  piece: OrganizationMusicPiece,
+  requestedKey: string | undefined,
+  prefetchedVoicePart: string | null,
+): Promise<string | null> {
+  if (requestedKey && !piece.scoreFileIds[requestedKey]) {
+    return resolveVoicePartForProfile(env, organizationId, profileId);
+  }
+  return prefetchedVoicePart;
 }
 
 export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
@@ -298,13 +346,17 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       );
     }
     const pieceId = pieceIdParam.data;
+    const requestedKey = context.req.query("key");
     const { profileId } = await resolveEffectiveMemberProfileId(context, authorization);
 
     try {
-      const [events, pieces, rosterConfig] = await Promise.all([
+      const [events, pieces, rosterConfig, prefetchedVoicePart] = await Promise.all([
         listOrganizationEvents(context.env, authorization.organizationId),
         listOrganizationMusicPieces(context.env, authorization.organizationId),
         readOrganizationRosterConfiguration(context.env, authorization.organizationId),
+        requestedKey
+          ? Promise.resolve(null)
+          : resolveVoicePartForProfile(context.env, authorization.organizationId, profileId),
       ]);
 
       const piece = pieces.find((p) => p.id === pieceId);
@@ -330,16 +382,18 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         );
       }
 
-      const memberVoicePart = await resolveVoicePartForProfile(
+      const memberVoicePart = await resolveScoreDownloadVoicePart(
         context.env,
         authorization.organizationId,
         profileId,
+        piece,
+        requestedKey,
+        prefetchedVoicePart,
       );
 
       const parentPiece = piece.parentId
         ? (pieces.find((p) => p.id === piece.parentId) ?? null)
         : null;
-      const requestedKey = context.req.query("key");
       const resolved = resolveScoreKeyAndFile(piece, parentPiece, memberVoicePart, requestedKey);
 
       if (!resolved) {

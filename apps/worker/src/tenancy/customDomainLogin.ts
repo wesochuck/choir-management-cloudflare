@@ -5,9 +5,11 @@ import { resolveOrganization } from "./resolveOrganization";
 export async function customDomainLoginRedirect(
   request: Request,
   env: Env,
+  preParsedUrl?: URL,
 ): Promise<Response | null> {
-  const url = new URL(request.url);
-  if (!["GET", "HEAD"].includes(request.method) || !/^\/login\/?$/.test(url.pathname)) return null;
+  if (!["GET", "HEAD"].includes(request.method)) return null;
+  const url = preParsedUrl ?? new URL(request.url);
+  if (!/^\/login\/?$/.test(url.pathname)) return null;
   const baseHostname = env.PRODUCT_BASE_DOMAIN.toLowerCase();
   const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
   if (hostname === baseHostname || hostname.endsWith(`.${baseHostname}`)) return null;

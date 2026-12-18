@@ -377,6 +377,35 @@ export async function readPrivateOrganizationFileMetadata(
   return metadata.data;
 }
 
+export async function readPrivateOrganizationFileByMetadata(
+  env: PrivateFileEnv,
+  organizationId: string,
+  metadata: z.infer<typeof privateFileMetadataSchema>,
+  rangeHeader: string | null = null,
+): Promise<{
+  readonly metadata: z.infer<typeof privateFileMetadataSchema>;
+  readonly object: R2ObjectBody;
+  readonly range: { readonly length: number; readonly offset: number } | null;
+}> {
+  const storageKey = metadata.storageKey;
+  const range = rangeHeader ? requestedRange(rangeHeader, metadata.sizeBytes) : null;
+  const object = await env.ORGANIZATION_FILES.get(
+    storageKey,
+    range ? { range: { length: range.length, offset: range.offset } } : undefined,
+  );
+  if (!object) {
+    throw new PrivateFileStorageError("unavailable", "Private file storage is unavailable.");
+  }
+  if (
+    object.size !== metadata.sizeBytes ||
+    object.customMetadata?.organizationId !== organizationId ||
+    object.customMetadata.fileId !== metadata.id
+  ) {
+    throw new PrivateFileStorageError("unavailable", "Private file storage is unavailable.");
+  }
+  return { metadata, object, range };
+}
+
 export async function readPrivateOrganizationFile(
   env: PrivateFileEnv,
   organizationId: string,
@@ -391,23 +420,7 @@ export async function readPrivateOrganizationFile(
   if (!metadata) {
     return null;
   }
-  const storageKey = metadata.storageKey;
-  const range = rangeHeader ? requestedRange(rangeHeader, metadata.sizeBytes) : null;
-  const object = await env.ORGANIZATION_FILES.get(
-    storageKey,
-    range ? { range: { length: range.length, offset: range.offset } } : undefined,
-  );
-  if (!object) {
-    throw new PrivateFileStorageError("unavailable", "Private file storage is unavailable.");
-  }
-  if (
-    object.size !== metadata.sizeBytes ||
-    object.customMetadata?.organizationId !== organizationId ||
-    object.customMetadata.fileId !== fileId
-  ) {
-    throw new PrivateFileStorageError("unavailable", "Private file storage is unavailable.");
-  }
-  return { metadata, object, range };
+  return readPrivateOrganizationFileByMetadata(env, organizationId, metadata, rangeHeader);
 }
 
 export async function reclaimPrivateOrganizationFile(

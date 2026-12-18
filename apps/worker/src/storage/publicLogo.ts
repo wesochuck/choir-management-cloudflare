@@ -75,7 +75,7 @@ export async function readVerifiedLogoImage(
   if (bytes.byteLength !== file.metadata.sizeBytes) {
     return null;
   }
-  const sniffed = sniffPublicLogoMimeType(new Uint8Array(bytes.slice(0, 16)));
+  const sniffed = sniffPublicLogoMimeType(new Uint8Array(bytes, 0, Math.min(16, bytes.byteLength)));
   if (sniffed !== targetContentType) {
     return null;
   }

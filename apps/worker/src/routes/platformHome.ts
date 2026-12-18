@@ -482,25 +482,27 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     ];
     const text = textLines.join("\n");
 
-    for (const admin of activeAdmins) {
-      await sendPlatformEmail(context.env, {
-        fromName: "Choir Management Inquiries",
-        kind: "platform-inquiry",
-        recipient: admin.email,
-        replyTo: parsed.data.email,
-        subject,
-        text,
-      }).catch((error: unknown) => {
-        console.error(
-          JSON.stringify({
-            errorType: error instanceof Error ? error.name : "UnknownError",
-            event: "platform_inquiry_email_failed",
-            recipient: admin.email,
-            requestId,
-          }),
-        );
-      });
-    }
+    await Promise.allSettled(
+      activeAdmins.map((admin) =>
+        sendPlatformEmail(context.env, {
+          fromName: "Choir Management Inquiries",
+          kind: "platform-inquiry",
+          recipient: admin.email,
+          replyTo: parsed.data.email,
+          subject,
+          text,
+        }).catch((error: unknown) => {
+          console.error(
+            JSON.stringify({
+              errorType: error instanceof Error ? error.name : "UnknownError",
+              event: "platform_inquiry_email_failed",
+              recipient: admin.email,
+              requestId,
+            }),
+          );
+        }),
+      ),
+    );
 
     const response = platformInquiryResponseSchema.parse({
       accepted: true,
