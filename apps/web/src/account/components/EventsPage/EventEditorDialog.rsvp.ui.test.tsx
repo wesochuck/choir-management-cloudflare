@@ -17,22 +17,56 @@ import {
 } from "./EventEditorDialog/testHarness";
 import { emptyEvent } from "./utils";
 
-vi.mock("../../../api", async (importOriginal) => {
-  const actual = await importOriginal();
-  if (typeof actual !== "object" || actual === null) throw new Error("Unexpected api shape");
+vi.mock("../../../api/communications", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    listOrganizationCommunicationTemplates: vi.fn(),
+    listOrganizationEventPromotionMessages: vi.fn(),
+    previewOrganizationCommunicationReach: vi.fn(),
+  };
+});
+
+vi.mock("../../../api/contacts", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    listOrganizationContactLists: vi.fn(),
+  };
+});
+
+vi.mock("../../../api/events", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     createOrganizationVenue: vi.fn(),
-    getOrganizationBranding: vi.fn(),
-    getOrganizationProviderStatus: vi.fn(),
-    listOrganizationCommunicationTemplates: vi.fn(),
-    listOrganizationEventPromotionMessages: vi.fn(),
     listOrganizationVenues: vi.fn(),
-    getOrganizationRosterConfiguration: vi.fn(),
     listOrganizationEventAttendance: vi.fn(),
-    listOrganizationContactLists: vi.fn(),
+  };
+});
+
+vi.mock("../../../api/organization", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationBranding: vi.fn(),
+    getOrganizationRosterConfiguration: vi.fn(),
+  };
+});
+
+vi.mock("../../../api/platform", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationProviderStatus: vi.fn(),
+  };
+});
+
+vi.mock("../../../api/profiles", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
     listOrganizationProfiles: vi.fn(),
-    previewOrganizationCommunicationReach: vi.fn(),
   };
 });
 

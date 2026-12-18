@@ -7,7 +7,7 @@ import { deriveDisplayName } from "@choir/domain";
 import { Dialog, DialogClose, Tabs, TabsContent, TabsList, TabsTrigger } from "@choir/ui";
 import { useState } from "react";
 
-import type { ContactDetail } from "../api";
+import type { ContactDetail } from "../api/contacts";
 
 type ContactDetailTab = "overview" | "activity" | "lists";
 

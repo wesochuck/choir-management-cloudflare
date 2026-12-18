@@ -6,12 +6,9 @@ import type {
 } from "@choir/contracts";
 import { Dialog, DialogClose } from "@choir/ui";
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
-import {
-  AuthApiError,
-  deletePrivateOrganizationFile,
-  uploadPrivateOrganizationFile,
-  updateOrganizationMusicPiece,
-} from "../../../api";
+import { AuthApiError } from "../../../api/client";
+import { deletePrivateOrganizationFile, uploadPrivateOrganizationFile } from "../../../api/files";
+import { updateOrganizationMusicPiece } from "../../../api/music";
 import { extractAudioDuration } from "../../audioDuration";
 import { learningTrackFileName } from "../../learningTrackFilename";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";

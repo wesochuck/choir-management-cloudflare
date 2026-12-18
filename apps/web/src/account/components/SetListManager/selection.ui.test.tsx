@@ -9,21 +9,34 @@ import {
 import userEvent from "@testing-library/user-event";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type * as authApiModule from "../../../api";
 import * as api from "../../../api";
 import { renderWithQueryClient as render } from "../../../shared/queryTestUtils";
 import { SetListManager } from "./controller";
 
-vi.mock("../../../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof authApiModule>();
+vi.mock("../../../api/events", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     getOrganizationCalendarSettings: vi.fn(),
     listOrganizationEvents: vi.fn(),
-    listOrganizationMusic: vi.fn(),
-    listOrganizationProfiles: vi.fn(),
     listOrganizationVenues: vi.fn(),
     updateOrganizationEvent: vi.fn(),
+  };
+});
+
+vi.mock("../../../api/music", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    listOrganizationMusic: vi.fn(),
+  };
+});
+
+vi.mock("../../../api/profiles", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    listOrganizationProfiles: vi.fn(),
   };
 });
 

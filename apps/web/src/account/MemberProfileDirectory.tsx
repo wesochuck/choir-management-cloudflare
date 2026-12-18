@@ -2,14 +2,14 @@ import type { MemberProfile, OrganizationDirectoryProfile } from "@choir/contrac
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 
+import { AuthApiError } from "../api/client";
 import {
-  AuthApiError,
   getMemberProfile,
   listOrganizationDirectory,
-  queryKeys,
   requestMemberEmailChange,
   updateMemberProfile,
-} from "../api";
+} from "../api/profiles";
+import { queryKeys } from "../api/queryKeys";
 import { AppLink } from "./components/AuthenticatedShell/navigation";
 import { ProfileAvatarButton } from "./components/ProfileAvatarButton";
 import { ProfilePhotoEditor, type ProfilePhotoTarget } from "./components/ProfilePhotoEditor";

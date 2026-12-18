@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import { describe, expect, it, vi } from "vitest";
-import * as apiModule from "../../../api";
+import * as apiModule_communications from "../../../api/communications";
 import { ConfirmationPanel } from "./ConfirmationPanel";
 
 describe("ConfirmationPanel", () => {
@@ -94,7 +94,7 @@ describe("ConfirmationPanel", () => {
   ];
 
   it("renders admission wording fields and filters to ticket email templates", async () => {
-    vi.spyOn(apiModule, "listOrganizationCommunicationTemplates").mockResolvedValue(
+    vi.spyOn(apiModule_communications, "listOrganizationCommunicationTemplates").mockResolvedValue(
       sampleTemplates,
     );
     const setDraft = vi.fn();
@@ -137,7 +137,7 @@ describe("ConfirmationPanel", () => {
 
   it("opens edit dialog, displays placeholders, and saves updated template", async () => {
     const user = userEvent.setup();
-    vi.spyOn(apiModule, "listOrganizationCommunicationTemplates").mockResolvedValue(
+    vi.spyOn(apiModule_communications, "listOrganizationCommunicationTemplates").mockResolvedValue(
       sampleTemplates,
     );
     const targetTemplate = sampleTemplates[0];
@@ -145,7 +145,7 @@ describe("ConfirmationPanel", () => {
       throw new Error("Missing sample template");
     }
     const updateSpy = vi
-      .spyOn(apiModule, "updateOrganizationCommunicationTemplate")
+      .spyOn(apiModule_communications, "updateOrganizationCommunicationTemplate")
       .mockResolvedValue({
         ...targetTemplate,
         contentMarkdown: "Updated message body {venueName}",
@@ -207,7 +207,7 @@ describe("ConfirmationPanel", () => {
 
   it("describes included bundle concerts with date, venue, and location details", async () => {
     const user = userEvent.setup();
-    vi.spyOn(apiModule, "listOrganizationCommunicationTemplates").mockResolvedValue(
+    vi.spyOn(apiModule_communications, "listOrganizationCommunicationTemplates").mockResolvedValue(
       sampleTemplates,
     );
 
@@ -238,7 +238,7 @@ describe("ConfirmationPanel", () => {
 
   it("resets a ticket system template and immediately updates the Ticketing view", async () => {
     const user = userEvent.setup();
-    vi.spyOn(apiModule, "listOrganizationCommunicationTemplates").mockResolvedValue(
+    vi.spyOn(apiModule_communications, "listOrganizationCommunicationTemplates").mockResolvedValue(
       sampleTemplates,
     );
     const targetTemplate = sampleTemplates[0];
@@ -253,7 +253,7 @@ describe("ConfirmationPanel", () => {
       updatedAt: "2026-01-03T00:00:00Z",
     };
     const resetSpy = vi
-      .spyOn(apiModule, "resetOrganizationCommunicationTemplateToSystemDefault")
+      .spyOn(apiModule_communications, "resetOrganizationCommunicationTemplateToSystemDefault")
       .mockResolvedValue(canonicalTemplate);
 
     render(

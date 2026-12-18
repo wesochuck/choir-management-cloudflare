@@ -4,13 +4,13 @@ import { Dialog, DialogClose, useConfirmation } from "@choir/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { AuthApiError } from "../../../api/client";
+import { queryKeys } from "../../../api/queryKeys";
 import {
-  AuthApiError,
   ensureOrganizationTicketDoorAccess,
   getOrganizationTicketDoorAccess,
-  queryKeys,
   revokeOrganizationTicketDoorAccess,
-} from "../../../api";
+} from "../../../api/ticketing";
 import { generateQRCodeDataUrl } from "../../../shared/qrCode";
 import { useTicketingClock } from "./useTicketingClock";
 

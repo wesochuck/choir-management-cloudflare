@@ -2,23 +2,29 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PublicTicketReceipt, PublishedOrganizationProjection } from "@choir/contracts";
-import type * as AuthApiModule from "../api";
 import { AuthApiError, getPublicTicketConfirmationSettings, getPublicTicketPurchase } from "../api";
 import { checkoutProjection } from "./PublicTickets.ui.fixture";
 import { TicketReceipt } from "./PublicTickets";
 import { TicketGift } from "./PublicTickets/receipt/TicketGift";
 
-vi.mock("../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof AuthApiModule>();
+vi.mock("../api/public", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getPublicCommerceProjection: vi.fn().mockResolvedValue(null),
+    getPublicTransactionFeeSettings: vi.fn(),
+    getPublishedOrganizationProjection: vi.fn().mockResolvedValue(null),
+  };
+});
+
+vi.mock("../api/ticketing", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     createPublicTicketCheckout: vi.fn(),
-    getPublicCommerceProjection: vi.fn().mockResolvedValue(null),
     getPublicTicketConfirmationSettings: vi.fn(),
     getPublicTicketDiscountAvailability: vi.fn().mockResolvedValue({ hasRedeemableCode: false }),
     getPublicTicketPurchase: vi.fn(),
-    getPublicTransactionFeeSettings: vi.fn(),
-    getPublishedOrganizationProjection: vi.fn().mockResolvedValue(null),
     quotePublicTicketCheckout: vi.fn(),
   };
 });

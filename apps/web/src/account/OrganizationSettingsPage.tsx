@@ -2,18 +2,19 @@ import { CheckoutReminderSettingsPanel } from "./CheckoutReminderSettingsPanel";
 import { QueryClientContext } from "@tanstack/react-query";
 import { useContext, useEffect, useState } from "react";
 
+import { AuthApiError } from "../api/client";
+import { getOrganizationCalendarSettings, updateOrganizationCalendarSettings } from "../api/events";
 import {
-  AuthApiError,
-  getOrganizationCalendarSettings,
   getOrganizationExportStatus,
-  getOrganizationPaymentSettings,
   getOrganizationTransactionFeeSettings,
-  queryKeys,
   startOrganizationExport,
-  updateOrganizationCalendarSettings,
-  updateOrganizationPaymentActivation,
   updateOrganizationTransactionFeeSettings,
-} from "../api";
+} from "../api/organization";
+import {
+  getOrganizationPaymentSettings,
+  updateOrganizationPaymentActivation,
+} from "../api/platform";
+import { queryKeys } from "../api/queryKeys";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
 import { OrganizationBrandingPanel } from "./OrganizationBrandingPanel";
 import { OrganizationNonprofitCompliancePanel } from "./OrganizationNonprofitCompliancePanel";

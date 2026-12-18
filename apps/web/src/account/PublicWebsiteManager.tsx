@@ -39,17 +39,16 @@ import {
   useState,
 } from "react";
 
+import { AuthApiError } from "../api/client";
+import { deletePrivateOrganizationFile, uploadPrivateOrganizationFile } from "../api/files";
 import {
-  AuthApiError,
-  deletePrivateOrganizationFile,
   getOrganizationPublicWebsitePerformances,
   getOrganizationPublicWebsiteSettings,
   getPublishedOrganizationProjection,
-  listOrganizationPublicDocuments,
   publishOrganizationPublicWebsite,
   updateOrganizationPublicWebsiteSettings,
-  uploadPrivateOrganizationFile,
-} from "../api";
+} from "../api/public";
+import { listOrganizationPublicDocuments } from "../api/publicDocuments";
 import { useSaveRegistration } from "../persistence";
 import { PublicSiteHeader } from "../public/PublicOrganizationSite";
 import { PublicWebsiteFooter } from "../public/PublicWebsiteFooter";

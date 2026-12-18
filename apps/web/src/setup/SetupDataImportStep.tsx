@@ -13,7 +13,9 @@ import {
 } from "@choir/domain";
 import { useState } from "react";
 
-import { AuthApiError, importOrganizationMusicCsv, importOrganizationProfilesCsv } from "../api";
+import { AuthApiError } from "../api/client";
+import { importOrganizationMusicCsv } from "../api/music";
+import { importOrganizationProfilesCsv } from "../api/profiles";
 import {
   CsvImportDialog,
   type CsvImportColumnMapping,

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { getAccountSecurity, updateAccountPassword } from "../api";
+import { getAccountSecurity, updateAccountPassword } from "../api/account";
 import {
   addPasskey,
   deletePasskey,

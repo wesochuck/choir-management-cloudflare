@@ -6,13 +6,13 @@ import type {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { AuthApiError } from "../../../api/client";
 import {
-  AuthApiError,
   createOrganizationInboundEmailAlias,
   listOrganizationInboundEmailAliases,
-  queryKeys,
   updateOrganizationInboundEmailAlias,
-} from "../../../api";
+} from "../../../api/inboundEmail";
+import { queryKeys } from "../../../api/queryKeys";
 import { InboundEmailAliasDialog } from "../CommunicationCenter/InboundEmailAliasDialog";
 
 interface EventInboundEmailActionProps {

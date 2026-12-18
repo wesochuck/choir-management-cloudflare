@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { isPerformer } from "@choir/domain";
 import { RsvpNotificationAction } from "../../RsvpManager/RsvpNotificationAction";
-import { listOrganizationEventAttendance, queryKeys } from "../../../../api";
+import { listOrganizationEventAttendance } from "../../../../api/events";
+import { queryKeys } from "../../../../api/queryKeys";
 import { organizationProfilesQueryOptions } from "../../../hooks/organizationQueries";
 
 export interface EventRsvpSummaryProps {

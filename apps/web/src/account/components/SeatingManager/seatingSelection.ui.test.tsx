@@ -12,25 +12,38 @@ import {
 import { act, fireEvent, screen, within, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type * as authApiModule from "../../../api";
 import * as api from "../../../api";
 import { renderWithQueryClient as render } from "../../../shared/queryTestUtils";
 import { SeatingManager } from "./controller";
 
-vi.mock("../../../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof authApiModule>();
+vi.mock("../../../api/events", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     setOrganizationEventRsvp: vi.fn(),
-    createOrganizationSeatingChart: vi.fn(),
-    updateOrganizationSeatingChart: vi.fn(),
     getOrganizationCalendarSettings: vi.fn(),
-    getOrganizationRosterConfiguration: vi.fn(),
-    getOrganizationSeatingConfiguration: vi.fn(),
     listOrganizationEventAttendance: vi.fn(),
     listOrganizationEvents: vi.fn(),
-    listOrganizationProfiles: vi.fn(),
+  };
+});
+
+vi.mock("../../../api/organization", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    createOrganizationSeatingChart: vi.fn(),
+    updateOrganizationSeatingChart: vi.fn(),
+    getOrganizationRosterConfiguration: vi.fn(),
+    getOrganizationSeatingConfiguration: vi.fn(),
     listOrganizationSeatingCharts: vi.fn(),
+  };
+});
+
+vi.mock("../../../api/profiles", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    listOrganizationProfiles: vi.fn(),
   };
 });
 

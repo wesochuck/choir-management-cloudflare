@@ -7,17 +7,24 @@ import * as api from "../api";
 import { renderWithQueryClient as render } from "../shared/queryTestUtils";
 import { OrganizationResources } from "./OrganizationResources";
 
-vi.mock("../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof api>();
+vi.mock("../api/files", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    deletePrivateOrganizationFile: vi.fn(),
+    uploadPrivateOrganizationFile: vi.fn(),
+  };
+});
+
+vi.mock("../api/resources", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     createOrganizationResource: vi.fn(),
     deleteOrganizationResource: vi.fn(),
-    deletePrivateOrganizationFile: vi.fn(),
     listOrganizationResources: vi.fn(),
     reorderOrganizationResources: vi.fn(),
     updateOrganizationResource: vi.fn(),
-    uploadPrivateOrganizationFile: vi.fn(),
   };
 });
 

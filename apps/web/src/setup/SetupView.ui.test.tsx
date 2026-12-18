@@ -1,16 +1,26 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthApiError } from "../api/client";
-import { completeSetup, getSetupStatus, saveSetupProgress } from "../api";
+import { completeSetup, getSetupStatus, saveSetupProgress } from "../api/setup";
 import { SetupView } from "./SetupView";
 
-vi.mock("../api", () => ({
-  AuthApiError,
-  completeSetup: vi.fn(),
-  getSetupStatus: vi.fn(),
-  saveSetupProgress: vi.fn(),
-  uploadPrivateOrganizationFile: vi.fn(),
-}));
+vi.mock("../api/files", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    uploadPrivateOrganizationFile: vi.fn(),
+  };
+});
+
+vi.mock("../api/setup", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    completeSetup: vi.fn(),
+    getSetupStatus: vi.fn(),
+    saveSetupProgress: vi.fn(),
+  };
+});
 vi.mock("./SetupDataImportStep", () => ({ SetupDataImportStep: () => <p>Import data</p> }));
 
 const status = {

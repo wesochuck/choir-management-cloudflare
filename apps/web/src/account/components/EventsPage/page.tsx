@@ -8,15 +8,14 @@ import { DropdownMenu, Tabs, TabsContent, TabsList, TabsTrigger } from "@choir/u
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { queryKeys } from "../../../api/queryKeys";
+import { AuthApiError } from "../../../api/client";
 import {
-  AuthApiError,
   archiveOrganizationEvent,
   cancelOrganizationEvent,
   createOrganizationEvent,
-  deletePrivateOrganizationFile,
   updateOrganizationEvent,
-  uploadPrivateOrganizationFile,
-} from "../../../api";
+} from "../../../api/events";
+import { deletePrivateOrganizationFile, uploadPrivateOrganizationFile } from "../../../api/files";
 import {
   organizationCalendarSettingsQueryOptions,
   organizationEventsQueryOptions,

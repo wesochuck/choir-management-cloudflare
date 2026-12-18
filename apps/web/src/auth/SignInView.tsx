@@ -5,7 +5,7 @@ import {
   signInWithCode,
   signInWithPassword,
   verifyPasswordSignInSecondFactor,
-} from "../api";
+} from "../api/account";
 import { mapOAuthErrorMessage, signInWithGoogle } from "./googleAuth";
 import { isConditionalMediationSupported, signInWithPasskey } from "./passkeyClient";
 

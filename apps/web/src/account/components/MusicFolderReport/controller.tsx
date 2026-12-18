@@ -4,7 +4,7 @@ import {
   queryMusicFolderReport,
   updateMusicFolderNumbers,
   updateMusicFolderReturnStatus,
-} from "../../../api";
+} from "../../../api/musicFolderReports";
 import type {
   MusicFolderReportDetailRow,
   MusicFolderReportProfileDetailResponse,

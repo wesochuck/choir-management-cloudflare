@@ -7,12 +7,16 @@ import type { DonationSettings, TransactionFeeSettings } from "@choir/contracts"
 import { PublicDonationView } from "./PublicDonationView";
 import * as api from "../api";
 
-vi.mock("../api", () => ({
-  checkoutPublicDonation: vi.fn(),
-  getPublicDonationSettings: vi.fn(),
-  getPublicTransactionFeeSettings: vi.fn(),
-  uploadPublicSponsorArtwork: vi.fn(),
-}));
+vi.mock("../api/public", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    checkoutPublicDonation: vi.fn(),
+    getPublicDonationSettings: vi.fn(),
+    getPublicTransactionFeeSettings: vi.fn(),
+    uploadPublicSponsorArtwork: vi.fn(),
+  };
+});
 
 const openPublication = {
   id: "11111111-1111-4111-8111-111111111111",

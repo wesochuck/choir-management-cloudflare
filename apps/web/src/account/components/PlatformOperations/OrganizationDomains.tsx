@@ -1,13 +1,13 @@
 import type { PublicDomainResponse } from "@choir/contracts";
 import { useEffect, useState } from "react";
 
+import { AuthApiError } from "../../../api/client";
 import {
-  AuthApiError,
   disablePlatformOrganizationPublicDomain,
   listPlatformOrganizationPublicDomains,
   registerPlatformOrganizationPublicDomain,
   removePlatformOrganizationPublicDomain,
-} from "../../../api";
+} from "../../../api/platform";
 import type { OrganizationDomainsState } from "./shared";
 
 function providerStatusLabel(status: string): string {

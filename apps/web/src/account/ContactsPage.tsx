@@ -2,7 +2,7 @@ import type { Contact } from "@choir/contracts";
 import { deriveDisplayName } from "@choir/domain";
 import { DataTable, Tabs, TabsContent, TabsList, TabsTrigger } from "@choir/ui";
 
-import { CONTACTS_BULK_OPERATION_MAX } from "../api";
+import { CONTACTS_BULK_OPERATION_MAX } from "../api/contacts";
 import {
   useContactsPageController,
   type StatusFilter,

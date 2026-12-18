@@ -7,8 +7,17 @@ import * as api from "../api";
 import { SaveBar, SaveCoordinatorProvider } from "../persistence";
 import { PublicWebsiteManager } from "./PublicWebsiteManager";
 
-vi.mock("../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof api>();
+vi.mock("../api/files", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    deletePrivateOrganizationFile: vi.fn(),
+    uploadPrivateOrganizationFile: vi.fn(),
+  };
+});
+
+vi.mock("../api/public", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     getOrganizationPublicWebsitePerformances: vi.fn(),
@@ -16,12 +25,17 @@ vi.mock("../api", async (importOriginal) => {
     getPublishedOrganizationProjection: vi.fn(),
     publishOrganizationPublicWebsite: vi.fn(),
     updateOrganizationPublicWebsiteSettings: vi.fn(),
+  };
+});
+
+vi.mock("../api/publicDocuments", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
     createOrganizationPublicDocument: vi.fn(),
     deleteOrganizationPublicDocument: vi.fn(),
-    deletePrivateOrganizationFile: vi.fn(),
     listOrganizationPublicDocuments: vi.fn(),
     updateOrganizationPublicDocument: vi.fn(),
-    uploadPrivateOrganizationFile: vi.fn(),
   };
 });
 

@@ -20,7 +20,7 @@ import {
   saveOrganizationCommunicationDraft,
   sendOrganizationCommunication,
   sendOrganizationCommunicationTestEmail,
-} from "../../../api";
+} from "../../../api/communications";
 import { rsvpNotificationAudience } from "../RsvpManager/rsvpNotification";
 import type {
   CommunicationReachState,

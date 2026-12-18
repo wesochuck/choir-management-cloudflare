@@ -7,11 +7,8 @@ import {
 } from "@choir/domain";
 import { useState, type Dispatch, type SetStateAction } from "react";
 
-import {
-  AuthApiError,
-  importOrganizationProfilesCsv,
-  listOrganizationProfiles,
-} from "../../../api";
+import { AuthApiError } from "../../../api/client";
+import { importOrganizationProfilesCsv, listOrganizationProfiles } from "../../../api/profiles";
 import type { RosterState } from "./types";
 
 export function useRosterCsvImport({

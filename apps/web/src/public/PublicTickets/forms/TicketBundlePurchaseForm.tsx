@@ -5,7 +5,7 @@ import type { PublishedOrganizationProjection, TransactionFeeSettings } from "@c
 import { isSupportedPaidCheckoutAmount } from "@choir/domain";
 import { useState, type SyntheticEvent } from "react";
 
-import { createPublicTicketCheckout } from "../../../api";
+import { createPublicTicketCheckout } from "../../../api/ticketing";
 import { shouldStartNewTicketCheckoutAttempt } from "../../checkoutAttempt";
 import { PublicGraphicImage } from "../../PublicGraphicImage";
 import { mediaUrl } from "../../publicMedia";

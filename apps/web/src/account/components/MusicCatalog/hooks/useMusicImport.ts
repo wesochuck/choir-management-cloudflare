@@ -8,7 +8,8 @@ import {
   type MusicCsvInspection,
 } from "@choir/domain";
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import { AuthApiError, importOrganizationMusicCsv, listOrganizationMusic } from "../../../../api";
+import { AuthApiError } from "../../../../api/client";
+import { importOrganizationMusicCsv, listOrganizationMusic } from "../../../../api/music";
 import type { OrganizationMusicPiece } from "@choir/contracts";
 
 function remapInspectionWarnings(

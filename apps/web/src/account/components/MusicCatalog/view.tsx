@@ -2,7 +2,7 @@ import type { OrganizationMusicPiece } from "@choir/contracts";
 import { type CsvColumnMapping, musicCsvColumnOptions, sortMusicMovements } from "@choir/domain";
 import { Dialog, DropdownMenu, Tabs, TabsContent } from "@choir/ui";
 import { useMemo, useState } from "react";
-import { listOrganizationMusic } from "../../../api";
+import { listOrganizationMusic } from "../../../api/music";
 import { MusicGenreFilter, MusicGenrePicker } from "./shared";
 import { formatParentWorkOption, normalizeDurationInput, uniqueLabels } from "./utils";
 import { MusicCatalogTable, SectionBuckets } from "./table";

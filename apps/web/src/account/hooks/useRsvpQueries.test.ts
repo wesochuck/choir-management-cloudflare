@@ -8,6 +8,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as api from "../../api";
+import * as api_events from "../../api/events";
 import { queryKeys } from "../../api/queryKeys";
 
 afterEach(() => {
@@ -79,7 +80,7 @@ describe("RSVP TanStack Query hooks & cache updates", () => {
       updatedAt: "2026-08-31T12:00:00Z",
     };
 
-    vi.spyOn(api, "setOrganizationEventRsvp").mockResolvedValue(updatedRsvp);
+    vi.spyOn(api_events, "setOrganizationEventRsvp").mockResolvedValue(updatedRsvp);
 
     const mutationObserver = queryClient.getMutationCache().build(queryClient, {
       mutationFn: async (variables: {
@@ -167,7 +168,7 @@ describe("RSVP TanStack Query hooks & cache updates", () => {
       },
     ];
 
-    vi.spyOn(api, "bulkUpdateOrganizationEventRsvp").mockResolvedValue(updatedRows);
+    vi.spyOn(api_events, "bulkUpdateOrganizationEventRsvp").mockResolvedValue(updatedRows);
 
     const mutationObserver = queryClient.getMutationCache().build(queryClient, {
       mutationFn: async (variables: { updates: readonly OrganizationRsvpRequest[] }) => {
@@ -229,8 +230,8 @@ describe("RSVP TanStack Query hooks & cache updates", () => {
       },
     ];
 
-    vi.spyOn(api, "listOrganizationEventAttendance").mockResolvedValue(initialAttendance);
-    vi.spyOn(api, "getOrganizationEventRsvpHistory").mockResolvedValue({
+    vi.spyOn(api_events, "listOrganizationEventAttendance").mockResolvedValue(initialAttendance);
+    vi.spyOn(api_events, "getOrganizationEventRsvpHistory").mockResolvedValue({
       entries: mockHistoryEntries,
       eventId,
     });

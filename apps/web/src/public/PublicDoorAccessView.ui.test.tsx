@@ -3,7 +3,6 @@ import { futureIsoDate } from "@choir/testkit";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type * as ApiModule from "../api";
 import { AuthApiError } from "../api";
 import { renderWithQueryClient } from "../shared/queryTestUtils";
 import { PublicDoorAccessView } from "./PublicDoorAccessView";
@@ -15,8 +14,8 @@ const apiMocks = vi.hoisted(() => ({
   validateDoorAccessTicketScan: vi.fn(),
 }));
 
-vi.mock("../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof ApiModule>();
+vi.mock("../api/ticketing", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     downloadDoorAccessWillCallCsv: apiMocks.downloadDoorAccessWillCallCsv,

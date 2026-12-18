@@ -7,12 +7,9 @@ import {
 } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
-import {
-  AuthApiError,
-  listPlatformOrganizations,
-  provisionOrganization,
-  queryKeys,
-} from "../../../api";
+import { AuthApiError } from "../../../api/client";
+import { listPlatformOrganizations, provisionOrganization } from "../../../api/platform";
+import { queryKeys } from "../../../api/queryKeys";
 import { FleetSchemaPreparation } from "./FleetSchemaPreparation";
 import { PlatformOrganizationDomains } from "./OrganizationDomains";
 import { StripeConnectRecovery } from "./StripeConnectRecovery";

@@ -15,12 +15,10 @@ import {
   updateAuthenticatedLayoutMetadata,
 } from "./account/layoutMetadataCache";
 import { seedShellBootstrapQueries } from "./account/seedShellBootstrapQueries";
-import {
-  getCurrentSession,
-  getHealth,
-  getOrganizationAuthStatus,
-  getPublishedOrganizationProjection,
-} from "./api";
+import { getCurrentSession } from "./api/account";
+import { getHealth } from "./api/health";
+import { getOrganizationAuthStatus } from "./api/organization";
+import { getPublishedOrganizationProjection } from "./api/public";
 import { clearPublishedOrganizationProjectionCache } from "./api/public";
 import { appQueryClient } from "./api/queryClient";
 import {

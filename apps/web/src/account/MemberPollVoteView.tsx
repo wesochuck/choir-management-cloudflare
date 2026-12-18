@@ -2,7 +2,8 @@ import type { PublicPollDetailsResponse } from "@choir/contracts";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
-import { getPublicPollDetails, queryKeys, submitPublicPollVote } from "../api";
+import { getPublicPollDetails, submitPublicPollVote } from "../api/public";
+import { queryKeys } from "../api/queryKeys";
 import { PollForm } from "../public/PublicPollView";
 
 type PollDetails = PublicPollDetailsResponse;

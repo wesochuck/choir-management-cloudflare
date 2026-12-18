@@ -6,10 +6,14 @@ import type { PlatformHomeTicketListing } from "@choir/contracts";
 import { PlatformHomeView } from "./PlatformHomeView";
 import * as api from "../api";
 
-vi.mock("../api", () => ({
-  getPlatformHomeTickets: vi.fn(),
-  submitPlatformInquiry: vi.fn(),
-}));
+vi.mock("../api/public", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getPlatformHomeTickets: vi.fn(),
+    submitPlatformInquiry: vi.fn(),
+  };
+});
 
 const mockListing: PlatformHomeTicketListing = {
   eventId: "11111111-1111-4111-8111-111111111111",

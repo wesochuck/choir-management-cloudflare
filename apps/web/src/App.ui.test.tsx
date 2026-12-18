@@ -8,18 +8,53 @@ import * as api from "./api";
 import * as postSignIn from "./auth/postSignIn";
 import { setSessionHint } from "./auth/sessionHint";
 
-vi.mock("./api", async (importOriginal) => {
-  const actual = await importOriginal<typeof api>();
+vi.mock("./api/account", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     getCurrentSession: vi.fn(),
-    getHealth: vi.fn(),
-    getOrganizationAuthStatus: vi.fn(),
-    getOrganizationDashboardSummary: vi.fn(),
-    getOrganizationModuleState: vi.fn(),
-    getPlatformMfaStatus: vi.fn(),
-    getPublishedOrganizationProjection: vi.fn(),
     signOut: vi.fn(),
+  };
+});
+
+vi.mock("./api/events", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationDashboardSummary: vi.fn(),
+  };
+});
+
+vi.mock("./api/health", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getHealth: vi.fn(),
+  };
+});
+
+vi.mock("./api/organization", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationAuthStatus: vi.fn(),
+    getOrganizationModuleState: vi.fn(),
+  };
+});
+
+vi.mock("./api/platform", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getPlatformMfaStatus: vi.fn(),
+  };
+});
+
+vi.mock("./api/public", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getPublishedOrganizationProjection: vi.fn(),
   };
 });
 

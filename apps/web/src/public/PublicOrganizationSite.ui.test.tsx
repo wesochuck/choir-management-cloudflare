@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as authApi from "../api";
 import { PublicOrganizationSite } from "./PublicOrganizationSite";
 
-vi.mock("../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof authApi>();
+vi.mock("../api/public", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     getPublishedOrganizationProjection: vi.fn(),

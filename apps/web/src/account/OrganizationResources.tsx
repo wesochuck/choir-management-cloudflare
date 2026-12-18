@@ -13,17 +13,16 @@ import {
   type PointerEvent,
 } from "react";
 
+import { AuthApiError } from "../api/client";
+import { deletePrivateOrganizationFile, uploadPrivateOrganizationFile } from "../api/files";
+import { queryKeys } from "../api/queryKeys";
 import {
-  AuthApiError,
   createOrganizationResource,
   deleteOrganizationResource,
-  deletePrivateOrganizationFile,
   listOrganizationResources,
-  queryKeys,
   reorderOrganizationResources,
   updateOrganizationResource,
-  uploadPrivateOrganizationFile,
-} from "../api";
+} from "../api/resources";
 
 function message(error: unknown): string {
   return error instanceof AuthApiError

@@ -5,7 +5,9 @@ import { Dialog, DialogClose, Sheet } from "@choir/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { AuthApiError, getMySchedule, getMemberPracticeLink, setMyEventRsvp } from "../api";
+import { AuthApiError } from "../api/client";
+import { getMemberPracticeLink } from "../api/memberDashboard";
+import { getMySchedule, setMyEventRsvp } from "../api/singer";
 import { queryKeys } from "../api/queryKeys";
 import { MemberEventCard, MemberRsvpBadge } from "./MemberEventCard";
 import { missedRsvpMessage } from "./dashboardFormatters";

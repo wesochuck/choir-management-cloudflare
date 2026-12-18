@@ -19,17 +19,31 @@ import {
 } from "./components/AttendanceManager/hooks";
 import type { ReactNode } from "react";
 
-vi.mock("../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof api>();
+vi.mock("../api/events", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     getOrganizationCalendarSettings: vi.fn(),
-    getOrganizationRosterConfiguration: vi.fn(),
     listOrganizationEventAttendance: vi.fn(),
     listOrganizationEvents: vi.fn(),
-    listOrganizationProfiles: vi.fn(),
     listOrganizationVenues: vi.fn(),
     updateOrganizationEventAttendance: vi.fn(),
+  };
+});
+
+vi.mock("../api/organization", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationRosterConfiguration: vi.fn(),
+  };
+});
+
+vi.mock("../api/profiles", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    listOrganizationProfiles: vi.fn(),
   };
 });
 

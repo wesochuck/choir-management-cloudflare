@@ -1,7 +1,8 @@
 import type { OrganizationEvent, OrganizationMusicPiece } from "@choir/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, type Dispatch, type SetStateAction } from "react";
-import { getOrganizationMusicLibrarySettings, queryKeys } from "../../../../api";
+import { getOrganizationMusicLibrarySettings } from "../../../../api/music";
+import { queryKeys } from "../../../../api/queryKeys";
 import {
   organizationCalendarSettingsQueryOptions,
   organizationEventsQueryOptions,

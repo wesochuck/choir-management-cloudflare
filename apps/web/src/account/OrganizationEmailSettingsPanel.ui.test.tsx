@@ -5,12 +5,23 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import type { OrganizationEmailSettings } from "@choir/contracts";
 import { OrganizationEmailSettingsPanel } from "./OrganizationEmailSettingsPanel";
 
-vi.mock("../api", () => ({
-  AuthApiError: class AuthApiError extends Error {},
-  getOrganizationEmailSettings: vi.fn(),
-  updateOrganizationEmailSettings: vi.fn(),
-  verifyOrganizationEmailDomain: vi.fn(),
-}));
+vi.mock("../api/client", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    AuthApiError: class AuthApiError extends Error {},
+  };
+});
+
+vi.mock("../api/communications", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationEmailSettings: vi.fn(),
+    updateOrganizationEmailSettings: vi.fn(),
+    verifyOrganizationEmailDomain: vi.fn(),
+  };
+});
 
 import { getOrganizationEmailSettings } from "../api";
 

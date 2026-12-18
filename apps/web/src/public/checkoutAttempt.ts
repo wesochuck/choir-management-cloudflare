@@ -1,4 +1,4 @@
-import { AuthApiError } from "../api";
+import { AuthApiError } from "../api/client";
 
 const ticketTerminalCheckoutCodes = new Set([
   "checkout_request_conflict",

@@ -4,7 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { previewOrganizationCommunicationReach } from "../../../api";
 import { RsvpNotificationAction } from "./RsvpNotificationAction";
 
-vi.mock("../../../api", () => ({ previewOrganizationCommunicationReach: vi.fn() }));
+vi.mock("../../../api/communications", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    previewOrganizationCommunicationReach: vi.fn(),
+  };
+});
 const rows: readonly OrganizationAttendanceRow[] = [
   {
     attendance: "Pending",

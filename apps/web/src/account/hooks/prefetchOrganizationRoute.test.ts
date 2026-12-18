@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type * as Api from "../../api";
 import {
   getOrganizationCalendarSettings,
   getOrganizationRosterConfiguration,
@@ -11,15 +10,29 @@ import {
 import { createTestQueryClient } from "../../shared/queryTestUtils";
 import { prefetchOrganizationRoute } from "./prefetchOrganizationRoute";
 
-vi.mock("../../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof Api>();
+vi.mock("../../api/events", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     getOrganizationCalendarSettings: vi.fn(),
-    getOrganizationRosterConfiguration: vi.fn(),
     listOrganizationEvents: vi.fn(),
-    listOrganizationProfiles: vi.fn(),
     listOrganizationVenues: vi.fn(),
+  };
+});
+
+vi.mock("../../api/organization", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationRosterConfiguration: vi.fn(),
+  };
+});
+
+vi.mock("../../api/profiles", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    listOrganizationProfiles: vi.fn(),
   };
 });
 

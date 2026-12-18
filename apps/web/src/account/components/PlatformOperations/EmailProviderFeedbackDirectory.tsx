@@ -2,16 +2,16 @@ import type { PlatformEmailFeedbackView } from "@choir/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { AuthApiError } from "../../../api/client";
 import {
   acknowledgePlatformEmailFeedbackDeadLetter,
   acknowledgePlatformEmailProviderEvent,
-  AuthApiError,
   listPlatformEmailFeedbackDeadLetters,
   listPlatformEmailProviderEvents,
-  queryKeys,
   retryPlatformEmailFeedbackDeadLetter,
   retryPlatformEmailProviderEvent,
-} from "../../../api";
+} from "../../../api/platform";
+import { queryKeys } from "../../../api/queryKeys";
 import { EmailFeedbackActionDialog } from "./EmailFeedbackActionDialog";
 import { EmailProviderFeedbackContent } from "./EmailProviderFeedbackContent";
 import { type EmailFeedbackActionTarget, type EmailFeedbackState } from "./shared";

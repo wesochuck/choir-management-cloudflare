@@ -12,15 +12,15 @@ import { DataTable, useConfirmation, type DataTableColumn } from "@choir/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { AuthApiError } from "../../../api/client";
 import {
-  AuthApiError,
   createOrganizationInboundEmailAlias,
   deleteOrganizationInboundEmailAlias,
   listOrganizationInboundEmailAliases,
-  queryKeys,
   rotateOrganizationInboundEmailAlias,
   updateOrganizationInboundEmailAlias,
-} from "../../../api";
+} from "../../../api/inboundEmail";
+import { queryKeys } from "../../../api/queryKeys";
 import { InboundEmailAliasDialog } from "./InboundEmailAliasDialog";
 import { displayDate } from "./utils";
 

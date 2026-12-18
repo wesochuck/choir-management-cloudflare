@@ -21,8 +21,9 @@ import {
   type SyntheticEvent,
 } from "react";
 
+import { deletePrivateOrganizationFile, uploadPrivateOrganizationFile } from "../api/files";
+import { queryKeys } from "../api/queryKeys";
 import {
-  deletePrivateOrganizationFile,
   deleteTicketBundle,
   deactivateOrganizationDiscountCode,
   reactivateOrganizationDiscountCode,
@@ -30,14 +31,12 @@ import {
   listOrganizationTicketOrders,
   listOrganizationDiscountCodes,
   listTicketBundles,
-  queryKeys,
   refundOrganizationTicketOrder,
   resendTicketConfirmation,
   saveTicketBundle,
   saveOrganizationDiscountCode,
   updateOrganizationTicketConfirmationSettings,
-  uploadPrivateOrganizationFile,
-} from "../api";
+} from "../api/ticketing";
 import { organizationEventsQueryOptions } from "./hooks/organizationQueries";
 import { BundleOrdersPanel } from "./components/Ticketing/BundleOrdersPanel";
 import { BundlePanel } from "./components/Ticketing/BundlePanel";

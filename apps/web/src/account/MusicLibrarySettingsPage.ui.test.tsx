@@ -3,20 +3,29 @@ import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrganizationMusicLibrarySettings, OrganizationMusicPiece } from "@choir/contracts";
-import { queryKeys } from "../api/queryKeys";
 import { renderWithQueryClient as render } from "../shared/queryTestUtils";
 import { MusicLibrarySettingsPage } from "./MusicLibrarySettingsPage";
 
-vi.mock("../api", () => ({
-  AuthApiError: class AuthApiError extends Error {},
-  batchAddOrganizationMusicGenres: vi.fn(),
-  deleteOrganizationMusicGenre: vi.fn(),
-  getOrganizationMusicLibrarySettings: vi.fn(),
-  listOrganizationMusic: vi.fn(),
-  queryKeys,
-  renameOrganizationMusicGenre: vi.fn(),
-  updateOrganizationMusicLibrarySettings: vi.fn(),
-}));
+vi.mock("../api/client", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    AuthApiError: class AuthApiError extends Error {},
+  };
+});
+
+vi.mock("../api/music", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    batchAddOrganizationMusicGenres: vi.fn(),
+    deleteOrganizationMusicGenre: vi.fn(),
+    getOrganizationMusicLibrarySettings: vi.fn(),
+    listOrganizationMusic: vi.fn(),
+    renameOrganizationMusicGenre: vi.fn(),
+    updateOrganizationMusicLibrarySettings: vi.fn(),
+  };
+});
 
 import {
   batchAddOrganizationMusicGenres,
@@ -24,7 +33,7 @@ import {
   getOrganizationMusicLibrarySettings,
   listOrganizationMusic,
   renameOrganizationMusicGenre,
-} from "../api";
+} from "../api/music";
 
 const MOCK_SETTINGS: OrganizationMusicLibrarySettings = {
   defaultPageSize: 100,

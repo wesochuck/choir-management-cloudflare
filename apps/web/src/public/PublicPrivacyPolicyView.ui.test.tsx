@@ -5,10 +5,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlatformHomeView } from "./PlatformHomeView";
 import { PublicPrivacyPolicyView } from "./PublicPrivacyPolicyView";
 
-vi.mock("../api", () => ({
-  getPlatformHomeTickets: vi.fn().mockResolvedValue([]),
-  submitPlatformInquiry: vi.fn().mockResolvedValue({ accepted: true, requestId: "123" }),
-}));
+vi.mock("../api/public", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getPlatformHomeTickets: vi.fn().mockResolvedValue([]),
+    submitPlatformInquiry: vi.fn().mockResolvedValue({ accepted: true, requestId: "123" }),
+  };
+});
 
 describe("PublicPrivacyPolicyView (A2P 10DLC Carrier Compliance)", () => {
   const originalTitle = document.title;

@@ -7,12 +7,9 @@ import {
 } from "@choir/domain";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import {
-  listCommerceReportRows,
-  listTicketBundles,
-  queryKeys,
-  readCommerceReportFirstSale,
-} from "../../../api";
+import { listCommerceReportRows, readCommerceReportFirstSale } from "../../../api/commerceReports";
+import { queryKeys } from "../../../api/queryKeys";
+import { listTicketBundles } from "../../../api/ticketing";
 import { useOrganizationTimezone } from "../../useOrganizationTimezone";
 import { CommerceReport } from "./CommerceReport";
 import { eventLabel, reportEvents } from "./reportHelpers";

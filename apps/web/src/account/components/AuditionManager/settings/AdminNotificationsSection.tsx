@@ -1,7 +1,9 @@
 import type { AuditionMigrationReview, OrganizationAuditionSettings } from "@choir/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
-import { AuthApiError, dismissAuditionMigrationReview, queryKeys } from "../../../../api";
+import { dismissAuditionMigrationReview } from "../../../../api/auditions";
+import { AuthApiError } from "../../../../api/client";
+import { queryKeys } from "../../../../api/queryKeys";
 
 export function AdminNotificationsSection({
   migrationReviews = [],

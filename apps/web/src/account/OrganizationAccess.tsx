@@ -3,15 +3,17 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 
 import {
-  AuthApiError,
   beginAccountMfaEnrollment,
-  getOrganizationAuthStatus,
-  queryKeys,
   regenerateAccountRecoveryCodes,
-  setOrganizationMfaPolicy,
   verifyAccountTotpEnrollment,
+} from "../api/account";
+import { AuthApiError } from "../api/client";
+import {
+  getOrganizationAuthStatus,
+  setOrganizationMfaPolicy,
   verifyOrganizationMfa,
-} from "../api";
+} from "../api/organization";
+import { queryKeys } from "../api/queryKeys";
 
 type AccessState =
   | { readonly status: "error" }

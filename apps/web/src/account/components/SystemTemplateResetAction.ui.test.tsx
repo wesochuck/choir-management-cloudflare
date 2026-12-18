@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import * as apiModule from "../../api";
+import * as directApi_communications from "../../api/communications";
 import { SystemTemplateResetAction } from "./SystemTemplateResetAction";
 
 const customizedTemplate: CommunicationTemplate = {
@@ -35,7 +35,7 @@ describe("SystemTemplateResetAction", () => {
   it("hides reset for custom templates and requires confirmation for system templates", async () => {
     const user = userEvent.setup();
     const resetSpy = vi
-      .spyOn(apiModule, "resetOrganizationCommunicationTemplateToSystemDefault")
+      .spyOn(directApi_communications, "resetOrganizationCommunicationTemplateToSystemDefault")
       .mockResolvedValue(resetTemplate);
     const onReset = vi.fn();
 
@@ -78,7 +78,7 @@ describe("SystemTemplateResetAction", () => {
   it("keeps the customized template intact and announces reset failures", async () => {
     const user = userEvent.setup();
     const resetSpy = vi
-      .spyOn(apiModule, "resetOrganizationCommunicationTemplateToSystemDefault")
+      .spyOn(directApi_communications, "resetOrganizationCommunicationTemplateToSystemDefault")
       .mockRejectedValue(new Error("Reset service unavailable"));
     const onReset = vi.fn();
     render(<SystemTemplateResetAction onReset={onReset} template={customizedTemplate} />);

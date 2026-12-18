@@ -3,7 +3,7 @@ import { AccessibleSeatingMarker } from "./AccessibleSeatingMarker";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Dialog } from "@choir/ui";
 import type { OrganizationProfile } from "@choir/contracts";
-import { setOrganizationEventRsvp } from "../../../api";
+import { setOrganizationEventRsvp } from "../../../api/events";
 import { statusLabel } from "./utils";
 
 export function ProfileLookupDialog({

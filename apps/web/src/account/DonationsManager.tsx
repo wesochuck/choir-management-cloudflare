@@ -13,14 +13,14 @@ import { useRef, useState } from "react";
 
 import {
   createManualOrganizationDonation,
-  getOrganizationPaymentSettings,
-  queryKeys,
   refundOrganizationDonation,
   sendBulkOrganizationDonationThankYouEmails,
   sendOrganizationDonationThankYouEmail,
   updateOrganizationDonationSettings,
   updateOrganizationDonationThankYou,
-} from "../api";
+} from "../api/donations";
+import { getOrganizationPaymentSettings } from "../api/platform";
+import { queryKeys } from "../api/queryKeys";
 import { PatronsTab } from "./components/DonationsManager/PatronsTab";
 import { DonationHistoryTab } from "./components/DonationsManager/DonationHistoryTab";
 import { DonationLevelDialog } from "./components/DonationsManager/DonationLevelDialog";

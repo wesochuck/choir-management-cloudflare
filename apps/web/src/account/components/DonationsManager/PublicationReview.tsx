@@ -9,7 +9,7 @@ import {
   reviewDonationPublications,
   setDonationInclusion,
 } from "../../../api/donations";
-import { queryKeys } from "../../../api";
+import { queryKeys } from "../../../api/queryKeys";
 
 export function PublicationReview() {
   const [publicationId, setPublicationId] = useState("");

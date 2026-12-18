@@ -2,13 +2,13 @@ import type { PlatformJobDeadLetterSummary, PlatformJobDeadLetterView } from "@c
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { AuthApiError } from "../../../api/client";
 import {
-  AuthApiError,
   dismissPlatformJobDeadLetter,
   listPlatformJobDeadLetters,
-  queryKeys,
   retryPlatformJobDeadLetter,
-} from "../../../api";
+} from "../../../api/platform";
+import { queryKeys } from "../../../api/queryKeys";
 import { QueueDeadLetterActionDialog } from "./QueueDeadLetterActionDialog";
 import { QueueDeadLetterContent } from "./QueueDeadLetterContent";
 import type { DeadLetterActionTarget, DeadLetterState } from "./shared";

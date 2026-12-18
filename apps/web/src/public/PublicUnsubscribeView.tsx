@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { unsubscribeOrganizationEmail } from "../api";
+import { unsubscribeOrganizationEmail } from "../api/communications";
 
 type UnsubscribeState = "invalid" | "processing" | "success" | "error";
 

@@ -22,15 +22,15 @@ import {
 } from "./utils";
 import type { PlayerAction, Resources, SetListItem } from "./types";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AuthApiError } from "../../../api/client";
+import { updateOrganizationEvent } from "../../../api/events";
 import {
-  AuthApiError,
   generatePublicPlayerToken,
   getPublicPlayerLinkStatus,
-  queryKeys,
   type PublicPlayerLink,
   type PublicPlayerLinkStatus,
-  updateOrganizationEvent,
-} from "../../../api";
+} from "../../../api/player";
+import { queryKeys } from "../../../api/queryKeys";
 import {
   organizationCalendarSettingsQueryOptions,
   organizationEventsQueryOptions,

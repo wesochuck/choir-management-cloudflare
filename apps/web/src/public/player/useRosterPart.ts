@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { getMemberProfile } from "../../api";
+import { getMemberProfile } from "../../api/profiles";
 
 export type RosterPartStatus = "loading" | "assigned" | "unassigned" | "unavailable";
 

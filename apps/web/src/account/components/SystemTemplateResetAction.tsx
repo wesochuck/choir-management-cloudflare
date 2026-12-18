@@ -1,7 +1,7 @@
 import type { CommunicationTemplate } from "@choir/contracts";
 import { useConfirmation } from "@choir/ui";
 import { useState } from "react";
-import { resetOrganizationCommunicationTemplateToSystemDefault } from "../../api";
+import { resetOrganizationCommunicationTemplateToSystemDefault } from "../../api/communications";
 
 export function SystemTemplateResetAction({
   disabled = false,

@@ -6,11 +6,15 @@ import type { PublicDonationReceiptResponse } from "@choir/contracts";
 import * as api from "../api";
 import { PublicDonationSuccessView } from "./PublicDonationSuccessView";
 
-vi.mock("../api", () => ({
-  getPublicDonationReceipt: vi.fn(),
-  getPublicDonationSettings: vi.fn(),
-  submitPublicSponsorArtwork: vi.fn(),
-}));
+vi.mock("../api/public", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getPublicDonationReceipt: vi.fn(),
+    getPublicDonationSettings: vi.fn(),
+    submitPublicSponsorArtwork: vi.fn(),
+  };
+});
 
 function makeReceipt(
   overrides: Partial<PublicDonationReceiptResponse> = {},

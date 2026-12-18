@@ -1,7 +1,9 @@
 import type { OrganizationProfile, OrganizationRosterConfiguration } from "@choir/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, type ReactNode } from "react";
-import { AuthApiError, queryKeys, updateOrganizationRosterConfiguration } from "../api";
+import { AuthApiError } from "../api/client";
+import { updateOrganizationRosterConfiguration } from "../api/organization";
+import { queryKeys } from "../api/queryKeys";
 import { usePersistedDraft } from "../persistence";
 import {
   organizationProfilesQueryOptions,

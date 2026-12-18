@@ -12,9 +12,9 @@ import { useConfirmation } from "@choir/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { AuthApiError } from "../../../api/client";
 import {
   addContactsToContactList,
-  AuthApiError,
   bulkDeleteOrganizationContacts,
   contactErrorMessage,
   CONTACTS_BULK_OPERATION_MAX,
@@ -23,13 +23,13 @@ import {
   getOrganizationContactDetail,
   listAllOrganizationContacts,
   listOrganizationContactLists,
-  listOrganizationProfiles,
-  queryKeys,
   removeContactsFromContactList,
   updateOrganizationContact,
   type ContactDetail,
   type ContactsListResult,
-} from "../../../api";
+} from "../../../api/contacts";
+import { listOrganizationProfiles } from "../../../api/profiles";
+import { queryKeys } from "../../../api/queryKeys";
 import {
   EMPTY_CONTACT_EDITOR_VALUES,
   type ContactEditorInitial,

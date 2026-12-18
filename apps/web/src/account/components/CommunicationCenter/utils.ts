@@ -6,7 +6,7 @@ import type {
   OrganizationEvent,
   OrganizationRosterConfiguration,
 } from "@choir/contracts";
-import { AuthApiError } from "../../../api";
+import { AuthApiError } from "../../../api/client";
 import type {
   CommunicationAudienceTarget,
   CommunicationSection,

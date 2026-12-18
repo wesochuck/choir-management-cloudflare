@@ -11,7 +11,8 @@ import { EMPTY_CHECKOUT_DONATION, type CheckoutDonationSelection } from "./check
 import { TicketCheckoutDonationFields } from "./TicketCheckoutDonationFields";
 import { TicketGiftFields } from "./TicketGiftFields";
 import type { TicketCheckoutRequest } from "@choir/contracts";
-import { AuthApiError, quotePublicTicketCheckout, createPublicTicketCheckout } from "../../../api";
+import { AuthApiError } from "../../../api/client";
+import { quotePublicTicketCheckout, createPublicTicketCheckout } from "../../../api/ticketing";
 import { shouldStartNewTicketCheckoutAttempt } from "../../checkoutAttempt";
 import { PublicGraphicImage } from "../../PublicGraphicImage";
 import { mediaUrl } from "../../publicMedia";

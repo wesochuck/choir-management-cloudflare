@@ -3,7 +3,7 @@ import { DONATION_THANK_YOU_TEMPLATE_ID } from "@choir/domain";
 import { Dialog, DialogClose } from "@choir/ui";
 import { useState } from "react";
 
-import { AuthApiError } from "../../../api";
+import { AuthApiError } from "../../../api/client";
 import { money } from "./types";
 
 const TEMPLATE_EDIT_HREF = `/admin/communications?tab=templates&templateId=${DONATION_THANK_YOU_TEMPLATE_ID}`;

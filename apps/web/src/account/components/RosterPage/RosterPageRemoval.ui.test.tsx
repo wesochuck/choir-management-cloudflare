@@ -20,12 +20,19 @@ import {
 } from "../../../api";
 import { RosterPage } from "./controller";
 
-vi.mock("../../../api", async () => {
-  const actual = await vi.importActual("../../../api");
+vi.mock("../../../api/organization", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationRosterConfiguration: vi.fn(),
+  };
+});
+
+vi.mock("../../../api/profiles", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     deleteOrganizationProfile: vi.fn(),
-    getOrganizationRosterConfiguration: vi.fn(),
     listOrganizationMemberships: vi.fn(),
     listOrganizationProfiles: vi.fn(),
     updateOrganizationProfile: vi.fn(),

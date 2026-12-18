@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import { describe, expect, it, vi } from "vitest";
 import type { PublishedOrganizationProjection } from "@choir/contracts";
-import type * as AuthApiModule from "../api";
 import {
   createPublicTicketCheckout,
   getPublicTicketDiscountAvailability,
@@ -13,17 +12,24 @@ import { TicketBundlePurchaseForm, TicketsContent } from "./PublicTickets";
 import { getEventVenueDetails } from "./venueDetails";
 import { checkoutProjection, feeSettings } from "./PublicTickets.ui.fixture";
 
-vi.mock("../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof AuthApiModule>();
+vi.mock("../api/public", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getPublicCommerceProjection: vi.fn().mockResolvedValue(null),
+    getPublicTransactionFeeSettings: vi.fn(),
+    getPublishedOrganizationProjection: vi.fn().mockResolvedValue(null),
+  };
+});
+
+vi.mock("../api/ticketing", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     createPublicTicketCheckout: vi.fn(),
-    getPublicCommerceProjection: vi.fn().mockResolvedValue(null),
     getPublicTicketConfirmationSettings: vi.fn(),
     getPublicTicketDiscountAvailability: vi.fn().mockResolvedValue({ hasRedeemableCode: false }),
     getPublicTicketPurchase: vi.fn(),
-    getPublicTransactionFeeSettings: vi.fn(),
-    getPublishedOrganizationProjection: vi.fn().mockResolvedValue(null),
     quotePublicTicketCheckout: vi.fn(),
   };
 });

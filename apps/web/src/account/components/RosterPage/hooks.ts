@@ -11,22 +11,21 @@ import { rosterAssignmentConversion } from "@choir/domain";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { requestPasswordReset } from "../../../api/account";
+import { AuthApiError } from "../../../api/client";
+import { getOrganizationProfileDeliveries } from "../../../api/communications";
 import {
-  AuthApiError,
   createOrganizationProfile,
   deleteOrganizationProfile,
   getOrganizationProfileActivity,
-  getOrganizationProfileDeliveries,
   getOrganizationProfileFolderNumbers,
   getOrganizationProfilePerformanceHistory,
   getOrganizationProfileStatusHistory,
-  listOrganizationDues,
-  listOrganizationSeasons,
-  queryKeys,
-  requestPasswordReset,
   updateOrganizationProfile,
   updateOrganizationProfileFolderNumber,
-} from "../../../api";
+} from "../../../api/profiles";
+import { queryKeys } from "../../../api/queryKeys";
+import { listOrganizationDues, listOrganizationSeasons } from "../../../api/seasons";
 import {
   organizationInvitationsQueryOptions,
   organizationMembershipsQueryOptions,

@@ -2,15 +2,14 @@ import type { PublicWebsiteDocument } from "@choir/contracts";
 import { DataTable, Dialog, DialogClose, useConfirmation } from "@choir/ui";
 import { useEffect, useRef, useState } from "react";
 
+import { AuthApiError } from "../../api/client";
+import { deletePrivateOrganizationFile, uploadPrivateOrganizationFile } from "../../api/files";
 import {
-  AuthApiError,
   createOrganizationPublicDocument,
   deleteOrganizationPublicDocument,
-  deletePrivateOrganizationFile,
   listOrganizationPublicDocuments,
   updateOrganizationPublicDocument,
-  uploadPrivateOrganizationFile,
-} from "../../api";
+} from "../../api/publicDocuments";
 
 const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024; // 5 MB
 

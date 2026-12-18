@@ -7,7 +7,10 @@ import type {
 import { act, renderHook as rtlRenderHook, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import * as apiModule from "../../../api";
+import * as apiModule_communications from "../../../api/communications";
+import * as apiModule_events from "../../../api/events";
+import * as apiModule_organization from "../../../api/organization";
+import * as apiModule_platform from "../../../api/platform";
 import { createQueryClientWrapper } from "../../../shared/queryTestUtils";
 import { useCommunicationCenterController } from "./hooks";
 import { defaultAudience } from "./utils";
@@ -217,20 +220,28 @@ describe("useCommunicationCenterController filters", () => {
 
   it("initializes Messages with default filters and queries recorded history", async () => {
     const historySpy = vi
-      .spyOn(apiModule, "getOrganizationCommunicationHistory")
+      .spyOn(apiModule_communications, "getOrganizationCommunicationHistory")
       .mockResolvedValue({
         items: [],
         nextCursor: null,
         requestId: "req-1",
       });
-    vi.spyOn(apiModule, "getOrganizationCalendarSettings").mockResolvedValue({
+    vi.spyOn(apiModule_events, "getOrganizationCalendarSettings").mockResolvedValue({
       timezone: "America/New_York",
     });
-    vi.spyOn(apiModule, "listOrganizationEvents").mockResolvedValue([]);
-    vi.spyOn(apiModule, "listOrganizationCommunicationTemplates").mockResolvedValue([]);
-    vi.spyOn(apiModule, "getOrganizationProviderStatus").mockResolvedValue(mockProviderStatus);
-    vi.spyOn(apiModule, "getOrganizationEmailSettings").mockResolvedValue(mockEmailSettings);
-    vi.spyOn(apiModule, "getOrganizationRosterConfiguration").mockResolvedValue(mockRosterConfig);
+    vi.spyOn(apiModule_events, "listOrganizationEvents").mockResolvedValue([]);
+    vi.spyOn(apiModule_communications, "listOrganizationCommunicationTemplates").mockResolvedValue(
+      [],
+    );
+    vi.spyOn(apiModule_platform, "getOrganizationProviderStatus").mockResolvedValue(
+      mockProviderStatus,
+    );
+    vi.spyOn(apiModule_communications, "getOrganizationEmailSettings").mockResolvedValue(
+      mockEmailSettings,
+    );
+    vi.spyOn(apiModule_organization, "getOrganizationRosterConfiguration").mockResolvedValue(
+      mockRosterConfig,
+    );
 
     const { result } = renderHook(() => useCommunicationCenterController({ enabled: true }));
 
@@ -246,20 +257,28 @@ describe("useCommunicationCenterController filters", () => {
   });
 
   it("blocks sending {{UPCOMING_PERFORMANCES}} when loaded events contain no matching upcoming performances", async () => {
-    vi.spyOn(apiModule, "getOrganizationCommunicationHistory").mockResolvedValue({
+    vi.spyOn(apiModule_communications, "getOrganizationCommunicationHistory").mockResolvedValue({
       items: [],
       nextCursor: null,
       requestId: "req-1",
     });
-    vi.spyOn(apiModule, "getOrganizationCalendarSettings").mockResolvedValue({
+    vi.spyOn(apiModule_events, "getOrganizationCalendarSettings").mockResolvedValue({
       timezone: "America/New_York",
     });
-    vi.spyOn(apiModule, "listOrganizationEvents").mockResolvedValue([]);
-    vi.spyOn(apiModule, "listOrganizationCommunicationTemplates").mockResolvedValue([]);
-    vi.spyOn(apiModule, "getOrganizationProviderStatus").mockResolvedValue(mockProviderStatus);
-    vi.spyOn(apiModule, "getOrganizationEmailSettings").mockResolvedValue(mockEmailSettings);
-    vi.spyOn(apiModule, "getOrganizationRosterConfiguration").mockResolvedValue(mockRosterConfig);
-    vi.spyOn(apiModule, "listOrganizationVenues").mockResolvedValue([]);
+    vi.spyOn(apiModule_events, "listOrganizationEvents").mockResolvedValue([]);
+    vi.spyOn(apiModule_communications, "listOrganizationCommunicationTemplates").mockResolvedValue(
+      [],
+    );
+    vi.spyOn(apiModule_platform, "getOrganizationProviderStatus").mockResolvedValue(
+      mockProviderStatus,
+    );
+    vi.spyOn(apiModule_communications, "getOrganizationEmailSettings").mockResolvedValue(
+      mockEmailSettings,
+    );
+    vi.spyOn(apiModule_organization, "getOrganizationRosterConfiguration").mockResolvedValue(
+      mockRosterConfig,
+    );
+    vi.spyOn(apiModule_events, "listOrganizationVenues").mockResolvedValue([]);
 
     const { result } = renderHook(() => useCommunicationCenterController({ enabled: true }));
 
@@ -282,20 +301,28 @@ describe("useCommunicationCenterController filters", () => {
 
   it("changing status filter preserves origin and resets pagination", async () => {
     const historySpy = vi
-      .spyOn(apiModule, "getOrganizationCommunicationHistory")
+      .spyOn(apiModule_communications, "getOrganizationCommunicationHistory")
       .mockResolvedValue({
         items: [],
         nextCursor: "cursor-2",
         requestId: "req-1",
       });
-    vi.spyOn(apiModule, "getOrganizationCalendarSettings").mockResolvedValue({
+    vi.spyOn(apiModule_events, "getOrganizationCalendarSettings").mockResolvedValue({
       timezone: "America/New_York",
     });
-    vi.spyOn(apiModule, "listOrganizationEvents").mockResolvedValue([]);
-    vi.spyOn(apiModule, "listOrganizationCommunicationTemplates").mockResolvedValue([]);
-    vi.spyOn(apiModule, "getOrganizationProviderStatus").mockResolvedValue(mockProviderStatus);
-    vi.spyOn(apiModule, "getOrganizationEmailSettings").mockResolvedValue(mockEmailSettings);
-    vi.spyOn(apiModule, "getOrganizationRosterConfiguration").mockResolvedValue(mockRosterConfig);
+    vi.spyOn(apiModule_events, "listOrganizationEvents").mockResolvedValue([]);
+    vi.spyOn(apiModule_communications, "listOrganizationCommunicationTemplates").mockResolvedValue(
+      [],
+    );
+    vi.spyOn(apiModule_platform, "getOrganizationProviderStatus").mockResolvedValue(
+      mockProviderStatus,
+    );
+    vi.spyOn(apiModule_communications, "getOrganizationEmailSettings").mockResolvedValue(
+      mockEmailSettings,
+    );
+    vi.spyOn(apiModule_organization, "getOrganizationRosterConfiguration").mockResolvedValue(
+      mockRosterConfig,
+    );
 
     const { result } = renderHook(() => useCommunicationCenterController({ enabled: true }));
 
@@ -337,7 +364,7 @@ describe("useCommunicationCenterController filters", () => {
   });
 
   it("saves and verifies a 10,000-recipient Contact message before sending", async () => {
-    vi.spyOn(apiModule, "getOrganizationCommunicationHistory").mockResolvedValue({
+    vi.spyOn(apiModule_communications, "getOrganizationCommunicationHistory").mockResolvedValue({
       items: [],
       nextCursor: null,
       requestId: "req-1",
@@ -357,25 +384,33 @@ describe("useCommunicationCenterController filters", () => {
       reach: { ...promotionDraft(1, "Draft").reach, email: 10_000, total: 10_000 },
     };
     const saveSpy = vi
-      .spyOn(apiModule, "saveOrganizationCommunicationDraft")
+      .spyOn(apiModule_communications, "saveOrganizationCommunicationDraft")
       .mockResolvedValue({ ...draft, draftRevision: 2 });
     const previewSpy = vi
-      .spyOn(apiModule, "previewOrganizationCommunicationReach")
+      .spyOn(apiModule_communications, "previewOrganizationCommunicationReach")
       .mockResolvedValue({
         ...draft.reach,
         reviewSnapshot: "verified-large-campaign",
       });
     const sendSpy = vi
-      .spyOn(apiModule, "sendOrganizationCommunication")
+      .spyOn(apiModule_communications, "sendOrganizationCommunication")
       .mockResolvedValue({ ...draft, status: "Queued" });
-    vi.spyOn(apiModule, "getOrganizationCalendarSettings").mockResolvedValue({
+    vi.spyOn(apiModule_events, "getOrganizationCalendarSettings").mockResolvedValue({
       timezone: "America/New_York",
     });
-    vi.spyOn(apiModule, "listOrganizationEvents").mockResolvedValue([]);
-    vi.spyOn(apiModule, "listOrganizationCommunicationTemplates").mockResolvedValue([]);
-    vi.spyOn(apiModule, "getOrganizationProviderStatus").mockResolvedValue(mockProviderStatus);
-    vi.spyOn(apiModule, "getOrganizationEmailSettings").mockResolvedValue(mockEmailSettings);
-    vi.spyOn(apiModule, "getOrganizationRosterConfiguration").mockResolvedValue(mockRosterConfig);
+    vi.spyOn(apiModule_events, "listOrganizationEvents").mockResolvedValue([]);
+    vi.spyOn(apiModule_communications, "listOrganizationCommunicationTemplates").mockResolvedValue(
+      [],
+    );
+    vi.spyOn(apiModule_platform, "getOrganizationProviderStatus").mockResolvedValue(
+      mockProviderStatus,
+    );
+    vi.spyOn(apiModule_communications, "getOrganizationEmailSettings").mockResolvedValue(
+      mockEmailSettings,
+    );
+    vi.spyOn(apiModule_organization, "getOrganizationRosterConfiguration").mockResolvedValue(
+      mockRosterConfig,
+    );
     const { result } = renderHook(() => useCommunicationCenterController({ enabled: true }));
     act(() => {
       result.current.resumeDraft(draft);
@@ -408,13 +443,13 @@ describe("useCommunicationCenterController filters", () => {
 
   it("resumes and sends an event promotion with its complete audience and persisted revision", async () => {
     const historySpy = vi
-      .spyOn(apiModule, "getOrganizationCommunicationHistory")
+      .spyOn(apiModule_communications, "getOrganizationCommunicationHistory")
       .mockResolvedValue({ items: [], nextCursor: null, requestId: "req-1" });
     const saveSpy = vi
-      .spyOn(apiModule, "saveOrganizationCommunicationDraft")
+      .spyOn(apiModule_communications, "saveOrganizationCommunicationDraft")
       .mockResolvedValue(promotionDraft(8, "Draft"));
     const sendSpy = vi
-      .spyOn(apiModule, "sendOrganizationCommunication")
+      .spyOn(apiModule_communications, "sendOrganizationCommunication")
       .mockResolvedValue(promotionDraft(9, "Queued"));
     const { result } = renderHook(() => useCommunicationCenterController({ enabled: false }));
 
@@ -482,10 +517,10 @@ describe("useCommunicationCenterController filters", () => {
     };
 
     const sendSpy = vi
-      .spyOn(apiModule, "sendOrganizationCommunication")
+      .spyOn(apiModule_communications, "sendOrganizationCommunication")
       .mockResolvedValue({ ...regularDraft, status: "Queued", draftRevision: 4 });
     const historySpy = vi
-      .spyOn(apiModule, "getOrganizationCommunicationHistory")
+      .spyOn(apiModule_communications, "getOrganizationCommunicationHistory")
       .mockResolvedValue({ items: [], nextCursor: null, requestId: "req-1" });
 
     const { result } = renderHook(() => useCommunicationCenterController({ enabled: false }));
@@ -508,15 +543,25 @@ describe("useCommunicationCenterController filters", () => {
   });
 
   it("refetches events when a draft is resumed and when window gains focus", async () => {
-    const listEventsSpy = vi.spyOn(apiModule, "listOrganizationEvents").mockResolvedValue([]);
-    vi.spyOn(apiModule, "getOrganizationCalendarSettings").mockResolvedValue({
+    const listEventsSpy = vi
+      .spyOn(apiModule_events, "listOrganizationEvents")
+      .mockResolvedValue([]);
+    vi.spyOn(apiModule_events, "getOrganizationCalendarSettings").mockResolvedValue({
       timezone: "America/New_York",
     });
-    vi.spyOn(apiModule, "listOrganizationCommunicationTemplates").mockResolvedValue([]);
-    vi.spyOn(apiModule, "getOrganizationProviderStatus").mockResolvedValue(mockProviderStatus);
-    vi.spyOn(apiModule, "getOrganizationEmailSettings").mockResolvedValue(mockEmailSettings);
-    vi.spyOn(apiModule, "getOrganizationRosterConfiguration").mockResolvedValue(mockRosterConfig);
-    vi.spyOn(apiModule, "listOrganizationCommunications").mockResolvedValue([]);
+    vi.spyOn(apiModule_communications, "listOrganizationCommunicationTemplates").mockResolvedValue(
+      [],
+    );
+    vi.spyOn(apiModule_platform, "getOrganizationProviderStatus").mockResolvedValue(
+      mockProviderStatus,
+    );
+    vi.spyOn(apiModule_communications, "getOrganizationEmailSettings").mockResolvedValue(
+      mockEmailSettings,
+    );
+    vi.spyOn(apiModule_organization, "getOrganizationRosterConfiguration").mockResolvedValue(
+      mockRosterConfig,
+    );
+    vi.spyOn(apiModule_communications, "listOrganizationCommunications").mockResolvedValue([]);
 
     const { result } = renderHook(() => useCommunicationCenterController({ enabled: true }));
     await waitFor(() => {
@@ -544,7 +589,7 @@ describe("useCommunicationCenterController filters", () => {
 describe("filtered history pagination", () => {
   it("preserves search across Next/Previous and resets paging when filters change", async () => {
     const history = vi
-      .spyOn(apiModule, "getOrganizationCommunicationHistory")
+      .spyOn(apiModule_communications, "getOrganizationCommunicationHistory")
       .mockImplementation((options) =>
         Promise.resolve({
           items: [],
@@ -627,7 +672,7 @@ describe("filtered history pagination", () => {
     });
     let oldSignal: AbortSignal | undefined;
     const history = vi
-      .spyOn(apiModule, "getOrganizationCommunicationHistory")
+      .spyOn(apiModule_communications, "getOrganizationCommunicationHistory")
       .mockImplementation((options, signal) => {
         if (options?.search === "slow") {
           oldSignal = signal;
@@ -635,7 +680,7 @@ describe("filtered history pagination", () => {
         }
         return Promise.resolve({ items: [], nextCursor: "fast-next", requestId: "req-1" });
       });
-    const fallback = vi.spyOn(apiModule, "listOrganizationCommunications");
+    const fallback = vi.spyOn(apiModule_communications, "listOrganizationCommunications");
     const { result } = renderHook(() => useCommunicationCenterController({ enabled: false }));
     act(() => {
       result.current.setMessageFilters("all", "all", "slow");

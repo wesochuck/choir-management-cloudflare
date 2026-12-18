@@ -10,12 +10,26 @@ const mockApiGetMemberProfile = vi.fn((): Promise<unknown> =>
   Promise.reject(new Error("no session")),
 );
 
-vi.mock("../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof api>();
+vi.mock("../api/events", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     listOrganizationEvents: vi.fn(),
+  };
+});
+
+vi.mock("../api/music", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
     listSingerLearningTracks: vi.fn(),
+  };
+});
+
+vi.mock("../api/profiles", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
     getMemberProfile: () => mockApiGetMemberProfile(),
   };
 });

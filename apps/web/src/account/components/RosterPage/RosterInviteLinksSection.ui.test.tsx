@@ -9,8 +9,8 @@ import { generateQRCodeDataUrl } from "../../../shared/qrCode";
 
 vi.mock("../../../shared/qrCode", () => ({ generateQRCodeDataUrl: vi.fn() }));
 
-vi.mock("../../../api", async () => {
-  const actual = await vi.importActual("../../../api");
+vi.mock("../../../api/rosterInvites", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     createRosterInviteLink: vi.fn(),

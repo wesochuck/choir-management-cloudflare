@@ -10,7 +10,8 @@ import type {
 } from "@choir/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { getOrganizationCommunicationRecipients, queryKeys } from "../../../api";
+import { getOrganizationCommunicationRecipients } from "../../../api/communications";
+import { queryKeys } from "../../../api/queryKeys";
 import {
   communicationPreviewValues,
   populateCommunicationPreview,

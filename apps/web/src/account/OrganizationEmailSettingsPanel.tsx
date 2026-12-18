@@ -1,12 +1,12 @@
 import { useEffect, useState, type ChangeEvent } from "react";
 import type { OrganizationEmailDomainDnsRecord, OrganizationEmailSettings } from "@choir/contracts";
 import { DataTable, type DataTableColumn } from "@choir/ui";
+import { AuthApiError } from "../api/client";
 import {
-  AuthApiError,
   getOrganizationEmailSettings,
   updateOrganizationEmailSettings,
   verifyOrganizationEmailDomain,
-} from "../api";
+} from "../api/communications";
 import { usePersistedDraft } from "../persistence";
 
 function DnsChecklist({

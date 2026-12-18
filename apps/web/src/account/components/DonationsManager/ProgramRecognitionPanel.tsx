@@ -7,7 +7,7 @@ import {
 import { DataTable, Dialog, DialogClose, useConfirmation, type DataTableColumn } from "@choir/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type SyntheticEvent } from "react";
-import { queryKeys } from "../../../api";
+import { queryKeys } from "../../../api/queryKeys";
 import {
   combineRecognitionListings,
   listRecognitionListings,

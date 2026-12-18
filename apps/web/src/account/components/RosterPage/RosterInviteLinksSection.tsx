@@ -8,7 +8,7 @@ import {
   listRosterInviteLinks,
   revokeRosterInviteLink,
   shareRosterInviteLink,
-} from "../../../api";
+} from "../../../api/rosterInvites";
 import { generateQRCodeDataUrl } from "../../../shared/qrCode";
 import { OrganizationMfaPrompt } from "../../OrganizationMfaPrompt";
 

@@ -2,7 +2,7 @@ import type { PublicWebsiteDocument } from "@choir/contracts";
 import { Dialog, DialogClose } from "@choir/ui";
 import { useEffect, useId, useState } from "react";
 
-import { listOrganizationPublicDocuments } from "../../api";
+import { listOrganizationPublicDocuments } from "../../api/publicDocuments";
 import {
   normalizeCommunicationLinkUrl,
   normalizeEditorLinkUrl,

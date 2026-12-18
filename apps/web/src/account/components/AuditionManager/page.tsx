@@ -19,10 +19,10 @@ import {
   deleteOrganizationAudition,
   getOrganizationAuditionSettings,
   listOrganizationAuditions,
-  queryKeys,
   updateOrganizationAudition,
   updateOrganizationAuditionSettings,
-} from "../../../api";
+} from "../../../api/auditions";
+import { queryKeys } from "../../../api/queryKeys";
 import {
   organizationEventsQueryOptions,
   organizationMembershipsQueryOptions,

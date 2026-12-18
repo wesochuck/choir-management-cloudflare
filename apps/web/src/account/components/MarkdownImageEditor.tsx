@@ -2,11 +2,8 @@ import { useImagePaste } from "../../shared/useImagePaste";
 import type { WebsiteContentImage } from "@choir/domain";
 import { Dialog, DialogClose } from "@choir/ui";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import {
-  AuthApiError,
-  deletePrivateOrganizationFile,
-  uploadPrivateOrganizationFile,
-} from "../../api";
+import { AuthApiError } from "../../api/client";
+import { deletePrivateOrganizationFile, uploadPrivateOrganizationFile } from "../../api/files";
 
 function imageFileError(file: File): string | null {
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))

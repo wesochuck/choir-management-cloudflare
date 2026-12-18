@@ -15,14 +15,16 @@ import {
   type SetStateAction,
 } from "react";
 import { useConfirmation } from "@choir/ui";
+import { AuthApiError } from "../../../../api/client";
 import {
-  AuthApiError,
+  deletePrivateOrganizationFile,
+  uploadPrivateOrganizationFile,
+} from "../../../../api/files";
+import {
   createOrganizationMusicPiece,
   deleteOrganizationMusicPiece,
-  deletePrivateOrganizationFile,
   updateOrganizationMusicPiece,
-  uploadPrivateOrganizationFile,
-} from "../../../../api";
+} from "../../../../api/music";
 import { extractAudioDuration, extractAudioDurationFromUrl } from "../../../audioDuration";
 import {
   computeDurationAutoFillDecision,

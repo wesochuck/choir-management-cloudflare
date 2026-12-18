@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as authApi from "../api";
 import { EmailChangeConfirmationView } from "./EmailChangeConfirmationView";
 
-vi.mock("../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof authApi>();
+vi.mock("../api/profiles", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     confirmMemberEmailChange: vi.fn(),

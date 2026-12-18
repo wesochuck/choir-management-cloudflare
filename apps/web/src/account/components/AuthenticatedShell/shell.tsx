@@ -7,7 +7,7 @@ import type { CurrentAuthSession, PlatformMfaStatusResponse } from "@choir/contr
 import { DropdownMenu, Sheet } from "@choir/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { signOut } from "../../../api";
+import { signOut } from "../../../api/account";
 import type { PostSignInBootstrap } from "../../../auth/postSignIn";
 import { requestGlobalLeave, SaveBar, SaveCoordinatorProvider } from "../../../persistence";
 import { deriveHelpAudiences } from "../../help/contextMatcher";

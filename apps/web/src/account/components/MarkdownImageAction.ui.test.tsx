@@ -4,11 +4,14 @@ import { createRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../../api";
 import { MarkdownToolbar } from "./MarkdownToolbar";
-vi.mock("../../api", async (original) => ({
-  ...(await original<typeof api>()),
-  uploadPrivateOrganizationFile: vi.fn(),
-  deletePrivateOrganizationFile: vi.fn(),
-}));
+vi.mock("../../api/files", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    uploadPrivateOrganizationFile: vi.fn(),
+    deletePrivateOrganizationFile: vi.fn(),
+  };
+});
 const fileId = "77777777-7777-4777-8777-777777777777";
 function editor(value = "Before\n\n", allowImages = true) {
   const textareaRef = createRef<HTMLTextAreaElement>();

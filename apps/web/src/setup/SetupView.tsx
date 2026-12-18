@@ -6,13 +6,9 @@ import {
 } from "@choir/contracts";
 import { MODULE_DEFINITIONS, isSetupComplete, nextSetupStep } from "@choir/domain";
 import { useEffect, useRef, useState } from "react";
-import {
-  AuthApiError,
-  completeSetup,
-  getSetupStatus,
-  saveSetupProgress,
-  uploadPrivateOrganizationFile,
-} from "../api";
+import { AuthApiError } from "../api/client";
+import { uploadPrivateOrganizationFile } from "../api/files";
+import { completeSetup, getSetupStatus, saveSetupProgress } from "../api/setup";
 
 import { SetupDataImportStep } from "./SetupDataImportStep";
 

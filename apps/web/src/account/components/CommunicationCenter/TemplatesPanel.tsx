@@ -14,7 +14,7 @@ import {
   listOrganizationCommunicationTemplates,
   saveOrganizationCommunicationTemplate,
   updateOrganizationCommunicationTemplate,
-} from "../../../api";
+} from "../../../api/communications";
 import {
   extractCommunicationPlaceholders,
   findCommunicationPlaceholderDefinition,

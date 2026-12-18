@@ -7,12 +7,12 @@ import { DataTable, type DataTableColumn } from "@choir/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
+import { AuthApiError } from "../../../api/client";
 import {
-  AuthApiError,
   createOrganizationProfile,
   linkOrganizationMembershipProfile,
-  queryKeys,
-} from "../../../api";
+} from "../../../api/profiles";
+import { queryKeys } from "../../../api/queryKeys";
 import { MembershipRoleBadges } from "./MembershipRoleBadges";
 import { membershipRoleLabel, roleSortKey } from "./utils";
 

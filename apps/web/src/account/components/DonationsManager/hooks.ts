@@ -6,12 +6,12 @@ import { useEffect, useMemo, useState, type SyntheticEvent } from "react";
 
 import {
   getOrganizationDonationSettings,
-  listOrganizationDirectory,
   listOrganizationDonations,
   listOrganizationPatrons,
-  listOrganizationTicketOrders,
-  queryKeys,
-} from "../../../api";
+} from "../../../api/donations";
+import { listOrganizationDirectory } from "../../../api/profiles";
+import { queryKeys } from "../../../api/queryKeys";
+import { listOrganizationTicketOrders } from "../../../api/ticketing";
 import { usePersistedDraft } from "../../../persistence";
 import type { DonationSettingsState, DonationState, PatronState } from "./types";
 

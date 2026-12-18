@@ -16,17 +16,17 @@ import {
   importedSeatingFormation,
 } from "@choir/domain";
 import type { addRow } from "@choir/domain";
+import { AuthApiError } from "../../../../api/client";
+import { setOrganizationEventRsvp } from "../../../../api/events";
 import {
-  AuthApiError,
   getOrganizationSeatingConfiguration,
   updateOrganizationSeatingConfiguration,
-  createOrganizationProfile,
   createOrganizationSeatingChart,
   deleteOrganizationSeatingChart,
   listOrganizationSeatingCharts,
   reorderOrganizationSeatingCharts,
-  setOrganizationEventRsvp,
-} from "../../../../api";
+} from "../../../../api/organization";
+import { createOrganizationProfile } from "../../../../api/profiles";
 import type { ConfirmState, SaveState, SeatingResources } from "../types";
 import {
   chartRequest,

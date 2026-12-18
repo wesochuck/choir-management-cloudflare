@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as api from "../api";
+import * as api_public from "../api/public";
 import { renderWithQueryClient as render } from "../shared/queryTestUtils";
 import { MemberPollVoteView } from "./MemberPollVoteView";
 
@@ -51,7 +51,7 @@ describe("MemberPollVoteView", () => {
   });
 
   it("loads and displays poll details when valid token is provided", async () => {
-    vi.spyOn(api, "getPublicPollDetails").mockResolvedValueOnce(mockDetails);
+    vi.spyOn(api_public, "getPublicPollDetails").mockResolvedValueOnce(mockDetails);
     const navigate = vi.fn();
 
     render(
@@ -77,8 +77,8 @@ describe("MemberPollVoteView", () => {
 
   it("handles poll submission and allows changing vote", async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, "getPublicPollDetails").mockResolvedValueOnce(mockDetails);
-    const submitSpy = vi.spyOn(api, "submitPublicPollVote").mockResolvedValueOnce(undefined);
+    vi.spyOn(api_public, "getPublicPollDetails").mockResolvedValueOnce(mockDetails);
+    const submitSpy = vi.spyOn(api_public, "submitPublicPollVote").mockResolvedValueOnce(undefined);
     const navigate = vi.fn();
 
     render(
@@ -117,7 +117,7 @@ describe("MemberPollVoteView", () => {
 
   it("displays error state when token fetch fails and supports retry", async () => {
     const getDetailsSpy = vi
-      .spyOn(api, "getPublicPollDetails")
+      .spyOn(api_public, "getPublicPollDetails")
       .mockRejectedValueOnce(new Error("invalid_token"))
       .mockResolvedValueOnce(mockDetails);
     const navigate = vi.fn();
@@ -148,7 +148,7 @@ describe("MemberPollVoteView", () => {
   });
 
   it("displays error when token pollId does not match route pollId", async () => {
-    vi.spyOn(api, "getPublicPollDetails").mockResolvedValueOnce({
+    vi.spyOn(api_public, "getPublicPollDetails").mockResolvedValueOnce({
       ...mockDetails,
       pollId: "other-poll-999",
     });

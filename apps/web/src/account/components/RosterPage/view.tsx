@@ -49,15 +49,15 @@ import {
   roleSortKey,
 } from "../MembershipAccess";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { getCurrentSession } from "../../../api/account";
+import { AuthApiError } from "../../../api/client";
 import {
-  AuthApiError,
-  appQueryClient,
   cancelOrganizationInvitation,
-  getCurrentSession,
-  startOrganizationImpersonation,
   updateOrganizationBoxOfficeAccess,
   updateOrganizationWebsiteAccess,
-} from "../../../api";
+} from "../../../api/organization";
+import { startOrganizationImpersonation } from "../../../api/profiles";
+import { appQueryClient } from "../../../api/queryClient";
 import type { RosterPageModel } from "./hooks";
 import type { RosterAccessFilter, RosterSection } from "./types";
 

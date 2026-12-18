@@ -7,7 +7,6 @@ import { futureIsoDate, pastIsoDate } from "@choir/testkit";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type * as ApiModule from "../../../api";
 import { renderWithQueryClient } from "../../../shared/queryTestUtils";
 import { DoorAccessQrDialog } from "./DoorAccessQrDialog";
 
@@ -17,8 +16,8 @@ const apiMocks = vi.hoisted(() => ({
   revokeOrganizationTicketDoorAccess: vi.fn(),
 }));
 
-vi.mock("../../../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof ApiModule>();
+vi.mock("../../../api/ticketing", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     ensureOrganizationTicketDoorAccess: apiMocks.ensureOrganizationTicketDoorAccess,

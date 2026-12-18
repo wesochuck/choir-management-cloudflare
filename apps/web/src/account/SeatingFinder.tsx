@@ -3,7 +3,8 @@ import type { SingerSeatingProfile } from "@choir/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
-import { getMyEventSeating, getMySchedule, queryKeys } from "../api";
+import { queryKeys } from "../api/queryKeys";
+import { getMyEventSeating, getMySchedule } from "../api/singer";
 
 function seatDetail(
   profile: SingerSeatingProfile | null | undefined,

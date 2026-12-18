@@ -8,12 +8,12 @@ import type {
   TicketConfirmationSettings,
 } from "@choir/contracts";
 import { DEFAULT_TICKET_CONFIRMATION_SETTINGS, isTicketEventPast } from "../shared";
+import { AuthApiError } from "../../../api/client";
+import { getPublishedOrganizationProjection } from "../../../api/public";
 import {
-  AuthApiError,
   getPublicTicketConfirmationSettings,
   getPublicTicketPurchase,
-  getPublishedOrganizationProjection,
-} from "../../../api";
+} from "../../../api/ticketing";
 import { mediaUrl } from "../../publicMedia";
 import {
   BundlePassCredentialCard,

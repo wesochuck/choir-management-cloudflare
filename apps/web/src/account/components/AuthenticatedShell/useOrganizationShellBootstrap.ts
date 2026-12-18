@@ -7,17 +7,18 @@ import type {
 } from "@choir/contracts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
+import { AuthApiError } from "../../../api/client";
 import {
-  appQueryClient,
-  AuthApiError,
   getOrganizationAuthStatus,
   getOrganizationBranding,
-  getOrganizationImpersonationStatus,
   getOrganizationRosterConfiguration,
-  getPlatformMfaStatus,
-  getPlatformOrganizationContext,
+} from "../../../api/organization";
+import { getPlatformMfaStatus, getPlatformOrganizationContext } from "../../../api/platform";
+import {
+  getOrganizationImpersonationStatus,
   stopOrganizationImpersonation,
-} from "../../../api";
+} from "../../../api/profiles";
+import { appQueryClient } from "../../../api/queryClient";
 import { isOrganizationHost, type PostSignInBootstrap } from "../../../auth/postSignIn";
 import { purgeCachedPlayerMetadata, purgeOfflineAudioForSource } from "../../../offline/mediaStore";
 import {

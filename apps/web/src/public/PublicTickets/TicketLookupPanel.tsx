@@ -1,5 +1,5 @@
 import { useState, type SyntheticEvent } from "react";
-import { AuthApiError } from "../../api";
+import { AuthApiError } from "../../api/client";
 import { requestPublicTicketLookup } from "../../api/ticketing";
 
 export function TicketLookupSection() {

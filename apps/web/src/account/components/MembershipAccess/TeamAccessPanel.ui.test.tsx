@@ -16,25 +16,38 @@ import {
   updateOrganizationMemberRole,
   updateOrganizationWebsiteAccess,
 } from "../../../api";
-import type * as ApiModule from "../../../api";
 import { renderWithQueryClient } from "../../../shared/queryTestUtils";
 import { TeamAccessPanel } from "./TeamAccessPanel";
 
-vi.mock("../../../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof ApiModule>();
+vi.mock("../../../api/account", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getCurrentSession: vi.fn(),
+  };
+});
+
+vi.mock("../../../api/organization", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     cancelOrganizationInvitation: vi.fn(),
     createOrganizationInvitation: vi.fn(),
-    createOrganizationProfile: vi.fn(),
-    getCurrentSession: vi.fn(),
-    linkOrganizationMembershipProfile: vi.fn(),
     listOrganizationInvitations: vi.fn(),
+    updateOrganizationBoxOfficeAccess: vi.fn(),
+    updateOrganizationWebsiteAccess: vi.fn(),
+  };
+});
+
+vi.mock("../../../api/profiles", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    createOrganizationProfile: vi.fn(),
+    linkOrganizationMembershipProfile: vi.fn(),
     listOrganizationMemberships: vi.fn(),
     listOrganizationProfiles: vi.fn(),
-    updateOrganizationBoxOfficeAccess: vi.fn(),
     updateOrganizationMemberRole: vi.fn(),
-    updateOrganizationWebsiteAccess: vi.fn(),
   };
 });
 

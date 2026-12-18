@@ -14,7 +14,7 @@ import {
   getOrganizationEventRsvpHistory,
   listOrganizationEventAttendance,
   setOrganizationEventRsvp,
-} from "../../api";
+} from "../../api/events";
 import { queryKeys } from "../../api/queryKeys";
 import {
   organizationEventsQueryOptions,

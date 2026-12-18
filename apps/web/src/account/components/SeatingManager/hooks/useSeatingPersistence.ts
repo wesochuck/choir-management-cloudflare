@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { OrganizationSeatingChart, OrganizationSeatingChartRequest } from "@choir/contracts";
-import { updateOrganizationSeatingChart } from "../../../../api";
+import { updateOrganizationSeatingChart } from "../../../../api/organization";
 import type { SaveState } from "../types";
 import { chartRequest } from "../utils";
 

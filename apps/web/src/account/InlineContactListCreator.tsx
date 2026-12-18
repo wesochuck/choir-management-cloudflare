@@ -1,6 +1,6 @@
 import { contactListCreateRequestSchema, type ContactList } from "@choir/contracts";
 import { useState } from "react";
-import { contactErrorMessage, createOrganizationContactList } from "../api";
+import { contactErrorMessage, createOrganizationContactList } from "../api/contacts";
 
 export function InlineContactListCreator({
   onCreated,

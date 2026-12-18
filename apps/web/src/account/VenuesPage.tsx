@@ -3,13 +3,13 @@ import { DataTable, Dialog, DialogClose, DropdownMenu } from "@choir/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
+import { AuthApiError } from "../api/client";
 import {
-  AuthApiError,
   createOrganizationVenue,
   deleteOrganizationVenue,
-  queryKeys,
   updateOrganizationVenue,
-} from "../api";
+} from "../api/events";
+import { queryKeys } from "../api/queryKeys";
 import { organizationVenuesQueryOptions } from "./hooks/organizationQueries";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
 

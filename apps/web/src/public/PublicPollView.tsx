@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 
-import { getPublicPollDetails, submitPublicPollVote } from "../api";
+import { getPublicPollDetails, submitPublicPollVote } from "../api/public";
 
 export type PollDetails = PublicPollDetailsResponse;
 

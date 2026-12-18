@@ -5,7 +5,7 @@ import type {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { previewOrganizationRosterAutomation } from "../api";
+import { previewOrganizationRosterAutomation } from "../api/organization";
 import { queryKeys } from "../api/queryKeys";
 
 export type RosterPreviewState =

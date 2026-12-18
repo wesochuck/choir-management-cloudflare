@@ -7,8 +7,8 @@ import * as api from "../api";
 import { renderWithQueryClient as render } from "../shared/queryTestUtils";
 import { CalendarSubscription } from "./CalendarSubscription";
 
-vi.mock("../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof api>();
+vi.mock("../api/singer", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     getCalendarFeedUrls: vi.fn(),

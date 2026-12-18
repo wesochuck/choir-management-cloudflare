@@ -1,6 +1,6 @@
 import type { ModuleState } from "@choir/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getOrganizationModuleState } from "../../api";
+import { getOrganizationModuleState } from "../../api/organization";
 import type { OrganizationModuleSnapshot } from "./moduleStateContext";
 
 /** One shell-owned catalog. Mutations invalidate earlier reads before applying confirmed deltas. */

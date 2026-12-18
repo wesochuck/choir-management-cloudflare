@@ -2,7 +2,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DataTable, type DataTableColumn, Dialog, DialogClose, NumberInput } from "@choir/ui";
 import type { LoudnessFailure, OrganizationMusicPiece } from "@choir/contracts";
-import { queryKeys } from "../../api";
+import { queryKeys } from "../../api/queryKeys";
 import {
   loudnessAnalysisEnabled,
   pauseLoudnessAnalysis,

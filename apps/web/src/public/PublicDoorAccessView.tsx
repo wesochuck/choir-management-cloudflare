@@ -16,14 +16,14 @@ import {
   WILL_CALL_REFRESH_INTERVAL_MS,
   type WillCallSourceFilter,
 } from "../account/components/Ticketing/shared";
+import { AuthApiError } from "../api/client";
+import { queryKeys } from "../api/queryKeys";
 import {
-  AuthApiError,
   downloadDoorAccessWillCallCsv,
   exchangeDoorAccessShare,
   getDoorAccessSnapshot,
-  queryKeys,
   validateDoorAccessTicketScan,
-} from "../api";
+} from "../api/ticketing";
 
 type ExchangeState =
   | { readonly status: "missing" }

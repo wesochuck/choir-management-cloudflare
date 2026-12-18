@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import "@testing-library/jest-dom/vitest";
 import { describe, expect, it, vi } from "vitest";
 
-import * as api from "../../../api";
+import * as api_events from "../../../api/events";
 import { AttendanceReport } from "./AttendanceReport";
 import * as reportHelpers from "./reportHelpers";
 
@@ -128,7 +128,7 @@ const sampleRows = [
 
 describe("AttendanceReport UI", () => {
   it("renders empty state without making a network request when no performance is selected", () => {
-    const reportSpy = vi.spyOn(api, "getOrganizationEventAttendanceReport");
+    const reportSpy = vi.spyOn(api_events, "getOrganizationEventAttendanceReport");
     render(
       <AttendanceReport
         timezone="America/New_York"
@@ -147,7 +147,7 @@ describe("AttendanceReport UI", () => {
   });
 
   it("renders empty state without making a network request when performance has no rehearsals", () => {
-    const reportSpy = vi.spyOn(api, "getOrganizationEventAttendanceReport");
+    const reportSpy = vi.spyOn(api_events, "getOrganizationEventAttendanceReport");
     render(
       <AttendanceReport
         timezone="America/New_York"
@@ -163,12 +163,14 @@ describe("AttendanceReport UI", () => {
   });
 
   it("fetches attendance summary with exactly one server request and displays KPIs and table", async () => {
-    const reportSpy = vi.spyOn(api, "getOrganizationEventAttendanceReport").mockResolvedValueOnce({
-      eventId: basePerformance.id,
-      requestId: "req-1",
-      rows: sampleRows,
-      totalRehearsals: 2,
-    });
+    const reportSpy = vi
+      .spyOn(api_events, "getOrganizationEventAttendanceReport")
+      .mockResolvedValueOnce({
+        eventId: basePerformance.id,
+        requestId: "req-1",
+        rows: sampleRows,
+        totalRehearsals: 2,
+      });
 
     render(
       <AttendanceReport
@@ -212,7 +214,7 @@ describe("AttendanceReport UI", () => {
       resolveFirst = resolve;
     });
 
-    const reportSpy = vi.spyOn(api, "getOrganizationEventAttendanceReport");
+    const reportSpy = vi.spyOn(api_events, "getOrganizationEventAttendanceReport");
     reportSpy.mockImplementation((id: string) => {
       if (id === basePerformance.id) {
         return firstPromise;
@@ -278,7 +280,7 @@ describe("AttendanceReport UI", () => {
   });
 
   it("explains an empty report when no one RSVP'd Yes", async () => {
-    vi.spyOn(api, "getOrganizationEventAttendanceReport").mockResolvedValueOnce({
+    vi.spyOn(api_events, "getOrganizationEventAttendanceReport").mockResolvedValueOnce({
       eventId: basePerformance.id,
       requestId: "req-empty",
       rows: [],
@@ -301,7 +303,7 @@ describe("AttendanceReport UI", () => {
   });
 
   it("displays error notice on network failure", async () => {
-    vi.spyOn(api, "getOrganizationEventAttendanceReport").mockRejectedValueOnce(
+    vi.spyOn(api_events, "getOrganizationEventAttendanceReport").mockRejectedValueOnce(
       new Error("Network failure"),
     );
 
@@ -324,7 +326,7 @@ describe("AttendanceReport UI", () => {
     const downloadCsvSpy = vi
       .spyOn(reportHelpers, "downloadCsv")
       .mockImplementation(() => undefined);
-    vi.spyOn(api, "getOrganizationEventAttendanceReport").mockResolvedValueOnce({
+    vi.spyOn(api_events, "getOrganizationEventAttendanceReport").mockResolvedValueOnce({
       eventId: basePerformance.id,
       requestId: "req-1",
       rows: sampleRows,

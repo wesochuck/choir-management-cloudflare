@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { OrganizationSeatingChart, OrganizationSeatingChartRequest } from "@choir/contracts";
-import { listOrganizationEventAttendance, listOrganizationSeatingCharts } from "../../../../api";
+import { listOrganizationEventAttendance } from "../../../../api/events";
+import { listOrganizationSeatingCharts } from "../../../../api/organization";
 import type { SeatingAttendanceWarning } from "../attendanceContext";
 import type { SeatingResources } from "../types";
 import { chartRequest, emptyChart } from "../utils";

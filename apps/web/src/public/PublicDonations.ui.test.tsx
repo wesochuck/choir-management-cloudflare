@@ -5,16 +5,20 @@ import type { PublishedOrganizationProjection } from "@choir/contracts";
 import { PublicDonations } from "./PublicDonations";
 import * as api from "../api";
 
-vi.mock("../api", () => ({
-  getPublicCommerceProjection: vi.fn(),
-  getPublishedOrganizationProjection: vi.fn(),
-  checkoutPublicDonation: vi.fn(),
-  getPublicDonationReceipt: vi.fn(),
-  getPublicDonationSettings: vi.fn(),
-  getPublicSponsorDonation: vi.fn(),
-  getPublicTransactionFeeSettings: vi.fn(),
-  submitPublicSponsorArtwork: vi.fn(),
-}));
+vi.mock("../api/public", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getPublicCommerceProjection: vi.fn(),
+    getPublishedOrganizationProjection: vi.fn(),
+    checkoutPublicDonation: vi.fn(),
+    getPublicDonationReceipt: vi.fn(),
+    getPublicDonationSettings: vi.fn(),
+    getPublicSponsorDonation: vi.fn(),
+    getPublicTransactionFeeSettings: vi.fn(),
+    submitPublicSponsorArtwork: vi.fn(),
+  };
+});
 
 const mockProjection: PublishedOrganizationProjection = {
   generatedAt: "2026-09-22T12:00:00.000Z",

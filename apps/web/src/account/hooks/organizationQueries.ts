@@ -3,15 +3,16 @@ import { queryOptions } from "@tanstack/react-query";
 
 import {
   getOrganizationCalendarSettings,
-  getOrganizationRosterConfiguration,
   listOrganizationEvents,
-  listOrganizationInvitations,
-  listOrganizationMemberships,
-  listOrganizationMusic,
-  listOrganizationProfiles,
   listOrganizationVenues,
-  queryKeys,
-} from "../../api";
+} from "../../api/events";
+import { listOrganizationMusic } from "../../api/music";
+import {
+  getOrganizationRosterConfiguration,
+  listOrganizationInvitations,
+} from "../../api/organization";
+import { listOrganizationMemberships, listOrganizationProfiles } from "../../api/profiles";
+import { queryKeys } from "../../api/queryKeys";
 
 export const ORGANIZATION_CORE_STALE_TIME_MS = 30_000;
 

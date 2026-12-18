@@ -3,7 +3,8 @@ import type { OrganizationEvent, TicketScanResult, TicketScanRequest } from "@ch
 import { Dialog, DialogClose } from "@choir/ui";
 import { useRef, useState } from "react";
 
-import { AuthApiError, validateTicketScan } from "../api";
+import { AuthApiError } from "../api/client";
+import { validateTicketScan } from "../api/ticketing";
 
 import { TicketCamera } from "./TicketCamera";
 

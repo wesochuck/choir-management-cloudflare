@@ -17,8 +17,8 @@ import {
   type RosterConfigurationDraftContextValue,
 } from "./rosterConfigurationDraftContext";
 
-vi.mock("../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof api>();
+vi.mock("../api/organization", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     previewOrganizationRosterAutomation: vi.fn(),

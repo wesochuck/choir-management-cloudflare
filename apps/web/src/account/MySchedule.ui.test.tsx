@@ -16,20 +16,38 @@ vi.mock("./OrganizationMfaPrompt", () => ({
   OrganizationMfaPrompt: () => null,
 }));
 
-vi.mock("../api", () => ({
-  AuthApiError: class AuthApiError extends Error {
-    constructor(
-      message: string,
-      public status = 400,
-    ) {
-      super(message);
-      this.name = "AuthApiError";
-    }
-  },
-  getMySchedule: vi.fn(),
-  getMemberPracticeLink: vi.fn(),
-  setMyEventRsvp: vi.fn(),
-}));
+vi.mock("../api/client", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    AuthApiError: class AuthApiError extends Error {
+      constructor(
+        message: string,
+        public status = 400,
+      ) {
+        super(message);
+        this.name = "AuthApiError";
+      }
+    },
+  };
+});
+
+vi.mock("../api/memberDashboard", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getMemberPracticeLink: vi.fn(),
+  };
+});
+
+vi.mock("../api/singer", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getMySchedule: vi.fn(),
+    setMyEventRsvp: vi.fn(),
+  };
+});
 
 function createSampleEvent(overrides: Partial<SingerEvent> = {}): SingerEvent {
   return {

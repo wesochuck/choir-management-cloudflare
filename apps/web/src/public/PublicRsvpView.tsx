@@ -1,5 +1,5 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
-import { getPublicRsvpDetails, submitPublicQuickRsvp } from "../api";
+import { getPublicRsvpDetails, submitPublicQuickRsvp } from "../api/public";
 import { getEventVenueDetails } from "../shared/venueDetails";
 
 interface EventDetails {

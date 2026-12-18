@@ -7,7 +7,7 @@ import {
   getPublicDonationReceipt,
   getPublicDonationSettings,
   submitPublicSponsorArtwork,
-} from "../api";
+} from "../api/public";
 import { formatDonationMoney } from "./donationFormat";
 
 const DEFAULT_THANK_YOU_MESSAGE =

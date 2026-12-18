@@ -21,16 +21,34 @@ vi.mock("./OrganizationEmailSettingsPanel", () => ({
   OrganizationEmailSettingsPanel: () => <div data-testid="email-settings-panel" />,
 }));
 
-vi.mock("../api", () => ({
-  getOrganizationCalendarSettings: vi.fn(),
-  getOrganizationExportStatus: vi.fn(),
-  getOrganizationPaymentSettings: vi.fn(),
-  getOrganizationTransactionFeeSettings: vi.fn(),
-  updateOrganizationCalendarSettings: vi.fn(),
-  updateOrganizationPaymentActivation: vi.fn(),
-  updateOrganizationTransactionFeeSettings: vi.fn(),
-  startOrganizationExport: vi.fn(),
-}));
+vi.mock("../api/events", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationCalendarSettings: vi.fn(),
+    updateOrganizationCalendarSettings: vi.fn(),
+  };
+});
+
+vi.mock("../api/organization", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationExportStatus: vi.fn(),
+    getOrganizationTransactionFeeSettings: vi.fn(),
+    updateOrganizationTransactionFeeSettings: vi.fn(),
+    startOrganizationExport: vi.fn(),
+  };
+});
+
+vi.mock("../api/platform", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationPaymentSettings: vi.fn(),
+    updateOrganizationPaymentActivation: vi.fn(),
+  };
+});
 
 describe("OrganizationSettingsPage fee formatting (#181)", () => {
   beforeEach(() => {

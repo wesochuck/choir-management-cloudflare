@@ -9,7 +9,8 @@ import type {
 } from "@choir/contracts";
 import { calculateRsvpDeadline, formatTimezoneName, zonedLocalDateTimeToUtc } from "@choir/domain";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { AuthApiError, createOrganizationEvent, updateOrganizationEvent } from "../../../api";
+import { AuthApiError } from "../../../api/client";
+import { createOrganizationEvent, updateOrganizationEvent } from "../../../api/events";
 import { InlinePracticeTrackPlayer } from "../../InlinePracticeTrackPlayer";
 import { MusicTableTuttiDropTarget } from "./MusicTableTuttiDropTarget";
 

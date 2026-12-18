@@ -4,6 +4,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import * as api from "../api";
+import * as api_contacts from "../api/contacts";
 import { ContactsPage } from "./ContactsPage";
 
 const listId = "33333333-3333-4333-8333-333333333333";
@@ -41,8 +42,8 @@ function setup(hasLists = true) {
   const result = { contacts, memberships: [], preferences: [] };
   client.setQueryData(api.queryKeys.organization.contacts({}), result);
   client.setQueryData(api.queryKeys.organization.contactLists, hasLists ? [list] : []);
-  vi.spyOn(api, "listAllOrganizationContacts").mockResolvedValue(result);
-  vi.spyOn(api, "listOrganizationContactLists").mockResolvedValue(hasLists ? [list] : []);
+  vi.spyOn(api_contacts, "listAllOrganizationContacts").mockResolvedValue(result);
+  vi.spyOn(api_contacts, "listOrganizationContactLists").mockResolvedValue(hasLists ? [list] : []);
   render(
     <QueryClientProvider client={client}>
       <ContactsPage enabled />
@@ -57,10 +58,10 @@ afterEach(() => {
 
 it("requires a destination list before adding or removing selected contacts", async () => {
   const add = vi
-    .spyOn(api, "addContactsToContactList")
+    .spyOn(api_contacts, "addContactsToContactList")
     .mockResolvedValue({ added: 2, listId, requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" });
   const remove = vi
-    .spyOn(api, "removeContactsFromContactList")
+    .spyOn(api_contacts, "removeContactsFromContactList")
     .mockResolvedValue({ removed: 2, listId, requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" });
   const user = setup();
   await user.click(screen.getByRole("checkbox", { name: "Select all matching contacts" }));
@@ -94,9 +95,9 @@ it("explains where to create a list when no contact lists exist", async () => {
 });
 
 it("creates a list inline and automatically adds all selected contacts", async () => {
-  const create = vi.spyOn(api, "createOrganizationContactList").mockResolvedValue(list);
+  const create = vi.spyOn(api_contacts, "createOrganizationContactList").mockResolvedValue(list);
   const add = vi
-    .spyOn(api, "addContactsToContactList")
+    .spyOn(api_contacts, "addContactsToContactList")
     .mockResolvedValue({ added: 2, listId, requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" });
   const user = setup(false);
   await user.click(screen.getByRole("checkbox", { name: "Select all matching contacts" }));
@@ -127,8 +128,8 @@ it.each([
 ])(
   "preserves the inline name and selection when list creation fails: $message",
   async ({ failure, message }) => {
-    vi.spyOn(api, "createOrganizationContactList").mockRejectedValue(failure);
-    const add = vi.spyOn(api, "addContactsToContactList");
+    vi.spyOn(api_contacts, "createOrganizationContactList").mockRejectedValue(failure);
+    const add = vi.spyOn(api_contacts, "addContactsToContactList");
     const user = setup(false);
     await user.click(screen.getByRole("checkbox", { name: "Select all matching contacts" }));
     await user.click(screen.getByRole("button", { name: "New list" }));
@@ -142,9 +143,9 @@ it.each([
 );
 
 it("keeps the created list selected for retry when adding contacts fails", async () => {
-  const create = vi.spyOn(api, "createOrganizationContactList").mockResolvedValue(list);
+  const create = vi.spyOn(api_contacts, "createOrganizationContactList").mockResolvedValue(list);
   const add = vi
-    .spyOn(api, "addContactsToContactList")
+    .spyOn(api_contacts, "addContactsToContactList")
     .mockRejectedValueOnce(new Error("Unavailable"))
     .mockResolvedValue({ added: 2, listId, requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" });
   const user = setup(false);
@@ -164,7 +165,7 @@ it("keeps the created list selected for retry when adding contacts fails", async
 });
 
 it("supports bulk deleting selected contacts after confirmation", async () => {
-  const bulkDelete = vi.spyOn(api, "bulkDeleteOrganizationContacts").mockResolvedValue({
+  const bulkDelete = vi.spyOn(api_contacts, "bulkDeleteOrganizationContacts").mockResolvedValue({
     deletedCount: 2,
     deletedIds: contacts.map(({ id }) => id),
     requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",

@@ -2,7 +2,7 @@ import type { Contact, ContactCommunicationPreference, ContactList } from "@choi
 import { Dialog } from "@choir/ui";
 import { useEffect, useMemo, useState } from "react";
 
-import { listAllOrganizationContacts } from "../../../api";
+import { listAllOrganizationContacts } from "../../../api/contacts";
 import { filterVisibleContactLists, isPastConcertContactList } from "../../contactListUtils";
 
 interface ContactListPickerProps {

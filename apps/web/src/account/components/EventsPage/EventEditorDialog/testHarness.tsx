@@ -6,21 +6,18 @@ import type {
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
+import { previewOrganizationCommunicationReach } from "../../../../api/communications";
+import { listOrganizationContactLists } from "../../../../api/contacts";
+import { listOrganizationEventAttendance } from "../../../../api/events";
+import { getOrganizationRosterConfiguration } from "../../../../api/organization";
+import { listOrganizationProfiles } from "../../../../api/profiles";
 import {
-  getOrganizationRosterConfiguration,
-  listOrganizationContactLists,
-  listOrganizationEventAttendance,
-  listOrganizationProfiles,
-  previewOrganizationCommunicationReach,
-} from "../../../../api";
-import {
-  createOrganizationVenue,
-  getOrganizationBranding,
-  getOrganizationProviderStatus,
   listOrganizationCommunicationTemplates,
   listOrganizationEventPromotionMessages,
-  listOrganizationVenues,
-} from "../../../../api";
+} from "../../../../api/communications";
+import { createOrganizationVenue, listOrganizationVenues } from "../../../../api/events";
+import { getOrganizationBranding } from "../../../../api/organization";
+import { getOrganizationProviderStatus } from "../../../../api/platform";
 import type { EventsState } from "../types";
 
 export const readyState: Extract<EventsState, { status: "ready" }> = {

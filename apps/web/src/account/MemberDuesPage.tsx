@@ -2,7 +2,9 @@ import { transactionProcessingFeeCents } from "@choir/domain";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 
-import { AuthApiError, createMyDuesCheckout, getMyDues, queryKeys } from "../api";
+import { AuthApiError } from "../api/client";
+import { queryKeys } from "../api/queryKeys";
+import { createMyDuesCheckout, getMyDues } from "../api/seasons";
 import type { DuesRecord, Season, TransactionFeeSettings } from "@choir/contracts";
 
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";

@@ -1,6 +1,6 @@
 import type { OrganizationAttendanceRow } from "@choir/contracts";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { previewOrganizationCommunicationReach } from "../../../api";
+import { previewOrganizationCommunicationReach } from "../../../api/communications";
 import {
   rsvpNotificationAudience,
   rsvpNotificationHref,

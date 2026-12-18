@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 
-import { AuthApiError, verifyOrganizationMfa } from "../api";
+import { AuthApiError } from "../api/client";
+import { verifyOrganizationMfa } from "../api/organization";
 
 type VerificationMethod = "recovery_code" | "totp";
 

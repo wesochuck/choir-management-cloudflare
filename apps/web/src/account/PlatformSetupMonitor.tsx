@@ -2,7 +2,8 @@ import "../styles/components/platform-operations.css";
 import type { PlatformSetupCheck, PlatformSetupStatusResponse } from "@choir/contracts";
 import { useQuery } from "@tanstack/react-query";
 
-import { getPlatformSetupStatus, queryKeys } from "../api";
+import { queryKeys } from "../api/queryKeys";
+import { getPlatformSetupStatus } from "../api/setup";
 
 type MonitorState =
   | { readonly status: "error" }

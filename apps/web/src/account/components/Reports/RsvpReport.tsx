@@ -3,7 +3,8 @@ import { type OrganizationAttendanceRow, type OrganizationEvent } from "@choir/c
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { DataTable } from "@choir/ui";
-import { listOrganizationEventAttendance, queryKeys } from "../../../api";
+import { listOrganizationEventAttendance } from "../../../api/events";
+import { queryKeys } from "../../../api/queryKeys";
 import { EventPicker, Status, type LoadState } from "./shared";
 import { downloadCsv, reportEvents } from "./reportHelpers";
 import { getLastName } from "../../nameFormatting";

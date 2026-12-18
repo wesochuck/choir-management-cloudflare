@@ -3,7 +3,7 @@ import "../styles/components/public-ticket-receipts.css";
 import type { PublishedOrganizationProjection } from "@choir/contracts";
 import { useEffect, useState } from "react";
 
-import { getPublicCommerceProjection, getPublishedOrganizationProjection } from "../api";
+import { getPublicCommerceProjection, getPublishedOrganizationProjection } from "../api/public";
 import { PublicDonationSuccessView } from "./PublicDonationSuccessView";
 import { PublicDonationView } from "./PublicDonationView";
 import { PublicSponsorArtworkView } from "./PublicSponsorArtworkView";

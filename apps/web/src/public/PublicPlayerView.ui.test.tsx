@@ -11,7 +11,8 @@ import {
 } from "./player";
 import { PublicPlayerView } from "./PublicPlayerView";
 import * as playerApi from "./player/api";
-import * as webApi from "../api";
+import * as webApi_profiles from "../api/profiles";
+import * as webApi_rosterInvites from "../api/rosterInvites";
 import {
   clearPinnedPieceTrack,
   readPinnedPieceTracks,
@@ -210,7 +211,7 @@ describe("PublicPlayerView UI & Branding", () => {
       };
 
       vi.spyOn(playerApi, "fetchPlayerDetails").mockResolvedValue(detailsWithInvite);
-      vi.spyOn(webApi, "getMemberProfile").mockRejectedValue(new Error("Anonymous"));
+      vi.spyOn(webApi_profiles, "getMemberProfile").mockRejectedValue(new Error("Anonymous"));
 
       render(<PublicPlayerView />);
 
@@ -250,8 +251,8 @@ describe("PublicPlayerView UI & Branding", () => {
       };
 
       vi.spyOn(playerApi, "fetchPlayerDetails").mockResolvedValue(detailsWithInvite);
-      vi.spyOn(webApi, "getMemberProfile").mockRejectedValue(new Error("Anonymous"));
-      vi.spyOn(webApi, "previewRosterInvite").mockResolvedValue({
+      vi.spyOn(webApi_profiles, "getMemberProfile").mockRejectedValue(new Error("Anonymous"));
+      vi.spyOn(webApi_rosterInvites, "previewRosterInvite").mockResolvedValue({
         expiresAt: "2026-12-31T23:59:59.000Z",
         logoFileId: null,
         organizationName: "Lancaster Community Chorus",
@@ -279,7 +280,7 @@ describe("PublicPlayerView UI & Branding", () => {
       sessionStorage.clear();
 
       vi.spyOn(playerApi, "fetchPlayerDetails").mockResolvedValue(mockDetails);
-      vi.spyOn(webApi, "getMemberProfile").mockRejectedValue(new Error("Anonymous"));
+      vi.spyOn(webApi_profiles, "getMemberProfile").mockRejectedValue(new Error("Anonymous"));
 
       render(<PublicPlayerView />);
 

@@ -8,7 +8,9 @@ import { Dialog, DialogClose } from "@choir/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { AuthApiError, createOrganizationInvitation, queryKeys } from "../../../api";
+import { AuthApiError } from "../../../api/client";
+import { createOrganizationInvitation } from "../../../api/organization";
+import { queryKeys } from "../../../api/queryKeys";
 import { parseInvitationRole } from "./utils";
 
 export interface InviteMemberDialogProps {

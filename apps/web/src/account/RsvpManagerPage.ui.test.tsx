@@ -13,13 +13,54 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RsvpManagerPage } from "./RsvpManagerPage";
 
-vi.mock("../api", async (importOriginal) => {
-  const actual = await importOriginal();
-  if (typeof actual !== "object" || actual === null) throw new Error("Unexpected api shape");
+vi.mock("../api/account", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    requestPasswordReset: vi.fn(() => Promise.resolve()),
+  };
+});
+
+vi.mock("../api/communications", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationProfileDeliveries: vi.fn(() => Promise.resolve({ deliveries: [] })),
+  };
+});
+
+vi.mock("../api/events", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationEventRsvpHistory: vi.fn(() => Promise.resolve({ entries: [] })),
+    listOrganizationEventAttendance: vi.fn(() => Promise.resolve(mockAttendance)),
+    listOrganizationEvents: vi.fn(() => Promise.resolve(mockEvents)),
+    setOrganizationEventRsvp: vi.fn(() =>
+      Promise.resolve({
+        eventId: eventId1,
+        notes: "",
+        profileId: profileId1,
+        rsvp: "Yes",
+        updatedAt: "2026-08-30T10:00:00Z",
+      }),
+    ),
+  };
+});
+
+vi.mock("../api/organization", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     createOrganizationInvitation: vi.fn(() => Promise.resolve()),
-    getOrganizationEventRsvpHistory: vi.fn(() => Promise.resolve({ entries: [] })),
+    getOrganizationRosterConfiguration: vi.fn(() => Promise.resolve(mockRoster)),
+  };
+});
+
+vi.mock("../api/profiles", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
     getOrganizationProfileActivity: vi.fn(() =>
       Promise.resolve({
         attendance: {
@@ -55,7 +96,6 @@ vi.mock("../api", async (importOriginal) => {
         timeline: [],
       }),
     ),
-    getOrganizationProfileDeliveries: vi.fn(() => Promise.resolve({ deliveries: [] })),
     getOrganizationProfileFolderNumbers: vi.fn(() => Promise.resolve([])),
     getOrganizationProfilePerformanceHistory: vi.fn(() =>
       Promise.resolve({ past: [], profileId: profileId1, upcoming: [] }),
@@ -63,26 +103,20 @@ vi.mock("../api", async (importOriginal) => {
     getOrganizationProfileStatusHistory: vi.fn(() =>
       Promise.resolve({ entries: [], profileId: profileId1 }),
     ),
-    getOrganizationRosterConfiguration: vi.fn(() => Promise.resolve(mockRoster)),
-    listOrganizationDues: vi.fn(() => Promise.resolve([])),
-    listOrganizationEventAttendance: vi.fn(() => Promise.resolve(mockAttendance)),
-    listOrganizationEvents: vi.fn(() => Promise.resolve(mockEvents)),
     listOrganizationMemberships: vi.fn(() =>
       Promise.resolve({ memberships: [], requestId: requestId, truncated: false }),
     ),
     listOrganizationProfiles: vi.fn(() => Promise.resolve(mockProfiles)),
-    listOrganizationSeasons: vi.fn(() => Promise.resolve([])),
-    requestPasswordReset: vi.fn(() => Promise.resolve()),
-    setOrganizationEventRsvp: vi.fn(() =>
-      Promise.resolve({
-        eventId: eventId1,
-        notes: "",
-        profileId: profileId1,
-        rsvp: "Yes",
-        updatedAt: "2026-08-30T10:00:00Z",
-      }),
-    ),
     updateOrganizationProfile: vi.fn(),
+  };
+});
+
+vi.mock("../api/seasons", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    listOrganizationDues: vi.fn(() => Promise.resolve([])),
+    listOrganizationSeasons: vi.fn(() => Promise.resolve([])),
   };
 });
 

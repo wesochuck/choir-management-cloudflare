@@ -8,16 +8,16 @@ import { DataTable } from "@choir/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type SyntheticEvent } from "react";
 
+import { saveOrganizationCommunicationDraft } from "../api/communications";
 import {
   archiveOrganizationPoll,
   createOrganizationPoll,
   getOrganizationPoll,
   getOrganizationPollResults,
   listOrganizationPolls,
-  queryKeys,
-  saveOrganizationCommunicationDraft,
   updateOrganizationPoll,
-} from "../api";
+} from "../api/polls";
+import { queryKeys } from "../api/queryKeys";
 import { PollEditDialog } from "./components/PollsPage/PollEditDialog";
 import { PollResultsDialog } from "./components/PollsPage/PollResultsDialog";
 

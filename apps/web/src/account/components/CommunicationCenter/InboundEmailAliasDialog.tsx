@@ -19,7 +19,7 @@ import { Dialog } from "@choir/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type SyntheticEvent } from "react";
 
-import { previewOrganizationCommunicationReach } from "../../../api";
+import { previewOrganizationCommunicationReach } from "../../../api/communications";
 import { isPastConcertContactList } from "../../contactListUtils";
 
 interface InboundEmailAliasDialogProps {

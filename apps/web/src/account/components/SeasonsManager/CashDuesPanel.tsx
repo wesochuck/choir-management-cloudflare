@@ -7,7 +7,9 @@ import {
 import { DataTable, Dialog, useConfirmation } from "@choir/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AuthApiError, cashDuesBatch, queryKeys } from "../../../api";
+import { AuthApiError } from "../../../api/client";
+import { queryKeys } from "../../../api/queryKeys";
+import { cashDuesBatch } from "../../../api/seasons";
 import { useSaveRegistration } from "../../../persistence";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
 import { money } from "./types";

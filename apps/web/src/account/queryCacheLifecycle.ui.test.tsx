@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as api from "../api";
+import { createAppQueryClient } from "../api/queryClient";
 import { SaveBar, SaveCoordinatorProvider } from "../persistence";
 import { renderWithQueryClient } from "../shared/queryTestUtils";
 import {
@@ -16,14 +17,21 @@ import {
 } from "./hooks/organizationQueries";
 import { OrganizationSettingsPage } from "./OrganizationSettingsPage";
 
-vi.mock("../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof api>();
+vi.mock("../api/events", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationCalendarSettings: vi.fn(),
+    updateOrganizationCalendarSettings: vi.fn(),
+  };
+});
+
+vi.mock("../api/organization", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     getOrganizationBranding: vi.fn(),
-    getOrganizationCalendarSettings: vi.fn(),
     getOrganizationTransactionFeeSettings: vi.fn(),
-    updateOrganizationCalendarSettings: vi.fn(),
   };
 });
 
@@ -51,6 +59,11 @@ describe("TanStack Query shared cache lifecycle", () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it("configures a 30s default staleTime on the shared app QueryClient", () => {
+    const client = createAppQueryClient();
+    expect(client.getDefaultOptions().queries?.staleTime).toBe(30_000);
   });
 
   it("configures a 30s staleTime on all shared Organization core query options", () => {

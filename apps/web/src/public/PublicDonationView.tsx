@@ -21,7 +21,7 @@ import {
   getPublicDonationSettings,
   getPublicTransactionFeeSettings,
   uploadPublicSponsorArtwork,
-} from "../api";
+} from "../api/public";
 import { shouldStartNewDonationCheckoutAttempt } from "./checkoutAttempt";
 import { formatDonationMoney } from "./donationFormat";
 import { PublicCopy } from "./PublicCopy";

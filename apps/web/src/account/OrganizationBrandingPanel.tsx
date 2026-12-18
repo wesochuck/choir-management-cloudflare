@@ -1,12 +1,9 @@
 import { useImagePaste } from "../shared/useImagePaste";
 import { useState, useEffect, useRef } from "react";
 import type { OrganizationBranding } from "@choir/contracts";
-import {
-  AuthApiError,
-  getOrganizationBranding,
-  updateOrganizationBranding,
-  uploadPrivateOrganizationFile,
-} from "../api";
+import { AuthApiError } from "../api/client";
+import { uploadPrivateOrganizationFile } from "../api/files";
+import { getOrganizationBranding, updateOrganizationBranding } from "../api/organization";
 import { usePersistedDraft } from "../persistence";
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;

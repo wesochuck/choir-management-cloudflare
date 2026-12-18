@@ -5,15 +5,21 @@ import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
 import { AuthApiError, createMyDuesCheckout, getMyDues } from "../api";
-import type * as apiModule from "../api";
 import { renderWithQueryClient as render } from "../shared/queryTestUtils";
 import { MemberDuesPage } from "./MemberDuesPage";
 
-vi.mock("../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof apiModule>();
+vi.mock("../api/client", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     AuthApiError: class extends Error {},
+  };
+});
+
+vi.mock("../api/seasons", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
     getMyDues: vi.fn(),
     createMyDuesCheckout: vi.fn(),
   };

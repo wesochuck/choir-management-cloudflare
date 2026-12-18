@@ -4,12 +4,12 @@ import type {
 } from "@choir/contracts";
 import { useEffect, useState } from "react";
 
+import { AuthApiError } from "../api/client";
 import {
-  AuthApiError,
   getOrganizationProviderStatus,
   getOrganizationStripeConnectStatus,
   startOrganizationStripeConnectOnboarding,
-} from "../api";
+} from "../api/platform";
 
 type ProviderStatusState =
   | { readonly status: "error" }

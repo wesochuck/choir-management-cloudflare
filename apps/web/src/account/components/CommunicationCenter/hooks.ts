@@ -5,14 +5,14 @@ import { useConfirmation } from "@choir/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
-  getOrganizationBranding,
   getOrganizationEmailSettings,
-  getOrganizationProviderStatus,
   listOrganizationCommunicationTemplates,
   listOrganizationCommunications,
-  listOrganizationContactLists,
-  queryKeys,
-} from "../../../api";
+} from "../../../api/communications";
+import { listOrganizationContactLists } from "../../../api/contacts";
+import { getOrganizationBranding } from "../../../api/organization";
+import { getOrganizationProviderStatus } from "../../../api/platform";
+import { queryKeys } from "../../../api/queryKeys";
 import {
   organizationCalendarSettingsQueryOptions,
   organizationEventsQueryOptions,

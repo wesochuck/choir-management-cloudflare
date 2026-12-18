@@ -1,12 +1,9 @@
 import type { OrganizationMusicPiece, OrganizationRosterConfiguration } from "@choir/contracts";
 import { digitalScoreFileName, scoreDescription, STANDARD_SCORE_KEYS } from "@choir/domain";
 import { useState, type ChangeEvent, type DragEvent } from "react";
-import {
-  AuthApiError,
-  deletePrivateOrganizationFile,
-  updateOrganizationMusicPiece,
-  uploadPrivateOrganizationFile,
-} from "../../../api";
+import { AuthApiError } from "../../../api/client";
+import { deletePrivateOrganizationFile, uploadPrivateOrganizationFile } from "../../../api/files";
+import { updateOrganizationMusicPiece } from "../../../api/music";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
 import { requestFrom } from "./utils";
 

@@ -7,21 +7,20 @@ import type {
 } from "@choir/contracts";
 import { organizationInvitationRequestSchema } from "@choir/contracts";
 import { useEffect, useRef, useState } from "react";
+import { requestPasswordReset } from "../../../api/account";
+import { AuthApiError } from "../../../api/client";
+import { getOrganizationProfileDeliveries } from "../../../api/communications";
+import { createOrganizationInvitation } from "../../../api/organization";
 import {
-  AuthApiError,
-  createOrganizationInvitation,
   getOrganizationProfileActivity,
-  getOrganizationProfileDeliveries,
   getOrganizationProfileFolderNumbers,
   getOrganizationProfilePerformanceHistory,
   getOrganizationProfileStatusHistory,
-  listOrganizationDues,
   listOrganizationMemberships,
-  listOrganizationSeasons,
-  requestPasswordReset,
   updateOrganizationProfile,
   updateOrganizationProfileFolderNumber,
-} from "../../../api";
+} from "../../../api/profiles";
+import { listOrganizationDues, listOrganizationSeasons } from "../../../api/seasons";
 import {
   emptyProfile,
   getModifiedFolderNumbers,

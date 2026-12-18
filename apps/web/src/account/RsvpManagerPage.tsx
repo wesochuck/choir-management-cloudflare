@@ -11,7 +11,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { AuthApiError } from "../api";
+import { AuthApiError } from "../api/client";
 import { queryKeys } from "../api/queryKeys";
 import { ProfileEditorDialog, useProfileEditor } from "./components/ProfileEditor";
 import {

@@ -19,10 +19,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   cancelOrganizationCommunication,
   deleteOrganizationCommunicationDraft,
-  getOrganizationBranding,
   getOrganizationCommunicationDeliverySummary,
-  getOrganizationProviderStatus,
-  getOrganizationRosterConfiguration,
   listOrganizationCommunicationTemplates,
   listOrganizationEventPromotionMessages,
   previewOrganizationCommunicationReach,
@@ -31,8 +28,13 @@ import {
   saveOrganizationCommunicationTemplate,
   sendOrganizationCommunication,
   sendOrganizationCommunicationTestEmail,
-} from "../../../../api";
-import { listOrganizationContactLists } from "../../../../api";
+} from "../../../../api/communications";
+import {
+  getOrganizationBranding,
+  getOrganizationRosterConfiguration,
+} from "../../../../api/organization";
+import { getOrganizationProviderStatus } from "../../../../api/platform";
+import { listOrganizationContactLists } from "../../../../api/contacts";
 import type {
   CommunicationReachState,
   UnifiedCommunicationItem,

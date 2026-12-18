@@ -5,15 +5,14 @@ import type {
   OrganizationMusicPiece,
 } from "@choir/contracts";
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { AuthApiError } from "../../../../api/client";
+import { createOrganizationEvent, updateOrganizationEvent } from "../../../../api/events";
 import {
-  AuthApiError,
   bulkDeleteOrganizationMusicPieces,
   bulkUpdateOrganizationMusicPieces,
-  createOrganizationEvent,
   listOrganizationMusic,
   renameOrganizationMusicCredit,
-  updateOrganizationEvent,
-} from "../../../../api";
+} from "../../../../api/music";
 import { AppLink } from "../../AuthenticatedShell/navigation";
 import { eventRequestFrom, performanceSetListItem } from "../tableUtils";
 export function useMusicBulk({

@@ -5,10 +5,13 @@ import { createRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../../api";
 import { MarkdownToolbar } from "./MarkdownToolbar";
-vi.mock("../../api", async (original) => ({
-  ...(await original<typeof api>()),
-  listOrganizationPublicDocuments: vi.fn(),
-}));
+vi.mock("../../api/publicDocuments", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    listOrganizationPublicDocuments: vi.fn(),
+  };
+});
 const document: PublicWebsiteDocument = {
   id: "doc",
   fileId: "file",

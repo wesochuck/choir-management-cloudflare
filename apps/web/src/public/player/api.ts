@@ -3,7 +3,7 @@ import {
   getPublicPlayerDetails,
   getPublicPlayerPlaylist,
   redeemPublicPracticeShare,
-} from "../../api";
+} from "../../api/player";
 import { getCachedPlayerMetadata, saveCachedPlayerMetadata } from "../../offline/mediaStore";
 import { isPlayerDetails, isPlayerPlaylistItem, isRecord } from "./guards";
 import type { ActiveRosterInviteSummary, PlayerDetails, PlayerPlaylistItem } from "./types";

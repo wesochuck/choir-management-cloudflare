@@ -2,7 +2,8 @@ import type { OrganizationMembershipSummary, OrganizationProfile } from "@choir/
 import { Dialog, DialogClose } from "@choir/ui";
 import { useState } from "react";
 
-import { AuthApiError, linkOrganizationMembershipProfile } from "../../../api";
+import { AuthApiError } from "../../../api/client";
+import { linkOrganizationMembershipProfile } from "../../../api/profiles";
 import { membershipRoleLabel } from "./utils";
 
 export interface LinkMembershipDialogProps {

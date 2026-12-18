@@ -22,6 +22,9 @@ export function createAppQueryClient(): QueryClient {
       queries: {
         refetchOnWindowFocus: false,
         retry: false,
+        // Match ORGANIZATION_CORE_STALE_TIME_MS so remounts reuse cached data
+        // while freshness-sensitive queries opt into shorter overrides explicitly.
+        staleTime: 30_000,
       },
     },
   });

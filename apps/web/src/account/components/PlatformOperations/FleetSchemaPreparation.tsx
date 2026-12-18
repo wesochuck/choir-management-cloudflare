@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 
-import { getPlatformFleetSchemaStatus, startPlatformFleetSchemaPreparation } from "../../../api";
+import {
+  getPlatformFleetSchemaStatus,
+  startPlatformFleetSchemaPreparation,
+} from "../../../api/platform";
 import { schemaButtonLabel, schemaStatusMessage, type FleetSchemaState } from "./shared";
 
 export function FleetSchemaPreparation() {

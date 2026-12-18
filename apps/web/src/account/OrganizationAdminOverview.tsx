@@ -14,7 +14,7 @@ import type {
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, type ReactNode } from "react";
 
-import { getOrganizationDashboardSummary } from "../api";
+import { getOrganizationDashboardSummary } from "../api/events";
 import { queryKeys } from "../api/queryKeys";
 import { routeHasModule } from "./components/AuthenticatedShell/utils";
 import { QuickSearchTrigger } from "./components/CommandPalette/QuickSearchTrigger";

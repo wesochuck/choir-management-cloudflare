@@ -3,13 +3,9 @@ import type { MemberProfile } from "@choir/contracts";
 import { Dialog, DialogClose, useConfirmation } from "@choir/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import {
-  AuthApiError,
-  deleteOrganizationProfilePhoto,
-  deletePrivateOrganizationFile,
-  setOrganizationProfilePhoto,
-  uploadPrivateOrganizationFile,
-} from "../../api";
+import { AuthApiError } from "../../api/client";
+import { deletePrivateOrganizationFile, uploadPrivateOrganizationFile } from "../../api/files";
+import { deleteOrganizationProfilePhoto, setOrganizationProfilePhoto } from "../../api/profiles";
 import { useSaveRegistration } from "../../persistence";
 import { ProfilePhotoViewerDialog } from "./ProfilePhotoViewerDialog";
 

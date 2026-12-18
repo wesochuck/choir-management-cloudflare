@@ -10,7 +10,7 @@ import {
 import { publicPageHeading, publicPageNavigationLabel } from "./publicPageLabels";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { getPublishedOrganizationProjection } from "../api";
+import { getPublishedOrganizationProjection } from "../api/public";
 import { PublicOrganizationBrand } from "./PublicOrganizationBrand";
 import { mediaUrl } from "./publicMedia";
 import { PublicWebsiteFooter } from "./PublicWebsiteFooter";

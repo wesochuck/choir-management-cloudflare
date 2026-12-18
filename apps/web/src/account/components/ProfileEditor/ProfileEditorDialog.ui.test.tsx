@@ -15,18 +15,25 @@ import { emptyProfile } from "../RosterPage/utils";
 import { ProfileEditorDialog } from "./ProfileEditorDialog";
 import { useProfileEditor } from "./useProfileEditor";
 
-vi.mock("../../../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof api>();
+vi.mock("../../../api/files", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     deletePrivateOrganizationFile: vi.fn(),
+    uploadPrivateOrganizationFile: vi.fn(),
+  };
+});
+
+vi.mock("../../../api/profiles", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
     getOrganizationProfileActivity: vi.fn(),
     getOrganizationProfileFolderNumbers: vi.fn(),
     listOrganizationMemberships: vi.fn(),
     setOrganizationProfilePhoto: vi.fn(),
     updateOrganizationProfile: vi.fn(),
     updateOrganizationProfileFolderNumber: vi.fn(),
-    uploadPrivateOrganizationFile: vi.fn(),
   };
 });
 

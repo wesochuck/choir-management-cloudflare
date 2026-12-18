@@ -4,16 +4,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { requestGlobalLeave } from "../persistence";
 
+import { queryKeys } from "../api/queryKeys";
 import {
   activateOrganizationSeason,
   createOrganizationSeason,
   deleteOrganizationSeason,
   listOrganizationDues,
   listOrganizationSeasons,
-  queryKeys,
   refundOrganizationDues,
   updateOrganizationSeason,
-} from "../api";
+} from "../api/seasons";
 import {
   organizationCalendarSettingsQueryOptions,
   organizationProfilesQueryOptions,

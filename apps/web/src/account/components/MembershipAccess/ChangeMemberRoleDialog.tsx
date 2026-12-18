@@ -7,7 +7,8 @@ import { allowedRoleOptionsForActor } from "@choir/domain";
 import { Dialog, DialogClose } from "@choir/ui";
 import { useState } from "react";
 
-import { AuthApiError, updateOrganizationMemberRole } from "../../../api";
+import { AuthApiError } from "../../../api/client";
+import { updateOrganizationMemberRole } from "../../../api/profiles";
 import { isSelfMembership, membershipRoleLabel, parseMembershipRole } from "./utils";
 
 export interface ChangeMemberRoleDialogProps {

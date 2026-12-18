@@ -32,13 +32,6 @@ export function NotificationPopout({
       userId,
     });
 
-  // Refetch fresh data when opening popout
-  useEffect(() => {
-    if (isOpen) {
-      void refetch();
-    }
-  }, [isOpen, refetch]);
-
   // Click outside and escape key handling
   useEffect(() => {
     if (!isOpen) return;

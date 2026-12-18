@@ -8,7 +8,6 @@ import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type * as ApiModule from "../../../api";
 import { renderWithQueryClient } from "../../../shared/queryTestUtils";
 import { SendThankYouEmailDialog } from "./SendThankYouEmailDialog";
 
@@ -20,8 +19,8 @@ const previewMock =
     ) => Promise<DonationThankYouPreviewResponse>
   >();
 
-vi.mock("../../../api", async () => {
-  const actual = await vi.importActual<typeof ApiModule>("../../../api");
+vi.mock("../../../api/donations", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     previewOrganizationDonationThankYouEmail: (

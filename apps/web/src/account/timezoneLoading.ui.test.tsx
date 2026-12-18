@@ -7,17 +7,41 @@ import { TicketingManager } from "./TicketingManager";
 import { AuditionManager } from "./components/AuditionManager/page";
 import { fallbackSettings } from "./components/AuditionManager/utils";
 
-vi.mock("../api", async (importOriginal) => ({
-  ...(await importOriginal<typeof api>()),
-  getOrganizationCalendarSettings: vi.fn(),
-  getOrganizationAuditionSettings: vi.fn(),
-  getOrganizationRosterConfiguration: vi.fn(),
-  listOrganizationAuditions: vi.fn(),
-  listOrganizationMemberships: vi.fn(),
-  listOrganizationProfiles: vi.fn(),
-  listOrganizationEvents: vi.fn(),
-  listOrganizationVenues: vi.fn(),
-}));
+vi.mock("../api/auditions", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationAuditionSettings: vi.fn(),
+    listOrganizationAuditions: vi.fn(),
+  };
+});
+
+vi.mock("../api/events", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationCalendarSettings: vi.fn(),
+    listOrganizationEvents: vi.fn(),
+    listOrganizationVenues: vi.fn(),
+  };
+});
+
+vi.mock("../api/organization", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationRosterConfiguration: vi.fn(),
+  };
+});
+
+vi.mock("../api/profiles", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    listOrganizationMemberships: vi.fn(),
+    listOrganizationProfiles: vi.fn(),
+  };
+});
 
 let client: QueryClient;
 beforeEach(() => {

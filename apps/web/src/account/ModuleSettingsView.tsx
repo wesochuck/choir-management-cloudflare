@@ -3,7 +3,8 @@ import type { ModuleState } from "@choir/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
-import { getOrganizationModuleState, saveSetupProgress } from "../api";
+import { getOrganizationModuleState } from "../api/organization";
+import { saveSetupProgress } from "../api/setup";
 import { queryKeys } from "../api/queryKeys";
 
 type ModulesState =

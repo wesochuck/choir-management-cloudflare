@@ -13,16 +13,15 @@ import {
   type SyntheticEvent,
 } from "react";
 
+import { getCurrentSession, signInWithCode } from "../api/account";
+import { AuthApiError } from "../api/client";
 import {
-  AuthApiError,
-  getCurrentSession,
   getRosterInviteEnrollmentStatus,
   getRosterInviteOptions,
   previewRosterInvite,
   redeemRosterInvite,
-  signInWithCode,
   startRosterInvite,
-} from "../api";
+} from "../api/rosterInvites";
 
 export interface JoinRosterViewProps {
   readonly embedded?: boolean;

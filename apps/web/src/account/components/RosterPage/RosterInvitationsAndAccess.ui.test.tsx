@@ -12,20 +12,33 @@ import {
   listOrganizationProfiles,
   listRosterInviteLinks,
 } from "../../../api";
-import type * as ApiModule from "../../../api";
 import { renderWithQueryClient } from "../../../shared/queryTestUtils";
 import { RosterPage } from "./controller";
 
-vi.mock("../../../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof ApiModule>();
+vi.mock("../../../api/organization", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     createOrganizationInvitation: vi.fn(),
     getOrganizationRosterConfiguration: vi.fn(),
-    linkOrganizationMembershipProfile: vi.fn(),
     listOrganizationInvitations: vi.fn(),
+  };
+});
+
+vi.mock("../../../api/profiles", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    linkOrganizationMembershipProfile: vi.fn(),
     listOrganizationMemberships: vi.fn(),
     listOrganizationProfiles: vi.fn(),
+  };
+});
+
+vi.mock("../../../api/rosterInvites", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
     listRosterInviteLinks: vi.fn(),
   };
 });

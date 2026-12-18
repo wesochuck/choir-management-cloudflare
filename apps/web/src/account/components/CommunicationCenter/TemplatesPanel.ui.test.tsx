@@ -3,8 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import * as apiModule from "../../../api";
-import * as organizationApi from "../../../api";
+import * as organizationApi_communications from "../../../api/communications";
 import { TemplatesPanel } from "./TemplatesPanel";
 
 const systemTemplate: CommunicationTemplate = {
@@ -50,10 +49,14 @@ describe("TemplatesPanel", () => {
       "",
       `/admin/communications?tab=templates&templateId=${systemTemplate.id}`,
     );
-    vi.spyOn(apiModule, "listOrganizationCommunicationTemplates").mockResolvedValue([
-      systemTemplate,
-    ]);
-    vi.spyOn(organizationApi, "getOrganizationCommunicationTemplatesPage").mockResolvedValue({
+    vi.spyOn(
+      organizationApi_communications,
+      "listOrganizationCommunicationTemplates",
+    ).mockResolvedValue([systemTemplate]);
+    vi.spyOn(
+      organizationApi_communications,
+      "getOrganizationCommunicationTemplatesPage",
+    ).mockResolvedValue({
       templates: [customTemplate],
       nextCursor: null,
     });
@@ -65,10 +68,14 @@ describe("TemplatesPanel", () => {
 
   it("keeps the template list usable when a linked template no longer exists", async () => {
     window.history.replaceState(null, "", "/admin/communications?tab=templates&templateId=missing");
-    vi.spyOn(apiModule, "listOrganizationCommunicationTemplates").mockResolvedValue([
-      customTemplate,
-    ]);
-    vi.spyOn(organizationApi, "getOrganizationCommunicationTemplatesPage").mockResolvedValue({
+    vi.spyOn(
+      organizationApi_communications,
+      "listOrganizationCommunicationTemplates",
+    ).mockResolvedValue([customTemplate]);
+    vi.spyOn(
+      organizationApi_communications,
+      "getOrganizationCommunicationTemplatesPage",
+    ).mockResolvedValue({
       templates: [customTemplate],
       nextCursor: null,
     });
@@ -84,12 +91,15 @@ describe("TemplatesPanel", () => {
 
   it("resets system wording in place and omits reset for a custom template", async () => {
     const user = userEvent.setup();
-    vi.spyOn(apiModule, "listOrganizationCommunicationTemplates").mockResolvedValue([
-      systemTemplate,
-      customTemplate,
-    ]);
+    vi.spyOn(
+      organizationApi_communications,
+      "listOrganizationCommunicationTemplates",
+    ).mockResolvedValue([systemTemplate, customTemplate]);
     const resetSpy = vi
-      .spyOn(organizationApi, "resetOrganizationCommunicationTemplateToSystemDefault")
+      .spyOn(
+        organizationApi_communications,
+        "resetOrganizationCommunicationTemplateToSystemDefault",
+      )
       .mockResolvedValue(resetTemplate);
 
     render(<TemplatesPanel />);
@@ -125,7 +135,7 @@ describe("TemplatesPanel", () => {
   it("paginates communication templates across pages", async () => {
     const user = userEvent.setup();
     const templatesPageSpy = vi
-      .spyOn(organizationApi, "getOrganizationCommunicationTemplatesPage")
+      .spyOn(organizationApi_communications, "getOrganizationCommunicationTemplatesPage")
       .mockResolvedValueOnce({
         nextCursor: "cursor-page-2",
         templates: [systemTemplate],
@@ -167,9 +177,10 @@ describe("TemplatesPanel", () => {
       title: "Event Reminder Custom",
       updatedAt: "2026-01-02T00:00:00Z",
     };
-    vi.spyOn(apiModule, "listOrganizationCommunicationTemplates").mockResolvedValue([
-      eventReminderTemplate,
-    ]);
+    vi.spyOn(
+      organizationApi_communications,
+      "listOrganizationCommunicationTemplates",
+    ).mockResolvedValue([eventReminderTemplate]);
 
     render(<TemplatesPanel />);
     await waitFor(() => {

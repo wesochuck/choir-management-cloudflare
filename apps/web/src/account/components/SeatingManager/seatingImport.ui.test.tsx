@@ -13,10 +13,14 @@ import {
   updateOrganizationSeatingConfiguration,
 } from "../../../api";
 
-vi.mock("../../../api", () => ({
-  getOrganizationSeatingConfiguration: vi.fn(),
-  updateOrganizationSeatingConfiguration: vi.fn(),
-}));
+vi.mock("../../../api/organization", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationSeatingConfiguration: vi.fn(),
+    updateOrganizationSeatingConfiguration: vi.fn(),
+  };
+});
 const profile = organizationProfileSchema.parse({
   id: "11111111-1111-4111-8111-111111111111",
   displayName: "Alex Singer",

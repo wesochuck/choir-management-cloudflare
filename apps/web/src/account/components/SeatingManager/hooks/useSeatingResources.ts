@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { selectDefaultPerformance } from "@choir/domain";
-import { getOrganizationSeatingConfiguration, queryKeys } from "../../../../api";
+import { getOrganizationSeatingConfiguration } from "../../../../api/organization";
+import { queryKeys } from "../../../../api/queryKeys";
 import {
   organizationCalendarSettingsQueryOptions,
   organizationEventsQueryOptions,

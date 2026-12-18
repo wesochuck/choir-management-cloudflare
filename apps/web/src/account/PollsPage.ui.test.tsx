@@ -8,9 +8,8 @@ import { archiveOrganizationPoll, listOrganizationPolls } from "../api";
 import { PollEditDialog } from "./components/PollsPage/PollEditDialog";
 import { PollsPage } from "./PollsPage";
 
-vi.mock("../api", async (importOriginal) => {
-  const actual = await importOriginal();
-  if (typeof actual !== "object" || actual === null) throw new Error("Unexpected api shape");
+vi.mock("../api/polls", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     archiveOrganizationPoll: vi.fn(),

@@ -5,7 +5,9 @@ import type {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
-import { AuthApiError, cancelOrganizationInvitation, queryKeys } from "../../../api";
+import { AuthApiError } from "../../../api/client";
+import { cancelOrganizationInvitation } from "../../../api/organization";
+import { queryKeys } from "../../../api/queryKeys";
 import { organizationInvitationsQueryOptions } from "../../hooks/organizationQueries";
 import { displayInvitationDate, invitationRoleLabel } from "./utils";
 

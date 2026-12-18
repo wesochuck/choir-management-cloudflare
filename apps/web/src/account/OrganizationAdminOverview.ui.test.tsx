@@ -9,9 +9,13 @@ import { OrganizationAdminOverview } from "./OrganizationAdminOverview";
 import { organizationModuleContext } from "./organizationFeatures/moduleStateContext";
 import { organizationTerminologyContext } from "./organizationTerminologyContext";
 
-vi.mock("../api", () => ({
-  getOrganizationDashboardSummary: vi.fn(),
-}));
+vi.mock("../api/events", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationDashboardSummary: vi.fn(),
+  };
+});
 
 const allModulesEnabled: readonly ModuleState[] = moduleIdSchema.options.map((id) => ({
   id,

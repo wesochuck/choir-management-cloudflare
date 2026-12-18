@@ -3,15 +3,17 @@ import type { PlatformContextResponse, PlatformMfaStatusResponse } from "@choir/
 import { useEffect, useState, type ReactNode } from "react";
 
 import {
-  AuthApiError,
   beginAccountMfaEnrollment,
+  regenerateAccountRecoveryCodes,
+  verifyAccountTotpEnrollment,
+} from "../api/account";
+import { AuthApiError } from "../api/client";
+import {
   confirmPlatformMfaEnrollment,
   getPlatformContext,
   getPlatformMfaStatus,
-  regenerateAccountRecoveryCodes,
   verifyPlatformMfa,
-  verifyAccountTotpEnrollment,
-} from "../api";
+} from "../api/platform";
 import { signInWithPasskey } from "../auth/passkeyClient";
 import { PlatformEmailSuppressions } from "./PlatformEmailSuppressions";
 import { PlatformOperations } from "./PlatformOperations";

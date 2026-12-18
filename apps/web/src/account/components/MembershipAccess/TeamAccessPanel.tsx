@@ -10,15 +10,17 @@ import { DataTable, DropdownMenu, useConfirmation, type DataTableColumn } from "
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
+import { getCurrentSession } from "../../../api/account";
+import { AuthApiError } from "../../../api/client";
 import {
-  AuthApiError,
-  createOrganizationProfile,
-  getCurrentSession,
-  linkOrganizationMembershipProfile,
-  queryKeys,
   updateOrganizationBoxOfficeAccess,
   updateOrganizationWebsiteAccess,
-} from "../../../api";
+} from "../../../api/organization";
+import {
+  createOrganizationProfile,
+  linkOrganizationMembershipProfile,
+} from "../../../api/profiles";
+import { queryKeys } from "../../../api/queryKeys";
 import {
   organizationMembershipsQueryOptions,
   organizationProfilesQueryOptions,

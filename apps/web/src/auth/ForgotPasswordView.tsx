@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { requestPasswordReset } from "../api";
+import { requestPasswordReset } from "../api/account";
 
 export function ForgotPasswordView() {
   const [email, setEmail] = useState("");

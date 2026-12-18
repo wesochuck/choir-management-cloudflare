@@ -8,7 +8,7 @@ import {
   listDonationPublications,
   saveDonationPublication,
 } from "../../../api/donations";
-import { queryKeys } from "../../../api";
+import { queryKeys } from "../../../api/queryKeys";
 import { usePersistedDraft } from "../../../persistence";
 
 export function PublicationSettings() {

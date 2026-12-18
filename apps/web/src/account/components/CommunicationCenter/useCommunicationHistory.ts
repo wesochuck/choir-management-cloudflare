@@ -14,11 +14,11 @@ import {
   getOrganizationCommunicationDeliverySummary,
   getOrganizationCommunicationHistory,
   listOrganizationCommunications,
-  queryKeys,
   resolveOrganizationCommunicationDeliveryEmail,
   retryOrganizationCommunicationDeliveries,
   reviewOrganizationCommunicationIssues,
-} from "../../../api";
+} from "../../../api/communications";
+import { queryKeys } from "../../../api/queryKeys";
 import type { MessageOriginFilter, MessageStatusFilter, UnifiedCommunicationItem } from "./types";
 import { failureMessage, unifiedItemSortTimestamp } from "./utils";
 

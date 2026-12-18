@@ -3,7 +3,7 @@ import { PublicationNotice } from "./PublicationNotice";
 import type { PublicSponsorDonationResponse } from "@choir/contracts";
 import { useEffect, useState } from "react";
 
-import { getPublicSponsorDonation, submitPublicSponsorArtwork } from "../api";
+import { getPublicSponsorDonation, submitPublicSponsorArtwork } from "../api/public";
 import { formatDonationMoney } from "./donationFormat";
 
 function artworkDate(value: string): string {

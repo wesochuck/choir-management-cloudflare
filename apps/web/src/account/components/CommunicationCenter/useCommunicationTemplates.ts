@@ -4,7 +4,7 @@ import type { Dispatch, SetStateAction } from "react";
 import {
   deleteOrganizationCommunicationTemplate,
   saveOrganizationCommunicationTemplate,
-} from "../../../api";
+} from "../../../api/communications";
 import { failureMessage } from "./utils";
 
 export function useCommunicationTemplates({

@@ -9,13 +9,12 @@ import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import { describe, expect, it, vi } from "vitest";
 import { AuthApiError } from "../../../api/client";
-import type * as BrowserApi from "../../../api";
 import { renderWithQueryClient as render } from "../../../shared/queryTestUtils";
 import { CommunicationDeliveryDetails } from "./CommunicationDeliveryDetails";
 import { defaultAudience } from "./utils";
 
-vi.mock("../../../api", async (importOriginal) => {
-  const actual = await importOriginal<typeof BrowserApi>();
+vi.mock("../../../api/communications", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     getOrganizationCommunicationRecipients: vi.fn().mockResolvedValue({

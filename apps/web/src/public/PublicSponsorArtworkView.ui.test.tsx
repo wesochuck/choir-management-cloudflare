@@ -6,10 +6,14 @@ import type { PublicSponsorDonationResponse } from "@choir/contracts";
 import * as api from "../api";
 import { PublicSponsorArtworkView } from "./PublicSponsorArtworkView";
 
-vi.mock("../api", () => ({
-  getPublicSponsorDonation: vi.fn(),
-  submitPublicSponsorArtwork: vi.fn(),
-}));
+vi.mock("../api/public", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getPublicSponsorDonation: vi.fn(),
+    submitPublicSponsorArtwork: vi.fn(),
+  };
+});
 
 const mockSponsorDonation: PublicSponsorDonationResponse = {
   amountCents: 50000,

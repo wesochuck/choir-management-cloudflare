@@ -7,12 +7,12 @@ import { selectDefaultEvent } from "@choir/domain";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useReducer, useRef, useState } from "react";
 
+import { AuthApiError } from "../../../api/client";
 import {
-  AuthApiError,
   listOrganizationEventAttendance,
-  queryKeys,
   updateOrganizationEventAttendance,
-} from "../../../api";
+} from "../../../api/events";
+import { queryKeys } from "../../../api/queryKeys";
 import {
   organizationEventsQueryOptions,
   organizationRosterConfigurationQueryOptions,

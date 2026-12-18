@@ -14,7 +14,21 @@ import {
 import { CommandPaletteModal } from "../components/CommandPalette/CommandPaletteModal";
 import { addRecentSearch, getRecentSearches } from "../components/CommandPalette/recents";
 
-vi.mock("../../api", () => ({ getOrganizationModuleState: vi.fn(), saveSetupProgress: vi.fn() }));
+vi.mock("../../api/organization", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getOrganizationModuleState: vi.fn(),
+  };
+});
+
+vi.mock("../../api/setup", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    saveSetupProgress: vi.fn(),
+  };
+});
 const catalog: readonly ModuleState[] = [
   { id: "music_library", enabled: true, label: "Music Library", category: "content" },
   { id: "practice_player", enabled: true, label: "Practice Player", category: "content" },

@@ -1,6 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type * as ApiModule from "../../../api";
 import { renderWithQueryClient } from "../../../shared/queryTestUtils";
 import { InboundEmailAliasesPanel } from "./InboundEmailAliasesPanel";
 
@@ -13,14 +12,21 @@ const apiMocks = vi.hoisted(() => ({
   updateOrganizationInboundEmailAlias: vi.fn(),
 }));
 
-vi.mock("../../../api", async () => {
-  const actual = await vi.importActual<typeof ApiModule>("../../../api");
+vi.mock("../../../api/communications", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    previewOrganizationCommunicationReach: apiMocks.previewOrganizationCommunicationReach,
+  };
+});
+
+vi.mock("../../../api/inboundEmail", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     createOrganizationInboundEmailAlias: apiMocks.createOrganizationInboundEmailAlias,
     deleteOrganizationInboundEmailAlias: apiMocks.deleteOrganizationInboundEmailAlias,
     listOrganizationInboundEmailAliases: apiMocks.listOrganizationInboundEmailAliases,
-    previewOrganizationCommunicationReach: apiMocks.previewOrganizationCommunicationReach,
     rotateOrganizationInboundEmailAlias: apiMocks.rotateOrganizationInboundEmailAlias,
     updateOrganizationInboundEmailAlias: apiMocks.updateOrganizationInboundEmailAlias,
   };

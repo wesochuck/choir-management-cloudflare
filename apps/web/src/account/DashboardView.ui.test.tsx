@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as authApi from "../api";
+import * as authApi_memberDashboard from "../api/memberDashboard";
+import * as authApi_singer from "../api/singer";
 import { DashboardView } from "./DashboardView";
 
 describe("DashboardView", () => {
@@ -37,7 +39,7 @@ describe("DashboardView", () => {
   };
 
   it("uses the shared member workspace loading state without requesting member data", () => {
-    const dashboardRequest = vi.spyOn(authApi, "getMemberDashboard");
+    const dashboardRequest = vi.spyOn(authApi_memberDashboard, "getMemberDashboard");
 
     render(<DashboardView accessStatus="loading" enabled={false} navigate={vi.fn()} />);
 
@@ -48,7 +50,7 @@ describe("DashboardView", () => {
   it.each(["paid", null, "pending", "expired", "refunded"] as const)(
     "places dues appropriately and confirms payment only for status %s",
     async (duesStatus) => {
-      vi.spyOn(authApi, "getMemberDashboard").mockResolvedValueOnce({
+      vi.spyOn(authApi_memberDashboard, "getMemberDashboard").mockResolvedValueOnce({
         ...mockDashboard,
         activeSeason: {
           duesStatus,
@@ -96,7 +98,7 @@ describe("DashboardView", () => {
   });
 
   it("navigates to in-shell /member/polls/:id when active poll is clicked", async () => {
-    vi.spyOn(authApi, "getMemberDashboard").mockResolvedValueOnce(mockDashboard);
+    vi.spyOn(authApi_memberDashboard, "getMemberDashboard").mockResolvedValueOnce(mockDashboard);
     const navigate = vi.fn();
 
     render(<DashboardView accessStatus="ready" enabled={true} navigate={navigate} />);
@@ -159,7 +161,9 @@ describe("DashboardView", () => {
         ],
       };
 
-      vi.spyOn(authApi, "getMemberDashboard").mockResolvedValueOnce(dashboardWithEvent);
+      vi.spyOn(authApi_memberDashboard, "getMemberDashboard").mockResolvedValueOnce(
+        dashboardWithEvent,
+      );
       const navigate = vi.fn();
 
       render(<DashboardView accessStatus="ready" enabled={true} navigate={navigate} />);
@@ -242,9 +246,11 @@ describe("DashboardView", () => {
       },
     };
 
-    vi.spyOn(authApi, "getMemberDashboard").mockResolvedValueOnce(dashboardWithPractice);
+    vi.spyOn(authApi_memberDashboard, "getMemberDashboard").mockResolvedValueOnce(
+      dashboardWithPractice,
+    );
     const mockPracticeLink = vi
-      .spyOn(authApi, "getMemberPracticeLink")
+      .spyOn(authApi_memberDashboard, "getMemberPracticeLink")
       .mockResolvedValueOnce("https://test.chorus.app/practice/event-practice-1234");
     const assignSpy = vi.fn();
     const originalLocation = window.location;
@@ -326,7 +332,9 @@ describe("DashboardView", () => {
       ],
     };
 
-    vi.spyOn(authApi, "getMemberDashboard").mockResolvedValueOnce(dashboardWithSeating);
+    vi.spyOn(authApi_memberDashboard, "getMemberDashboard").mockResolvedValueOnce(
+      dashboardWithSeating,
+    );
     const navigate = vi.fn();
 
     render(<DashboardView accessStatus="ready" enabled={true} navigate={navigate} />);
@@ -385,8 +393,10 @@ describe("DashboardView", () => {
       ],
     };
 
-    vi.spyOn(authApi, "getMemberDashboard").mockResolvedValue(dashboardWithOtherEvent);
-    vi.spyOn(authApi, "setMyEventRsvp").mockRejectedValueOnce(
+    vi.spyOn(authApi_memberDashboard, "getMemberDashboard").mockResolvedValue(
+      dashboardWithOtherEvent,
+    );
+    vi.spyOn(authApi_singer, "setMyEventRsvp").mockRejectedValueOnce(
       new authApi.AuthApiError(
         "Assign a voice part before submitting an RSVP.",
         422,
@@ -450,7 +460,9 @@ describe("DashboardView", () => {
       ],
     };
 
-    vi.spyOn(authApi, "getMemberDashboard").mockResolvedValueOnce(dashboardWithOffEvent);
+    vi.spyOn(authApi_memberDashboard, "getMemberDashboard").mockResolvedValueOnce(
+      dashboardWithOffEvent,
+    );
 
     render(<DashboardView accessStatus="ready" enabled={true} navigate={vi.fn()} />);
 
@@ -500,8 +512,10 @@ describe("DashboardView", () => {
       events: [linkedRehearsal],
     };
 
-    vi.spyOn(authApi, "getMemberDashboard").mockResolvedValue(dashboardWithLinkedEvent);
-    const setRsvpSpy = vi.spyOn(authApi, "setMyEventRsvp").mockResolvedValue({
+    vi.spyOn(authApi_memberDashboard, "getMemberDashboard").mockResolvedValue(
+      dashboardWithLinkedEvent,
+    );
+    const setRsvpSpy = vi.spyOn(authApi_singer, "setMyEventRsvp").mockResolvedValue({
       eventId: "linked-rehearsal-1",
       profileId: "profile-1",
       rsvp: "No",
@@ -572,7 +586,7 @@ describe("DashboardView", () => {
       volunteerGoal: null,
     };
 
-    vi.spyOn(authApi, "getMemberDashboard").mockResolvedValue({
+    vi.spyOn(authApi_memberDashboard, "getMemberDashboard").mockResolvedValue({
       ...mockDashboard,
       events: [declinedRehearsal],
     });
@@ -660,7 +674,9 @@ describe("DashboardView", () => {
         ],
       };
 
-      vi.spyOn(authApi, "getMemberDashboard").mockResolvedValueOnce(dashboardWithConcert);
+      vi.spyOn(authApi_memberDashboard, "getMemberDashboard").mockResolvedValueOnce(
+        dashboardWithConcert,
+      );
 
       render(<DashboardView accessStatus="ready" enabled={true} navigate={vi.fn()} />);
 
@@ -728,7 +744,9 @@ describe("DashboardView", () => {
       ],
     };
 
-    vi.spyOn(authApi, "getMemberDashboard").mockResolvedValueOnce(dashboardOnlyRehearsals);
+    vi.spyOn(authApi_memberDashboard, "getMemberDashboard").mockResolvedValueOnce(
+      dashboardOnlyRehearsals,
+    );
 
     render(<DashboardView accessStatus="ready" enabled={true} navigate={vi.fn()} />);
 
@@ -777,7 +795,9 @@ describe("DashboardView", () => {
       ],
     };
 
-    vi.spyOn(authApi, "getMemberDashboard").mockResolvedValueOnce(dashboardWithDeclinedConcert);
+    vi.spyOn(authApi_memberDashboard, "getMemberDashboard").mockResolvedValueOnce(
+      dashboardWithDeclinedConcert,
+    );
 
     render(<DashboardView accessStatus="ready" enabled={true} navigate={vi.fn()} />);
 
@@ -843,8 +863,8 @@ describe("DashboardView", () => {
       ],
     };
 
-    vi.spyOn(authApi, "getMemberDashboard").mockResolvedValue(dashboardWithConcert);
-    vi.spyOn(authApi, "getMemberPracticeLink").mockResolvedValueOnce(
+    vi.spyOn(authApi_memberDashboard, "getMemberDashboard").mockResolvedValue(dashboardWithConcert);
+    vi.spyOn(authApi_memberDashboard, "getMemberPracticeLink").mockResolvedValueOnce(
       "https://test.chorus.app/practice/concert-1",
     );
 
@@ -931,8 +951,10 @@ describe("DashboardView", () => {
         ],
       };
 
-      vi.spyOn(authApi, "getMemberDashboard").mockResolvedValue(dashboardWithConcert);
-      vi.spyOn(authApi, "getMemberPracticeLink").mockResolvedValue(
+      vi.spyOn(authApi_memberDashboard, "getMemberDashboard").mockResolvedValue(
+        dashboardWithConcert,
+      );
+      vi.spyOn(authApi_memberDashboard, "getMemberPracticeLink").mockResolvedValue(
         "https://test.chorus.app/practice/concert-2",
       );
 
@@ -1019,7 +1041,9 @@ describe("DashboardView", () => {
       ],
     };
 
-    vi.spyOn(authApi, "getMemberDashboard").mockResolvedValueOnce(dashboardWithClosedEvent);
+    vi.spyOn(authApi_memberDashboard, "getMemberDashboard").mockResolvedValueOnce(
+      dashboardWithClosedEvent,
+    );
 
     render(<DashboardView accessStatus="ready" enabled={true} navigate={vi.fn()} />);
 

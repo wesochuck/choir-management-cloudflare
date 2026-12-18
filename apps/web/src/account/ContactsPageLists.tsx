@@ -3,17 +3,17 @@ import { DataTable, Dialog, DialogClose, useConfirmation } from "@choir/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
+import { AuthApiError } from "../api/client";
 import {
   contactErrorMessage,
   createOrganizationContactList,
   deleteOrganizationContactList,
   listAllOrganizationContacts,
   listOrganizationContactLists,
-  queryKeys,
   removeContactsFromContactList,
   updateOrganizationContactList,
-  AuthApiError,
-} from "../api";
+} from "../api/contacts";
+import { queryKeys } from "../api/queryKeys";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
 import {
   EMPTY_CONTACT_LIST_VALUES,

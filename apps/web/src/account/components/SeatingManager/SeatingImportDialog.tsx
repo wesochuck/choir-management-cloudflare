@@ -18,7 +18,7 @@ import { Dialog, DialogClose } from "@choir/ui";
 import {
   getOrganizationSeatingConfiguration,
   updateOrganizationSeatingConfiguration,
-} from "../../../api";
+} from "../../../api/organization";
 import type { SeatingResources } from "./types";
 
 interface Props {

@@ -6,15 +6,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import type { OrganizationMusicLibrarySettings, OrganizationMusicPiece } from "@choir/contracts";
 import { NumberInput, DataTable, type DataTableColumn, useConfirmation } from "@choir/ui";
+import { AuthApiError } from "../api/client";
 import {
-  AuthApiError,
   batchAddOrganizationMusicGenres,
   deleteOrganizationMusicGenre,
   getOrganizationMusicLibrarySettings,
-  queryKeys,
   renameOrganizationMusicGenre,
   updateOrganizationMusicLibrarySettings,
-} from "../api";
+} from "../api/music";
+import { queryKeys } from "../api/queryKeys";
 import { usePersistedDraft } from "../persistence";
 import { AppLink } from "./components/AuthenticatedShell/navigation";
 import { genreKey, uniqueGenreLabels } from "./components/MusicCatalog/utils";

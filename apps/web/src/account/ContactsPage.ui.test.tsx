@@ -4,7 +4,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as api from "../api";
+import * as api_contacts from "../api/contacts";
+import * as api_profiles from "../api/profiles";
 import { ContactsPage } from "./ContactsPage";
 
 const contact1 = contactSchema.parse({
@@ -44,16 +45,16 @@ describe("ContactsPage list synchronization (#168)", () => {
   it("updates list count and rows immediately after creating a contact without manual reload", async () => {
     let contactsList: Contact[] = [];
 
-    vi.spyOn(api, "listAllOrganizationContacts").mockImplementation(() =>
+    vi.spyOn(api_contacts, "listAllOrganizationContacts").mockImplementation(() =>
       Promise.resolve({
         contacts: contactsList,
         memberships: [],
         preferences: [],
       }),
     );
-    vi.spyOn(api, "listOrganizationContactLists").mockResolvedValue([]);
-    vi.spyOn(api, "listOrganizationProfiles").mockResolvedValue([]);
-    vi.spyOn(api, "createOrganizationContact").mockImplementation((input) => {
+    vi.spyOn(api_contacts, "listOrganizationContactLists").mockResolvedValue([]);
+    vi.spyOn(api_profiles, "listOrganizationProfiles").mockResolvedValue([]);
+    vi.spyOn(api_contacts, "createOrganizationContact").mockImplementation((input) => {
       const created = contactSchema.parse({
         createdAt: "2026-08-01T00:00:00.000Z",
         displayName: input.displayName ?? null,
@@ -108,16 +109,16 @@ describe("ContactsPage list synchronization (#168)", () => {
   it("updates list count and removes row immediately after deleting a contact without manual reload", async () => {
     let contactsList: Contact[] = [contact1];
 
-    vi.spyOn(api, "listAllOrganizationContacts").mockImplementation(() =>
+    vi.spyOn(api_contacts, "listAllOrganizationContacts").mockImplementation(() =>
       Promise.resolve({
         contacts: contactsList,
         memberships: [],
         preferences: [],
       }),
     );
-    vi.spyOn(api, "listOrganizationContactLists").mockResolvedValue([]);
-    vi.spyOn(api, "listOrganizationProfiles").mockResolvedValue([]);
-    vi.spyOn(api, "deleteOrganizationContact").mockImplementation(() => {
+    vi.spyOn(api_contacts, "listOrganizationContactLists").mockResolvedValue([]);
+    vi.spyOn(api_profiles, "listOrganizationProfiles").mockResolvedValue([]);
+    vi.spyOn(api_contacts, "deleteOrganizationContact").mockImplementation(() => {
       contactsList = [];
       return Promise.resolve();
     });
@@ -152,14 +153,14 @@ describe("ContactsPage list synchronization (#168)", () => {
   });
 
   it("leaves row visible and displays error message when deletion fails", async () => {
-    vi.spyOn(api, "listAllOrganizationContacts").mockResolvedValue({
+    vi.spyOn(api_contacts, "listAllOrganizationContacts").mockResolvedValue({
       contacts: [contact1],
       memberships: [],
       preferences: [],
     });
-    vi.spyOn(api, "listOrganizationContactLists").mockResolvedValue([]);
-    vi.spyOn(api, "listOrganizationProfiles").mockResolvedValue([]);
-    vi.spyOn(api, "deleteOrganizationContact").mockRejectedValue(
+    vi.spyOn(api_contacts, "listOrganizationContactLists").mockResolvedValue([]);
+    vi.spyOn(api_profiles, "listOrganizationProfiles").mockResolvedValue([]);
+    vi.spyOn(api_contacts, "deleteOrganizationContact").mockRejectedValue(
       new Error("Network failure deleting contact"),
     );
 
@@ -192,14 +193,14 @@ describe("ContactsPage list synchronization (#168)", () => {
   });
 
   it("opens contact details on row click and renders Delete to the left of Edit without a chevron", async () => {
-    vi.spyOn(api, "listAllOrganizationContacts").mockResolvedValue({
+    vi.spyOn(api_contacts, "listAllOrganizationContacts").mockResolvedValue({
       contacts: [contact1],
       memberships: [],
       preferences: [],
     });
-    vi.spyOn(api, "listOrganizationContactLists").mockResolvedValue([]);
-    vi.spyOn(api, "listOrganizationProfiles").mockResolvedValue([]);
-    const detailSpy = vi.spyOn(api, "getOrganizationContactDetail").mockResolvedValue({
+    vi.spyOn(api_contacts, "listOrganizationContactLists").mockResolvedValue([]);
+    vi.spyOn(api_profiles, "listOrganizationProfiles").mockResolvedValue([]);
+    const detailSpy = vi.spyOn(api_contacts, "getOrganizationContactDetail").mockResolvedValue({
       activity: { donationCount: 0, ticketPurchaseCount: 0, ticketPurchases: [] },
       contact: contact1,
       lastEmailAt: null,

@@ -4,7 +4,9 @@ import { Dialog, DialogClose } from "@choir/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
-import { AuthApiError, previewOrganizationDonationThankYouEmail, queryKeys } from "../../../api";
+import { AuthApiError } from "../../../api/client";
+import { previewOrganizationDonationThankYouEmail } from "../../../api/donations";
+import { queryKeys } from "../../../api/queryKeys";
 import { renderCommunicationMarkdownPreview } from "../../communicationMarkdown";
 import { MarkdownToolbar } from "../MarkdownToolbar";
 import { money } from "./types";

@@ -8,13 +8,13 @@ import {
 } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
+import { AuthApiError } from "../api/client";
 import {
-  AuthApiError,
   listPlatformEmailSuppressions,
-  queryKeys,
   releaseLocalPlatformEmailSuppression,
   releasePlatformEmailSuppression,
-} from "../api";
+} from "../api/platform";
+import { queryKeys } from "../api/queryKeys";
 
 type FilterStatus = "active" | "all";
 type LocalSuppression = PlatformEmailSuppression["localSuppressions"][number];

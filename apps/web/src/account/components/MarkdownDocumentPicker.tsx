@@ -1,7 +1,7 @@
 import type { PublicWebsiteDocument } from "@choir/contracts";
 import { Dialog, DialogClose } from "@choir/ui";
 import { useEffect, useState, type RefObject } from "react";
-import { listOrganizationPublicDocuments } from "../../api";
+import { listOrganizationPublicDocuments } from "../../api/publicDocuments";
 
 export function MarkdownDocumentPicker({
   documents: supplied,

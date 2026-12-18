@@ -3,7 +3,7 @@ import type { PlatformHomeTicketListing } from "@choir/contracts";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 
-import { getPlatformHomeTickets, submitPlatformInquiry } from "../api";
+import { getPlatformHomeTickets, submitPlatformInquiry } from "../api/public";
 
 function formatPerformanceDate(isoDateString: string, timezone: string): string {
   try {

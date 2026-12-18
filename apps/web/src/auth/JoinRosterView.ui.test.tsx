@@ -7,15 +7,22 @@ import type { CurrentAuthSession } from "@choir/contracts";
 import { JoinRosterView } from "./JoinRosterView";
 import * as api from "../api";
 
-vi.mock("../api", async () => {
-  const actual = await vi.importActual("../api");
+vi.mock("../api/account", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     getCurrentSession: vi.fn(),
+    signInWithCode: vi.fn(),
+  };
+});
+
+vi.mock("../api/rosterInvites", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
     getRosterInviteOptions: vi.fn(),
     previewRosterInvite: vi.fn(),
     redeemRosterInvite: vi.fn(),
-    signInWithCode: vi.fn(),
     startRosterInvite: vi.fn(),
   };
 });

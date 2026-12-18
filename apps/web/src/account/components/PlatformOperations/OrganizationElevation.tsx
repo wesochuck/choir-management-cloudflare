@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 
+import { AuthApiError } from "../../../api/client";
 import {
-  AuthApiError,
   createPlatformElevation,
   getPlatformOrganizationContext,
   revokePlatformElevation,
-} from "../../../api";
+} from "../../../api/platform";
 import { displayDate, type ElevationState } from "./shared";
 import { StripePaymentReconciliation } from "./StripePaymentReconciliation";
 

@@ -9,19 +9,20 @@ import { renderWithQueryClient as render } from "../shared/queryTestUtils";
 import { PlatformAccess } from "./PlatformAccess";
 import { PlatformOperations } from "./PlatformOperations";
 
-vi.mock("../api/platform", () => ({
-  getPlatformOrganizationStripeConnect: vi.fn(),
-  resetPlatformOrganizationStripeConnect: vi.fn(),
-  previewPlatformStripeReconciliation: vi.fn(),
-  applyPlatformStripeReconciliation: vi.fn(),
-}));
-vi.mock("../api", async (importOriginal) => ({
-  ...(await importOriginal<typeof authApi>()),
-  getPlatformContext: vi.fn(),
-  getPlatformMfaStatus: vi.fn(),
-  getPlatformOrganizationContext: vi.fn(),
-  listPlatformOrganizations: vi.fn(),
-}));
+vi.mock("../api/platform", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    getPlatformOrganizationStripeConnect: vi.fn(),
+    resetPlatformOrganizationStripeConnect: vi.fn(),
+    previewPlatformStripeReconciliation: vi.fn(),
+    applyPlatformStripeReconciliation: vi.fn(),
+    getPlatformContext: vi.fn(),
+    getPlatformMfaStatus: vi.fn(),
+    getPlatformOrganizationContext: vi.fn(),
+    listPlatformOrganizations: vi.fn(),
+  };
+});
 vi.mock("./components/PlatformOperations/OrganizationDomains", () => ({
   PlatformOrganizationDomains: () => null,
 }));

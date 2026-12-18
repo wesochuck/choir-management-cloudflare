@@ -8,7 +8,7 @@ import {
   submitPublicAuditionInquiry,
   submitPublicAuditionUpdate,
   type NormalizedPublicAuditionSettings,
-} from "../api";
+} from "../api/public";
 
 interface AuditionSlot {
   readonly id: string;

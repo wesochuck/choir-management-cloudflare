@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { getCommunicationOverview, queryKeys } from "../../../api";
+import { getCommunicationOverview } from "../../../api/communications";
+import { queryKeys } from "../../../api/queryKeys";
 import { failureMessage } from "./utils";
 
 const OVERVIEW_FRESHNESS_MS = 60_000;

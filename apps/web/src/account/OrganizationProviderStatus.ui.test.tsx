@@ -12,8 +12,8 @@ import {
 } from "./OrganizationProviderStatus";
 import * as authApi from "../api";
 
-vi.mock("../api", async () => {
-  const actual = await vi.importActual("../api");
+vi.mock("../api/platform", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     getOrganizationProviderStatus: vi.fn(),

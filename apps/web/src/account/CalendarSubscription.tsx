@@ -3,7 +3,8 @@ import type { CalendarFeedUrlsResponse } from "@choir/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { getCalendarFeedUrls, queryKeys, resetCalendarFeedUrls } from "../api";
+import { queryKeys } from "../api/queryKeys";
+import { getCalendarFeedUrls, resetCalendarFeedUrls } from "../api/singer";
 import { OrganizationFeatureIcon } from "./organizationFeatures/OrganizationFeatureIcon";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
 

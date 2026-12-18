@@ -5,10 +5,8 @@ import {
   type PublishedOrganizationProjection,
 } from "@choir/contracts";
 import type { z } from "zod";
-import {
-  getPublicTicketConfirmationSettings,
-  getPublishedOrganizationProjection,
-} from "../../../api";
+import { getPublishedOrganizationProjection } from "../../../api/public";
+import { getPublicTicketConfirmationSettings } from "../../../api/ticketing";
 import { PublicGraphicImage } from "../../PublicGraphicImage";
 import { mediaUrl } from "../../publicMedia";
 import { getEventVenueDetails } from "../../venueDetails";
