@@ -55,7 +55,7 @@
     "dev": "WRANGLER_LOG_PATH=.wrangler/logs wrangler dev --config apps/worker/wrangler.jsonc",
     "dev:ui": "node scripts/dev-ui.mjs",
     "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format:check": "prettier --cache --cache-location .cache/prettier/.prettier-cache --cache-strategy content --check .",
     "lint": "eslint --cache --cache-location .cache/eslint --cache-strategy content .",
     "knip": "knip --reporter compact",
     "release:artifact:create": "node scripts/release-artifact.mjs create",

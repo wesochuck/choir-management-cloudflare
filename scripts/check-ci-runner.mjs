@@ -27,6 +27,7 @@ export async function runCheckCi({
   steps,
   beforeSuites,
   concurrent = false,
+  staticConcurrency = 1,
   runAuditJson,
   runStep,
   restoreManifest,
@@ -87,8 +88,68 @@ export async function runCheckCi({
       return finish({ auditOutcome, compact, dev, log, results });
     }
 
+    const isParallelizableFastJob = (job) => job === "static" || job === "contracts";
+
     for (let i = 0; i < steps.length; i += 1) {
       const step = steps[i];
+
+      // Run consecutive static/contracts steps in a bounded worker pool when enabled.
+      if (staticConcurrency > 1 && isParallelizableFastJob(step.job)) {
+        let groupEnd = i;
+        while (groupEnd < steps.length && isParallelizableFastJob(steps[groupEnd].job)) {
+          groupEnd += 1;
+        }
+        const batch = steps.slice(i, groupEnd);
+        if (batch.length > 1) {
+          const controller = new AbortController();
+          const batchOutcomes = new Array(batch.length);
+          let nextIndex = 0;
+          let failedInBatch = false;
+          const workerCount = Math.min(staticConcurrency, batch.length);
+
+          async function worker() {
+            while (nextIndex < batch.length) {
+              if (failedInBatch && auditOutcome.outcome === "passed") break;
+              const offset = nextIndex;
+              nextIndex += 1;
+              const entry = batch[offset];
+              try {
+                await runStep(entry, {
+                  concurrent: true,
+                  index: i + offset + 2,
+                  signal: controller.signal,
+                  total,
+                });
+                batchOutcomes[offset] = { status: "fulfilled" };
+              } catch (reason) {
+                batchOutcomes[offset] = { status: "rejected", reason };
+                if (auditOutcome.outcome === "passed" && !reason?.aborted) {
+                  failedInBatch = true;
+                  controller.abort();
+                }
+              }
+            }
+          }
+
+          await Promise.all(Array.from({ length: workerCount }, () => worker()));
+
+          for (const [offset, outcome] of batchOutcomes.entries()) {
+            if (!outcome) continue;
+            const entry = batch[offset];
+            const aborted = outcome.status === "rejected" && Boolean(outcome.reason?.aborted);
+            results.push({ ...entry, aborted, ok: outcome.status === "fulfilled" });
+            if (outcome.status === "rejected" && !aborted && !outcome.reason?.alreadyPrinted) {
+              log.error(
+                `✗ ${entry.label} failed with exit ${outcome.reason?.status ?? outcome.reason?.message ?? 1}.`,
+              );
+            }
+          }
+          if (failedInBatch && auditOutcome.outcome === "passed") break;
+          i = groupEnd - 1;
+          continue;
+        }
+      }
+
       const integration = step.job === "integration";
       if (integration && beforeSuites && auditOutcome.outcome === "passed") await beforeSuites();
       // An audit outage still runs the browser-free diagnostics. As before,
@@ -100,15 +161,27 @@ export async function runCheckCi({
         auditOutcome.outcome === "passed" &&
         steps[i + 1]?.job === "browser";
       const group = pair ? steps.slice(i, i + 2) : [step];
-      // Both use the verified build. Drain the sibling even if one fails so
-      // no browser, local Worker or integration pool outlives qualification.
+      // Both use the verified build. Abort the sibling immediately on failure,
+      // then drain both so no browser, local Worker or integration pool outlives qualification.
+      const pairController = pair ? new AbortController() : null;
       const outcomes = await Promise.allSettled(
-        group.map(async (entry, offset) => runStep(entry, { index: i + offset + 2, total })),
+        group.map(async (entry, offset) => {
+          const meta = pairController
+            ? { index: i + offset + 2, signal: pairController.signal, total }
+            : { index: i + offset + 2, total };
+          try {
+            return await runStep(entry, meta);
+          } catch (error) {
+            if (pairController && !error?.aborted) pairController.abort();
+            throw error;
+          }
+        }),
       );
       for (const [index, outcome] of outcomes.entries()) {
         const entry = group[index];
-        results.push({ ...entry, ok: outcome.status === "fulfilled" });
-        if (outcome.status === "rejected" && !outcome.reason?.alreadyPrinted) {
+        const aborted = outcome.status === "rejected" && Boolean(outcome.reason?.aborted);
+        results.push({ ...entry, aborted, ok: outcome.status === "fulfilled" });
+        if (outcome.status === "rejected" && !aborted && !outcome.reason?.alreadyPrinted) {
           log.error(
             `✗ ${entry.label} failed with exit ${outcome.reason?.status ?? outcome.reason?.message ?? 1}.`,
           );
@@ -128,7 +201,7 @@ export async function runCheckCi({
 }
 
 function finish({ auditOutcome, compact, dev, log, results }) {
-  const failed = results.filter((result) => !result.ok);
+  const failed = results.filter((result) => !result.ok && !result.aborted);
   const nonAuditFailed = failed.filter((result) => result.label !== AUDIT_STEP_LABEL);
   const degraded = auditOutcome.outcome === "unverified_network";
   const ran = results.length;
@@ -137,11 +210,12 @@ function finish({ auditOutcome, compact, dev, log, results }) {
   if (!compact || failed.length > 0) {
     log.log("\nLocal CI mirror summary:");
     for (const result of results) {
-      const marker = result.ok ? "✓" : "✗";
-      const extra =
-        !result.ok &&
-        result.label === AUDIT_STEP_LABEL &&
-        result.auditOutcome === "unverified_network"
+      const marker = result.ok ? "✓" : result.aborted ? "⊘" : "✗";
+      const extra = result.aborted
+        ? " (aborted — sibling failed)"
+        : !result.ok &&
+            result.label === AUDIT_STEP_LABEL &&
+            result.auditOutcome === "unverified_network"
           ? " (UNVERIFIED — registry unavailable)"
           : "";
       log.log(`  ${marker} ${(result.job ?? "").padEnd(14)} ${result.label}${extra}`);

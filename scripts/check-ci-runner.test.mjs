@@ -212,4 +212,77 @@ describe("check:ci runner", () => {
     expect(errors.join("\n")).not.toContain("failed with exit 1");
     expect(errors.join("\n")).toContain("1/2 steps failed");
   });
+
+  it("runs consecutive static and contract steps concurrently up to staticConcurrency", async () => {
+    let active = 0;
+    let peak = 0;
+    const result = await runCheckCi({
+      compact: true,
+      log: { error: () => undefined, log: () => undefined },
+      restoreManifest: vi.fn(),
+      runAuditJson: async () => ({ ...PASSED_AUDIT }),
+      runStep: async () => {
+        active += 1;
+        peak = Math.max(peak, active);
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        active -= 1;
+      },
+      staticConcurrency: 2,
+      steps: [
+        { args: [], command: "node", job: "static", label: "Static A" },
+        { args: [], command: "node", job: "static", label: "Static B" },
+        { args: [], command: "node", job: "contracts", label: "Contract C" },
+        { args: [], command: "node", job: "unit", label: "Unit D" },
+      ],
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(peak).toBe(2);
+  });
+
+  it("aborts the sibling suite immediately when one paired suite fails", async () => {
+    const logs = [];
+    const errors = [];
+    let siblingAborted = false;
+    const result = await runCheckCi({
+      compact: true,
+      concurrent: true,
+      log: {
+        error: (line) => errors.push(String(line)),
+        log: (line) => logs.push(String(line)),
+      },
+      restoreManifest: vi.fn(),
+      runAuditJson: async () => ({ ...PASSED_AUDIT }),
+      runStep: async (step, meta) => {
+        if (step.job === "browser") {
+          const error = new Error("browser crashed");
+          error.status = 1;
+          error.alreadyPrinted = true;
+          throw error;
+        }
+        await new Promise((_resolve, reject) => {
+          meta.signal.addEventListener(
+            "abort",
+            () => {
+              siblingAborted = true;
+              const error = new Error("aborted");
+              error.aborted = true;
+              error.alreadyPrinted = true;
+              reject(error);
+            },
+            { once: true },
+          );
+        });
+      },
+      steps: [
+        { args: [], command: "node", job: "integration", label: "Integration" },
+        { args: [], command: "node", job: "browser", label: "Browser" },
+      ],
+    });
+
+    expect(result.exitCode).toBe(1);
+    expect(siblingAborted).toBe(true);
+    expect(logs.join("\n")).toContain("⊘ integration    Integration (aborted — sibling failed)");
+    expect(errors.join("\n")).toContain("1/3 steps failed");
+  });
 });

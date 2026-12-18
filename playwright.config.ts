@@ -22,12 +22,15 @@ const webkitSmokeTag = /@webkit-smoke/;
 
 export default defineConfig({
   testDir: "./apps/web/e2e",
-  // Leave headroom for the two Workerd pools during release checks.
+  // Leave headroom for the Workerd pool and foreground apps on shared developer machines.
   ...(isReleaseQualification
-    ? { workers: Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2))) }
+    ? {
+        workers: Math.min(4, Math.max(1, Math.floor((availableParallelism() - 2) / 2))),
+        maxFailures: 10,
+      }
     : {}),
   forbidOnly: isReleaseQualification || Boolean(process.env.CI),
-  retries: isReleaseQualification || Boolean(process.env.CI) ? 2 : 0,
+  retries: isReleaseQualification || Boolean(process.env.CI) ? 1 : 0,
   reporter: isReleaseQualification
     ? [
         [isCompact ? "dot" : "list"],

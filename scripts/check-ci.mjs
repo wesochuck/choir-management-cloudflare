@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { execFileSync, spawn } from "node:child_process";
@@ -154,13 +155,16 @@ export async function executeCi({
       args,
       env: stepEnv,
       command: step.command,
-      concurrent: release?.concurrent && ["integration", "browser"].includes(step.job),
+      concurrent:
+        Boolean(meta?.concurrent) ||
+        (release?.concurrent && ["integration", "browser"].includes(step.job)),
       cwd: root,
       index: meta?.index ?? null,
       indent,
       job: `CI ${step.job} job`,
       label: step.label,
       logDir: verbose ? null : (step.logDir ?? logDir),
+      signal: meta?.signal ?? null,
       total: meta?.total ?? null,
       verbose,
       warningMode: step.warningMode ?? false,
@@ -304,6 +308,12 @@ export async function executeCi({
 
   const measure = (label, action, succeeded) =>
     release ? release.run.measure(label, action, succeeded) : action();
+  // Leave a few CPU cores free on shared developer machines; `--serial` disables parallelism.
+  const staticConcurrency =
+    release?.concurrent === false || process.argv.includes("--serial")
+      ? 1
+      : Math.min(4, Math.max(1, availableParallelism() - 4));
+
   return runCheckCi({
     compact: !verbose,
     dev,
@@ -315,6 +325,7 @@ export async function executeCi({
         (result) => result?.outcome === "passed",
       ),
     runStep: (step, meta) => measure(step.label, () => runStep(step, meta)),
+    staticConcurrency,
     steps: release ? [...steps, release.browser] : steps,
     beforeSuites: release?.beforeSuites,
     concurrent: release?.concurrent,

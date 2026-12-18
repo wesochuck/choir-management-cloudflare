@@ -320,4 +320,53 @@ describe("runCompactStep", () => {
     expect(seenOptions[0].env.CHECK_VERBOSE).toBe("1");
     expect(seenOptions[0].env.CHECK_COMPACT).toBeUndefined();
   });
+
+  it("aborts a running child when AbortSignal fires and skips spawning when already aborted", async () => {
+    const out = createFakeStream();
+    const err = createFakeStream();
+    const controller = new AbortController();
+    let activeChild;
+    const spawnImpl = vi.fn(() => {
+      activeChild = createFakeChild();
+      activeChild.kill = vi.fn((sig) => {
+        activeChild.emit("close", null, sig);
+      });
+      return activeChild;
+    });
+
+    const promise = runCompactStep({
+      args: ["run", "test:integration:prepared"],
+      command: "npm",
+      concurrent: true,
+      errorStream: err,
+      heartbeatMs: 0,
+      index: 18,
+      label: "Run Workerd integration tests",
+      signal: controller.signal,
+      spawnImpl,
+      stream: out,
+      total: 19,
+    });
+
+    controller.abort();
+    await expect(promise).rejects.toMatchObject({ aborted: true, alreadyPrinted: true });
+    expect(activeChild.kill).toHaveBeenCalledWith("SIGTERM");
+    expect(out.text).toContain("aborted (sibling failed");
+    expect(err.text).toBe("");
+
+    spawnImpl.mockClear();
+    await expect(
+      runCompactStep({
+        args: ["run", "test:e2e"],
+        command: "npm",
+        errorStream: err,
+        heartbeatMs: 0,
+        label: "Run browser",
+        signal: controller.signal,
+        spawnImpl,
+        stream: out,
+      }),
+    ).rejects.toMatchObject({ aborted: true, alreadyPrinted: true });
+    expect(spawnImpl).not.toHaveBeenCalled();
+  });
 });

@@ -9,6 +9,7 @@
  * apps/worker/test/organization.integration.fixture.ts; full evidence and the re-run
  * procedure live in docs/runbooks/integration-test-isolation.md. Force serial locally
  * with `npx vitest run --config vitest.integration.config.ts --no-file-parallelism`. */
+import { availableParallelism } from "node:os";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-pool-workers";
 import { defineConfig } from "vitest/config";
 
@@ -43,7 +44,8 @@ export default defineConfig(async () => ({
     exclude: ["**/node_modules/**", "**/dist/**"],
     fileParallelism: true,
     include: ["apps/**/*.integration.test.ts"],
-    maxWorkers: 2,
+    // Keep headroom for Chromium and foreground apps on shared developer machines.
+    maxWorkers: Math.min(3, Math.max(1, availableParallelism() - 6)),
     provide: {
       controlMigrations: await readD1Migrations("apps/worker/src/control/migrations"),
     },

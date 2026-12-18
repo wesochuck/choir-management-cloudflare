@@ -296,16 +296,35 @@ function writeWarningsBlock(warnings, { stream, indent = "", logPath = null }) {
   }
 }
 
-function createStepFailureError(label, code, signal) {
+function createStepFailureError(label, code, signal, { aborted = false } = {}) {
   const error = new Error(
-    signal
-      ? `${label} terminated by signal ${String(signal)}`
-      : `${label} failed with exit ${String(code ?? 1)}`,
+    aborted
+      ? `${label} aborted`
+      : signal
+        ? `${label} terminated by signal ${String(signal)}`
+        : `${label} failed with exit ${String(code ?? 1)}`,
   );
   error.status = typeof code === "number" ? code : 1;
   if (signal) error.signal = signal;
+  if (aborted) error.aborted = true;
   error.alreadyPrinted = true;
   return error;
+}
+
+function killChildTree(child, signal) {
+  if (process.platform !== "win32" && typeof child.pid === "number" && child.pid > 0) {
+    try {
+      process.kill(-child.pid, signal);
+      return;
+    } catch {
+      // Fall through to direct child.kill if process group already exited or isn't detached.
+    }
+  }
+  try {
+    child.kill(signal);
+  } catch {
+    // Ignore already-exited processes.
+  }
 }
 
 /**
@@ -333,40 +352,68 @@ export async function runCompactStep({
   errorStream = process.stderr,
   spawnImpl = spawn,
   now = Date.now,
+  signal: abortSignal = null,
 }) {
   const stepEnv = buildStepEnv(env, { command, verbose });
   const startedAt = now();
+  const detach = process.platform !== "win32";
 
   if (verbose) {
     const jobSuffix = job ? ` (${job})` : "";
     stream.write(`\n=== ${label}${jobSuffix}\n`);
     return new Promise((resolve, reject) => {
-      const child = spawnImpl(command, args, { cwd, env: stepEnv, stdio: "inherit" });
-      const forwardSignal = (signal) => {
-        child.kill(signal);
+      if (abortSignal?.aborted) {
+        reject(createStepFailureError(label, null, null, { aborted: true }));
+        return;
+      }
+      const child = spawnImpl(command, args, {
+        cwd,
+        env: stepEnv,
+        stdio: "inherit",
+        ...(detach ? { detached: true } : {}),
+      });
+      let abortedBySignal = false;
+      let forceKillTimer = null;
+      const forwardSignal = (sig) => {
+        killChildTree(child, sig);
+      };
+      const onAbort = () => {
+        abortedBySignal = true;
+        killChildTree(child, "SIGTERM");
+        forceKillTimer = setTimeout(() => {
+          killChildTree(child, "SIGKILL");
+        }, 5_000);
+        if (typeof forceKillTimer.unref === "function") forceKillTimer.unref();
       };
       process.once("SIGINT", forwardSignal);
       process.once("SIGTERM", forwardSignal);
+      if (abortSignal) abortSignal.addEventListener("abort", onAbort, { once: true });
       const cleanup = () => {
+        if (forceKillTimer) clearTimeout(forceKillTimer);
         process.off("SIGINT", forwardSignal);
         process.off("SIGTERM", forwardSignal);
+        if (abortSignal) abortSignal.removeEventListener("abort", onAbort);
       };
       child.once("error", (error) => {
         cleanup();
         reject(error);
       });
-      child.once("close", (code, signal) => {
+      child.once("close", (code, sig) => {
         cleanup();
-        if (code === 0) {
+        if (code === 0 && !abortedBySignal) {
           resolve({ durationMs: now() - startedAt, exitCode: 0, output: "" });
           return;
         }
-        reject(createStepFailureError(label, code, signal));
+        reject(createStepFailureError(label, code, sig, { aborted: abortedBySignal }));
       });
     });
   }
 
   const prefix = formatStepPrefix(index, total, indent);
+  if (abortSignal?.aborted) {
+    stream.write(`${indent}⊘ ${prefix.trimStart()}${label} aborted (sibling failed)\n`);
+    return Promise.reject(createStepFailureError(label, null, null, { aborted: true }));
+  }
   stream.write(`${prefix}${label} ... ${concurrent ? "\n" : ""}`);
 
   return new Promise((resolve, reject) => {
@@ -374,10 +421,13 @@ export async function runCompactStep({
       cwd,
       env: stepEnv,
       stdio: ["ignore", "pipe", "pipe"],
+      ...(detach ? { detached: true } : {}),
     });
     const chunks = [];
     const bufferState = { keptBytes: 0, totalBytes: 0, truncatedInMemory: false };
     let heartbeats = 0;
+    let abortedBySignal = false;
+    let forceKillTimer = null;
 
     const timer =
       heartbeatMs > 0
@@ -392,16 +442,27 @@ export async function runCompactStep({
         : null;
     if (timer && typeof timer.unref === "function") timer.unref();
 
-    const forwardSignal = (signal) => {
-      child.kill(signal);
+    const forwardSignal = (sig) => {
+      killChildTree(child, sig);
+    };
+    const onAbort = () => {
+      abortedBySignal = true;
+      killChildTree(child, "SIGTERM");
+      forceKillTimer = setTimeout(() => {
+        killChildTree(child, "SIGKILL");
+      }, 5_000);
+      if (typeof forceKillTimer.unref === "function") forceKillTimer.unref();
     };
     process.once("SIGINT", forwardSignal);
     process.once("SIGTERM", forwardSignal);
+    if (abortSignal) abortSignal.addEventListener("abort", onAbort, { once: true });
 
     const cleanup = () => {
       if (timer) clearInterval(timer);
+      if (forceKillTimer) clearTimeout(forceKillTimer);
       process.off("SIGINT", forwardSignal);
       process.off("SIGTERM", forwardSignal);
+      if (abortSignal) abortSignal.removeEventListener("abort", onAbort);
     };
 
     const onData = (data) => {
@@ -442,6 +503,18 @@ export async function runCompactStep({
         logDir,
         output: combined,
       });
+
+      if (abortedBySignal) {
+        if (heartbeats > 0 || concurrent) {
+          stream.write(
+            `${indent}⊘ ${prefix.trimStart()}${label} aborted (sibling failed, ${elapsed})\n`,
+          );
+        } else {
+          stream.write(`⊘ (${elapsed}, aborted)\n`);
+        }
+        reject(createStepFailureError(label, code, signal, { aborted: true }));
+        return;
+      }
 
       if (code === 0) {
         const summary = extractStepSummary(combined);
