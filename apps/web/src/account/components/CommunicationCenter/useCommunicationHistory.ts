@@ -117,6 +117,7 @@ export function useCommunicationHistory({
       ),
     queryKey: activeHistoryKey,
     refetchOnWindowFocus: true,
+    staleTime: 0,
   });
 
   const draftCountQuery = useQuery({
@@ -130,6 +131,7 @@ export function useCommunicationHistory({
     },
     queryKey: queryKeys.organization.communicationHistoryDraftCount,
     refetchOnWindowFocus: true,
+    staleTime: 0,
   });
 
   const historyItems: readonly CommunicationHistoryItem[] = useMemo(
@@ -198,6 +200,7 @@ export function useCommunicationHistory({
               signal,
             ),
           queryKey: targetKey,
+          staleTime: 0,
         });
       } catch {
         // Error state is surfaced via historyPageQuery.error
