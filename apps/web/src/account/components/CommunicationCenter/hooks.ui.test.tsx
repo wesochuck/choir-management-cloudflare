@@ -11,6 +11,7 @@ import * as apiModule_communications from "../../../api/communications";
 import * as apiModule_events from "../../../api/events";
 import * as apiModule_organization from "../../../api/organization";
 import * as apiModule_platform from "../../../api/platform";
+import "../../../api/queryClient";
 import { createQueryClientWrapper } from "../../../shared/queryTestUtils";
 import { useCommunicationCenterController } from "./hooks";
 import { defaultAudience } from "./utils";
