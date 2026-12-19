@@ -121,6 +121,16 @@ function CommerceCloseout({
   );
 }
 
+function resolveCommerceReportState(
+  rangeValid: boolean,
+  isError: boolean,
+  isPending: boolean,
+): LoadState {
+  if (!rangeValid) return "loading";
+  if (isError) return "error";
+  return isPending ? "loading" : "ready";
+}
+
 function DatedCommerceReport({
   events,
   timezone,
@@ -139,8 +149,8 @@ function DatedCommerceReport({
     },
     queryKey: queryKeys.organization.commerceReport(range?.from ?? "", range?.before ?? ""),
   });
-  const state: LoadState =
-    range === null ? "loading" : report.isError ? "error" : report.isPending ? "loading" : "ready";
+  const state = resolveCommerceReportState(range !== null, report.isError, report.isPending);
+  const rows = range ? report.data : undefined;
   return (
     <CommerceReport
       dateControls={
@@ -192,11 +202,11 @@ function DatedCommerceReport({
           }}
         />
       }
-      donations={range ? (report.data?.donations ?? []) : []}
-      dues={range ? (report.data?.dues ?? []) : []}
+      donations={rows?.donations ?? []}
+      dues={rows?.dues ?? []}
       rangeInvalid={!range}
       state={state}
-      ticketOrders={range ? (report.data?.ticketOrders ?? []) : []}
+      ticketOrders={rows?.ticketOrders ?? []}
       timezone={timezone}
     />
   );
