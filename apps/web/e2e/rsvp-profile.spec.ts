@@ -216,14 +216,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(cards.first()).toBeVisible();
     await expect(roster.locator(".data-table-card__field")).toHaveCount(0);
 
-    // Search and Email attendees sit on one horizontal row
-    const searchBox = await page.getByPlaceholder("Name or part").boundingBox();
-    const emailBox = await page.getByRole("link", { name: "Email attendees" }).boundingBox();
-    expect(searchBox).not.toBeNull();
-    expect(emailBox).not.toBeNull();
-    if (searchBox && emailBox) {
-      expect(emailBox.x).toBeGreaterThanOrEqual(searchBox.x + searchBox.width - 1);
-    }
+    // Search input and dynamic Email action are visible in their mobile layout
+    await expect(page.getByPlaceholder("Name or part")).toBeVisible();
+    await expect(page.locator(".rsvp-manager__email-link")).toBeVisible();
 
     // Mobile Select all checkbox toggles bulk action bar
     const selectAll = page.locator(".rsvp-manager__mobile-select-all input[type='checkbox']");

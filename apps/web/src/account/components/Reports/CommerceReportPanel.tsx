@@ -139,7 +139,8 @@ function DatedCommerceReport({
     },
     queryKey: queryKeys.organization.commerceReport(range?.from ?? "", range?.before ?? ""),
   });
-  const state: LoadState = report.isError ? "error" : report.isPending ? "loading" : "ready";
+  const state: LoadState =
+    range === null ? "loading" : report.isError ? "error" : report.isPending ? "loading" : "ready";
   return (
     <CommerceReport
       dateControls={
@@ -191,11 +192,11 @@ function DatedCommerceReport({
           }}
         />
       }
-      donations={report.data?.donations ?? []}
-      dues={report.data?.dues ?? []}
+      donations={range ? (report.data?.donations ?? []) : []}
+      dues={range ? (report.data?.dues ?? []) : []}
       rangeInvalid={!range}
       state={state}
-      ticketOrders={report.data?.ticketOrders ?? []}
+      ticketOrders={range ? (report.data?.ticketOrders ?? []) : []}
       timezone={timezone}
     />
   );
