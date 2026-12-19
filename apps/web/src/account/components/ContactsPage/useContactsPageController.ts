@@ -9,7 +9,7 @@ import type {
 } from "@choir/contracts";
 import { deriveDisplayName } from "@choir/domain";
 import { useConfirmation } from "@choir/ui";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AuthApiError } from "../../../api/client";
@@ -112,9 +112,17 @@ export function useContactsPageController({ enabled }: { readonly enabled: boole
 
   const contactsQuery = useQuery({
     enabled,
+    placeholderData: keepPreviousData,
     queryFn: ({ signal }) => listAllOrganizationContacts(filters, signal),
     queryKey: queryKeys.organization.contacts(filters),
   });
+
+  useEffect(() => {
+    const activeKey = queryKeys.organization.contacts(filters);
+    return () => {
+      void queryClient.cancelQueries({ exact: true, queryKey: activeKey });
+    };
+  }, [filters, queryClient]);
   const listsQuery = useQuery({
     enabled,
     queryFn: ({ signal }) => listOrganizationContactLists(signal),

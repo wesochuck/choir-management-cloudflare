@@ -5,7 +5,7 @@ import {
   isValidTimeZone,
   startOfLocalDate,
 } from "@choir/domain";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { listCommerceReportRows, readCommerceReportFirstSale } from "../../../api/commerceReports";
 import { queryKeys } from "../../../api/queryKeys";
@@ -132,10 +132,11 @@ function DatedCommerceReport({
   const range = reportRange(dates, timezone);
   const report = useQuery({
     enabled: range !== null,
-    queryFn: ({ signal }) =>
-      range
-        ? listCommerceReportRows(range, signal)
-        : Promise.reject(new Error("Invalid date range")),
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) => {
+      if (!range) throw new Error("Invalid date range");
+      return listCommerceReportRows(range, signal);
+    },
     queryKey: queryKeys.organization.commerceReport(range?.from ?? "", range?.before ?? ""),
   });
   const state: LoadState = report.isError ? "error" : report.isPending ? "loading" : "ready";

@@ -1,5 +1,5 @@
 import type { PlatformJobDeadLetterSummary, PlatformJobDeadLetterView } from "@choir/contracts";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { AuthApiError } from "../../../api/client";
@@ -29,6 +29,7 @@ export function QueueDeadLetterDirectory() {
   const [success, setSuccess] = useState<string | null>(null);
 
   const deadLettersQuery = useQuery({
+    placeholderData: keepPreviousData,
     queryFn: ({ signal }) => listPlatformJobDeadLetters(null, signal, view),
     queryKey: queryKeys.platform.deadLetters({ view }),
   });
@@ -65,17 +66,15 @@ export function QueueDeadLetterDirectory() {
 
   const actionBusy = actionMutation.isPending;
 
-  const deadLetters: DeadLetterState = deadLettersQuery.isFetching
+  const deadLetters: DeadLetterState = deadLettersQuery.isPending
     ? { status: "loading" }
     : deadLettersQuery.isError
       ? { status: "error" }
-      : deadLettersQuery.data !== undefined
-        ? {
-            deadLetters: deadLettersQuery.data.deadLetters,
-            hasMore: deadLettersQuery.data.nextCursor !== null,
-            status: "ready",
-          }
-        : { status: "loading" };
+      : {
+          deadLetters: deadLettersQuery.data.deadLetters,
+          hasMore: deadLettersQuery.data.nextCursor !== null,
+          status: "ready",
+        };
 
   function openAction(
     action: DeadLetterActionTarget["action"],

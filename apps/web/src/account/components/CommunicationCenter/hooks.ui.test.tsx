@@ -155,6 +155,24 @@ describe("useCommunicationCenterController filters", () => {
       window.history.replaceState(null, "", originalUrl);
     }
   });
+
+  it("applies attendeeRsvp from the URL when opening an attendee email", () => {
+    const originalUrl = window.location.href;
+    window.history.replaceState(
+      null,
+      "",
+      "/admin/communications?tab=compose&attendeeEventId=event-1&attendeeRsvp=Pending",
+    );
+    try {
+      const { result } = renderHook(() => useCommunicationCenterController({ enabled: false }));
+      expect(result.current.audience).toMatchObject({
+        eventId: "event-1",
+        rsvp: "Pending",
+      });
+    } finally {
+      window.history.replaceState(null, "", originalUrl);
+    }
+  });
   it.each([
     { query: "", statuses: ["Active"] },
     { query: "&rsvpStatus=Idle", statuses: ["Idle"] },

@@ -1,7 +1,7 @@
 import { donationStatusDisplay } from "./types";
 import { formatTimezoneName } from "@choir/domain";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { DataTable, useConfirmation, type DataTableColumn } from "@choir/ui";
 import type { DonationRecord } from "@choir/contracts";
 import {
@@ -21,10 +21,12 @@ export function PublicationReview() {
   const [busy, setBusy] = useState(false);
   const { confirm, confirmationDialog } = useConfirmation();
   const publications = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: queryKeys.organization.donationPublications(publicationCursor),
     queryFn: () => listDonationPublications(publicationCursor),
   });
   const query = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: queryKeys.organization.donationPublicationReview(publicationId, filter, cursor),
     queryFn: () =>
       reviewDonationPublications({

@@ -1,5 +1,5 @@
 import type { PlatformEmailFeedbackView } from "@choir/contracts";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { AuthApiError } from "../../../api/client";
@@ -54,6 +54,7 @@ export function EmailProviderFeedbackDirectory() {
         hasMoreEvents: events.nextCursor !== null,
       };
     },
+    placeholderData: keepPreviousData,
     queryKey: queryKeys.platform.emailFeedback({ view }),
   });
 
@@ -91,13 +92,11 @@ export function EmailProviderFeedbackDirectory() {
 
   const actionBusy = actionMutation.isPending;
 
-  const feedback: EmailFeedbackState = feedbackQuery.isFetching
+  const feedback: EmailFeedbackState = feedbackQuery.isPending
     ? { status: "loading" }
     : feedbackQuery.isError
       ? { status: "error" }
-      : feedbackQuery.data !== undefined
-        ? { ...feedbackQuery.data, status: "ready" }
-        : { status: "loading" };
+      : { ...feedbackQuery.data, status: "ready" };
 
   function openAction(target: EmailFeedbackActionTarget): void {
     setActionTarget(target);

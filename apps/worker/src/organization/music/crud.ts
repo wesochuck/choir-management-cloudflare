@@ -6,7 +6,12 @@ import {
 import type { OrganizationMusicPiece, OrganizationMusicPieceRequest } from "@choir/contracts";
 import type { z } from "zod";
 
-import { isUnknownRecord, musicColumns, type MusicPieceRow } from "./types.js";
+import {
+  addPerformanceHistory,
+  isUnknownRecord,
+  musicColumns,
+  type MusicPieceRow,
+} from "./types.js";
 import type { musicOperationSchema } from "./types.js";
 import { validatePiece } from "./validation.js";
 
@@ -167,7 +172,9 @@ export function writePiece(
       occurredAt,
     );
   });
-  return Response.json(readPiece(storage, operation.pieceId), {
+  const saved = readPiece(storage, operation.pieceId);
+  const body = saved ? (addPerformanceHistory(storage, [saved])[0] ?? saved) : null;
+  return Response.json(body, {
     status: operation.action === "create" ? 201 : 200,
   });
 }

@@ -453,6 +453,25 @@ export function RsvpManagerPage({
     }
   }
 
+  const emailTarget = useMemo(() => {
+    if (view === "history" || effectiveFilter === "AlwaysEmailed") {
+      return { count: counts.attending, label: "Email attending", rsvp: "Yes" as const };
+    }
+    switch (effectiveFilter) {
+      case "active":
+        return { count: counts.active, label: "Email all active", rsvp: "All" as const };
+      case "No":
+        return { count: counts.declined, label: "Email declined", rsvp: "No" as const };
+      case "Pending":
+        return { count: counts.pending, label: "Email no response", rsvp: "Pending" as const };
+      case "Yes":
+      default:
+        return { count: counts.attending, label: "Email attending", rsvp: "Yes" as const };
+    }
+  }, [counts.active, counts.attending, counts.declined, counts.pending, effectiveFilter, view]);
+
+  const emailTargetLabel = `${emailTarget.label} (${String(emailTarget.count)})`;
+
   function handleSetFilter(next: RsvpFilter) {
     setFilter(next);
     if (next === "AlwaysEmailed") {
@@ -706,14 +725,36 @@ export function RsvpManagerPage({
                           rsvpDeadlinePassed={selectedEvent.rsvpDeadlinePassed}
                         />
                       ) : null}
-                      {canManageEvents ? (
-                        <EventInboundEmailAction
-                          event={selectedEvent}
-                          events={state.events}
-                          navigate={navigate}
-                          rosterConfiguration={state.roster}
-                        />
-                      ) : null}
+                      <div className="rsvp-notification-footer__actions">
+                        {emailTarget.count === 0 ? (
+                          <button
+                            className="button button--secondary button--control-height rsvp-manager__email-link"
+                            disabled
+                            type="button"
+                          >
+                            {emailTargetLabel}
+                          </button>
+                        ) : (
+                          <a
+                            className="button button--secondary button--control-height rsvp-manager__email-link"
+                            href={`/admin/communications?${new URLSearchParams({
+                              tab: "compose",
+                              attendeeEventId: selectedEvent.id,
+                              attendeeRsvp: emailTarget.rsvp,
+                            }).toString()}`}
+                          >
+                            {emailTargetLabel}
+                          </a>
+                        )}
+                        {canManageEvents ? (
+                          <EventInboundEmailAction
+                            event={selectedEvent}
+                            events={state.events}
+                            navigate={navigate}
+                            rosterConfiguration={state.roster}
+                          />
+                        ) : null}
+                      </div>
                     </div>
                   ) : null
                 }
@@ -741,14 +782,6 @@ export function RsvpManagerPage({
                       value={query}
                     />
                   </label>
-                  {selectedEvent ? (
-                    <a
-                      className="button button--secondary button--control-height rsvp-manager__email-link"
-                      href={`/admin/communications?${new URLSearchParams({ tab: "compose", attendeeEventId: selectedEvent.id }).toString()}`}
-                    >
-                      Email attendees
-                    </a>
-                  ) : null}
                 </div>
                 <div className="rsvp-manager__table-heading">
                   <label className="checkbox-label rsvp-manager__mobile-select-all">

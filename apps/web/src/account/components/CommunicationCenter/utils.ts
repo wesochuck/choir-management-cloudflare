@@ -132,6 +132,7 @@ export function getEmptyStateText(
 
 export interface InitialNavigationState {
   readonly attendeeEventId?: string;
+  readonly attendeeRsvp?: "All" | "Yes" | "No" | "Pending";
   readonly contactListId?: string;
   readonly rsvpRequest?: {
     readonly eventId: string;
@@ -210,12 +211,24 @@ function parseRsvpRequest(
     : undefined;
 }
 
+function parseAttendeeRsvp(rawRsvp: string | null): InitialNavigationState["attendeeRsvp"] {
+  if (rawRsvp === "All" || rawRsvp === "Yes" || rawRsvp === "No" || rawRsvp === "Pending") {
+    return rawRsvp;
+  }
+  return undefined;
+}
+
 function composeSearchContext(params: URLSearchParams, messageMode: MessageWorkspaceMode) {
   const contactListId = params.get("contactListId");
   const attendeeEventId = params.get("attendeeEventId");
+  const attendeeRsvp =
+    messageMode === "compose" && attendeeEventId
+      ? parseAttendeeRsvp(params.get("attendeeRsvp"))
+      : undefined;
   const rsvpRequest = parseRsvpRequest(params, messageMode);
   return {
     ...(messageMode === "compose" && attendeeEventId ? { attendeeEventId } : {}),
+    ...(attendeeRsvp ? { attendeeRsvp } : {}),
     ...(messageMode === "compose" && contactListId !== null ? { contactListId } : {}),
     ...(rsvpRequest ? { rsvpRequest } : {}),
   };

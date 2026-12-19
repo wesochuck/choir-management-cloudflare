@@ -1,6 +1,6 @@
 import type { HelpViewerContext } from "../../help/types";
 import type { SearchCategory, SearchResultItem } from "@choir/contracts";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
 import { queryKeys } from "../../../api/queryKeys";
@@ -170,6 +170,7 @@ function useDebouncedServerSearch({
   };
   const searchQuery = useQuery({
     enabled: Boolean(liveSearchKey && !isDebouncing && active),
+    placeholderData: keepPreviousData,
     queryFn: ({ signal }) =>
       searchOrganization(
         {
@@ -193,10 +194,8 @@ function useDebouncedServerSearch({
   const isSearching = canSearchServer && (isDebouncing || searchQuery.isFetching);
   const serverResults = useMemo(
     (): readonly SearchResultItem[] =>
-      canSearchServer && !isDebouncing && !searchQuery.isError && searchQuery.data
-        ? searchQuery.data
-        : [],
-    [canSearchServer, isDebouncing, searchQuery.data, searchQuery.isError],
+      canSearchServer && !searchQuery.isError && searchQuery.data ? searchQuery.data : [],
+    [canSearchServer, searchQuery.data, searchQuery.isError],
   );
 
   return { isSearching, serverResults };

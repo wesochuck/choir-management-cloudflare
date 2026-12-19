@@ -83,6 +83,13 @@ These instructions inherit the repository root `AGENTS.md` and apply under `apps
 - Choose the matching TanStack Query v5 primitive:
   - `useQuery` + `queryOptions` for standard reads and keyed page-by-page pagination (with
     `placeholderData: keepPreviousData`).
+  - For list, table, report, and search queries whose `queryKey` changes with user-controlled
+    filters (search text, dropdowns, tabs, date ranges, or cursors), set
+    `placeholderData: keepPreviousData`, keep filter/search controls mounted outside loading gates,
+    gate only the initial empty load on `isPending` (never replace the view on `isFetching`), and do
+    not clear results to `[]` while debouncing. Do **not** use `keepPreviousData` across
+    entity-identity or security boundaries (tenant switches, or opening a different record in an
+    editor or detail dialog).
   - `useInfiniteQuery` for append-style "Load more" cursor lists (`initialPageParam`,
     `getNextPageParam`, `fetchNextPage`).
   - `useMutation` for self-contained writes, updating or invalidating affected `queryKeys.*` on

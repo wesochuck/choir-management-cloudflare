@@ -125,7 +125,11 @@ export function useCommunicationComposer({
             initialNav.rsvpRequest.globalStatuses,
           )
         : initialNav.attendeeEventId
-          ? { ...defaultAudience, eventId: initialNav.attendeeEventId, rsvp: "Yes" }
+          ? {
+              ...defaultAudience,
+              eventId: initialNav.attendeeEventId,
+              rsvp: initialNav.attendeeRsvp ?? "Yes",
+            }
           : initialNav.contactListId !== undefined
             ? {
                 ...defaultAudience,
@@ -133,7 +137,12 @@ export function useCommunicationComposer({
                 contactListIds: [initialNav.contactListId],
               }
             : defaultAudience,
-    [initialNav.attendeeEventId, initialNav.contactListId, initialNav.rsvpRequest],
+    [
+      initialNav.attendeeEventId,
+      initialNav.attendeeRsvp,
+      initialNav.contactListId,
+      initialNav.rsvpRequest,
+    ],
   );
   const [audience, setAudience] = useState<CommunicationAudienceRequest>(initialAudience);
   const audienceRef = useRef<CommunicationAudienceRequest>(initialAudience);

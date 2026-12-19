@@ -102,7 +102,7 @@ export function EventInboundEmailAction({
             className="button button--ghost button--control-height"
             href={`mailto:${activeAlias.emailAddress}`}
           >
-            Email group
+            Open in mail app
           </a>
           {navigate ? (
             <button
@@ -112,7 +112,7 @@ export function EventInboundEmailAction({
               }}
               type="button"
             >
-              Manage
+              Manage email-in
             </button>
           ) : null}
         </div>

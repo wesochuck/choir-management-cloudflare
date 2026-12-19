@@ -264,19 +264,27 @@ describe("RsvpManagerPage profile editor (issue #137)", () => {
     expect(navigate).toHaveBeenCalledWith(expectedHref);
   });
 
-  it("links to an attendee email for the selected event regardless of the roster filter", async () => {
+  it("targets the active RSVP tab with its count and disables at zero", async () => {
     const user = userEvent.setup();
     renderPage();
-    const link = await screen.findByRole("link", { name: "Email attendees" });
-    expect(link).toHaveAttribute(
+    const attendingLink = await screen.findByRole("link", { name: "Email attending (1)" });
+    expect(attendingLink).toHaveAttribute(
       "href",
-      `/admin/communications?tab=compose&attendeeEventId=${eventId1}`,
+      `/admin/communications?tab=compose&attendeeEventId=${eventId1}&attendeeRsvp=Yes`,
     );
     await user.click(screen.getByRole("button", { name: "No response (1)" }));
-    expect(link).toHaveAttribute(
+    const pendingLink = screen.getByRole("link", { name: "Email no response (1)" });
+    expect(pendingLink).toHaveAttribute(
       "href",
-      `/admin/communications?tab=compose&attendeeEventId=${eventId1}`,
+      `/admin/communications?tab=compose&attendeeEventId=${eventId1}&attendeeRsvp=Pending`,
     );
+    await user.click(screen.getByRole("button", { name: "All active (2)" }));
+    expect(screen.getByRole("link", { name: "Email all active (2)" })).toHaveAttribute(
+      "href",
+      `/admin/communications?tab=compose&attendeeEventId=${eventId1}&attendeeRsvp=All`,
+    );
+    await user.click(screen.getByRole("button", { name: "Declined (0)" }));
+    expect(screen.getByRole("button", { name: "Email declined (0)" })).toBeDisabled();
   });
   it.each([true, false])(
     "keeps unanswered RSVPs filterable and neutralizes closed badges (passed: %s)",

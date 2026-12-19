@@ -12,12 +12,26 @@ describe("parseCommunicationSearch", () => {
       attendeeEventId: "event-1",
       messageMode: "compose",
     });
+    expect(
+      parseCommunicationSearch("?tab=compose&attendeeEventId=event-1&attendeeRsvp=Pending"),
+    ).toMatchObject({
+      attendeeEventId: "event-1",
+      attendeeRsvp: "Pending",
+      messageMode: "compose",
+    });
+    expect(
+      parseCommunicationSearch("?tab=compose&attendeeEventId=event-1&attendeeRsvp=Invalid")
+        .attendeeRsvp,
+    ).toBeUndefined();
+    expect(parseCommunicationSearch("?tab=compose&attendeeRsvp=No").attendeeRsvp).toBeUndefined();
     for (const search of [
       "?attendeeEventId=event-1",
       "?tab=compose&attendeeEventId=",
       "?tab=compose&draftId=draft-1&attendeeEventId=event-1",
     ]) {
-      expect(parseCommunicationSearch(search).attendeeEventId).toBeUndefined();
+      const parsed = parseCommunicationSearch(search);
+      expect(parsed.attendeeEventId).toBeUndefined();
+      expect(parsed.attendeeRsvp).toBeUndefined();
     }
   });
   it("requires performer parts and compose mode for an RSVP request, and gives drafts precedence", () => {

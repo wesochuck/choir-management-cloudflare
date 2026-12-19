@@ -1055,6 +1055,10 @@ describe("Organization music catalog", () => {
         )
       ).json(),
     );
+    expect(practicePiece).toMatchObject({
+      lastPerformedAt: event.startsAt,
+      performanceCount: 1,
+    });
     await database
       .prepare(
         `UPDATE member SET role = 'member'
@@ -1365,5 +1369,80 @@ describe("Organization music catalog", () => {
     );
     expect(bravoAfter.pieces.map(({ id }) => id)).toEqual([bravoPiece.id]);
     expect(afterBulk.pieces.find(({ id }) => id === referenced.id)).toBeDefined();
+  });
+
+  it("aggregates movement performance history onto parent pieces without leaking across siblings", async () => {
+    const cookie = await signIn();
+    const venueId = await createVenue(cookie);
+    const parent = organizationMusicPieceResponseSchema.parse(
+      await (
+        await write("alpha.localhost", "/api/organization/music", cookie, {
+          title: "Requiem",
+        })
+      ).json(),
+    );
+    const movement1 = organizationMusicPieceResponseSchema.parse(
+      await (
+        await write("alpha.localhost", "/api/organization/music", cookie, {
+          parentId: parent.id,
+          title: "Introit",
+        })
+      ).json(),
+    );
+    const movement2 = organizationMusicPieceResponseSchema.parse(
+      await (
+        await write("alpha.localhost", "/api/organization/music", cookie, {
+          parentId: parent.id,
+          title: "Kyrie",
+        })
+      ).json(),
+    );
+    const eventDate = new Date(Date.now() + 86_400_000).toISOString();
+    const event = organizationEventSchema.parse(
+      await (
+        await write("alpha.localhost", "/api/organization/events", cookie, {
+          setList: [{ id: "set-mvt-1", pieceId: movement1.id, title: movement1.title }],
+          startsAt: eventDate,
+          title: "Autumn Concert",
+          type: "Performance",
+          rsvpDeadlineDate: "2030-01-01",
+          venueId,
+        })
+      ).json(),
+    );
+
+    const list = organizationMusicPiecesResponseSchema.parse(
+      await (
+        await exports.default.fetch(api("alpha.localhost", "/api/organization/music", cookie))
+      ).json(),
+    );
+    expect(list.pieces.find(({ id }) => id === parent.id)).toMatchObject({
+      lastPerformedAt: event.startsAt,
+      performanceCount: 1,
+    });
+    expect(list.pieces.find(({ id }) => id === movement1.id)).toMatchObject({
+      lastPerformedAt: event.startsAt,
+      performanceCount: 1,
+    });
+    expect(list.pieces.find(({ id }) => id === movement2.id)).toMatchObject({
+      lastPerformedAt: null,
+      performanceCount: 0,
+    });
+
+    const updatedParent = organizationMusicPieceResponseSchema.parse(
+      await (
+        await write(
+          "alpha.localhost",
+          `/api/organization/music/${parent.id}`,
+          cookie,
+          { ...requestFrom(parent), notes: "Updated notes" },
+          "PUT",
+        )
+      ).json(),
+    );
+    expect(updatedParent).toMatchObject({
+      lastPerformedAt: event.startsAt,
+      performanceCount: 1,
+    });
   });
 });

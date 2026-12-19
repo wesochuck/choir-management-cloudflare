@@ -234,4 +234,83 @@ describe("ContactsPage list synchronization (#168)", () => {
     expect(detailSpy).toHaveBeenCalledWith(contact1.id, expect.any(AbortSignal));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
+
+  it("keeps the search input focused and previous rows visible while a search query is in flight", async () => {
+    const contact2 = contactSchema.parse({
+      createdAt: "2026-08-01T00:00:00.000Z",
+      displayName: "Crystal Harford",
+      email: "crystal@example.com",
+      firstName: "Crystal",
+      id: "33333333-3333-4333-8333-333333333333",
+      lastName: "Harford",
+      normalizedEmail: "crystal@example.com",
+      normalizedPhone: null,
+      phone: null,
+      profileId: null,
+      source: "Web",
+      updatedAt: "2026-08-01T00:00:00.000Z",
+    });
+
+    let resolveSearch: ((value: api_contacts.ContactsListResult) => void) | undefined;
+    let firstSearchSignal: AbortSignal | undefined;
+
+    vi.spyOn(api_contacts, "listAllOrganizationContacts").mockImplementation((filters, signal) => {
+      if (filters.query === "cry") {
+        firstSearchSignal = signal;
+        return new Promise<api_contacts.ContactsListResult>((resolve) => {
+          resolveSearch = resolve;
+        });
+      }
+      if (filters.query === "crys") {
+        return Promise.resolve({
+          contacts: [contact2],
+          memberships: [],
+          preferences: [],
+        });
+      }
+      return Promise.resolve({
+        contacts: [contact1, contact2],
+        memberships: [],
+        preferences: [],
+      });
+    });
+    vi.spyOn(api_contacts, "listOrganizationContactLists").mockResolvedValue([]);
+    vi.spyOn(api_profiles, "listOrganizationProfiles").mockResolvedValue([]);
+
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ContactsPage enabled />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText("2 shown")).toBeInTheDocument();
+
+    const searchInput = screen.getByPlaceholderText("Search by name, email, or phone");
+    await user.type(searchInput, "cry");
+
+    // Wait for the debounced request for "cry" to be dispatched.
+    await waitFor(() => {
+      expect(resolveSearch).toBeDefined();
+    });
+
+    // While the search request is in flight, the search input stays mounted & focused,
+    // the loading banner does not replace the screen, and previous rows remain visible.
+    expect(searchInput).toBeInTheDocument();
+    expect(searchInput).toHaveFocus();
+    expect(searchInput).toHaveValue("cry");
+    expect(screen.queryByText("Loading contacts…")).not.toBeInTheDocument();
+    expect(screen.getByText("2 shown")).toBeInTheDocument();
+
+    // Typing another character cancels the stale request and resolves with filtered results.
+    await user.type(searchInput, "s");
+
+    await waitFor(() => {
+      expect(screen.getByText("1 shown")).toBeInTheDocument();
+    });
+    expect(firstSearchSignal?.aborted).toBe(true);
+    expect(screen.getAllByText("Crystal Harford").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText("Alice Allison")).not.toBeInTheDocument();
+    expect(searchInput).toHaveFocus();
+  });
 });

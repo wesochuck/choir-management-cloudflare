@@ -154,11 +154,58 @@ export const defaultMusicLibrarySettings: OrganizationMusicLibrarySettings = {
   publisherSearchTemplate: "",
 };
 
+function mergeHistoryEntries(
+  own: { count: number; lastPerformedAt: string | null } | undefined,
+  extra: { count: number; lastPerformedAt: string | null } | undefined,
+): { count: number; lastPerformedAt: string | null } {
+  const ownDate = own?.lastPerformedAt ?? null;
+  const extraDate = extra?.lastPerformedAt ?? null;
+  const lastPerformedAt =
+    ownDate && extraDate ? (ownDate >= extraDate ? ownDate : extraDate) : (ownDate ?? extraDate);
+  return { count: (own?.count ?? 0) + (extra?.count ?? 0), lastPerformedAt };
+}
+
+function decoratePieceWithHistory(
+  piece: OrganizationMusicPiece,
+  history: ReadonlyMap<string, { count: number; lastPerformedAt: string | null }>,
+  childOnlyHistory: ReadonlyMap<string, { count: number; lastPerformedAt: string | null }>,
+): OrganizationMusicPiece {
+  const own = history.get(piece.id);
+  if (piece.parentId) {
+    const parent = history.get(piece.parentId);
+    return organizationMusicPieceSchema.parse({
+      ...piece,
+      lastPerformedAt: own?.lastPerformedAt ?? parent?.lastPerformedAt ?? null,
+      performanceCount: own?.count ?? parent?.count ?? 0,
+    });
+  }
+  const merged = mergeHistoryEntries(own, childOnlyHistory.get(piece.id));
+  return organizationMusicPieceSchema.parse({
+    ...piece,
+    lastPerformedAt: merged.lastPerformedAt,
+    performanceCount: merged.count,
+  });
+}
+
+function recordHistoryEntry(
+  target: Map<string, { count: number; lastPerformedAt: string | null }>,
+  key: string,
+  startsAt: string,
+): void {
+  const current = target.get(key) ?? { count: 0, lastPerformedAt: null };
+  current.count += 1;
+  if (current.lastPerformedAt === null || startsAt > current.lastPerformedAt) {
+    current.lastPerformedAt = startsAt;
+  }
+  target.set(key, current);
+}
+
 export function addPerformanceHistory(
   storage: DurableObjectStorage,
   pieces: readonly OrganizationMusicPiece[],
 ): OrganizationMusicPiece[] {
   const history = new Map<string, { count: number; lastPerformedAt: string | null }>();
+  const childOnlyHistory = new Map<string, { count: number; lastPerformedAt: string | null }>();
   const events = storage.sql
     .exec<PerformanceHistoryRow>(
       `SELECT starts_at AS startsAt, set_list_json AS setListJson
@@ -166,6 +213,19 @@ export function addPerformanceHistory(
        ORDER BY starts_at ASC LIMIT 500`,
     )
     .toArray();
+  const parentIdByChildId = new Map<string, string>();
+  if (events.length > 0 && pieces.some((piece) => !piece.parentId)) {
+    const relations = storage.sql
+      .exec<{
+        readonly [column: string]: SqlStorageValue;
+        readonly id: string;
+        readonly parentId: string;
+      }>("SELECT id, parent_id AS parentId FROM music_pieces WHERE parent_id IS NOT NULL")
+      .toArray();
+    for (const row of relations) {
+      parentIdByChildId.set(row.id, row.parentId);
+    }
+  }
   for (const event of events) {
     let setList: unknown;
     try {
@@ -174,25 +234,21 @@ export function addPerformanceHistory(
       continue;
     }
     if (!Array.isArray(setList)) continue;
+    const directIdsInEvent = new Set<string>();
+    const linkedParentIdsInEvent = new Set<string>();
     for (const item of setList) {
       if (!isUnknownRecord(item)) continue;
       const pieceId = item.pieceId;
       if (typeof pieceId !== "string") continue;
-      const current = history.get(pieceId) ?? { count: 0, lastPerformedAt: null };
-      current.count += 1;
-      if (current.lastPerformedAt === null || event.startsAt > current.lastPerformedAt) {
-        current.lastPerformedAt = event.startsAt;
-      }
-      history.set(pieceId, current);
+      directIdsInEvent.add(pieceId);
+      recordHistoryEntry(history, pieceId, event.startsAt);
+      const parentId = parentIdByChildId.get(pieceId);
+      if (parentId) linkedParentIdsInEvent.add(parentId);
+    }
+    for (const parentId of linkedParentIdsInEvent) {
+      if (directIdsInEvent.has(parentId)) continue;
+      recordHistoryEntry(childOnlyHistory, parentId, event.startsAt);
     }
   }
-  return pieces.map((piece) => {
-    const own = history.get(piece.id);
-    const parent = piece.parentId ? history.get(piece.parentId) : undefined;
-    return organizationMusicPieceSchema.parse({
-      ...piece,
-      lastPerformedAt: own?.lastPerformedAt ?? parent?.lastPerformedAt ?? null,
-      performanceCount: own?.count ?? parent?.count ?? 0,
-    });
-  });
+  return pieces.map((piece) => decoratePieceWithHistory(piece, history, childOnlyHistory));
 }

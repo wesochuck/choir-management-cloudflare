@@ -5,7 +5,7 @@ import {
 } from "@choir/contracts";
 import { defaultPollExpirationAt } from "@choir/domain";
 import { DataTable } from "@choir/ui";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type SyntheticEvent } from "react";
 
 import { saveOrganizationCommunicationDraft } from "../api/communications";
@@ -122,6 +122,7 @@ export function PollsPage({ enabled }: { readonly enabled: boolean }) {
     isError,
   } = useQuery({
     enabled,
+    placeholderData: keepPreviousData,
     queryFn: ({ signal }) => listOrganizationPolls(showArchived, signal),
     queryKey: queryKeys.organization.polls(showArchived),
   });

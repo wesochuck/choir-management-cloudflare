@@ -5,7 +5,7 @@ import {
   renderRecognitionCsv,
 } from "@choir/domain";
 import { DataTable, Dialog, DialogClose, useConfirmation, type DataTableColumn } from "@choir/ui";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type SyntheticEvent } from "react";
 import { queryKeys } from "../../../api/queryKeys";
 import {
@@ -52,6 +52,7 @@ export function ProgramRecognitionPanel({ timezone }: { readonly timezone: strin
   const { confirm, confirmationDialog } = useConfirmation();
 
   const query = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: queryKeys.organization.donationRecognition(status, publicationId || undefined),
     queryFn: () =>
       listRecognitionListings({

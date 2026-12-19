@@ -1862,15 +1862,4 @@
     column-gap: var(--spacing-lg);
     row-gap: var(--spacing-xs);
   }
-  .rsvp-notification-footer {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-xs);
-  }
-  .rsvp-inbound-email-action {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--spacing-xs);
-  }
 }
