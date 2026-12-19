@@ -218,8 +218,8 @@ describe("Organization scheduler", () => {
          VALUES (?, 'Past Performance', 'Performance', ?, '19:00', 'Main Hall',
            'A wonderful concert', ?, ?)`,
         pastEventId,
+        new Date(now - 36 * 60 * 60 * 1_000).toISOString(),
         new Date(now - 48 * 60 * 60 * 1_000).toISOString(),
-        overdueAt,
         overdueAt,
       );
       state.storage.sql.exec(
@@ -281,7 +281,8 @@ describe("Organization scheduler", () => {
   it("creates attendance report jobs for past rehearsals when enabled and omits them when disabled", async () => {
     const stub = await provisionScheduler();
     const now = Date.now();
-    const overdueAt = new Date(now - 1_000).toISOString();
+    const startsAt = new Date(now - 36 * 60 * 60 * 1_000).toISOString();
+    const createdAt = new Date(now - 48 * 60 * 60 * 1_000).toISOString();
     const pastPerformanceId = "44444444-4444-4444-8444-444444444444";
     const pastRehearsalId = "55555555-5555-4555-8555-555555555554";
 
@@ -290,17 +291,17 @@ describe("Organization scheduler", () => {
         `INSERT INTO events (id, title, type, starts_at, call_time, location, details, created_at, updated_at)
          VALUES (?, 'Past Performance', 'Performance', ?, '19:00', 'Main Hall', 'Concert details', ?, ?)`,
         pastPerformanceId,
-        new Date(now - 48 * 60 * 60 * 1_000).toISOString(),
-        overdueAt,
-        overdueAt,
+        startsAt,
+        createdAt,
+        createdAt,
       );
       state.storage.sql.exec(
         `INSERT INTO events (id, title, type, starts_at, call_time, location, details, created_at, updated_at)
          VALUES (?, 'Past Rehearsal', 'Rehearsal', ?, '19:00', 'Room 2', 'Rehearsal details', ?, ?)`,
         pastRehearsalId,
-        new Date(now - 48 * 60 * 60 * 1_000).toISOString(),
-        overdueAt,
-        overdueAt,
+        startsAt,
+        createdAt,
+        createdAt,
       );
 
       createPostEventReportJobs(state.storage, "organization-scheduler", new Date(now));
@@ -347,6 +348,58 @@ describe("Organization scheduler", () => {
     });
   });
 
+  it("skips attendance report jobs for events outside the 48-hour lookback or backdated after the due time", async () => {
+    const stub = await provisionScheduler();
+    const now = Date.now();
+    const oldPerformanceId = "66666666-6666-4666-8666-666666666661";
+    const backdatedPerformanceId = "66666666-6666-4666-8666-666666666662";
+    const validPerformanceId = "66666666-6666-4666-8666-666666666663";
+
+    await runInDurableObject<OrganizationStore, undefined>(stub, (_instance, state) => {
+      // Older than ATTENDANCE_REPORT_LOOKBACK_MS (48h)
+      state.storage.sql.exec(
+        `INSERT INTO events (id, title, type, starts_at, call_time, location, details, created_at, updated_at)
+         VALUES (?, 'Old Performance', 'Performance', ?, '19:00', 'Main Hall', '', ?, ?)`,
+        oldPerformanceId,
+        new Date(now - 72 * 60 * 60 * 1_000).toISOString(),
+        new Date(now - 96 * 60 * 60 * 1_000).toISOString(),
+        new Date(now - 96 * 60 * 60 * 1_000).toISOString(),
+      );
+      // Within 48h, but created after its attendanceReportDueAt
+      state.storage.sql.exec(
+        `INSERT INTO events (id, title, type, starts_at, call_time, location, details, created_at, updated_at)
+         VALUES (?, 'Backdated Performance', 'Performance', ?, '19:00', 'Main Hall', '', ?, ?)`,
+        backdatedPerformanceId,
+        new Date(now - 36 * 60 * 60 * 1_000).toISOString(),
+        new Date(now - 1_000).toISOString(),
+        new Date(now - 1_000).toISOString(),
+      );
+      // Within 48h and created before the performance started
+      state.storage.sql.exec(
+        `INSERT INTO events (id, title, type, starts_at, call_time, location, details, created_at, updated_at)
+         VALUES (?, 'Valid Past Performance', 'Performance', ?, '19:00', 'Main Hall', '', ?, ?)`,
+        validPerformanceId,
+        new Date(now - 36 * 60 * 60 * 1_000).toISOString(),
+        new Date(now - 48 * 60 * 60 * 1_000).toISOString(),
+        new Date(now - 48 * 60 * 60 * 1_000).toISOString(),
+      );
+
+      createPostEventReportJobs(state.storage, "organization-scheduler", new Date(now));
+
+      const outboxKeys = state.storage.sql
+        .exec<{ readonly idempotencyKey: string }>(
+          "SELECT idempotency_key AS idempotencyKey FROM scheduled_job_outbox WHERE kind = 'attendance_report'",
+        )
+        .toArray()
+        .map((r) => r.idempotencyKey);
+
+      expect(outboxKeys).toEqual([
+        `post-event-report:organization-scheduler:${validPerformanceId}`,
+      ]);
+      return undefined;
+    });
+  });
+
   it("forces due work through the manual scheduler route without advancing the hourly gate", async () => {
     const stub = await provisionScheduler();
     const now = Date.now();
@@ -377,8 +430,8 @@ describe("Organization scheduler", () => {
         `INSERT INTO events (id, title, type, starts_at, call_time, location, created_at, updated_at)
          VALUES (?, 'Manual past performance', 'Performance', ?, '', 'Room 1', ?, ?)`,
         pastEventId,
+        new Date(now - 36 * 60 * 60 * 1_000).toISOString(),
         new Date(now - 48 * 60 * 60 * 1_000).toISOString(),
-        createdAt,
         createdAt,
       );
       return undefined;
@@ -448,8 +501,8 @@ describe("Organization scheduler", () => {
         `INSERT INTO events (id, title, type, starts_at, created_at, updated_at)
          VALUES (?, 'Missing state past', 'Performance', ?, ?, ?)`,
         pastEventId,
+        new Date(now - 36 * 60 * 60 * 1_000).toISOString(),
         new Date(now - 48 * 60 * 60 * 1_000).toISOString(),
-        createdAt,
         createdAt,
       );
       return undefined;

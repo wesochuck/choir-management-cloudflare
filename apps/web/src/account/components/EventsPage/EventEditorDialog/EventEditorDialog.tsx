@@ -750,6 +750,7 @@ export function EventEditorDialog({
                     setEventStart={setEventStart}
                     setTbdError={setTbdError}
                     showErrorBadges={showErrorBadges}
+                    showPastEventNotice={!editingId && isPastEvent}
                     state={state}
                     tbdBusy={tbdBusy}
                     tbdError={tbdError}

@@ -46,14 +46,14 @@ test("creates an event that survives a reload against the real store", async ({
 
   const title = uniqueFullstackName("Fullstack Rehearsal");
   await page.goto(`${FULLSTACK_APP_ORIGIN}/admin/events`);
-  const singleEventButton = page.getByRole("button", { name: "Single event" });
+  const newEventButton = page.getByRole("button", { name: "New event" });
   const createEventMenuButton = page.getByRole("button", { name: "Create event" });
-  await expect(singleEventButton.or(createEventMenuButton)).toBeVisible();
-  if (await singleEventButton.isVisible()) {
-    await singleEventButton.click();
+  await expect(newEventButton.or(createEventMenuButton)).toBeVisible();
+  if (await newEventButton.isVisible()) {
+    await newEventButton.click();
   } else {
     await createEventMenuButton.click();
-    await page.getByRole("menuitem", { name: "Single event" }).click();
+    await page.getByRole("menuitem", { name: "New event" }).click();
   }
   const dialog = page.getByRole("dialog", { name: "Create event" });
   await expect(dialog).toBeVisible();
@@ -135,14 +135,14 @@ test("enabling tickets selects public visibility and persists it in the real sto
   expect(initialPublication.status()).toBe(200);
   const title = uniqueFullstackName("Ticketed Performance");
   await page.goto(`${FULLSTACK_APP_ORIGIN}/admin/events`);
-  const singleEventButton = page.getByRole("button", { name: "Single event" });
+  const newEventButton = page.getByRole("button", { name: "New event" });
   const createEventMenuButton = page.getByRole("button", { name: "Create event" });
-  await expect(singleEventButton.or(createEventMenuButton)).toBeVisible();
-  if (await singleEventButton.isVisible()) {
-    await singleEventButton.click();
+  await expect(newEventButton.or(createEventMenuButton)).toBeVisible();
+  if (await newEventButton.isVisible()) {
+    await newEventButton.click();
   } else {
     await createEventMenuButton.click();
-    await page.getByRole("menuitem", { name: "Single event" }).click();
+    await page.getByRole("menuitem", { name: "New event" }).click();
   }
   const dialog = page.getByRole("dialog", { name: "Create event" });
   await dialog.getByRole("textbox", { name: /Title/ }).fill(title);

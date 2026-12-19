@@ -10,6 +10,27 @@ interface SkippedFile {
   readonly groupTitle: string;
 }
 
+const VALID_PART_KEY_PATTERN = /^[a-zA-Z0-9_-]{1,100}$/;
+
+function validatePlannedSlot(
+  pieceId: string,
+  pieceTitle: string,
+  partKey: string,
+  fileName: string,
+  seenTargets: Map<string, string>,
+): string | null {
+  if (!VALID_PART_KEY_PATTERN.test(partKey)) {
+    return `Invalid voice part key "${partKey}" on "${fileName}". Only letters, numbers, hyphens, and underscores are supported.`;
+  }
+  const targetKey = `${pieceId}::${partKey}`;
+  const existingFileName = seenTargets.get(targetKey);
+  if (existingFileName) {
+    return `Multiple files target ${pieceTitle} · ${partKey} ("${existingFileName}" and "${fileName}"). Return to Step 2 and resolve the duplicate slot.`;
+  }
+  seenTargets.set(targetKey, fileName);
+  return null;
+}
+
 function extractPlannedAssignments(
   groups: readonly GroupReviewItem[],
   pieceMap: ReadonlyMap<string, OrganizationMusicPiece>,
@@ -19,11 +40,14 @@ function extractPlannedAssignments(
   skippedCount: number;
   skippedFiles: SkippedFile[];
   isResolved: boolean;
+  validationError: string | null;
 } {
   const planned: PlannedImportFile[] = [];
   const skippedFiles: SkippedFile[] = [];
+  const seenTargets = new Map<string, string>();
   let skippedCount = 0;
   let isResolved = true;
+  let validationError: string | null = null;
 
   for (const group of groups) {
     const reviewState = getReviewGroupState(group, pieceMap, validPartKeys);
@@ -37,15 +61,11 @@ function extractPlannedAssignments(
       );
       continue;
     }
-    if (reviewState.groupStatus !== "reviewed") {
+    if (reviewState.groupStatus !== "reviewed" || !group.selectedPieceId) {
       isResolved = false;
       continue;
     }
-    if (!group.selectedPieceId) {
-      isResolved = false;
-      continue;
-    }
-    const piece = pieceMap.get(group.selectedPieceId);
+    const pieceTitle = pieceMap.get(group.selectedPieceId)?.title ?? "Unknown Piece";
     const fileStateById = new Map(
       reviewState.files.map((fileState) => [fileState.clientFileId, fileState]),
     );
@@ -54,7 +74,14 @@ function extractPlannedAssignments(
       if (fileState?.status === "excluded") {
         skippedCount += 1;
         skippedFiles.push({ fileName: file.fileName, groupTitle: group.inferredTitle });
-      } else if (fileState?.status === "ready" && file.partKey && group.selectedPieceId) {
+      } else if (fileState?.status === "ready" && file.partKey) {
+        validationError ??= validatePlannedSlot(
+          group.selectedPieceId,
+          pieceTitle,
+          file.partKey,
+          file.fileName,
+          seenTargets,
+        );
         planned.push({
           clientFileId: file.clientFileId,
           durationSeconds: file.durationSeconds,
@@ -62,7 +89,7 @@ function extractPlannedAssignments(
           fileName: file.fileName,
           partKey: file.partKey,
           pieceId: group.selectedPieceId,
-          pieceTitle: piece?.title ?? "Unknown Piece",
+          pieceTitle,
         });
       } else {
         isResolved = false;
@@ -70,7 +97,7 @@ function extractPlannedAssignments(
     }
   }
 
-  return { isResolved, planned, skippedCount, skippedFiles };
+  return { isResolved, planned, skippedCount, skippedFiles, validationError };
 }
 
 function PlannedFilesTable({
@@ -331,7 +358,7 @@ export function StepConfirmUpload({
 
   const pieceMap = useMemo(() => new Map(pieces.map((p) => [p.id, p])), [pieces]);
   const validPartKeys = useMemo(() => getValidTrackPartKeys(roster), [roster]);
-  const { isResolved, planned, skippedCount, skippedFiles } = useMemo(
+  const { isResolved, planned, skippedCount, skippedFiles, validationError } = useMemo(
     () => extractPlannedAssignments(groups, pieceMap, validPartKeys),
     [groups, pieceMap, validPartKeys],
   );
@@ -340,10 +367,11 @@ export function StepConfirmUpload({
   const showRecovery = session.files.length > 0;
   const failedCount = session.files.filter((file) => file.status === "upload_failed").length;
   const conflictCount = session.files.filter((file) => file.status === "conflict").length;
-  const errorMessage = localError ?? session.errorMessage;
+  const errorMessage = localError ?? validationError ?? session.errorMessage;
+  const canUpload = isResolved && !validationError;
 
   async function handleStartUpload() {
-    if (!isResolved || planned.length === 0 || session.phase === "running") return;
+    if (!canUpload || planned.length === 0 || session.phase === "running") return;
     setLocalError(null);
     try {
       const receipt = await session.confirmPlanned(planned);
@@ -404,7 +432,7 @@ export function StepConfirmUpload({
         <ActionButtons
           failedCount={failedCount}
           isBusy={isBusy}
-          isResolved={isResolved}
+          isResolved={canUpload}
           onBack={onBack}
           onFinishWithoutUpload={handleFinishWithoutUpload}
           onRetryFailed={() => {

@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as authApi from "../api";
-import { PublicOrganizationSite } from "./PublicOrganizationSite";
+import { PublicOrganizationSite, PublicSiteHeader } from "./PublicOrganizationSite";
 
 vi.mock("../api/public", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -628,6 +628,38 @@ describe("public upcoming and past performance sections", () => {
       2,
       expect.any(AbortSignal),
       { bypassCache: true },
+    );
+  });
+
+  it("applies public-site-brand to editor and preview header buttons so typography and logo layout match live site", () => {
+    const settings = createProjection().payload.settings;
+    const { rerender } = render(
+      <PublicSiteHeader
+        hasPerformances={false}
+        logoUrl="https://cdn.example.test/logo.png"
+        onEditBrand={vi.fn()}
+        onSelectInternal={vi.fn()}
+        organizationName="Lancaster Community Chorus"
+        settings={settings}
+      />,
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "Lancaster Community Chorus — edit logo and header branding",
+      }),
+    ).toHaveClass("public-site-brand");
+
+    rerender(
+      <PublicSiteHeader
+        hasPerformances={false}
+        logoUrl="https://cdn.example.test/logo.png"
+        onSelectInternal={vi.fn()}
+        organizationName="Lancaster Community Chorus"
+        settings={settings}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Lancaster Community Chorus" })).toHaveClass(
+      "public-site-brand",
     );
   });
 });

@@ -52,12 +52,65 @@ export function EventRsvpDeadlineNotice({
   );
 }
 
+function buildEventOverflowItems(
+  candidate: OrganizationEvent,
+  {
+    onArchive,
+    onBulkAddRehearsals,
+    onCancel,
+    onClone,
+  }: {
+    readonly onArchive: (event: OrganizationEvent) => void;
+    readonly onBulkAddRehearsals?: ((event: OrganizationEvent) => void) | undefined;
+    readonly onCancel: (event: OrganizationEvent) => void;
+    readonly onClone: (event: OrganizationEvent) => void;
+  },
+) {
+  return [
+    ...(candidate.type === "Performance" && onBulkAddRehearsals
+      ? [
+          {
+            id: "bulk-rehearsals",
+            label: "Bulk add rehearsals",
+            onSelect: () => {
+              onBulkAddRehearsals(candidate);
+            },
+          },
+        ]
+      : []),
+    {
+      id: "clone",
+      label: "Clone",
+      onSelect: () => {
+        onClone(candidate);
+      },
+    },
+    {
+      disabled: candidate.isCanceled,
+      id: "cancel",
+      label: "Cancel",
+      onSelect: () => {
+        onCancel(candidate);
+      },
+    },
+    {
+      id: "archive",
+      label: "Archive",
+      onSelect: () => {
+        onArchive(candidate);
+      },
+      tone: "danger" as const,
+    },
+  ];
+}
+
 export function EventList({
   canManageSetLists = true,
   events,
   filteredEvents,
   navigate,
   onArchive,
+  onBulkAddRehearsals,
   onCancel,
   onClone,
   onEdit,
@@ -69,6 +122,7 @@ export function EventList({
   readonly filteredEvents: readonly OrganizationEvent[];
   readonly navigate?: ((href: string) => void) | undefined;
   readonly onArchive: (event: OrganizationEvent) => void;
+  readonly onBulkAddRehearsals?: ((event: OrganizationEvent) => void) | undefined;
   readonly onCancel: (event: OrganizationEvent) => void;
   readonly onClone: (event: OrganizationEvent) => void;
   readonly onEdit: (event: OrganizationEvent) => void;
@@ -175,27 +229,12 @@ export function EventList({
             </button>
             <DropdownMenu
               accessibleLabel={`More actions for ${candidate.title}`}
-              items={[
-                {
-                  label: "Clone",
-                  onSelect: () => {
-                    onClone(candidate);
-                  },
-                },
-                {
-                  disabled: candidate.isCanceled,
-                  label: "Cancel",
-                  onSelect: () => {
-                    onCancel(candidate);
-                  },
-                },
-                {
-                  label: "Archive",
-                  onSelect: () => {
-                    onArchive(candidate);
-                  },
-                },
-              ]}
+              items={buildEventOverflowItems(candidate, {
+                onArchive,
+                onBulkAddRehearsals,
+                onCancel,
+                onClone,
+              })}
               trigger={
                 <button className="text-button table-actions__overflow" type="button">
                   <span aria-hidden="true">⋮</span>
@@ -206,7 +245,17 @@ export function EventList({
         ),
       },
     ],
-    [canManageSetLists, navigate, onArchive, onCancel, onClone, onEdit, timezone, venueMap],
+    [
+      canManageSetLists,
+      navigate,
+      onArchive,
+      onBulkAddRehearsals,
+      onCancel,
+      onClone,
+      onEdit,
+      timezone,
+      venueMap,
+    ],
   );
 
   const displayRows = useMemo(() => {
@@ -254,31 +303,12 @@ export function EventList({
                   </div>
                   <DropdownMenu
                     accessibleLabel={`More actions for ${candidate.title}`}
-                    items={[
-                      {
-                        id: "clone",
-                        label: "Clone",
-                        onSelect: () => {
-                          onClone(candidate);
-                        },
-                      },
-                      {
-                        disabled: candidate.isCanceled,
-                        id: "cancel",
-                        label: "Cancel",
-                        onSelect: () => {
-                          onCancel(candidate);
-                        },
-                      },
-                      {
-                        id: "archive",
-                        label: "Archive",
-                        onSelect: () => {
-                          onArchive(candidate);
-                        },
-                        tone: "danger",
-                      },
-                    ]}
+                    items={buildEventOverflowItems(candidate, {
+                      onArchive,
+                      onBulkAddRehearsals,
+                      onCancel,
+                      onClone,
+                    })}
                     trigger={
                       <button className="mobile-card__overflow" type="button">
                         <span aria-hidden="true">⋮</span>

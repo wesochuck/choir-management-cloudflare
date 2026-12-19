@@ -96,10 +96,7 @@ test.describe("Organization Admin Overview", () => {
     const peopleSection = page.locator(".admin-overview__section--green");
     await expect(peopleSection).toBeVisible();
     await expect(peopleSection.getByRole("heading", { name: "People & membership" })).toBeVisible();
-    await expect(
-      peopleSection.getByText("Profiles, contacts, invitations, and membership"),
-    ).toBeVisible();
-    await expect(peopleSection.getByText("4 tools")).toBeVisible();
+    await expect(peopleSection.locator(".admin-overview__card")).toHaveCount(4);
 
     // Verify 3 columns grid on desktop
     const cardsGrid = peopleSection.locator(".admin-overview__cards");
@@ -240,8 +237,8 @@ test.describe("Organization Admin Overview", () => {
     await expect(overview.getByRole("link", { name: "New Event" })).toBeVisible();
     await expect(overview.getByRole("link", { name: /Manage Roster/ })).toBeVisible();
     await expect(
-      overview.getByRole("region", { name: "People & membership" }).getByText("2 tools"),
-    ).toBeVisible();
+      overview.getByRole("region", { name: "People & membership" }).getByRole("link"),
+    ).toHaveCount(2);
     await expect(overview.getByText("Pending Inquiries")).toHaveCount(0);
     await expect(overview.getByText("Active Performers")).toBeVisible();
   });

@@ -148,9 +148,10 @@ function seedCloseoutRows(
   },
 ): readonly CloseoutJob[] {
   const startsAt = new Date(Date.parse(now) - 13 * 60 * 60 * 1_000).toISOString();
-  insertCloseoutEvent(storage, ids.firstEventId, "First Concert", startsAt, now);
-  insertCloseoutEvent(storage, ids.secondEventId, "Second Concert", startsAt, now);
-  insertCloseoutEvent(storage, ids.unscannedEventId, "Unscanned Concert", startsAt, now);
+  const createdAt = new Date(Date.parse(startsAt) - 24 * 60 * 60 * 1_000).toISOString();
+  insertCloseoutEvent(storage, ids.firstEventId, "First Concert", startsAt, createdAt);
+  insertCloseoutEvent(storage, ids.secondEventId, "Second Concert", startsAt, createdAt);
+  insertCloseoutEvent(storage, ids.unscannedEventId, "Unscanned Concert", startsAt, createdAt);
 
   insertCloseoutPurchase(storage, {
     amountPaidCents: 4_500,
@@ -470,6 +471,7 @@ describe("ticket closeout reports", () => {
     const stub = stores.get(stores.idFromName(ORGANIZATION_ID));
     const now = new Date().toISOString();
     const startsAt = new Date(Date.parse(now) - 13 * 60 * 60 * 1_000).toISOString();
+    const createdAt = new Date(Date.parse(startsAt) - 24 * 60 * 60 * 1_000).toISOString();
     const eventId = crypto.randomUUID();
     const paidWithDonationId = crypto.randomUUID();
     const compWithDonationId = crypto.randomUUID();
@@ -477,7 +479,7 @@ describe("ticket closeout reports", () => {
     const bundleWithDonationId = crypto.randomUUID();
 
     const jobId = await runInDurableObject<OrganizationStore, string>(stub, (_instance, state) => {
-      insertCloseoutEvent(state.storage, eventId, "Holiday Concert", startsAt, now);
+      insertCloseoutEvent(state.storage, eventId, "Holiday Concert", startsAt, createdAt);
       // Paid single-event: $40 tickets + $1.50 ticket fee + $25 donation + $0.75 donation fee = $67.25
       insertCloseoutPurchase(state.storage, {
         amountPaidCents: 6_725,
@@ -594,5 +596,100 @@ describe("ticket closeout reports", () => {
         totalAdmissions: 7,
       },
     });
+  });
+
+  it("skips ticket closeout jobs for performances outside the lookback window or backdated after closeout due time", async () => {
+    const stub = stores.get(stores.idFromName(ORGANIZATION_ID));
+    const now = new Date().toISOString();
+    const nowMs = Date.parse(now);
+    const oldEventId = crypto.randomUUID();
+    const backdatedEventId = crypto.randomUUID();
+    const validEventId = crypto.randomUUID();
+
+    const outboxKeys = await runInDurableObject<OrganizationStore, readonly string[]>(
+      stub,
+      (_instance, state) => {
+        const oldStartsAt = new Date(nowMs - 72 * 60 * 60 * 1_000).toISOString();
+        const oldCreatedAt = new Date(nowMs - 96 * 60 * 60 * 1_000).toISOString();
+        insertCloseoutEvent(state.storage, oldEventId, "Old Concert", oldStartsAt, oldCreatedAt);
+        insertCloseoutPurchase(state.storage, {
+          amountPaidCents: 2_000,
+          bundleId: null,
+          bundleTitle: "",
+          buyer: "Old Buyer",
+          email: "old-buyer@example.test",
+          eventId: oldEventId,
+          eventStartsAt: oldStartsAt,
+          eventTitle: "Old Concert",
+          feeCents: 0,
+          id: crypto.randomUUID(),
+          now,
+          quantity: 1,
+          status: "paid",
+          unitPriceCents: 2_000,
+        });
+
+        const backdatedStartsAt = new Date(nowMs - 13 * 60 * 60 * 1_000).toISOString();
+        insertCloseoutEvent(
+          state.storage,
+          backdatedEventId,
+          "Backdated Concert",
+          backdatedStartsAt,
+          now,
+        );
+        insertCloseoutPurchase(state.storage, {
+          amountPaidCents: 2_000,
+          bundleId: null,
+          bundleTitle: "",
+          buyer: "Backdated Buyer",
+          email: "backdated-buyer@example.test",
+          eventId: backdatedEventId,
+          eventStartsAt: backdatedStartsAt,
+          eventTitle: "Backdated Concert",
+          feeCents: 0,
+          id: crypto.randomUUID(),
+          now,
+          quantity: 1,
+          status: "paid",
+          unitPriceCents: 2_000,
+        });
+
+        const validStartsAt = new Date(nowMs - 13 * 60 * 60 * 1_000).toISOString();
+        const validCreatedAt = new Date(nowMs - 37 * 60 * 60 * 1_000).toISOString();
+        insertCloseoutEvent(
+          state.storage,
+          validEventId,
+          "Valid Concert",
+          validStartsAt,
+          validCreatedAt,
+        );
+        insertCloseoutPurchase(state.storage, {
+          amountPaidCents: 2_000,
+          bundleId: null,
+          bundleTitle: "",
+          buyer: "Valid Buyer",
+          email: "valid-buyer@example.test",
+          eventId: validEventId,
+          eventStartsAt: validStartsAt,
+          eventTitle: "Valid Concert",
+          feeCents: 0,
+          id: crypto.randomUUID(),
+          now,
+          quantity: 1,
+          status: "paid",
+          unitPriceCents: 2_000,
+        });
+
+        createTicketCloseoutJobs(state.storage, ORGANIZATION_ID, new Date(now));
+        return state.storage.sql
+          .exec<{ readonly idempotencyKey: string }>(
+            "SELECT idempotency_key AS idempotencyKey FROM scheduled_job_outbox WHERE kind = 'ticket_closeout'",
+          )
+          .toArray()
+          .map((row) => row.idempotencyKey);
+      },
+    );
+
+    expect(outboxKeys).toEqual([`ticket-closeout:${ORGANIZATION_ID}:${validEventId}`]);
   });
 });

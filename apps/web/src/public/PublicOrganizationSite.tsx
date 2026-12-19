@@ -18,7 +18,14 @@ import {
   publicSiteStyle,
   publicSiteSurfaceAttributes,
   usePublicPerformanceSchedule,
+  type PublicPerformanceItem,
 } from "./publicWebsiteHelpers";
+import {
+  externalNavKey,
+  pageNavKey,
+  safeExternalWebsiteInfo,
+  sortNavigationByOrder,
+} from "./publicWebsiteNavigation";
 import { PublicPerformanceCards, PublicWebsiteSectionView } from "./PublicWebsiteSections";
 
 type ProjectionState =
@@ -41,7 +48,7 @@ function SiteHeaderBrand({
     return (
       <button
         aria-label={`${organizationName} — edit logo and header branding`}
-        className="public-brand preview-nav-link website-brand-editable"
+        className="public-site-brand public-brand preview-nav-link website-brand-editable"
         onClick={(event) => {
           event.stopPropagation();
           onEditBrand();
@@ -57,7 +64,7 @@ function SiteHeaderBrand({
   if (onSelectInternal) {
     return (
       <button
-        className="public-brand preview-nav-link"
+        className="public-site-brand public-brand preview-nav-link"
         onClick={() => {
           onSelectInternal("/", "home");
         }}
@@ -213,6 +220,7 @@ export function PublicSiteHeader({
   performerLabel,
   signedIn = false,
   showAccountLink = true,
+  standaloneMode = false,
   onSelectInternal,
   onEditBrand,
 }: {
@@ -224,6 +232,7 @@ export function PublicSiteHeader({
   readonly performerLabel?: string | undefined;
   readonly signedIn?: boolean | undefined;
   readonly showAccountLink?: boolean;
+  readonly standaloneMode?: boolean | undefined;
   readonly onSelectInternal?: ((href: string, pageId?: string) => void) | undefined;
   readonly onEditBrand?: (() => void) | undefined;
 }) {
@@ -232,7 +241,8 @@ export function PublicSiteHeader({
   );
   const externalLinks = settings.externalNavigationLinks ?? [];
 
-  const navigation: {
+  const unorderedNavigation: {
+    readonly navKey: string;
     readonly href: string;
     readonly label: string;
     readonly pageId?: string;
@@ -242,37 +252,56 @@ export function PublicSiteHeader({
     ...(hasPerformances
       ? [
           {
+            navKey: "performances",
             href: "/performances",
             label: publicPageNavigationLabel(settings, "performances"),
           },
         ]
       : []),
     ...pages.map((page) => ({
+      navKey: pageNavKey(page.id),
       href: `/${page.slug}`,
       label: page.navigationLabel ?? page.title,
       pageId: page.id,
     })),
     ...(settings.enabledNavigation.includes("tickets")
-      ? [{ href: "/tickets", label: publicPageNavigationLabel(settings, "tickets") }]
+      ? [
+          {
+            navKey: "tickets",
+            href: "/tickets",
+            label: publicPageNavigationLabel(settings, "tickets"),
+          },
+        ]
       : []),
     ...(settings.enabledNavigation.includes("donations")
-      ? [{ href: "/donate", label: publicPageNavigationLabel(settings, "donations") }]
+      ? [
+          {
+            navKey: "donations",
+            href: "/donate",
+            label: publicPageNavigationLabel(settings, "donations"),
+          },
+        ]
       : []),
     ...(settings.enabledNavigation.includes("auditions")
       ? [
           {
+            navKey: "auditions",
             href: "/auditions",
             label: publicPageNavigationLabel(settings, "auditions"),
           },
         ]
       : []),
     ...externalLinks.map((link) => ({
+      navKey: externalNavKey(link.id),
       href: link.url,
       label: link.label,
       external: true,
       newTab: link.newTab,
     })),
   ];
+
+  const navigation = sortNavigationByOrder(unorderedNavigation, settings.navigationOrder);
+  const externalSite = standaloneMode ? safeExternalWebsiteInfo(settings.externalWebsiteUrl) : null;
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPathname, setMenuPathname] = useState(pathname);
@@ -288,6 +317,24 @@ export function PublicSiteHeader({
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [isMenuOpen]);
+
+  if (standaloneMode) {
+    return (
+      <header className="public-site-header public-site-header--brand-only">
+        <SiteHeaderBrand
+          logoUrl={logoUrl}
+          onEditBrand={onEditBrand}
+          onSelectInternal={onSelectInternal}
+          organizationName={organizationName}
+        />
+        {externalSite ? (
+          <a className="public-site-back-link" href={externalSite.href} rel="noopener noreferrer">
+            ← Back to {externalSite.hostname}
+          </a>
+        ) : null}
+      </header>
+    );
+  }
 
   return (
     <header className="public-site-header" data-menu-open={isMenuOpen ? "true" : "false"}>
@@ -372,6 +419,7 @@ export function PublicTransactionLayout({
   readonly projection: PublishedOrganizationProjection;
 }) {
   const { settings } = projection.payload;
+  const externalSite = safeExternalWebsiteInfo(settings.externalWebsiteUrl);
   return (
     <div
       className="public-site"
@@ -380,9 +428,15 @@ export function PublicTransactionLayout({
     >
       <header className="public-site-header public-site-header--brand-only">
         <PublicOrganizationBrand
+          href={externalSite ? externalSite.href : "/"}
           organizationName={projection.payload.organizationName}
           publishedLogoUrl={settings.logoFileId ? mediaUrl(projection, settings.logoFileId) : null}
         />
+        {externalSite ? (
+          <a className="public-site-back-link" href={externalSite.href} rel="noopener noreferrer">
+            ← Back to {externalSite.hostname}
+          </a>
+        ) : null}
       </header>
       <main>{children}</main>
       <PublicWebsiteFooter
@@ -448,6 +502,96 @@ function OrganizationHome({
   );
 }
 
+export function PublicPerformancesContent({
+  contactEmail,
+  disableNavigation = false,
+  enabledNavigation,
+  performances,
+  resolveMediaUrl,
+  settings,
+  timezone,
+}: {
+  readonly contactEmail: string;
+  readonly disableNavigation?: boolean | undefined;
+  readonly enabledNavigation: readonly string[];
+  readonly performances: readonly PublicPerformanceItem[];
+  readonly resolveMediaUrl: (fileId: string) => string | null;
+  readonly settings: PublicWebsiteSettingsRequest;
+  readonly timezone: string;
+}) {
+  const hasPerformances = performances.length > 0;
+  const { upcoming, past } = usePublicPerformanceSchedule(performances);
+
+  return (
+    <section className="public-section">
+      <h1>{publicPageHeading(settings, "performances", "Performances")}</h1>
+      <p className="public-performances-intro">
+        Join us at an upcoming event, or explore performances from past seasons.
+      </p>
+      {hasPerformances ? (
+        <>
+          <section
+            aria-labelledby="upcoming-performances-title"
+            className="public-performance-schedule"
+          >
+            <h2 id="upcoming-performances-title">Upcoming performances</h2>
+            {upcoming.length > 0 ? (
+              <PublicPerformanceCards
+                disableNavigation={disableNavigation}
+                linkToTickets
+                performances={upcoming}
+                resolveMediaUrl={resolveMediaUrl}
+                timezone={timezone}
+              />
+            ) : (
+              <p>
+                No upcoming performances are currently published. Explore our past performances
+                below.
+              </p>
+            )}
+          </section>
+          {past.length > 0 ? (
+            <section
+              aria-labelledby="past-performances-title"
+              className="public-performance-schedule public-past-performances"
+            >
+              <h2 id="past-performances-title">Past performances</h2>
+              <p>A look back at concerts and community appearances.</p>
+              <PublicPerformanceCards
+                disableNavigation={disableNavigation}
+                performances={past}
+                resolveMediaUrl={resolveMediaUrl}
+                timezone={timezone}
+              />
+            </section>
+          ) : null}
+        </>
+      ) : (
+        <div className="empty-state" aria-label="No published performances notice">
+          <p>No performances are currently published on our schedule.</p>
+          <p>Check back soon for upcoming concerts, appearances, and season announcements.</p>
+          {enabledNavigation.includes("tickets") ? (
+            <p>
+              Browse available tickets or passes on our <a href="/tickets">Tickets page</a>.
+            </p>
+          ) : null}
+          {contactEmail ? (
+            <p>
+              For booking inquiries or performance questions,{" "}
+              <a href={`mailto:${contactEmail}`}>reach out to our team</a>.
+            </p>
+          ) : null}
+          <div className="button-row">
+            <a className="button button--secondary" href="/">
+              Return to home page
+            </a>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function OrganizationPerformances({
   pathname,
   projection,
@@ -457,77 +601,19 @@ function OrganizationPerformances({
   readonly projection: PublishedOrganizationProjection;
   readonly signedIn?: boolean | undefined;
 }) {
-  const hasPerformances = projection.payload.performances.length > 0;
-  const { upcoming, past } = usePublicPerformanceSchedule(projection.payload.performances);
   const { contactEmail, enabledNavigation } = projection.payload.settings;
   const resolveMediaUrl = (fileId: string) => mediaUrl(projection, fileId);
 
   return (
     <OrganizationLayout pathname={pathname} projection={projection} signedIn={signedIn} tracking>
-      <section className="public-section">
-        <h1>{publicPageHeading(projection.payload.settings, "performances", "Performances")}</h1>
-        <p className="public-performances-intro">
-          Join us at an upcoming event, or explore performances from past seasons.
-        </p>
-        {hasPerformances ? (
-          <>
-            <section
-              aria-labelledby="upcoming-performances-title"
-              className="public-performance-schedule"
-            >
-              <h2 id="upcoming-performances-title">Upcoming performances</h2>
-              {upcoming.length > 0 ? (
-                <PublicPerformanceCards
-                  linkToTickets
-                  performances={upcoming}
-                  resolveMediaUrl={resolveMediaUrl}
-                  timezone={projection.payload.timezone}
-                />
-              ) : (
-                <p>
-                  No upcoming performances are currently published. Explore our past performances
-                  below.
-                </p>
-              )}
-            </section>
-            {past.length > 0 ? (
-              <section
-                aria-labelledby="past-performances-title"
-                className="public-performance-schedule public-past-performances"
-              >
-                <h2 id="past-performances-title">Past performances</h2>
-                <p>A look back at concerts and community appearances.</p>
-                <PublicPerformanceCards
-                  performances={past}
-                  resolveMediaUrl={resolveMediaUrl}
-                  timezone={projection.payload.timezone}
-                />
-              </section>
-            ) : null}
-          </>
-        ) : (
-          <div className="empty-state" aria-label="No published performances notice">
-            <p>No performances are currently published on our schedule.</p>
-            <p>Check back soon for upcoming concerts, appearances, and season announcements.</p>
-            {enabledNavigation.includes("tickets") ? (
-              <p>
-                Browse available tickets or passes on our <a href="/tickets">Tickets page</a>.
-              </p>
-            ) : null}
-            {contactEmail ? (
-              <p>
-                For booking inquiries or performance questions,{" "}
-                <a href={`mailto:${contactEmail}`}>reach out to our team</a>.
-              </p>
-            ) : null}
-            <div className="button-row">
-              <a className="button button--secondary" href="/">
-                Return to home page
-              </a>
-            </div>
-          </div>
-        )}
-      </section>
+      <PublicPerformancesContent
+        contactEmail={contactEmail}
+        enabledNavigation={enabledNavigation}
+        performances={projection.payload.performances}
+        resolveMediaUrl={resolveMediaUrl}
+        settings={projection.payload.settings}
+        timezone={projection.payload.timezone}
+      />
     </OrganizationLayout>
   );
 }

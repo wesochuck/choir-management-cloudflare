@@ -214,7 +214,8 @@
     font-weight: var(--font-weight-bold);
   }
 
-  .music-piece-performance-link button {
+  .music-piece-performance-link button,
+  .music-piece-performance-link__open {
     display: inline-grid;
     width: 1.2rem;
     height: 1.2rem;
@@ -227,12 +228,19 @@
     cursor: pointer;
     font: inherit;
     line-height: var(--line-height-none);
+    text-decoration: none;
   }
 
   .music-piece-performance-link button:hover,
   .music-piece-performance-link button:focus-visible {
     background: var(--color-danger);
     color: var(--color-danger-foreground);
+  }
+
+  .music-piece-performance-link__open:hover,
+  .music-piece-performance-link__open:focus-visible {
+    background: var(--color-accent);
+    color: var(--color-accent-foreground);
   }
 
   .music-piece-performance-actions {

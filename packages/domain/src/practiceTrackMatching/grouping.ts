@@ -8,6 +8,29 @@ export function normalizeTitleStem(title: string): string {
     .trim();
 }
 
+const TITLE_STOPWORDS = new Set([
+  "an",
+  "and",
+  "as",
+  "at",
+  "by",
+  "for",
+  "from",
+  "in",
+  "is",
+  "it",
+  "my",
+  "no",
+  "of",
+  "on",
+  "or",
+  "so",
+  "the",
+  "to",
+  "up",
+  "with",
+]);
+
 export function titleTokenOverlap(a: string, b: string): number {
   const tokensA = new Set(
     normalizeTitleStem(a)
@@ -21,11 +44,16 @@ export function titleTokenOverlap(a: string, b: string): number {
   );
   if (tokensA.size === 0 || tokensB.size === 0) return 0;
   let shared = 0;
+  let sharedSignificant = 0;
   for (const token of tokensA) {
     if (tokensB.has(token)) {
       shared += 1;
+      if (!TITLE_STOPWORDS.has(token)) {
+        sharedSignificant += 1;
+      }
     }
   }
+  if (sharedSignificant === 0) return 0;
   return (2 * shared) / (tokensA.size + tokensB.size);
 }
 

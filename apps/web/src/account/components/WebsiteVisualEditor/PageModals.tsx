@@ -208,6 +208,86 @@ export function RenamePageDialog({
   );
 }
 
+export function RelabelBuiltInPageDialog({
+  open,
+  defaultHeading,
+  defaultLabel,
+  pathname,
+  initialHeading,
+  initialNavigationLabel,
+  onSave,
+  onClose,
+}: {
+  readonly open: boolean;
+  readonly defaultHeading: string;
+  readonly defaultLabel: string;
+  readonly pathname: string;
+  readonly initialHeading: string;
+  readonly initialNavigationLabel: string;
+  readonly onSave: (heading?: string, navigationLabel?: string) => void;
+  readonly onClose: () => void;
+}) {
+  const [heading, setHeading] = useState(initialHeading);
+  const [navLabel, setNavLabel] = useState(initialNavigationLabel);
+
+  return (
+    <Dialog
+      dirty={heading !== initialHeading || navLabel !== initialNavigationLabel}
+      footer={
+        <>
+          <DialogClose asChild>
+            <button className="button button--secondary" type="button">
+              Cancel
+            </button>
+          </DialogClose>
+          <button
+            className="button button--primary"
+            onClick={() => {
+              const cleanHeading = heading.trim();
+              const cleanNav = navLabel.trim();
+              onSave(cleanHeading || undefined, cleanNav || undefined);
+              onClose();
+            }}
+            type="button"
+          >
+            Save labels
+          </button>
+        </>
+      }
+      onClose={onClose}
+      open={open}
+      title={`Rename ${defaultLabel}`}
+    >
+      <div className="form-stack">
+        <label className="field">
+          <span>Page heading (optional)</span>
+          <input
+            autoFocus
+            maxLength={120}
+            onChange={(event) => {
+              setHeading(event.target.value);
+            }}
+            placeholder={defaultHeading}
+            value={heading}
+          />
+        </label>
+        <label className="field">
+          <span>Menu label (optional)</span>
+          <input
+            maxLength={60}
+            onChange={(event) => {
+              setNavLabel(event.target.value);
+            }}
+            placeholder={heading.trim().slice(0, 60) || defaultLabel}
+            value={navLabel}
+          />
+        </label>
+        <p className="field-help">Leave blank to use the defaults. Web address stays {pathname}.</p>
+      </div>
+    </Dialog>
+  );
+}
+
 export function AltTextDialog({
   open,
   initialAlt,

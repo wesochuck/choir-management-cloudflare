@@ -80,6 +80,7 @@ function ScheduleTimingFields({
   setEvent,
   setEventStart,
   showErrorBadges,
+  showPastEventNotice,
   startError,
 }: {
   readonly invalidCallTime: boolean;
@@ -89,14 +90,21 @@ function ScheduleTimingFields({
   readonly setEvent: Dispatch<SetStateAction<OrganizationEventRequest>>;
   readonly setEventStart: (value: string) => void;
   readonly showErrorBadges: boolean;
+  readonly showPastEventNotice: boolean;
   readonly startError: string | undefined;
 }) {
+  const describedBy =
+    startError && showErrorBadges
+      ? "events-page-start-error"
+      : showPastEventNotice
+        ? "events-page-past-event-notice"
+        : undefined;
   return (
     <div className="form-grid">
       <div className="field">
         <label htmlFor="events-page-start">Start date &amp; time *</label>
         <UnusualTimeInput
-          aria-describedby={startError && showErrorBadges ? "events-page-start-error" : undefined}
+          aria-describedby={describedBy}
           aria-invalid={Boolean(startError && showErrorBadges)}
           id="events-page-start"
           onChange={(change) => {
@@ -109,6 +117,10 @@ function ScheduleTimingFields({
         {startError && showErrorBadges ? (
           <p className="notice notice--error" id="events-page-start-error" role="alert">
             {startError}
+          </p>
+        ) : showPastEventNotice ? (
+          <p className="notice notice--info" id="events-page-past-event-notice" role="status">
+            Automated reminders and post-event emails won&apos;t be sent for past events.
           </p>
         ) : null}
       </div>
@@ -185,6 +197,7 @@ export function ScheduleSection({
   setEventStart,
   setTbdError,
   showErrorBadges,
+  showPastEventNotice,
   state,
   tbdBusy,
   tbdError,
@@ -201,6 +214,7 @@ export function ScheduleSection({
   readonly setEventStart: (value: string) => void;
   readonly setTbdError: (error: string | null) => void;
   readonly showErrorBadges: boolean;
+  readonly showPastEventNotice: boolean;
   readonly state: EventsState;
   readonly tbdBusy: boolean;
   readonly tbdError: string | null;
@@ -247,6 +261,7 @@ export function ScheduleSection({
         setEvent={setEvent}
         setEventStart={setEventStart}
         showErrorBadges={showErrorBadges}
+        showPastEventNotice={showPastEventNotice}
         startError={startError}
       />
       <div className="field">

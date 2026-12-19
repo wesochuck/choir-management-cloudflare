@@ -583,7 +583,8 @@
 
   .rsvp-manager__controls {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
     gap: var(--spacing-sm);
     padding: var(--spacing-sm);
     border: 1px solid var(--color-border);
@@ -593,6 +594,11 @@
 
   .rsvp-manager__controls .field {
     margin: 0;
+  }
+
+  .rsvp-manager__controls .rsvp-manager__email-link {
+    width: auto;
+    white-space: nowrap;
   }
 
   .rsvp-manager__history-controls {

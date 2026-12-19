@@ -548,6 +548,42 @@ test("keeps Grid outer gaps compact and edge lens content unclipped", async ({
   api.assertNoUnexpectedRequests();
 });
 
+test("magnifies wide seats consistently across top, middle, and bottom rows", async ({ page }) => {
+  if ((page.viewportSize()?.width ?? 1000) <= 700) {
+    test.skip();
+  }
+  await page.setViewportSize({ width: 1536, height: 960 });
+  const api = await installOrganizationApi(page, { role: "administrator", strict: true });
+  const chart = buildSeatingChart({
+    assignments: {},
+    rowCounts: [5, 5, 5],
+    sectionSuggestions: {},
+  });
+  api.seatingCharts.set([chart]);
+  await page.goto(`/admin/seating?eventId=${chart.eventId}&chartId=${chart.id}`);
+
+  const widths: number[] = [];
+  const heights: number[] = [];
+  for (const seatKey of ["2-2", "1-2", "0-2"] as const) {
+    const seat = page.locator(`[data-seat-key="${seatKey}"]`);
+    const normal = await seat.boundingBox();
+    if (!normal) throw new Error(`Missing seat bounds for ${seatKey}`);
+    await page.getByLabel("Select seating chart").focus();
+    await page.keyboard.press("Tab");
+    await seat.focus();
+    await expect(seat).toHaveAttribute("data-magnified", "true");
+    const visual = await seat.locator(".seating-seat__surface").boundingBox();
+    if (!visual) throw new Error(`Missing magnified surface for ${seatKey}`);
+    expect(visual.width).toBeGreaterThan(normal.width * 1.19);
+    expect(visual.height).toBeGreaterThan(normal.height * 1.19);
+    widths.push(visual.width);
+    heights.push(visual.height);
+  }
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
+  expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1);
+  api.assertNoUnexpectedRequests();
+});
+
 test("hover reveals the complete name in an initials-only row and restores initials on leaving", async ({
   page,
 }, testInfo) => {

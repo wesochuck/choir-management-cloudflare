@@ -89,7 +89,7 @@ function buildManifestRows(
     contentType: "audio/mpeg" as const,
     durationSeconds: file.durationSeconds,
     fileName: file.fileName,
-    lastModifiedMs: file.file.lastModified,
+    lastModifiedMs: Math.max(0, Math.trunc(file.file.lastModified)),
     partKey: file.partKey,
     pieceId: file.pieceId,
     sha256Hex: digests.get(file.clientFileId) ?? "",

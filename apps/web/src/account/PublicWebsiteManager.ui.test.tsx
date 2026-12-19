@@ -431,4 +431,63 @@ describe("PublicWebsiteManager visual WYSIWYG editor", () => {
     expect(screen.getByText("Not published yet")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Revert to published" })).toBeNull();
   });
+
+  it("shows built-in pages in the sidebar with a read-only preview of Performances", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue({
+      ...defaultSettings,
+      showBrandingHeaderFooter: true,
+    });
+
+    render(
+      <SaveCoordinatorProvider>
+        <PublicWebsiteManager enabled />
+      </SaveCoordinatorProvider>,
+    );
+    await screen.findByTestId("website-visual-editor");
+
+    const builtInNav = screen.getByRole("navigation", { name: "Built-in website pages" });
+    expect(within(builtInNav).getByRole("button", { name: /^Performances\b/ })).toBeVisible();
+    expect(within(builtInNav).getByRole("button", { name: /^Tickets\b/ })).toBeVisible();
+
+    await user.click(within(builtInNav).getByRole("button", { name: /^Performances\b/ }));
+
+    expect(screen.getByText("Read-only preview · managed automatically")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Manage Events" })).toHaveAttribute(
+      "href",
+      "/admin/events",
+    );
+    expect(screen.getByRole("heading", { name: "Upcoming performances" })).toBeVisible();
+    expect(screen.getByText("Spring Gala Concert")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Add section" })).toBeNull();
+
+    // Rename Performances via its dropdown menu.
+    await user.click(
+      within(builtInNav).getByRole("button", { name: "More options for Performances" }),
+    );
+    expect(screen.queryByRole("menuitem", { name: "Hide from navigation" })).toBeNull();
+    await user.click(screen.getByRole("menuitem", { name: "Rename" }));
+    const renameDialog = screen.getByRole("dialog", { name: "Rename Performances" });
+    await user.type(
+      within(renameDialog).getByLabelText("Page heading (optional)"),
+      "Concert Schedule",
+    );
+    await user.type(within(renameDialog).getByLabelText("Menu label (optional)"), "Concerts");
+    await user.click(within(renameDialog).getByRole("button", { name: "Save labels" }));
+    expect(within(builtInNav).getByRole("button", { name: /^Concerts\b/ })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Concert Schedule" })).toBeVisible();
+
+    // Clicking Tickets built-in page shows its read-only summary card.
+    await user.click(within(builtInNav).getByRole("button", { name: /^Tickets\b/ }));
+    expect(screen.getAllByRole("link", { name: "Manage Tickets" })[0]).toHaveAttribute(
+      "href",
+      "/admin/tickets",
+    );
+    expect(screen.getByText("/tickets")).toBeVisible();
+
+    // Hide Tickets from navigation via its dropdown menu.
+    await user.click(within(builtInNav).getByRole("button", { name: "More options for Tickets" }));
+    await user.click(screen.getByRole("menuitem", { name: "Hide from navigation" }));
+    expect(within(builtInNav).queryByRole("button", { name: /^Tickets\b/ })).toBeNull();
+  });
 });

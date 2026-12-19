@@ -161,6 +161,28 @@ export function MusicPiecePerformances({
             linkedPerformances.map((event) => (
               <span className="music-piece-performance-link" key={event.id}>
                 {event.title} ({performanceDateLabel(event.startsAt, timezone)})
+                <a
+                  aria-label={`Open ${event.title} event`}
+                  className="music-piece-performance-link__open"
+                  href={`/admin/events?eventId=${encodeURIComponent(event.id)}&returnTo=${encodeURIComponent("/admin/library")}`}
+                  title={`Open ${event.title}`}
+                >
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    height="12"
+                    stroke="currentColor"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="1.6"
+                    viewBox="0 0 16 16"
+                    width="12"
+                  >
+                    <path d="M6.5 3.5H3.75A1.25 1.25 0 0 0 2.5 4.75v7.5A1.25 1.25 0 0 0 3.75 13.5h7.5a1.25 1.25 0 0 0 1.25-1.25V9.5" />
+                    <path d="M9.5 2.5h4v4" />
+                    <path d="M13.5 2.5 7 9" />
+                  </svg>
+                </a>
                 <button
                   aria-label={`Unlink ${event.title}`}
                   disabled={busyId !== null}

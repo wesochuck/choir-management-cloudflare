@@ -151,6 +151,21 @@ describe("practiceTrackMatching", () => {
       expect(parsed.detectedPartKey).toBeNull();
       expect(parsed.inferredTitle).toBe("MysterySong");
     });
+
+    it("does not mistake voice part numbers (e.g. Tenor 1) for set-list track numbers", () => {
+      const withConfigured = parsePracticeTrackFilename(
+        "Jolene SATB - Tenor 1 Predominant - arr. Mary Brymer.mp3",
+        configuredParts,
+      );
+      expect(withConfigured.detectedPartKey).toBe("tenor1");
+      expect(withConfigured.sequenceNumber).toBeNull();
+
+      const withUnconfigured = parsePracticeTrackFilename(
+        "Jolene SATB - Tenor 1 Predominant - arr. Mary Brymer.mp3",
+        [],
+      );
+      expect(withUnconfigured.sequenceNumber).toBeNull();
+    });
   });
 
   describe("groupPracticeTrackFiles", () => {
@@ -184,6 +199,18 @@ describe("practiceTrackMatching", () => {
       expect(groups).toHaveLength(2);
       expect(groups[0]?.files.map((f) => f.clientFileId)).toEqual(["f1", "f2"]);
       expect(groups[1]?.files.map((f) => f.clientFileId)).toEqual(["f3", "f4"]);
+    });
+
+    it("does not merge distinct songs sharing only a stopword and close duration", () => {
+      const files = [
+        parsePracticeTrackFilename("Hallelujah Mt of Olives.mp3", configuredParts, "f1", 241),
+        parsePracticeTrackFilename("Last Words of David.mp3", configuredParts, "f2", 243),
+      ];
+
+      const groups = groupPracticeTrackFiles(files);
+      expect(groups).toHaveLength(2);
+      expect(groups[0]?.files.map((f) => f.clientFileId)).toEqual(["f1"]);
+      expect(groups[1]?.files.map((f) => f.clientFileId)).toEqual(["f2"]);
     });
 
     it("detects duplicate voice parts within a group", () => {
@@ -267,6 +294,53 @@ describe("practiceTrackMatching", () => {
       expect(match.suggestedPiece?.piece.id).toBe("11111111-1111-4111-8111-111111111111");
       expect(match.suggestedPiece?.confidence).toBe("high");
       expect(match.suggestedPiece?.conflicts).toHaveLength(0);
+    });
+
+    it("does not falsely match or tie with set-list item #1 from a Tenor 1 voice part", () => {
+      const setListPieces: LibraryPieceOption[] = [
+        { id: "piece-friends", title: "Friends in Low Places", trackFileIds: {} },
+        { id: "piece-long", title: "The Long and Winding Road", trackFileIds: {} },
+      ];
+      const setListIds = setListPieces.map((piece) => piece.id);
+
+      const [joleneGroup] = groupPracticeTrackFiles([
+        parsePracticeTrackFilename(
+          "Jolene SATB - Tenor 1 Predominant - arr. Mary Brymer.mp3",
+          configuredParts,
+          "j1",
+          150,
+        ),
+        parsePracticeTrackFilename(
+          "Jolene SATB - Soprano 1 Predominant - arr. Mary Brymer.mp3",
+          configuredParts,
+          "j2",
+          150,
+        ),
+      ]);
+      expect(joleneGroup).toBeDefined();
+      if (!joleneGroup) return;
+      const joleneMatch = rankCandidatePiecesForGroup(joleneGroup, setListPieces, setListIds);
+      expect(joleneMatch.suggestedPiece).toBeNull();
+      expect(joleneMatch.candidatePieces).toEqual([]);
+
+      const [longRoadGroup] = groupPracticeTrackFiles([
+        parsePracticeTrackFilename(
+          "The Long and Winding Road SATB - Accompaniment Track - arr. Paul Langford.mp3",
+          configuredParts,
+          "l1",
+          256,
+        ),
+        parsePracticeTrackFilename(
+          "The Long and Winding Road SATB - Tenor 1 Predominant - arr. Paul Langford.mp3",
+          configuredParts,
+          "l2",
+          256,
+        ),
+      ]);
+      expect(longRoadGroup).toBeDefined();
+      if (!longRoadGroup) return;
+      const longRoadMatch = rankCandidatePiecesForGroup(longRoadGroup, setListPieces, setListIds);
+      expect(longRoadMatch.suggestedPiece?.piece.id).toBe("piece-long");
     });
 
     it("does not suggest unrelated pieces from timing, set-list membership, or empty slots", () => {

@@ -211,11 +211,11 @@ export const organizationFeatures: readonly OrganizationFeature[] = [
     description: "Manage performance and rehearsal venues and locations.",
     iconId: "venues",
     sidebar: {
-      position: 1,
+      position: 4,
     },
     pageTitle: "Venues",
     dashboard: {
-      position: 1,
+      position: 4,
       label: "Manage Venues",
       description: "Configure venue capacities",
       tone: "slate",
@@ -230,11 +230,11 @@ export const organizationFeatures: readonly OrganizationFeature[] = [
     description: "Track singer availability and RSVP responses for rehearsals and performances.",
     iconId: "rsvp",
     sidebar: {
-      position: 2,
+      position: 1,
     },
     pageTitle: "Event RSVPs",
     dashboard: {
-      position: 2,
+      position: 1,
       label: "Event RSVPs",
       description: "Track responses and roster balances",
       tone: "amber",
@@ -249,11 +249,11 @@ export const organizationFeatures: readonly OrganizationFeature[] = [
     description: "",
     iconId: "attendance",
     sidebar: {
-      position: 3,
+      position: 2,
     },
     pageTitle: "Attendance",
     dashboard: {
-      position: 3,
+      position: 2,
       label: "Take Attendance",
       description: "Track check-ins for events",
       tone: "green",
@@ -268,11 +268,11 @@ export const organizationFeatures: readonly OrganizationFeature[] = [
     description: "",
     iconId: "seating",
     sidebar: {
-      position: 4,
+      position: 3,
     },
     pageTitle: "Seating",
     dashboard: {
-      position: 4,
+      position: 3,
       label: "Seating Charts",
       description: "Design layouts and assign seats",
       tone: "blue",

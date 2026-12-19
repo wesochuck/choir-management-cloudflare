@@ -37,19 +37,22 @@ function withMaps(
 export function addRow(
   current: SeatingLayoutState,
   position: "front" | "back",
-  seatCount = 10,
+  seatCount?: number,
 ): SeatingLayoutState {
-  if (!Number.isInteger(seatCount) || seatCount < 1) return current;
+  const edgeRowCount =
+    position === "back" ? current.rowCounts[current.rowCounts.length - 1] : current.rowCounts[0];
+  const resolvedSeatCount = seatCount ?? edgeRowCount ?? 10;
+  if (!Number.isInteger(resolvedSeatCount) || resolvedSeatCount < 1) return current;
   if (position === "back") {
     return withMaps(
-      [...current.rowCounts, seatCount],
+      [...current.rowCounts, resolvedSeatCount],
       current.assignments,
       current.sectionSuggestions,
     );
   }
 
   return withMaps(
-    [seatCount, ...current.rowCounts],
+    [resolvedSeatCount, ...current.rowCounts],
     remapKeys(current.assignments, (rowIndex, seatIndex) => [rowIndex + 1, seatIndex]),
     remapKeys(current.sectionSuggestions, (rowIndex, seatIndex) => [rowIndex + 1, seatIndex]),
   );

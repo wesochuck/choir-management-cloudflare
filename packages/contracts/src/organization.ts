@@ -339,6 +339,8 @@ export const publicWebsiteSettingsRequestObjectSchema = z.object({
   homeSections: websiteSectionsSchema.optional(),
   theme: publicWebsiteThemeSchema.optional(),
   externalNavigationLinks: z.array(publicWebsiteExternalNavLinkSchema).max(10).optional(),
+  navigationOrder: z.array(z.string().trim().min(1).max(120)).max(60).optional(),
+  externalWebsiteUrl: z.union([z.literal(""), footerHttpsUrlSchema]).optional(),
   socialLinks: z.array(publicWebsiteSocialLinkSchema).max(8).optional(),
   expectedDraftRevision: z.number().int().nonnegative().optional(),
   pageLabels: z

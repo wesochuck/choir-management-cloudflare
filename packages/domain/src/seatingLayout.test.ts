@@ -26,9 +26,23 @@ describe("seating layout transformations", () => {
     });
   });
 
-  it("adds a back row without changing keys", () => {
-    expect(addRow(state, "back").rowCounts).toEqual([3, 2, 10]);
+  it("adds a front row using the frontmost row count when omitted", () => {
+    expect(addRow(state, "front")).toEqual({
+      assignments: { "1-0": "profile-a", "1-2": "profile-b", "2-1": "profile-c" },
+      rowCounts: [3, 3, 2],
+      sectionSuggestions: { "1-0": "S", "1-2": "A", "2-1": "T" },
+    });
+  });
+
+  it("adds a back row using the backmost row count without changing keys", () => {
+    expect(addRow(state, "back").rowCounts).toEqual([3, 2, 2]);
     expect(addRow(state, "back").assignments).toEqual(state.assignments);
+  });
+
+  it("falls back to 10 seats when adding a row to an empty layout", () => {
+    const empty = { assignments: {}, rowCounts: [], sectionSuggestions: {} };
+    expect(addRow(empty, "front").rowCounts).toEqual([10]);
+    expect(addRow(empty, "back").rowCounts).toEqual([10]);
   });
 
   it("adds and removes seats while shifting later seats left", () => {

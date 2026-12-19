@@ -30,9 +30,9 @@ for (const theme of ["light", "dark"] as const) {
     await pastToggle.click();
     await expect(pastToggle).toHaveAttribute("aria-pressed", "true");
 
-    // + New dropdown exposes Single event and Bulk add rehearsals
+    // + New dropdown exposes New event and Bulk add rehearsals
     await newButton.click();
-    await expect(page.getByRole("menuitem", { name: "Single event" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "New event" })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Bulk add rehearsals" })).toBeVisible();
     await page.keyboard.press("Escape");
 

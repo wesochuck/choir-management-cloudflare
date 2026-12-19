@@ -84,8 +84,9 @@ describe("OrganizationAdminOverview", () => {
     fireEvent.click(activeKpi);
     expect(navigate).toHaveBeenCalledWith("/admin/roster");
 
-    // Quick actions are rendered and navigable
-    expect(screen.getByText("Quick actions")).toBeVisible();
+    // Quick actions are rendered and navigable without a visible label
+    expect(screen.queryByText("Quick actions")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Quick actions" })).toBeVisible();
     const takeAttendanceAction = screen.getByRole("link", { name: "Take Attendance" });
     expect(takeAttendanceAction).toHaveAttribute("href", "/admin/attendance");
     fireEvent.click(takeAttendanceAction);
@@ -102,7 +103,7 @@ describe("OrganizationAdminOverview", () => {
     ] as const) {
       const region = screen.getByRole("region", { name });
       expect(within(region).getAllByRole("link")).toHaveLength(count);
-      expect(within(region).getByText(`${String(count)} tools`)).toBeVisible();
+      expect(within(region).queryByText(`${String(count)} tools`)).not.toBeInTheDocument();
     }
     // Full card link navigation
     const rosterCard = screen.getByRole("link", { name: /Manage Roster/i });
@@ -238,7 +239,7 @@ describe("OrganizationAdminOverview", () => {
     if (moduleId === "auditions") await screen.findByText("Pending Inquiries");
   });
 
-  it("keeps independent modules available and updates visible tool counts", async () => {
+  it("keeps independent modules available without showing tool counts", async () => {
     const disabled = new Set([
       "auditions",
       "directory",
@@ -264,14 +265,13 @@ describe("OrganizationAdminOverview", () => {
     await screen.findByText("88");
     const people = screen.getByRole("region", { name: "People & membership" });
     expect(within(people).getAllByRole("link")).toHaveLength(2);
-    expect(within(people).getByText("2 tools")).toBeVisible();
     expect(within(people).getByRole("link", { name: /Manage Roster/ })).toBeVisible();
     expect(
-      within(screen.getByRole("region", { name: "Events & attendance" })).getByText("4 tools"),
-    ).toBeVisible();
+      within(screen.getByRole("region", { name: "Events & attendance" })).getAllByRole("link"),
+    ).toHaveLength(4);
     expect(
-      within(screen.getByRole("region", { name: "Music & content" })).getByText("2 tools"),
-    ).toBeVisible();
+      within(screen.getByRole("region", { name: "Music & content" })).getAllByRole("link"),
+    ).toHaveLength(2);
     expect(screen.getByRole("link", { name: "New Event" })).toBeVisible();
     expect(screen.queryByRole("link", { name: "Send Announcement" })).not.toBeInTheDocument();
   });

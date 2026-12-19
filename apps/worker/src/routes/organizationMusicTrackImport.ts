@@ -292,10 +292,17 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       await context.req.json<unknown>().catch(() => null),
     );
     if (!body.success) {
+      const firstIssue = body.error.issues[0];
+      const message =
+        firstIssue?.code === "custom"
+          ? firstIssue.message
+          : firstIssue?.path.length
+            ? `Invalid import manifest (${firstIssue.path.join(".")}): ${firstIssue.message}`
+            : "A valid import manifest of up to 100 MP3 rows is required.";
       return context.json(
         {
           code: "validation_failed",
-          message: "A valid import manifest of up to 100 MP3 rows is required.",
+          message,
           requestId: context.get("requestId"),
         } satisfies ProblemDetails,
         400,

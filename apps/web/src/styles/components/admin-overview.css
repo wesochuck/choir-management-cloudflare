@@ -193,15 +193,6 @@
     margin: 0;
   }
 
-  .admin-overview__quick-actions-title {
-    font-size: 0.72rem;
-    font-weight: var(--font-weight-black);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--color-text-muted);
-    margin-right: var(--spacing-3xs);
-  }
-
   .admin-overview__quick-actions-list {
     display: flex;
     gap: var(--spacing-xs);
@@ -442,20 +433,6 @@
   }
   .admin-overview__section--blue .admin-overview__section-dot {
     background: var(--color-navigation-music);
-  }
-
-  .admin-overview__section-note {
-    font-size: 0.825rem;
-    color: var(--color-text-muted);
-    margin: var(--spacing-3xs) 0 0 calc(7px + var(--spacing-xs));
-    line-height: var(--line-height-normal);
-  }
-
-  .admin-overview__section-count {
-    font-size: 0.75rem;
-    font-weight: var(--font-weight-bold);
-    color: var(--color-text-muted);
-    white-space: nowrap;
   }
 
   /* === Three-Column Cards Grid === */

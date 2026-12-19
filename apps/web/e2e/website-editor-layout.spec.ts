@@ -63,10 +63,10 @@ for (const theme of ["light", "dark"] as const) {
     await expect(dialog.getByRole("tab", { name: "Appearance" })).toBeVisible();
     await dialog.getByRole("tab", { name: "Navigation" }).click();
     await expect(
-      dialog.getByRole("checkbox", {
-        name: "Show website navigation on ticket, donation, and audition pages",
-      }),
+      dialog.getByRole("group", { name: "Where is your main website hosted?" }),
     ).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /Hosted here/i })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /Hosted elsewhere/i })).toBeVisible();
     await dialog.getByRole("tab", { name: "Advanced" }).click();
     await expect(dialog.getByLabel("Google Ads tag ID")).toBeVisible();
     await dialog.getByRole("button", { name: "Done" }).click();

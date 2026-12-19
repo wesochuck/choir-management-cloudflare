@@ -157,6 +157,8 @@ function parsedSettings(row: SettingsRow, organizationName: string) {
   })();
   const extraLinks: {
     readonly externalNavigationLinks?: unknown;
+    readonly navigationOrder?: unknown;
+    readonly externalWebsiteUrl?: unknown;
     readonly socialLinks?: unknown;
   } = (() => {
     if (row.extraLinksJson === null) return {};
@@ -195,6 +197,12 @@ function parsedSettings(row: SettingsRow, organizationName: string) {
     ...(row.themeJson === null ? {} : { theme: JSON.parse(row.themeJson) as unknown }),
     ...(extraLinks.externalNavigationLinks !== undefined
       ? { externalNavigationLinks: extraLinks.externalNavigationLinks }
+      : {}),
+    ...(extraLinks.navigationOrder !== undefined
+      ? { navigationOrder: extraLinks.navigationOrder }
+      : {}),
+    ...(extraLinks.externalWebsiteUrl !== undefined
+      ? { externalWebsiteUrl: extraLinks.externalWebsiteUrl }
       : {}),
     ...(extraLinks.socialLinks !== undefined ? { socialLinks: extraLinks.socialLinks } : {}),
     draftRevision: row.draftRevision,
@@ -496,12 +504,23 @@ function validateWebsiteEditorUpdate(
 }
 
 function serializeExtraLinksJson(settings: PublicWebsiteSettingsRequest): string | null {
-  if (settings.externalNavigationLinks === undefined && settings.socialLinks === undefined) {
+  if (
+    settings.externalNavigationLinks === undefined &&
+    settings.navigationOrder === undefined &&
+    settings.externalWebsiteUrl === undefined &&
+    settings.socialLinks === undefined
+  ) {
     return null;
   }
   return JSON.stringify({
     ...(settings.externalNavigationLinks !== undefined
       ? { externalNavigationLinks: settings.externalNavigationLinks }
+      : {}),
+    ...(settings.navigationOrder !== undefined
+      ? { navigationOrder: settings.navigationOrder }
+      : {}),
+    ...(settings.externalWebsiteUrl !== undefined
+      ? { externalWebsiteUrl: settings.externalWebsiteUrl }
       : {}),
     ...(settings.socialLinks !== undefined ? { socialLinks: settings.socialLinks } : {}),
   });
@@ -728,6 +747,12 @@ function beginPublication(
         ...(settings.theme !== undefined ? { theme: settings.theme } : {}),
         ...(settings.externalNavigationLinks !== undefined
           ? { externalNavigationLinks: settings.externalNavigationLinks }
+          : {}),
+        ...(settings.navigationOrder !== undefined
+          ? { navigationOrder: settings.navigationOrder }
+          : {}),
+        ...(settings.externalWebsiteUrl !== undefined
+          ? { externalWebsiteUrl: settings.externalWebsiteUrl }
           : {}),
         ...(settings.socialLinks !== undefined ? { socialLinks: settings.socialLinks } : {}),
         logoFileId: effectiveLogoFileId,

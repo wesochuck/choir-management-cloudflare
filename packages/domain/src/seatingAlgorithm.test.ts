@@ -28,10 +28,35 @@ describe("seating formation rules", () => {
     expect(calculateSeatingSuggestions([4], { S: 1 }, [], "vertical_column")).toEqual({});
   });
 
+  it("assigns multiple horizontal sections proportionally when singers are fewer than seats", () => {
+    expect(
+      calculateSeatingSuggestions([10, 10], { A: 3, S: 3 }, ["S", "A"], "horizontal_row"),
+    ).toEqual({
+      "0-0": "S",
+      "0-1": "S",
+      "0-2": "S",
+      "0-3": "A",
+      "0-4": "A",
+      "0-5": "A",
+    });
+  });
+
+  it("ignores sections not present in sectionOrder for both strategies", () => {
+    expect(
+      calculateSeatingSuggestions([5, 7], { A: 2, S: 2, T: 10 }, ["S", "A"], "vertical_column"),
+    ).toEqual({ "0-1": "S", "0-2": "A", "1-2": "S", "1-3": "A" });
+    expect(
+      calculateSeatingSuggestions([10], { A: 2, S: 2, T: 10 }, ["S", "A"], "horizontal_row"),
+    ).toEqual({ "0-0": "S", "0-1": "S", "0-2": "A", "0-3": "A" });
+  });
+
   it("never suggests seats outside the configured chart when singers exceed capacity", () => {
     const suggestions = calculateSeatingSuggestions([1, 1], { S: 3 }, ["S"], "vertical_column");
     expect(suggestions).toEqual({ "0-0": "S", "1-0": "S" });
     expect(Object.keys(suggestions).every((key) => /^\d+-\d+$/.test(key))).toBe(true);
+    expect(
+      calculateSeatingSuggestions([1, 1], { S: 1, A: 3 }, ["S", "A"], "horizontal_row"),
+    ).toEqual({ "0-0": "S", "1-0": "A" });
   });
 
   it("flags only known voice parts assigned against another suggested section", () => {

@@ -1,5 +1,4 @@
 import type {
-  PublicWebsiteExternalNavLink,
   PublicWebsiteSettings,
   PublicWebsiteSettingsRequest,
   PublicWebsiteSocialLink,
@@ -7,10 +6,11 @@ import type {
 import { Dialog, DialogClose, Tabs, TabsContent, TabsList, TabsTrigger } from "@choir/ui";
 import { Plus, Trash2 } from "lucide-react";
 import { type ChangeEvent, useState } from "react";
-import { AppearanceTabContent, NavigationTabContent } from "../PublicWebsiteEditorTabs";
+import { AppearanceTabContent } from "../PublicWebsiteEditorTabs";
 import { FooterTabContent } from "../PublicWebsiteFooterEditor";
 import { PublicWebsiteDocumentsEditor } from "../PublicWebsiteDocumentsEditor";
 import { HeroLayoutPicker } from "./HeroLayoutPicker";
+import { NavigationSettingsTab, type NavigationReadiness } from "./NavigationSettingsTab";
 
 export type WebsiteSettingsTab = "appearance" | "navigation" | "footer" | "documents" | "advanced";
 
@@ -36,89 +36,6 @@ const socialPlatforms: readonly PublicWebsiteSocialLink["platform"][] = [
 
 function isSocialPlatform(value: string): value is PublicWebsiteSocialLink["platform"] {
   return socialPlatforms.some((item) => item === value);
-}
-
-function ExternalLinksEditor({
-  busy,
-  links,
-  onChange,
-}: {
-  readonly busy: boolean;
-  readonly links: readonly PublicWebsiteExternalNavLink[];
-  readonly onChange: (next: PublicWebsiteExternalNavLink[]) => void;
-}) {
-  function updateLink(index: number, patch: Partial<PublicWebsiteExternalNavLink>) {
-    onChange(links.map((item, idx) => (idx === index ? { ...item, ...patch } : item)));
-  }
-  return (
-    <fieldset className="field">
-      <legend>External menu links</legend>
-      {links.map((link, index) => (
-        <div className="website-inspector-card" key={link.id}>
-          <label className="field">
-            <span>Link label</span>
-            <input
-              maxLength={60}
-              onChange={(event) => {
-                updateLink(index, { label: event.target.value });
-              }}
-              placeholder="Merch store"
-              value={link.label}
-            />
-          </label>
-          <label className="field">
-            <span>Web address (https://)</span>
-            <input
-              onChange={(event) => {
-                updateLink(index, { url: event.target.value });
-              }}
-              placeholder="https://example.org"
-              type="url"
-              value={link.url}
-            />
-          </label>
-          <div className="website-inspector-card__actions">
-            <label className="checkbox-row">
-              <input
-                checked={link.newTab}
-                onChange={(event) => {
-                  updateLink(index, { newTab: event.target.checked });
-                }}
-                type="checkbox"
-              />
-              Open in a new tab
-            </label>
-            <button
-              className="button button--secondary button--sm"
-              onClick={() => {
-                onChange(links.filter((_, idx) => idx !== index));
-              }}
-              type="button"
-            >
-              <Trash2 aria-hidden="true" size={14} />
-              <span>Remove</span>
-            </button>
-          </div>
-        </div>
-      ))}
-      <div>
-        <button
-          className="button button--secondary button--sm"
-          disabled={busy || links.length >= 10}
-          onClick={() => {
-            onChange([
-              ...links,
-              { id: crypto.randomUUID(), label: "External link", url: "https://", newTab: true },
-            ]);
-          }}
-          type="button"
-        >
-          <Plus aria-hidden="true" size={14} />
-          <span>Add external link</span>
-        </button>
-      </div>
-    </fieldset>
-  );
 }
 
 function SocialLinksEditor({
@@ -223,6 +140,7 @@ interface WebsiteSettingsDialogProps {
   readonly settings: PublicWebsiteSettings;
   readonly draft: PublicWebsiteSettingsRequest;
   readonly logoImageUrl: string | null;
+  readonly navigationReadiness?: NavigationReadiness | undefined;
   readonly verificationStatus: "confirmed" | "idle" | "publishing" | "uncertain" | "verifying";
   readonly onChange: <K extends keyof PublicWebsiteSettingsRequest>(
     key: K,
@@ -267,6 +185,7 @@ export function WebsiteSettingsDialog({
   settings,
   draft,
   logoImageUrl,
+  navigationReadiness,
   verificationStatus,
   onChange,
   onLogoFileChange,
@@ -381,16 +300,12 @@ export function WebsiteSettingsDialog({
         </TabsContent>
 
         <TabsContent value="navigation">
-          <div className="form-stack">
-            <NavigationTabContent busy={busy} draft={draft} onChange={onChange} />
-            <ExternalLinksEditor
-              busy={busy}
-              links={draft.externalNavigationLinks ?? []}
-              onChange={(next) => {
-                onChange("externalNavigationLinks", next);
-              }}
-            />
-          </div>
+          <NavigationSettingsTab
+            busy={busy}
+            draft={draft}
+            onChange={onChange}
+            readiness={navigationReadiness}
+          />
         </TabsContent>
 
         <TabsContent value="footer">

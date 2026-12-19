@@ -1,21 +1,30 @@
-import type { PublicWebsitePage } from "@choir/contracts";
+import type { PublicWebsitePage, PublicWebsiteSettingsRequest } from "@choir/contracts";
 import { DropdownMenu } from "@choir/ui";
 import {
   ArrowLeft,
+  CalendarDays,
   CheckCircle2,
   EyeOff,
   FileText,
+  Heart,
   Home,
+  Lock,
   Menu,
+  Mic,
   Monitor,
   MoreHorizontal,
   Plus,
   Redo2,
   Settings,
   Smartphone,
+  Ticket,
   Undo2,
   X,
 } from "lucide-react";
+
+import { publicPageNavigationLabel } from "../../../public/publicPageLabels";
+
+type BuiltInEditorPageId = "performances" | "tickets" | "donations" | "auditions";
 
 export type AutosaveState = "idle" | "saving" | "saved" | "error" | "conflict";
 export type PublicationVerificationStatus =
@@ -105,12 +114,34 @@ function PreviewViewportSwitch({
   );
 }
 
+function WebsiteModePill({
+  hostedHere,
+  onClick,
+}: {
+  readonly hostedHere: boolean | undefined;
+  readonly onClick: (() => void) | undefined;
+}) {
+  if (!onClick || hostedHere === undefined) return null;
+  return (
+    <button
+      className={`website-studio__mode-pill${hostedHere ? "" : " is-standalone"}`}
+      onClick={onClick}
+      title="Change website hosting mode or navigation settings"
+      type="button"
+    >
+      {hostedHere ? "Full website" : "Standalone pages"}
+    </button>
+  );
+}
+
 export function WebsiteEditorTopbar({
   previewMode,
   mobilePagesOpen,
   onToggleMobilePages,
   canBackToDashboard,
   onBackClick,
+  hostedHere,
+  onOpenNavigationSettings,
   busy,
   canUndo,
   canRedo,
@@ -133,6 +164,8 @@ export function WebsiteEditorTopbar({
   readonly onToggleMobilePages: () => void;
   readonly canBackToDashboard: boolean;
   readonly onBackClick: () => void;
+  readonly hostedHere?: boolean | undefined;
+  readonly onOpenNavigationSettings?: (() => void) | undefined;
   readonly busy: boolean;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
@@ -186,6 +219,8 @@ export function WebsiteEditorTopbar({
         <strong className="website-studio__brand">
           {previewMode ? "Website preview" : "Website editor"}
         </strong>
+
+        <WebsiteModePill hostedHere={hostedHere} onClick={onOpenNavigationSettings} />
 
         {!previewMode ? (
           <div aria-label="Undo and redo" className="website-studio__history" role="group">
@@ -249,6 +284,8 @@ export function WebsiteEditorSidebar({
   mobilePagesOpen,
   selectedPageId,
   pages,
+  settings,
+  hasPerformances,
   busy,
   onCloseMobilePages,
   onSelectPage,
@@ -259,10 +296,15 @@ export function WebsiteEditorSidebar({
   onTogglePageVisibility,
   onMovePage,
   onDeletePage,
+  onRelabelBuiltInPage,
+  onHideBuiltInPage,
+  onOpenNavigationSettings,
 }: {
   readonly mobilePagesOpen: boolean;
   readonly selectedPageId: string;
   readonly pages: readonly PublicWebsitePage[];
+  readonly settings: PublicWebsiteSettingsRequest;
+  readonly hasPerformances: boolean;
   readonly busy: boolean;
   readonly onCloseMobilePages: () => void;
   readonly onSelectPage: (id: string) => void;
@@ -273,7 +315,62 @@ export function WebsiteEditorSidebar({
   readonly onTogglePageVisibility: (page: PublicWebsitePage) => void;
   readonly onMovePage: (pageId: string, delta: -1 | 1) => void;
   readonly onDeletePage: (page: PublicWebsitePage) => void;
+  readonly onRelabelBuiltInPage: (id: BuiltInEditorPageId) => void;
+  readonly onHideBuiltInPage: (id: "tickets" | "donations" | "auditions") => void;
+  readonly onOpenNavigationSettings: () => void;
 }) {
+  const builtInPages: readonly {
+    readonly id: BuiltInEditorPageId;
+    readonly label: string;
+    readonly adminPath: string;
+    readonly adminLabel: string;
+    readonly icon: typeof CalendarDays;
+  }[] = [
+    ...(hasPerformances
+      ? [
+          {
+            id: "performances" as const,
+            label: publicPageNavigationLabel(settings, "performances"),
+            adminPath: "/admin/events",
+            adminLabel: "Manage Events",
+            icon: CalendarDays,
+          },
+        ]
+      : []),
+    ...(settings.enabledNavigation.includes("tickets")
+      ? [
+          {
+            id: "tickets" as const,
+            label: publicPageNavigationLabel(settings, "tickets"),
+            adminPath: "/admin/tickets",
+            adminLabel: "Manage Tickets",
+            icon: Ticket,
+          },
+        ]
+      : []),
+    ...(settings.enabledNavigation.includes("donations")
+      ? [
+          {
+            id: "donations" as const,
+            label: publicPageNavigationLabel(settings, "donations"),
+            adminPath: "/admin/donations",
+            adminLabel: "Manage Donations",
+            icon: Heart,
+          },
+        ]
+      : []),
+    ...(settings.enabledNavigation.includes("auditions")
+      ? [
+          {
+            id: "auditions" as const,
+            label: publicPageNavigationLabel(settings, "auditions"),
+            adminPath: "/admin/auditions",
+            adminLabel: "Manage Auditions",
+            icon: Mic,
+          },
+        ]
+      : []),
+  ];
   return (
     <>
       {mobilePagesOpen ? (
@@ -415,6 +512,89 @@ export function WebsiteEditorSidebar({
           <Plus aria-hidden="true" size={17} />
           <span>Add page</span>
         </button>
+
+        {builtInPages.length > 0 ? (
+          <>
+            <hr className="website-studio__sidebar-divider" />
+            <h3 className="website-studio__sidebar-section-label">Built-in pages</h3>
+            <nav aria-label="Built-in website pages" className="website-studio__page-list">
+              {builtInPages.map((item) => {
+                const isSelected = selectedPageId === item.id;
+                const Icon = item.icon;
+                const hideId = item.id !== "performances" ? item.id : null;
+                return (
+                  <div
+                    className={`website-studio__page-row website-studio__page-row--builtin${isSelected ? " is-active" : ""}`}
+                    key={item.id}
+                  >
+                    <button
+                      aria-current={isSelected ? "page" : undefined}
+                      aria-label={`${item.label} (read-only built-in page)`}
+                      className="website-studio__page-btn"
+                      onClick={() => {
+                        onSelectPage(item.id);
+                      }}
+                      title="Built-in page (read-only preview)"
+                      type="button"
+                    >
+                      <Icon aria-hidden="true" size={17} />
+                      <span className="website-studio__page-name">{item.label}</span>
+                      <Lock
+                        aria-hidden="true"
+                        className="website-studio__page-hidden-icon"
+                        size={13}
+                      />
+                    </button>
+                    <DropdownMenu
+                      accessibleLabel={`Options for ${item.label}`}
+                      items={[
+                        {
+                          id: "rename",
+                          label: "Rename",
+                          onSelect: () => {
+                            onRelabelBuiltInPage(item.id);
+                          },
+                        },
+                        ...(hideId
+                          ? [
+                              {
+                                id: "hide",
+                                label: "Hide from navigation",
+                                onSelect: () => {
+                                  onHideBuiltInPage(hideId);
+                                },
+                              },
+                            ]
+                          : []),
+                        {
+                          id: "menu-settings",
+                          label: "Edit menu & order",
+                          onSelect: onOpenNavigationSettings,
+                        },
+                        {
+                          id: "manage",
+                          label: item.adminLabel,
+                          onSelect: () => {
+                            window.location.assign(item.adminPath);
+                          },
+                        },
+                      ]}
+                      trigger={
+                        <button
+                          aria-label={`More options for ${item.label}`}
+                          className="website-studio__page-menu-btn"
+                          type="button"
+                        >
+                          <MoreHorizontal aria-hidden="true" size={16} />
+                        </button>
+                      }
+                    />
+                  </div>
+                );
+              })}
+            </nav>
+          </>
+        ) : null}
 
         <hr className="website-studio__sidebar-divider" />
 

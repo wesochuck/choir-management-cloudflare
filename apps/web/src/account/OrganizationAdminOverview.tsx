@@ -215,17 +215,12 @@ function OverviewBanner({
 function QuickActionsSection({
   actions,
   navigate,
-  title,
 }: {
   readonly actions: readonly QuickAction[];
   readonly navigate: (href: string) => void;
-  readonly title: string;
 }) {
   return (
-    <section className="admin-overview__quick-actions" aria-labelledby="admin-quick-actions-title">
-      <span id="admin-quick-actions-title" className="admin-overview__quick-actions-title">
-        {title}
-      </span>
+    <section className="admin-overview__quick-actions" aria-label="Quick actions">
       <div className="admin-overview__quick-actions-list">
         {actions.map((action) => (
           <DashboardLink
@@ -405,11 +400,7 @@ function OverviewCommandBar({
         variant="hero"
       />
       {visibleQuickActions.length > 0 ? (
-        <QuickActionsSection
-          actions={visibleQuickActions}
-          navigate={navigate}
-          title="Quick actions"
-        />
+        <QuickActionsSection actions={visibleQuickActions} navigate={navigate} />
       ) : null}
     </div>
   );
@@ -536,19 +527,13 @@ export function OrganizationAdminOverview({
             aria-labelledby={`admin-section-${section.id}`}
           >
             <div className="admin-overview__section-heading">
-              <div>
-                <h2
-                  className={`admin-overview__section-title admin-overview__section-heading--${section.tone}`}
-                  id={`admin-section-${section.id}`}
-                >
-                  <span aria-hidden="true" className="admin-overview__section-dot" />
-                  {section.label}
-                </h2>
-                <p className="admin-overview__section-note">{section.description}</p>
-              </div>
-              <div className="admin-overview__section-count">
-                {section.cards.length} {section.cards.length === 1 ? "tool" : "tools"}
-              </div>
+              <h2
+                className={`admin-overview__section-title admin-overview__section-heading--${section.tone}`}
+                id={`admin-section-${section.id}`}
+              >
+                <span aria-hidden="true" className="admin-overview__section-dot" />
+                {section.label}
+              </h2>
             </div>
             <div className="admin-overview__cards">
               {section.cards.map((card) => (

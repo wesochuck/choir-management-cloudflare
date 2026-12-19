@@ -187,8 +187,20 @@ function cleanInferredTitle(
   return inferredTitle.length > 0 ? inferredTitle : baseName;
 }
 
-function extractSequenceNumber(baseName: string): string | null {
-  const seqMatch = /(?:^|[^0-9])(\d{1,3})(?=[_\s-]|$)/u.exec(baseName);
+function extractSequenceNumber(baseName: string, partMatchAlias: string | null): string | null {
+  let candidate = baseName;
+  if (partMatchAlias) {
+    const escaped = partMatchAlias.replaceAll(/[\\^$*+?.()|[\]{}]/gu, "\\$&");
+    candidate = candidate.replaceAll(
+      new RegExp(`(^|[\\s_.-])${escaped}(?=[\\s_.-]|$)`, "giu"),
+      "$1 ",
+    );
+  }
+  candidate = candidate.replaceAll(
+    /\b(?:soprano|alto|tenor|baritone|bass|sop|alt|ten|bari)\s*[12]\b/giu,
+    " ",
+  );
+  const seqMatch = /(?:^|[^0-9])(\d{1,3})(?=[_\s-]|$)/u.exec(candidate);
   if (seqMatch?.[1]) {
     return seqMatch[1].padStart(2, "0");
   }
@@ -216,6 +228,26 @@ function resolveInferredTitle(
   return { inferredTitle, sequenceNumber: resolvedSeq };
 }
 
+function resolveDetectedPart(
+  baseName: string,
+  configuredParts: readonly ConfiguredPartOption[],
+): { alias: string; key: string; label: string } | null {
+  const partCandidates = buildPartCandidates(configuredParts);
+  const unsupportedNumberedPart = /\b(soprano|alto|tenor|bass|sop|alt|ten)\s*([12])\b/iu.exec(
+    baseName.replaceAll(/[_-]/gu, " "),
+  );
+  const detectedCandidate = detectVoicePart(baseName, partCandidates);
+  if (
+    unsupportedNumberedPart &&
+    detectedCandidate &&
+    !/[12]$/u.test(normalizePartName(detectedCandidate.key)) &&
+    !/[12]$/u.test(normalizePartName(detectedCandidate.label))
+  ) {
+    return null;
+  }
+  return detectedCandidate;
+}
+
 export function parsePracticeTrackFilename(
   fileName: string,
   configuredParts: readonly ConfiguredPartOption[] = [],
@@ -224,19 +256,8 @@ export function parsePracticeTrackFilename(
   metadata?: ParsedId3Metadata | null,
 ): ParsedTrackFile {
   const baseName = fileName.replace(/\.[a-zA-Z0-9]+$/u, "").trim();
-  const rawSeq = extractSequenceNumber(baseName);
-  const partCandidates = buildPartCandidates(configuredParts);
-  const unsupportedNumberedPart = /\b(soprano|alto|tenor|bass|sop|alt|ten)\s*([12])\b/iu.exec(
-    baseName.replaceAll(/[_-]/gu, " "),
-  );
-  const detectedCandidate = detectVoicePart(baseName, partCandidates);
-  const detected =
-    unsupportedNumberedPart &&
-    detectedCandidate &&
-    !/[12]$/u.test(normalizePartName(detectedCandidate.key)) &&
-    !/[12]$/u.test(normalizePartName(detectedCandidate.label))
-      ? null
-      : detectedCandidate;
+  const detected = resolveDetectedPart(baseName, configuredParts);
+  const rawSeq = extractSequenceNumber(baseName, detected?.alias ?? null);
   const { inferredTitle, sequenceNumber } = resolveInferredTitle(
     baseName,
     detected?.alias ?? null,

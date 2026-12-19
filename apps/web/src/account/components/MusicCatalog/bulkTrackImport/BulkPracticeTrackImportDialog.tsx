@@ -124,6 +124,7 @@ function ResumeImportBanner({
 
 export function BulkPracticeTrackImportDialog({
   events,
+  initialSelectedEventId,
   onClose,
   onOpenPiece,
   onTracksAttached,
@@ -134,6 +135,9 @@ export function BulkPracticeTrackImportDialog({
   const [step, setStep] = useState<TrackImportStep>("scope_files");
   const [scope, setScope] = useState<TrackImportScope>("set_list");
   const [selectedEventId, setSelectedEventId] = useState<string | null>(() => {
+    if (initialSelectedEventId && events.some((event) => event.id === initialSelectedEventId)) {
+      return initialSelectedEventId;
+    }
     const perf = events.find((e) => e.type === "Performance" || e.setList.length > 0);
     return perf?.id ?? null;
   });

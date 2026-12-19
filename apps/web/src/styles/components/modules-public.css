@@ -168,9 +168,21 @@
     @apply min-h-auto;
   }
 
+  .public-site-back-link {
+    @apply shrink-0 text-(length:--font-size-sm) font-semibold text-primary whitespace-nowrap;
+    text-decoration: none;
+  }
+
+  .public-site-back-link:hover {
+    @apply text-primary-strong;
+    text-decoration: underline;
+  }
+
+  .public-site-header .public-site-brand,
   .public-site-brand {
     @apply gap-sm text-(length:--font-size-lg) font-black;
     font-family: var(--public-heading-font, system-ui, sans-serif);
+    text-align: left;
     text-decoration: none;
   }
 

@@ -251,10 +251,21 @@ export function EventsPage({
     void queryClient.invalidateQueries({ queryKey: queryKeys.organization.venues });
   }
 
-  function openBulkRehearsals() {
+  const bulkRehearsalPerformances = useMemo(() => {
+    if (state.status !== "ready") return [];
+    return state.events.filter(
+      (candidate) =>
+        candidate.type === "Performance" &&
+        (showPastEvents || new Date(candidate.startsAt).getTime() >= currentTime),
+    );
+  }, [currentTime, showPastEvents, state]);
+
+  function openBulkRehearsals(preselectedPerformance?: OrganizationEvent) {
     if (state.status !== "ready") return;
-    const performances = state.events.filter((candidate) => candidate.type === "Performance");
-    const target = performances[0];
+    const upcomingTarget = bulkRehearsalPerformances.find(
+      (candidate) => new Date(candidate.startsAt).getTime() >= currentTime,
+    );
+    const target = preselectedPerformance ?? upcomingTarget ?? bulkRehearsalPerformances[0];
     const tbd = state.venues.find((venue) => venue.name.trim().toLocaleLowerCase() === "tbd");
     setBulkRehearsalPerformanceId(target?.id ?? "");
     setBulkRehearsalVenueId(tbd?.id ?? "");
@@ -592,11 +603,10 @@ export function EventsPage({
             <div className="page-toolbar__actions">
               <button
                 className="button button--secondary"
-                disabled={
-                  state.status !== "ready" ||
-                  !state.events.some((candidate) => candidate.type === "Performance")
-                }
-                onClick={openBulkRehearsals}
+                disabled={state.status !== "ready" || bulkRehearsalPerformances.length === 0}
+                onClick={() => {
+                  openBulkRehearsals();
+                }}
                 type="button"
               >
                 Bulk add rehearsals
@@ -607,7 +617,7 @@ export function EventsPage({
                 onClick={openCreate}
                 type="button"
               >
-                Single event
+                New event
               </button>
             </div>
           </div>
@@ -652,16 +662,16 @@ export function EventsPage({
                 {
                   disabled: state.status !== "ready",
                   id: "single-event",
-                  label: "Single event",
+                  label: "New event",
                   onSelect: openCreate,
                 },
                 {
-                  disabled:
-                    state.status !== "ready" ||
-                    !state.events.some((candidate) => candidate.type === "Performance"),
+                  disabled: state.status !== "ready" || bulkRehearsalPerformances.length === 0,
                   id: "bulk-rehearsals",
                   label: "Bulk add rehearsals",
-                  onSelect: openBulkRehearsals,
+                  onSelect: () => {
+                    openBulkRehearsals();
+                  },
                 },
               ]}
               trigger={
@@ -724,6 +734,9 @@ export function EventsPage({
                 setError(null);
                 setSuccess(null);
                 setArchiveCandidate(candidate);
+              }}
+              onBulkAddRehearsals={(candidate) => {
+                openBulkRehearsals(candidate);
               }}
               onCancel={(candidate) => {
                 setError(null);
@@ -798,9 +811,7 @@ export function EventsPage({
         onVenueCreated={handleVenueCreated}
         open={bulkRehearsalOpen}
         performanceId={bulkRehearsalPerformanceId}
-        performances={
-          readyState?.events.filter((candidate) => candidate.type === "Performance") ?? []
-        }
+        performances={bulkRehearsalPerformances}
         rehearsalTime={bulkRehearsalTime}
         setCount={setBulkRehearsalCount}
         setDayOfWeek={setBulkRehearsalDay}

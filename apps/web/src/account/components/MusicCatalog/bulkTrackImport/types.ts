@@ -77,6 +77,7 @@ export interface UploadProgressState {
 
 export interface BulkPracticeTrackImportDialogProps {
   readonly events: readonly OrganizationEvent[];
+  readonly initialSelectedEventId?: string | null | undefined;
   readonly onClose: () => void;
   readonly onOpenPiece?: ((pieceId: string) => void) | undefined;
   readonly onTracksAttached: () => void;

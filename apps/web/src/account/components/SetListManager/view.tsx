@@ -1,7 +1,11 @@
 import { OrganizationTimezoneStatus } from "../OrganizationTimezoneStatus";
 import { NumberInput } from "@choir/ui";
 import { canInsertSetListCustomEntryAt } from "@choir/domain";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { queryKeys } from "../../../api/queryKeys";
+import { organizationRosterConfigurationQueryOptions } from "../../hooks/organizationQueries";
+import { BulkPracticeTrackImportDialog } from "../MusicCatalog/bulkTrackImport";
 import {
   displayEvent,
   formatPracticePlayerExpiration,
@@ -41,7 +45,13 @@ export function SetListManagerView({
     afterId: string;
   } | null>(null);
   const [printDialogOpen, setPrintDialogOpen] = useState(false);
+  const [bulkTrackImportOpen, setBulkTrackImportOpen] = useState(false);
   const [expirationHintDismissed, setExpirationHintDismissed] = useState(false);
+  const queryClient = useQueryClient();
+  const rosterQuery = useQuery({
+    ...organizationRosterConfigurationQueryOptions(),
+    enabled: bulkTrackImportOpen,
+  });
   const {
     addCustomItem,
     addMusicPiece,
@@ -314,6 +324,16 @@ export function SetListManagerView({
                   {playerAction === "renew" ? "Generating link…" : "Renew player link"}
                 </button>
               ) : null}
+              <button
+                className="button button--secondary"
+                disabled={busy || resources.music.length === 0}
+                onClick={() => {
+                  setBulkTrackImportOpen(true);
+                }}
+                type="button"
+              >
+                Bulk upload tracks
+              </button>
               <button
                 className="button button--secondary"
                 onClick={() => {
@@ -820,6 +840,23 @@ export function SetListManagerView({
                 onCopyLink={copyPracticePlayerLink}
                 open={qrDialogOpen}
                 url={qrUrl}
+              />
+
+              <BulkPracticeTrackImportDialog
+                events={resources.events}
+                initialSelectedEventId={selectedEvent.id}
+                key={
+                  bulkTrackImportOpen ? `bulk-track-open-${selectedEvent.id}` : "bulk-track-closed"
+                }
+                onClose={() => {
+                  setBulkTrackImportOpen(false);
+                }}
+                onTracksAttached={() => {
+                  void queryClient.invalidateQueries({ queryKey: queryKeys.organization.music });
+                }}
+                open={bulkTrackImportOpen}
+                pieces={resources.music}
+                roster={rosterQuery.data ?? null}
               />
 
               {editingItem ? (

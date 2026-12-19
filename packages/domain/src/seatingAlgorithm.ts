@@ -18,15 +18,15 @@ function activeSeatCounts(rowCounts: readonly number[], singerCount: number): nu
     let bestCapacity = -1;
     for (const [index, rowCount] of rowCounts.entries()) {
       const capacity =
-        activeTotal < singerCount ? rowCount - (counts[index] ?? 0) : (counts[index] ?? 0);
+        activeTotal < targetCount ? rowCount - (counts[index] ?? 0) : (counts[index] ?? 0);
       if (capacity > bestCapacity && capacity > 0) {
         bestCapacity = capacity;
         bestIndex = index;
       }
     }
     if (bestIndex === -1) break;
-    counts[bestIndex] = (counts[bestIndex] ?? 0) + (activeTotal < singerCount ? 1 : -1);
-    activeTotal += activeTotal < singerCount ? 1 : -1;
+    counts[bestIndex] = (counts[bestIndex] ?? 0) + (activeTotal < targetCount ? 1 : -1);
+    activeTotal += activeTotal < targetCount ? 1 : -1;
   }
   return counts;
 }
@@ -69,25 +69,21 @@ function horizontalSuggestions(
   sectionOrder: readonly string[],
   singerCount: number,
 ): Readonly<Record<string, string>> {
-  const totalSeats = rowCounts.reduce((sum, count) => sum + count, 0);
-  const suggestions: Record<string, string> = {};
-  let filled = 0;
-  for (let rowIndex = 0; rowIndex < rowCounts.length; rowIndex += 1) {
+  const seats: { readonly rowIndex: number; readonly seatIndex: number }[] = [];
+  for (let rowIndex = 0; rowIndex < rowCounts.length && seats.length < singerCount; rowIndex += 1) {
     const rowSize = rowCounts[rowIndex] ?? 0;
-    for (let seatIndex = 0; seatIndex < rowSize; seatIndex += 1) {
-      if (filled >= singerCount) continue;
-      const target = Math.floor((filled / totalSeats) * singerCount);
-      let threshold = 0;
-      let selected = sectionOrder.at(-1) ?? "";
-      for (const code of sectionOrder) {
-        threshold += sectionCounts[code] ?? 0;
-        if (target < threshold) {
-          selected = code;
-          break;
-        }
-      }
-      suggestions[`${String(rowIndex)}-${String(seatIndex)}`] = selected;
-      filled += 1;
+    for (let seatIndex = 0; seatIndex < rowSize && seats.length < singerCount; seatIndex += 1) {
+      seats.push({ rowIndex, seatIndex });
+    }
+  }
+  const suggestions: Record<string, string> = {};
+  let cursor = 0;
+  for (const code of sectionOrder) {
+    const count = sectionCounts[code] ?? 0;
+    for (let assigned = 0; assigned < count && cursor < seats.length; assigned += 1) {
+      const seat = seats[cursor];
+      if (seat) suggestions[`${String(seat.rowIndex)}-${String(seat.seatIndex)}`] = code;
+      cursor += 1;
     }
   }
   return suggestions;
@@ -99,13 +95,13 @@ export function calculateSeatingSuggestions(
   sectionOrder: readonly string[],
   strategy: SeatingFormationStrategy,
 ): Readonly<Record<string, string>> {
-  const singerCount = Object.values(sectionCounts).reduce((sum, count) => sum + count, 0);
+  const singerCount = sectionOrder.reduce((sum, code) => sum + (sectionCounts[code] ?? 0), 0);
   const totalSeats = rowCounts.reduce((sum, count) => sum + count, 0);
   if (singerCount === 0 || totalSeats === 0 || sectionOrder.length === 0) return {};
   const suggestedSingerCount = Math.min(singerCount, totalSeats);
   return strategy === "vertical_column"
     ? verticalSuggestions(rowCounts, sectionCounts, sectionOrder, suggestedSingerCount)
-    : horizontalSuggestions(rowCounts, sectionCounts, sectionOrder, singerCount);
+    : horizontalSuggestions(rowCounts, sectionCounts, sectionOrder, suggestedSingerCount);
 }
 
 export function isSeatingSectionMismatch(

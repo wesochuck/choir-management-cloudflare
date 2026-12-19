@@ -50,7 +50,9 @@ import {
 } from "../api/public";
 import { listOrganizationPublicDocuments } from "../api/publicDocuments";
 import { useSaveRegistration } from "../persistence";
-import { PublicSiteHeader } from "../public/PublicOrganizationSite";
+import { publicPageHeading, publicPageNavigationLabel } from "../public/publicPageLabels";
+import { PublicPerformancesContent, PublicSiteHeader } from "../public/PublicOrganizationSite";
+import { safeExternalWebsiteInfo } from "../public/publicWebsiteNavigation";
 import { PublicWebsiteFooter } from "../public/PublicWebsiteFooter";
 import {
   publicSiteStyle,
@@ -72,6 +74,7 @@ import {
   AddPageDialog,
   AltTextDialog,
   PublishConfirmDialog,
+  RelabelBuiltInPageDialog,
   RenamePageDialog,
 } from "./components/WebsiteVisualEditor/PageModals";
 import { PhotoCropDialog } from "./components/WebsiteVisualEditor/PhotoCropDialog";
@@ -517,8 +520,160 @@ function EditableChromeRegion({
   );
 }
 
+type BuiltInEditorPageId = "performances" | "tickets" | "donations" | "auditions";
+
+const BUILT_IN_PAGE_INFO: Record<
+  BuiltInEditorPageId,
+  {
+    readonly pathname: string;
+    readonly adminPath: string;
+    readonly adminLabel: string;
+    readonly bannerText: string;
+    readonly previewSummary: string;
+    readonly defaultHeading: string;
+    readonly defaultLabel: string;
+  }
+> = {
+  performances: {
+    pathname: "/performances",
+    adminPath: "/admin/events",
+    adminLabel: "Manage Events",
+    bannerText:
+      "Built-in page — populated automatically from Events. Save a Performance with Publish on public website checked (or ticket sales enabled) to update this schedule.",
+    previewSummary: "",
+    defaultHeading: "Performances",
+    defaultLabel: "Performances",
+  },
+  tickets: {
+    pathname: "/tickets",
+    adminPath: "/admin/tickets",
+    adminLabel: "Manage Tickets",
+    bannerText:
+      "Built-in page — visitors browse ticketed performances, passes, and complete checkout here.",
+    previewSummary:
+      "This page is generated automatically from your ticketed Performances and active ticket bundles in Ticketing.",
+    defaultHeading: "Tickets",
+    defaultLabel: "Tickets",
+  },
+  donations: {
+    pathname: "/donate",
+    adminPath: "/admin/donations",
+    adminLabel: "Manage Donations",
+    bannerText:
+      "Built-in page — visitors choose an amount and submit donations using your donation settings.",
+    previewSummary: "This page is generated automatically from your settings in Donations.",
+    defaultHeading: "Donate",
+    defaultLabel: "Donate",
+  },
+  auditions: {
+    pathname: "/auditions",
+    adminPath: "/admin/auditions",
+    adminLabel: "Manage Auditions",
+    bannerText: "Built-in page — prospective members submit audition inquiries here.",
+    previewSummary:
+      "This page is generated automatically from your form and schedule settings in Auditions.",
+    defaultHeading: "Audition Inquiry",
+    defaultLabel: "Auditions",
+  },
+};
+
+function isBuiltInEditorPageId(id: string): id is BuiltInEditorPageId {
+  return Object.hasOwn(BUILT_IN_PAGE_INFO, id);
+}
+
+function BuiltInPageBanner({
+  builtInPageId,
+  onOpenSettingsTab,
+}: {
+  readonly builtInPageId: BuiltInEditorPageId | null;
+  readonly onOpenSettingsTab: (tab: WebsiteSettingsTab) => void;
+}) {
+  if (!builtInPageId) return null;
+  const info = BUILT_IN_PAGE_INFO[builtInPageId];
+  return (
+    <div className="website-studio__standalone-banner" role="status">
+      <span>{info.bannerText}</span>
+      <div className="website-studio__standalone-banner-actions">
+        <a className="website-nav-text-btn" href={info.adminPath}>
+          {info.adminLabel}
+        </a>
+        <button
+          className="website-nav-text-btn"
+          onClick={() => {
+            onOpenSettingsTab("navigation");
+          }}
+          type="button"
+        >
+          Edit menu &amp; labels
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function builtInPageIdFromHref(href: string): BuiltInEditorPageId | null {
+  switch (href) {
+    case "/performances":
+      return "performances";
+    case "/tickets":
+      return "tickets";
+    case "/donate":
+      return "donations";
+    case "/auditions":
+      return "auditions";
+    default:
+      return null;
+  }
+}
+
+function BuiltInPageReadOnlyContent({
+  builtInPageId,
+  draft,
+  performances,
+  resolveMediaUrl,
+  timezone,
+}: {
+  readonly builtInPageId: BuiltInEditorPageId;
+  readonly draft: PublicWebsiteSettingsRequest;
+  readonly performances: readonly PublicPerformanceItem[];
+  readonly resolveMediaUrl: (fileId: string) => string | null;
+  readonly timezone: string;
+}) {
+  if (builtInPageId === "performances") {
+    return (
+      <PublicPerformancesContent
+        contactEmail={draft.contactEmail}
+        disableNavigation
+        enabledNavigation={draft.enabledNavigation}
+        performances={performances}
+        resolveMediaUrl={resolveMediaUrl}
+        settings={draft}
+        timezone={timezone}
+      />
+    );
+  }
+  const info = BUILT_IN_PAGE_INFO[builtInPageId];
+  return (
+    <section className="public-section public-section--narrow">
+      <h1>{publicPageHeading(draft, builtInPageId, info.defaultHeading)}</h1>
+      <div className="empty-state">
+        <p>{info.previewSummary}</p>
+        <p>
+          Visitors see this page at <code>{info.pathname}</code>.
+        </p>
+        <div className="button-row">
+          <a className="button button--primary" href={info.adminPath}>
+            {info.adminLabel}
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function WebsiteEditorCanvas({
   previewMode,
+  selectedPageId,
   activePageTitle,
   activePathname,
   viewport,
@@ -544,6 +699,7 @@ function WebsiteEditorCanvas({
   onToggleSectionHidden,
 }: {
   readonly previewMode: boolean;
+  readonly selectedPageId: string;
   readonly activePageTitle: string;
   readonly activePathname: string;
   readonly viewport: "desktop" | "mobile";
@@ -570,6 +726,13 @@ function WebsiteEditorCanvas({
 }) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const resolveMediaUrl = (fileId: string) => `/api/organization/files/${fileId}`;
+  const builtInPageId = isBuiltInEditorPageId(selectedPageId) ? selectedPageId : null;
+  const navigateToCanvasTarget = (href: string, pageId?: string) => {
+    const target = pageId ?? builtInPageIdFromHref(href);
+    if (!target) return;
+    onSelectPage(target);
+    onSelectSection(null);
+  };
 
   return (
     <section
@@ -584,7 +747,9 @@ function WebsiteEditorCanvas({
           <div className="website-studio__canvas-meta">
             <h2>{activePageTitle}</h2>
             <span className="website-studio__canvas-hint">
-              Click text, a photo, or a button to edit it.
+              {builtInPageId
+                ? "Read-only preview · managed automatically"
+                : "Click text, a photo, or a button to edit it."}
             </span>
           </div>
           <div
@@ -620,6 +785,41 @@ function WebsiteEditorCanvas({
         </div>
       ) : null}
 
+      {!draft.showBrandingHeaderFooter ? (
+        <div className="website-studio__standalone-banner" role="status">
+          <span>
+            {(() => {
+              const external = safeExternalWebsiteInfo(draft.externalWebsiteUrl);
+              return external
+                ? `Your main website is hosted elsewhere. Standalone pages keep your logo and name in the header, with a link back to ${external.hostname} instead of navigation links.`
+                : "Your main website is hosted elsewhere. Standalone pages keep your logo and name in the header, without navigation links.";
+            })()}
+          </span>
+          <div className="website-studio__standalone-banner-actions">
+            <button
+              className="website-nav-text-btn"
+              onClick={() => {
+                onOpenSettingsTab("navigation");
+              }}
+              type="button"
+            >
+              Copy page links
+            </button>
+            <button
+              className="website-nav-text-btn"
+              onClick={() => {
+                onOpenSettingsTab("navigation");
+              }}
+              type="button"
+            >
+              Switch mode
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <BuiltInPageBanner builtInPageId={builtInPageId} onOpenSettingsTab={onOpenSettingsTab} />
+
       <div className={`website-studio__canvas-frame website-studio__canvas-frame--${viewport}`}>
         <div
           className="public-site website-studio__site-root"
@@ -642,110 +842,68 @@ function WebsiteEditorCanvas({
                       onOpenSettingsTab("appearance");
                     }
               }
-              onSelectInternal={(_href, pageId) => {
-                if (pageId) {
-                  onSelectPage(pageId);
-                  onSelectSection(null);
-                }
-              }}
+              onSelectInternal={navigateToCanvasTarget}
               organizationName={organizationName}
               pathname={activePathname}
               settings={draft}
               showAccountLink={previewMode}
+              standaloneMode={!draft.showBrandingHeaderFooter}
             />
           </EditableChromeRegion>
 
           <div className="website-studio__site-main">
-            {!previewMode ? (
-              <div className="website-add-section-divider website-add-section-divider--top">
-                <button
-                  className="website-add-section-btn"
-                  disabled={busy || currentSections.length >= 40}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onOpenSectionGallery(0);
-                  }}
-                  type="button"
-                >
-                  <Plus aria-hidden="true" size={14} />
-                  <span>Add section</span>
-                </button>
-              </div>
-            ) : null}
-
-            {currentSections.length === 0 ? (
-              <section className="public-section public-section--narrow">
-                <div className="empty-state">
-                  <p>This page has no sections yet.</p>
-                  {!previewMode ? (
-                    <div className="button-row">
-                      <button
-                        className="button button--primary"
-                        onClick={() => {
-                          onOpenSectionGallery(0);
-                        }}
-                        type="button"
-                      >
-                        <Plus aria-hidden="true" size={16} />
-                        <span>Add your first section</span>
-                      </button>
-                    </div>
-                  ) : null}
-                </div>
-              </section>
-            ) : previewMode ? (
-              currentSections.map((section) => (
-                <PublicWebsiteSectionView
-                  key={section.id}
-                  onNavigateInternal={(_href, pageId) => {
-                    if (pageId) onSelectPage(pageId);
-                  }}
-                  organizationName={organizationName}
-                  performances={performances}
-                  resolveMediaUrl={resolveMediaUrl}
-                  section={section}
-                  settings={draft}
-                  timezone={timezone}
-                />
-              ))
+            {builtInPageId ? (
+              <BuiltInPageReadOnlyContent
+                builtInPageId={builtInPageId}
+                draft={draft}
+                performances={performances}
+                resolveMediaUrl={resolveMediaUrl}
+                timezone={timezone}
+              />
             ) : (
-              <DndContext onDragEnd={onDragEnd} sensors={sensors}>
-                {currentSections.map((section, index) => (
-                  <EditableSectionWrapper
-                    disabled={busy}
-                    index={index}
-                    key={section.id}
-                    onAddAfter={() => {
-                      onOpenSectionGallery(index + 1);
-                    }}
-                    onDelete={() => {
-                      onDeleteSection(section.id);
-                    }}
-                    onDuplicate={() => {
-                      onDuplicateSection(section, index);
-                    }}
-                    onEdit={() => {
-                      onInspectSection(section.id);
-                    }}
-                    onMoveDown={() => {
-                      onMoveSection(index, index + 1);
-                    }}
-                    onMoveUp={() => {
-                      onMoveSection(index, index - 1);
-                    }}
-                    onSelect={() => {
-                      onSelectSection(section.id);
-                    }}
-                    onToggleHidden={() => {
-                      onToggleSectionHidden(section.id);
-                    }}
-                    section={section}
-                    selected={selectedSectionId === section.id}
-                    total={currentSections.length}
-                  >
+              <>
+                {!previewMode ? (
+                  <div className="website-add-section-divider website-add-section-divider--top">
+                    <button
+                      className="website-add-section-btn"
+                      disabled={busy || currentSections.length >= 40}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onOpenSectionGallery(0);
+                      }}
+                      type="button"
+                    >
+                      <Plus aria-hidden="true" size={14} />
+                      <span>Add section</span>
+                    </button>
+                  </div>
+                ) : null}
+
+                {currentSections.length === 0 ? (
+                  <section className="public-section public-section--narrow">
+                    <div className="empty-state">
+                      <p>This page has no sections yet.</p>
+                      {!previewMode ? (
+                        <div className="button-row">
+                          <button
+                            className="button button--primary"
+                            onClick={() => {
+                              onOpenSectionGallery(0);
+                            }}
+                            type="button"
+                          >
+                            <Plus aria-hidden="true" size={16} />
+                            <span>Add your first section</span>
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  </section>
+                ) : previewMode ? (
+                  currentSections.map((section) => (
                     <PublicWebsiteSectionView
-                      edit={editCallbacks}
-                      editMode
+                      key={section.id}
+                      onNavigateInternal={navigateToCanvasTarget}
                       organizationName={organizationName}
                       performances={performances}
                       resolveMediaUrl={resolveMediaUrl}
@@ -753,9 +911,57 @@ function WebsiteEditorCanvas({
                       settings={draft}
                       timezone={timezone}
                     />
-                  </EditableSectionWrapper>
-                ))}
-              </DndContext>
+                  ))
+                ) : (
+                  <DndContext onDragEnd={onDragEnd} sensors={sensors}>
+                    {currentSections.map((section, index) => (
+                      <EditableSectionWrapper
+                        disabled={busy}
+                        index={index}
+                        key={section.id}
+                        onAddAfter={() => {
+                          onOpenSectionGallery(index + 1);
+                        }}
+                        onDelete={() => {
+                          onDeleteSection(section.id);
+                        }}
+                        onDuplicate={() => {
+                          onDuplicateSection(section, index);
+                        }}
+                        onEdit={() => {
+                          onInspectSection(section.id);
+                        }}
+                        onMoveDown={() => {
+                          onMoveSection(index, index + 1);
+                        }}
+                        onMoveUp={() => {
+                          onMoveSection(index, index - 1);
+                        }}
+                        onSelect={() => {
+                          onSelectSection(section.id);
+                        }}
+                        onToggleHidden={() => {
+                          onToggleSectionHidden(section.id);
+                        }}
+                        section={section}
+                        selected={selectedSectionId === section.id}
+                        total={currentSections.length}
+                      >
+                        <PublicWebsiteSectionView
+                          edit={editCallbacks}
+                          editMode
+                          organizationName={organizationName}
+                          performances={performances}
+                          resolveMediaUrl={resolveMediaUrl}
+                          section={section}
+                          settings={draft}
+                          timezone={timezone}
+                        />
+                      </EditableSectionWrapper>
+                    ))}
+                  </DndContext>
+                )}
+              </>
             )}
           </div>
 
@@ -790,6 +996,7 @@ interface EditorModalsProps {
   readonly verificationStatus: PublicationVerificationStatus;
   readonly addPageOpen: boolean;
   readonly renamingPage: PublicWebsitePage | null;
+  readonly relabelingBuiltInPage: BuiltInEditorPageId | null;
   readonly sectionGalleryInsertAt: number | null;
   readonly inspectingSection: WebsiteSection | null;
   readonly sections: readonly WebsiteSection[];
@@ -807,6 +1014,12 @@ interface EditorModalsProps {
   readonly onCreatePage: (title: string, slug: string, showInNavigation: boolean) => void;
   readonly onCloseRenamePage: () => void;
   readonly onRenamePage: (pageId: string, title: string, navLabel?: string) => void;
+  readonly onCloseRelabelBuiltInPage: () => void;
+  readonly onRelabelBuiltInPage: (
+    pageId: BuiltInEditorPageId,
+    heading?: string,
+    navLabel?: string,
+  ) => void;
   readonly onCloseSectionGallery: () => void;
   readonly onInsertSection: (kind: SectionCatalogId) => void;
   readonly onCloseInspector: () => void;
@@ -886,6 +1099,35 @@ function resolveCropStageShape(section: WebsiteSection | null): {
   return { desktopAspectRatio: "1152 / 416", mobileAspectRatio: "16 / 10" };
 }
 
+function RelabelBuiltInPageModal({
+  pageId,
+  pageLabels,
+  onClose,
+  onSave,
+}: {
+  readonly pageId: BuiltInEditorPageId | null;
+  readonly pageLabels: PublicWebsiteSettingsRequest["pageLabels"];
+  readonly onClose: () => void;
+  readonly onSave: (pageId: BuiltInEditorPageId, heading?: string, navLabel?: string) => void;
+}) {
+  if (!pageId) return null;
+  const info = BUILT_IN_PAGE_INFO[pageId];
+  return (
+    <RelabelBuiltInPageDialog
+      defaultHeading={info.defaultHeading}
+      defaultLabel={info.defaultLabel}
+      initialHeading={pageLabels?.[pageId]?.heading ?? ""}
+      initialNavigationLabel={pageLabels?.[pageId]?.navigationLabel ?? ""}
+      onClose={onClose}
+      onSave={(heading, navigationLabel) => {
+        onSave(pageId, heading, navigationLabel);
+      }}
+      open
+      pathname={info.pathname}
+    />
+  );
+}
+
 function WebsiteEditorModals(props: EditorModalsProps) {
   const { buttonDialog, cropDialog, sections, altDialog, renamingPage } = props;
   const activeButton = buttonDialog?.button ?? null;
@@ -911,6 +1153,13 @@ function WebsiteEditorModals(props: EditorModalsProps) {
           page={renamingPage}
         />
       ) : null}
+
+      <RelabelBuiltInPageModal
+        onClose={props.onCloseRelabelBuiltInPage}
+        onSave={props.onRelabelBuiltInPage}
+        pageId={props.relabelingBuiltInPage}
+        pageLabels={props.draft.pageLabels}
+      />
 
       {props.sectionGalleryInsertAt !== null ? (
         <SectionGalleryDialog
@@ -1015,6 +1264,10 @@ function WebsiteEditorModals(props: EditorModalsProps) {
           draft={props.draft}
           initialTab={props.settingsDialog.tab}
           logoImageUrl={props.logoPreviewUrl}
+          navigationReadiness={{
+            publishedPerformanceCount: props.performances.length,
+            ticketedPerformanceCount: props.performances.filter((p) => p.isTicketingEnabled).length,
+          }}
           onChange={props.onChangeField}
           onClose={props.onCloseSettings}
           onLogoFileChange={props.onLogoFileChange}
@@ -1336,8 +1589,18 @@ function createSectionEditCallbacks(options: {
   };
 }
 
-function resolveActivePageMeta(selectedPageId: string, activeCustomPage: PublicWebsitePage | null) {
+function resolveActivePageMeta(
+  selectedPageId: string,
+  activeCustomPage: PublicWebsitePage | null,
+  draft: PublicWebsiteSettingsRequest,
+) {
   if (selectedPageId === "home") return { title: "Home", pathname: "/" };
+  if (isBuiltInEditorPageId(selectedPageId)) {
+    return {
+      title: publicPageNavigationLabel(draft, selectedPageId),
+      pathname: BUILT_IN_PAGE_INFO[selectedPageId].pathname,
+    };
+  }
   return {
     title: activeCustomPage?.title ?? "Untitled page",
     pathname: activeCustomPage ? `/${activeCustomPage.slug}` : "/",
@@ -1398,6 +1661,9 @@ export function PublicWebsiteManager({
 
   const [addPageOpen, setAddPageOpen] = useState(false);
   const [renamingPage, setRenamingPage] = useState<PublicWebsitePage | null>(null);
+  const [relabelingBuiltInPage, setRelabelingBuiltInPage] = useState<BuiltInEditorPageId | null>(
+    null,
+  );
   const [settingsDialog, setSettingsDialog] = useState<{ open: boolean; tab: WebsiteSettingsTab }>({
     open: false,
     tab: "appearance",
@@ -1758,11 +2024,13 @@ export function PublicWebsiteManager({
   const pages = useMemo(() => (draft ? normalizedPublicWebsitePages(draft) : []), [draft]);
   const activeCustomPage = useMemo(
     () =>
-      selectedPageId === "home" ? null : (pages.find((item) => item.id === selectedPageId) ?? null),
+      selectedPageId === "home" || isBuiltInEditorPageId(selectedPageId)
+        ? null
+        : (pages.find((item) => item.id === selectedPageId) ?? null),
     [pages, selectedPageId],
   );
   const currentSections = useMemo(() => {
-    if (!draft) return [];
+    if (!draft || isBuiltInEditorPageId(selectedPageId)) return [];
     if (selectedPageId === "home") return normalizedHomeSections(draft);
     return activeCustomPage ? normalizedPageSections(activeCustomPage) : [];
   }, [activeCustomPage, draft, selectedPageId]);
@@ -1984,7 +2252,11 @@ export function PublicWebsiteManager({
       setRevertedVersion(updated.draftRevision ?? null);
       setSelectedSectionId(null);
       const restoredPages = normalizedPublicWebsitePages(updated);
-      if (selectedPageId !== "home" && !restoredPages.some((page) => page.id === selectedPageId)) {
+      if (
+        selectedPageId !== "home" &&
+        !isBuiltInEditorPageId(selectedPageId) &&
+        !restoredPages.some((page) => page.id === selectedPageId)
+      ) {
         setSelectedPageId("home");
       }
     } catch (failure: unknown) {
@@ -2060,9 +2332,13 @@ export function PublicWebsiteManager({
         canRedo={redoStack.length > 0}
         canRevertToPublished={canRevertToPublished}
         canUndo={undoStack.length > 0}
+        hostedHere={draft.showBrandingHeaderFooter}
         mobilePagesOpen={mobilePagesOpen}
         onBackClick={() => {
           void handleBackClick();
+        }}
+        onOpenNavigationSettings={() => {
+          setSettingsDialog({ open: true, tab: "navigation" });
         }}
         onOpenPublish={() => {
           setPublishDialogOpen(true);
@@ -2105,6 +2381,7 @@ export function PublicWebsiteManager({
         {!previewMode ? (
           <WebsiteEditorSidebar
             busy={busy}
+            hasPerformances={performances.length > 0}
             mobilePagesOpen={mobilePagesOpen}
             onAddPage={() => {
               setAddPageOpen(true);
@@ -2117,10 +2394,25 @@ export function PublicWebsiteManager({
             }}
             onDuplicatePage={handleDuplicatePage}
             onMovePage={handleMovePage}
+            onHideBuiltInPage={(pageId) => {
+              applyDraftChange((current) => ({
+                ...current,
+                enabledNavigation: current.enabledNavigation.filter((item) => item !== pageId),
+              }));
+              if (selectedPageId === pageId) {
+                setSelectedPageId("home");
+                setSelectedSectionId(null);
+              }
+            }}
+            onOpenNavigationSettings={() => {
+              setSettingsDialog({ open: true, tab: "navigation" });
+              setMobilePagesOpen(false);
+            }}
             onOpenSettings={() => {
               setSettingsDialog({ open: true, tab: "appearance" });
               setMobilePagesOpen(false);
             }}
+            onRelabelBuiltInPage={setRelabelingBuiltInPage}
             onRenamePage={setRenamingPage}
             onSelectPage={(id) => {
               setSelectedPageId(id);
@@ -2139,12 +2431,13 @@ export function PublicWebsiteManager({
             }}
             pages={pages}
             selectedPageId={selectedPageId}
+            settings={draft}
           />
         ) : null}
 
         <WebsiteEditorCanvas
-          activePageTitle={resolveActivePageMeta(selectedPageId, activeCustomPage).title}
-          activePathname={resolveActivePageMeta(selectedPageId, activeCustomPage).pathname}
+          activePageTitle={resolveActivePageMeta(selectedPageId, activeCustomPage, draft).title}
+          activePathname={resolveActivePageMeta(selectedPageId, activeCustomPage, draft).pathname}
           busy={busy}
           currentSections={currentSections}
           draft={draft}
@@ -2189,6 +2482,7 @@ export function PublicWebsiteManager({
           organizationName={loadState.settings.organizationName}
           performances={performances}
           previewMode={previewMode}
+          selectedPageId={selectedPageId}
           selectedSectionId={selectedSectionId}
           timezone={timezone}
           viewport={viewport}
@@ -2228,6 +2522,22 @@ export function PublicWebsiteManager({
         }}
         onCloseRenamePage={() => {
           setRenamingPage(null);
+        }}
+        onCloseRelabelBuiltInPage={() => {
+          setRelabelingBuiltInPage(null);
+        }}
+        onRelabelBuiltInPage={(pageId, heading, navigationLabel) => {
+          applyDraftChange((current) => ({
+            ...current,
+            pageLabels: {
+              ...current.pageLabels,
+              [pageId]: {
+                ...current.pageLabels?.[pageId],
+                heading,
+                navigationLabel,
+              },
+            },
+          }));
         }}
         onCloseSectionGallery={() => {
           setSectionGalleryInsertAt(null);
@@ -2291,6 +2601,7 @@ export function PublicWebsiteManager({
         performances={performances}
         publishDialogOpen={publishDialogOpen}
         renamingPage={renamingPage}
+        relabelingBuiltInPage={relabelingBuiltInPage}
         sectionGalleryInsertAt={sectionGalleryInsertAt}
         settings={loadState.settings}
         settingsDialog={settingsDialog}

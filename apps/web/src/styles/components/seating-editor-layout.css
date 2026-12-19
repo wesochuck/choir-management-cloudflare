@@ -773,9 +773,10 @@
 
   .seating-row--canvas:first-child .seating-seat--canvas[data-magnified] .seating-seat__surface,
   .seating-row--canvas:last-child .seating-seat--canvas[data-magnified] .seating-seat__surface {
-    /* Give full names enough width to fit within the compact scroll-boundary clearance. */
+    /* Match the seat width at minimum while letting long full names expand within the compact scroll-boundary clearance. */
+    min-width: max(7.5rem, calc(100% + 2px));
     width: max-content;
-    max-width: 12rem;
+    max-width: max(12rem, calc(100% + 2px));
   }
 
   .seating-row--canvas:first-child .seating-seat--canvas[data-magnified] {

@@ -8,12 +8,15 @@ import {
   EVENT_REMINDER_LEAD_MS,
   TICKET_REMINDER_LEAD_MS,
   TICKET_REMINDER_LEAD_SQL_MODIFIER,
+  ATTENDANCE_REPORT_LOOKBACK_MS,
   TICKET_CLOSEOUT_DELAY_MS,
+  TICKET_CLOSEOUT_LOOKBACK_MS,
   TICKET_WILL_CALL_LEAD_MS,
   DONOR_LIST_LEAD_MS,
   attendanceReportDueAt,
   isTicketPurchaseEligibleForReminder,
   rsvpFollowUpSchedule,
+  ticketCloseoutDueAt,
 } from "./communicationSchedule";
 
 const SCHEDULER_INTERVAL_MS = 60 * 60 * 1000;
@@ -102,9 +105,17 @@ interface RsvpFollowUpCandidateRow {
 
 interface PostEventReportCandidateRow {
   readonly [column: string]: SqlStorageValue;
+  readonly createdAt: string;
   readonly eventId: string;
   readonly eventTitle: string;
   readonly eventType: string;
+  readonly eventStartsAt: string;
+}
+
+interface TicketCloseoutCandidateRow {
+  readonly [column: string]: SqlStorageValue;
+  readonly createdAt: string;
+  readonly eventId: string;
   readonly eventStartsAt: string;
 }
 
@@ -353,19 +364,25 @@ export function createPostEventReportJobs(
   const eventTypeClause = configuration.rehearsalAttendanceReportsEnabled
     ? "type IN ('Performance', 'Rehearsal')"
     : "type = 'Performance'";
+  const lookbackAfter = new Date(now.getTime() - ATTENDANCE_REPORT_LOOKBACK_MS).toISOString();
   const candidates = storage.sql
     .exec<PostEventReportCandidateRow>(
-      `SELECT id AS eventId, title AS eventTitle, type AS eventType, starts_at AS eventStartsAt
+      `SELECT id AS eventId, title AS eventTitle, type AS eventType, starts_at AS eventStartsAt,
+         created_at AS createdAt
        FROM events
        WHERE ${eventTypeClause} AND is_archived = 0 AND is_canceled = 0
+         AND starts_at >= ?
          AND starts_at < ?
        ORDER BY starts_at DESC, id LIMIT 50`,
+      lookbackAfter,
       now.toISOString(),
     )
     .toArray();
   for (const candidate of candidates) {
     const dueAt = attendanceReportDueAt(candidate.eventStartsAt, timezone);
     if (!Number.isFinite(dueAt) || now.getTime() < dueAt) continue;
+    const createdAt = Date.parse(candidate.createdAt);
+    if (Number.isFinite(createdAt) && createdAt > dueAt) continue;
     const idempotencyKey = `post-event-report:${organizationId}:${candidate.eventId}`;
     const alreadyQueuedOrProcessed =
       storage.sql
@@ -396,11 +413,15 @@ export function createTicketCloseoutJobs(
   now: Date,
 ): void {
   const dueBefore = new Date(now.getTime() - TICKET_CLOSEOUT_DELAY_MS).toISOString();
+  const lookbackAfter = new Date(
+    now.getTime() - TICKET_CLOSEOUT_DELAY_MS - TICKET_CLOSEOUT_LOOKBACK_MS,
+  ).toISOString();
   const candidates = storage.sql
-    .exec<{ readonly [column: string]: SqlStorageValue; readonly eventId: string }>(
-      `SELECT e.id AS eventId
+    .exec<TicketCloseoutCandidateRow>(
+      `SELECT e.id AS eventId, e.starts_at AS eventStartsAt, e.created_at AS createdAt
        FROM events e
        WHERE e.type = 'Performance' AND e.is_archived = 0 AND e.is_canceled = 0
+         AND e.starts_at >= ?
          AND e.starts_at < ?
          AND (
            EXISTS (
@@ -424,12 +445,16 @@ export function createTicketCloseoutJobs(
          )
        ORDER BY e.starts_at DESC, e.id
        LIMIT 50`,
+      lookbackAfter,
       dueBefore,
       organizationId,
       organizationId,
     )
     .toArray();
   for (const candidate of candidates) {
+    const dueAt = ticketCloseoutDueAt(candidate.eventStartsAt);
+    const createdAt = Date.parse(candidate.createdAt);
+    if (!Number.isFinite(dueAt) || (Number.isFinite(createdAt) && createdAt > dueAt)) continue;
     const nowIso = now.toISOString();
     storage.sql.exec(
       `INSERT OR IGNORE INTO scheduled_job_outbox
