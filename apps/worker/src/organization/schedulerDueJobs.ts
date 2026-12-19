@@ -105,7 +105,6 @@ interface RsvpFollowUpCandidateRow {
 
 interface PostEventReportCandidateRow {
   readonly [column: string]: SqlStorageValue;
-  readonly createdAt: string;
   readonly eventId: string;
   readonly eventTitle: string;
   readonly eventType: string;
@@ -367,8 +366,7 @@ export function createPostEventReportJobs(
   const lookbackAfter = new Date(now.getTime() - ATTENDANCE_REPORT_LOOKBACK_MS).toISOString();
   const candidates = storage.sql
     .exec<PostEventReportCandidateRow>(
-      `SELECT id AS eventId, title AS eventTitle, type AS eventType, starts_at AS eventStartsAt,
-         created_at AS createdAt
+      `SELECT id AS eventId, title AS eventTitle, type AS eventType, starts_at AS eventStartsAt
        FROM events
        WHERE ${eventTypeClause} AND is_archived = 0 AND is_canceled = 0
          AND starts_at >= ?
@@ -381,8 +379,6 @@ export function createPostEventReportJobs(
   for (const candidate of candidates) {
     const dueAt = attendanceReportDueAt(candidate.eventStartsAt, timezone);
     if (!Number.isFinite(dueAt) || now.getTime() < dueAt) continue;
-    const createdAt = Date.parse(candidate.createdAt);
-    if (Number.isFinite(createdAt) && createdAt > dueAt) continue;
     const idempotencyKey = `post-event-report:${organizationId}:${candidate.eventId}`;
     const alreadyQueuedOrProcessed =
       storage.sql

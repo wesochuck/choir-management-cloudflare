@@ -348,7 +348,7 @@ describe("Organization scheduler", () => {
     });
   });
 
-  it("skips attendance report jobs for events outside the 48-hour lookback or backdated after the due time", async () => {
+  it("skips attendance report jobs outside the 48-hour lookback and still queues backdated events inside it", async () => {
     const stub = await provisionScheduler();
     const now = Date.now();
     const oldPerformanceId = "66666666-6666-4666-8666-666666666661";
@@ -365,7 +365,7 @@ describe("Organization scheduler", () => {
         new Date(now - 96 * 60 * 60 * 1_000).toISOString(),
         new Date(now - 96 * 60 * 60 * 1_000).toISOString(),
       );
-      // Within 48h, but created after its attendanceReportDueAt
+      // Within 48h, even if created after its attendanceReportDueAt
       state.storage.sql.exec(
         `INSERT INTO events (id, title, type, starts_at, call_time, location, details, created_at, updated_at)
          VALUES (?, 'Backdated Performance', 'Performance', ?, '19:00', 'Main Hall', '', ?, ?)`,
@@ -391,9 +391,11 @@ describe("Organization scheduler", () => {
           "SELECT idempotency_key AS idempotencyKey FROM scheduled_job_outbox WHERE kind = 'attendance_report'",
         )
         .toArray()
-        .map((r) => r.idempotencyKey);
+        .map((r) => r.idempotencyKey)
+        .sort();
 
       expect(outboxKeys).toEqual([
+        `post-event-report:organization-scheduler:${backdatedPerformanceId}`,
         `post-event-report:organization-scheduler:${validPerformanceId}`,
       ]);
       return undefined;
