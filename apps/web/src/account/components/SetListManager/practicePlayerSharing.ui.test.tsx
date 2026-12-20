@@ -101,6 +101,15 @@ async function flushAsync(): Promise<void> {
   });
 }
 
+async function openShareMenu() {
+  const trigger = screen.getByRole("button", { name: "Share practice player" });
+  act(() => {
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.click(trigger);
+  });
+  await flushAsync();
+}
+
 describe("SetListManager Practice Player sharing and link stability", () => {
   const musicPiece = pieceWithTrack("11111111-1111-4111-8111-111111111111", "Hallelujah");
   const testEvent = performanceEvent("33333333-3333-4333-8333-333333333333", "Fall Concert", {
@@ -150,7 +159,10 @@ describe("SetListManager Practice Player sharing and link stability", () => {
     expect(
       screen.queryByText("A Practice Player link has not been created yet."),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Copy player link" })).toBeEnabled();
+    await openShareMenu();
+    expect(screen.getByRole("menuitem", { name: "Copy player link" })).not.toHaveAttribute(
+      "data-disabled",
+    );
     expect(screen.queryByText(/Rotate & copy link/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Renew player link/i)).not.toBeInTheDocument();
   });
@@ -215,8 +227,9 @@ describe("SetListManager Practice Player sharing and link stability", () => {
     render(<SetListManager enabled initialEventId={testEvent.id} />);
     await flushAsync();
 
-    // 1. Click Copy player link
-    const copyButton = screen.getByRole("button", { name: "Copy player link" });
+    // 1. Click Copy player link inside Share menu
+    await openShareMenu();
+    const copyButton = screen.getByRole("menuitem", { name: "Copy player link" });
     act(() => {
       fireEvent.click(copyButton);
     });
@@ -242,8 +255,9 @@ describe("SetListManager Practice Player sharing and link stability", () => {
     expect(api.rotatePublicPlayerToken).not.toHaveBeenCalled();
     expect(assignSpy).toHaveBeenCalledWith("/player?mode=set-list&token=token-stable-123");
 
-    // 3. Click Player QR code
-    const qrButton = screen.getByRole("button", { name: "Player QR code" });
+    // 3. Click Player QR code inside Share menu
+    await openShareMenu();
+    const qrButton = screen.getByRole("menuitem", { name: "Player QR code" });
     act(() => {
       fireEvent.click(qrButton);
     });
@@ -279,12 +293,13 @@ describe("SetListManager Practice Player sharing and link stability", () => {
     expect(screen.getByText(/Practice Player link expired Sep 27, 2026/i)).toBeInTheDocument();
 
     // Copy and QR buttons should be disabled and must not silently generate a link
-    const copyButton = screen.getByRole("button", { name: "Copy player link" });
-    const qrButton = screen.getByRole("button", { name: "Player QR code" });
     const openButton = screen.getByRole("button", { name: "Practice Player" });
+    expect(openButton).toBeDisabled();
+    await openShareMenu();
+    const copyButton = screen.getByRole("menuitem", { name: "Copy player link" });
+    const qrButton = screen.getByRole("menuitem", { name: "Player QR code" });
     expect(copyButton).toBeDisabled();
     expect(qrButton).toBeDisabled();
-    expect(openButton).toBeDisabled();
 
     // Triggering click anyway must not call generatePublicPlayerToken or rotate
     act(() => {
@@ -295,7 +310,7 @@ describe("SetListManager Practice Player sharing and link stability", () => {
     expect(api.rotatePublicPlayerToken).not.toHaveBeenCalled();
 
     // Renew player link action is available
-    const renewButton = screen.getByRole("button", { name: "Renew player link" });
+    const renewButton = screen.getByRole("menuitem", { name: "Renew player link" });
     expect(renewButton).toBeInTheDocument();
 
     const renewedExpiresAt = new Date("2026-10-18T13:30:00.000Z").getTime();
@@ -318,8 +333,9 @@ describe("SetListManager Practice Player sharing and link stability", () => {
 
     // UI state updates with new expiration and renewal button disappears
     expect(screen.getByText(/Practice Player link expires Oct 18, 2026/i)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Renew player link" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Copy player link" })).not.toBeDisabled();
+    await openShareMenu();
+    expect(screen.queryByRole("menuitem", { name: "Renew player link" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Copy player link" })).not.toBeDisabled();
   });
 
   it("downloads QR code PNG with safe event-specific filename", async () => {
@@ -341,8 +357,9 @@ describe("SetListManager Practice Player sharing and link stability", () => {
     render(<SetListManager enabled initialEventId={testEvent.id} />);
     await flushAsync();
 
-    // Open QR dialog
-    const qrButton = screen.getByRole("button", { name: "Player QR code" });
+    // Open QR dialog from Share menu
+    await openShareMenu();
+    const qrButton = screen.getByRole("menuitem", { name: "Player QR code" });
     act(() => {
       fireEvent.click(qrButton);
     });
@@ -403,7 +420,8 @@ describe("SetListManager Practice Player sharing and link stability", () => {
     const reason = "Approve this set list before opening the Practice Player.";
     expect(screen.getByText(reason)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Practice Player" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Copy player link" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Player QR code" })).toBeDisabled();
+    await openShareMenu();
+    expect(screen.getByRole("menuitem", { name: "Copy player link" })).toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: "Player QR code" })).toBeDisabled();
   });
 });

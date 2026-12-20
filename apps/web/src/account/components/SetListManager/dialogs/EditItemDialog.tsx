@@ -1,19 +1,240 @@
+import type { OrganizationMusicPiece } from "@choir/contracts";
 import { parseSetListDuration } from "@choir/domain";
 import { Dialog, DialogClose } from "@choir/ui";
-import { useState, type SyntheticEvent } from "react";
+import { useMemo, useState, type SyntheticEvent } from "react";
 
 import type { SetListManagerModel } from "../hooks";
 import type { SetListPresentationEntry } from "../presentation";
 import { SetListCreditEditor } from "../shared";
 import type { SetListItem } from "../types";
-import { durationFromSeconds, itemType, musicPieceForSetListItem } from "../utils";
+import {
+  durationFromSeconds,
+  itemType,
+  musicPieceForSetListItem,
+  setListBuilderCredit,
+} from "../utils";
 import { SetListPositionField } from "./SetListPositionField";
+
+function MusicLibraryLinkPicker({
+  existingLinkedPieceIds,
+  music,
+  onSelect,
+  suggestedTitle,
+}: {
+  readonly existingLinkedPieceIds: ReadonlySet<string>;
+  readonly music: readonly OrganizationMusicPiece[];
+  readonly onSelect: (piece: OrganizationMusicPiece) => void;
+  readonly suggestedTitle: string;
+}) {
+  const [query, setQuery] = useState("");
+  const musicById = useMemo(() => new Map(music.map((piece) => [piece.id, piece])), [music]);
+
+  const matchingPieces = useMemo(() => {
+    const normalizedQuery = query.trim().toLocaleLowerCase();
+    const normalizedTitle = suggestedTitle.trim().toLocaleLowerCase();
+    const filtered = normalizedQuery
+      ? music.filter((piece) =>
+          `${piece.title} ${piece.composer} ${piece.arranger}`
+            .toLocaleLowerCase()
+            .includes(normalizedQuery),
+        )
+      : [...music];
+    if (!normalizedQuery && normalizedTitle) {
+      filtered.sort((left, right) => {
+        const leftMatch = left.title.toLocaleLowerCase().includes(normalizedTitle) ? 0 : 1;
+        const rightMatch = right.title.toLocaleLowerCase().includes(normalizedTitle) ? 0 : 1;
+        return leftMatch !== rightMatch
+          ? leftMatch - rightMatch
+          : left.title.localeCompare(right.title);
+      });
+    }
+    return filtered.slice(0, 50);
+  }, [music, query, suggestedTitle]);
+
+  return (
+    <div className="set-list-link-picker">
+      <label className="field">
+        <span className="sr-only">Search music library to link</span>
+        <input
+          autoFocus
+          onChange={(event) => {
+            setQuery(event.target.value);
+          }}
+          placeholder="Search music library…"
+          type="search"
+          value={query}
+        />
+      </label>
+      <div aria-label="Music library pieces" className="set-list-link-picker__results" role="list">
+        {matchingPieces.length > 0 ? (
+          matchingPieces.map((piece) => {
+            const alreadyLinked = existingLinkedPieceIds.has(piece.id);
+            const parentPiece = piece.parentId ? musicById.get(piece.parentId) : undefined;
+            const credit = setListBuilderCredit(piece.composer, piece.arranger);
+            const detail = [
+              parentPiece ? `Movement of ${parentPiece.title}` : undefined,
+              credit ?? "Composer not listed",
+              alreadyLinked ? "Already on set list" : undefined,
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            return (
+              <button
+                className="set-list-link-picker__option"
+                disabled={alreadyLinked}
+                key={piece.id}
+                onClick={() => {
+                  onSelect(piece);
+                }}
+                type="button"
+              >
+                <strong>{piece.parentId ? `↳ ${piece.title}` : piece.title}</strong>
+                <span>{detail}</span>
+              </button>
+            );
+          })
+        ) : (
+          <p className="set-list-link-picker__empty">No matching music pieces.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function LinkedMusicPieceBanner({
+  linkedMusicHref,
+  linkedMusicPiece,
+}: {
+  readonly linkedMusicHref: string | undefined;
+  readonly linkedMusicPiece: OrganizationMusicPiece;
+}) {
+  return (
+    <section aria-label="Linked music library piece" className="set-list-linked-piece">
+      <div>
+        <strong>{linkedMusicPiece.title}</strong>
+        <p className="field-help">
+          Title, composer, and duration are managed in the music library.
+        </p>
+      </div>
+      {linkedMusicHref ? (
+        <a className="button button--secondary button--small" href={linkedMusicHref}>
+          Edit in music library
+        </a>
+      ) : null}
+    </section>
+  );
+}
+
+function unlinkedSectionCopy(editingItem: SetListItem, isMissing: boolean) {
+  return {
+    ariaLabel: isMissing ? "Linked music library piece" : "Music library link",
+    className: `set-list-linked-piece ${
+      isMissing ? "set-list-linked-piece--missing" : "set-list-linked-piece--unlinked"
+    }`,
+    description: isMissing
+      ? "This library piece is no longer available. Add it as a new library piece, link it to an existing piece, or remove it."
+      : "Add this song to your music library or link it to an existing piece to sync practice tracks, scores, and program history.",
+    heading: isMissing ? editingItem.title : "Not linked to the music library",
+  };
+}
+
+function MusicLibraryLinkSection({
+  convertingToLibrary,
+  editingItem,
+  existingLinkedPieceIds,
+  initialLinkPickerOpen,
+  linkedMusicHref,
+  linkedMusicPiece,
+  music,
+  onConvertToLibrary,
+  onLinkExistingPiece,
+}: {
+  readonly convertingToLibrary: boolean;
+  readonly editingItem: SetListItem;
+  readonly existingLinkedPieceIds: ReadonlySet<string>;
+  readonly initialLinkPickerOpen: boolean;
+  readonly linkedMusicHref: string | undefined;
+  readonly linkedMusicPiece: OrganizationMusicPiece | undefined;
+  readonly music: readonly OrganizationMusicPiece[];
+  readonly onConvertToLibrary?: ((item: SetListItem) => Promise<boolean>) | undefined;
+  readonly onLinkExistingPiece: (piece: OrganizationMusicPiece) => void;
+}) {
+  const [pickerOpen, setPickerOpen] = useState(initialLinkPickerOpen);
+  const isLinked = Boolean(editingItem.pieceId);
+
+  if (itemType(editingItem) !== "song") return null;
+
+  if (isLinked && linkedMusicPiece) {
+    return (
+      <LinkedMusicPieceBanner
+        linkedMusicHref={linkedMusicHref}
+        linkedMusicPiece={linkedMusicPiece}
+      />
+    );
+  }
+
+  const copy = unlinkedSectionCopy(editingItem, isLinked && !linkedMusicPiece);
+  const pickerDisabled = convertingToLibrary || music.length === 0;
+
+  return (
+    <section aria-label={copy.ariaLabel} className={copy.className}>
+      <div>
+        <strong>{copy.heading}</strong>
+        <p className="field-help">{copy.description}</p>
+      </div>
+      <div className="set-list-linked-piece__actions">
+        {onConvertToLibrary ? (
+          <button
+            className="button button--secondary button--small"
+            disabled={convertingToLibrary}
+            onClick={() => {
+              void onConvertToLibrary(editingItem);
+            }}
+            type="button"
+          >
+            {convertingToLibrary ? "Adding…" : "Add to music library"}
+          </button>
+        ) : null}
+        <button
+          aria-expanded={pickerOpen}
+          className="button button--secondary button--small"
+          disabled={pickerDisabled}
+          onClick={() => {
+            setPickerOpen((open) => !open);
+          }}
+          title={
+            music.length === 0
+              ? "Add a piece to the music library first to link existing pieces."
+              : undefined
+          }
+          type="button"
+        >
+          {pickerOpen ? "Hide library search" : "Link existing piece"}
+        </button>
+      </div>
+      {pickerOpen ? (
+        <MusicLibraryLinkPicker
+          existingLinkedPieceIds={existingLinkedPieceIds}
+          music={music}
+          onSelect={(piece) => {
+            onLinkExistingPiece(piece);
+            setPickerOpen(false);
+          }}
+          suggestedTitle={editingItem.title}
+        />
+      ) : null}
+    </section>
+  );
+}
 
 // eslint-disable-next-line complexity -- item editor dialog handles multiple linked/unlinked piece properties and soloist assignments.
 export function EditItemDialog({
   closeItemEditor,
+  convertItemToLibraryPiece,
+  convertingToLibrary = false,
   editingItem,
   error,
+  initialLinkPickerOpen = false,
   items,
   performerLabelPlural,
   presentation,
@@ -22,8 +243,11 @@ export function EditItemDialog({
   setEditingItem,
 }: {
   readonly closeItemEditor: () => void;
+  readonly convertItemToLibraryPiece?: ((item: SetListItem) => Promise<boolean>) | undefined;
+  readonly convertingToLibrary?: boolean | undefined;
   readonly editingItem: SetListItem;
   readonly error: string | null;
+  readonly initialLinkPickerOpen?: boolean | undefined;
   readonly items: readonly SetListItem[];
   readonly performerLabelPlural: string;
   readonly presentation: readonly SetListPresentationEntry[];
@@ -32,9 +256,17 @@ export function EditItemDialog({
   readonly setEditingItem: (item: SetListItem) => void;
 }) {
   const [destination, setDestination] = useState("");
+  const [linkedPieceChanged, setLinkedPieceChanged] = useState(false);
 
   const linkedMusicPiece = musicPieceForSetListItem(editingItem, resources.music);
   const editingItemIsLinked = Boolean(editingItem.pieceId);
+  const existingLinkedPieceIds = useMemo(
+    () =>
+      new Set(
+        items.flatMap((item) => (item.id !== editingItem.id && item.pieceId ? [item.pieceId] : [])),
+      ),
+    [editingItem.id, items],
+  );
   const linkedMusicHref = linkedMusicPiece
     ? `/admin/library?${new URLSearchParams({
         pieceId: linkedMusicPiece.id,
@@ -50,13 +282,28 @@ export function EditItemDialog({
 
   return (
     <Dialog
+      className="set-list-item-drawer"
       description={`Update the item details and ${performerLabelPlural.toLowerCase()} assignments, then close when finished.`}
+      {...(linkedPieceChanged ? { dirty: true } : {})}
+      footer={
+        <>
+          <DialogClose asChild>
+            <button className="button button--secondary" type="button">
+              Cancel
+            </button>
+          </DialogClose>
+          <button className="button button--primary" form="set-list-item-drawer-form" type="submit">
+            Save item
+          </button>
+        </>
+      }
       onClose={closeItemEditor}
       open={true}
       title="Edit set-list item"
     >
       <form
         className="form-stack set-list-item-dialog"
+        id="set-list-item-drawer-form"
         onSubmit={(event: SyntheticEvent<HTMLFormElement>) => {
           event.preventDefault();
           saveItemEdit(destination);
@@ -67,26 +314,26 @@ export function EditItemDialog({
             {error}
           </p>
         ) : null}
-        {editingItemIsLinked ? (
-          <section
-            aria-label="Linked music library piece"
-            className={`set-list-linked-piece${linkedMusicPiece ? "" : " set-list-linked-piece--missing"}`}
-          >
-            <div>
-              <strong>{linkedMusicPiece?.title ?? editingItem.title}</strong>
-              <p className="field-help">
-                {linkedMusicPiece
-                  ? "Title, composer, and duration are managed in the music library."
-                  : "This library piece is no longer available. Remove it or add a replacement from the music library."}
-              </p>
-            </div>
-            {linkedMusicHref ? (
-              <a className="button button--secondary button--small" href={linkedMusicHref}>
-                Edit in music library
-              </a>
-            ) : null}
-          </section>
-        ) : null}
+        <MusicLibraryLinkSection
+          convertingToLibrary={convertingToLibrary}
+          editingItem={editingItem}
+          existingLinkedPieceIds={existingLinkedPieceIds}
+          initialLinkPickerOpen={initialLinkPickerOpen}
+          linkedMusicHref={linkedMusicHref}
+          linkedMusicPiece={linkedMusicPiece}
+          music={resources.music}
+          onConvertToLibrary={convertItemToLibraryPiece}
+          onLinkExistingPiece={(piece) => {
+            setEditingItem({
+              ...editingItem,
+              composer: piece.composer || undefined,
+              duration: durationFromSeconds(piece.durationSeconds),
+              pieceId: piece.id,
+              title: piece.title,
+            });
+            setLinkedPieceChanged(true);
+          }}
+        />
         <SetListPositionField
           destination={destination}
           itemId={editingItem.id}
@@ -247,16 +494,6 @@ export function EditItemDialog({
             onChange={setEditingItem}
           />
         ) : null}
-        <div className="dialog__actions">
-          <DialogClose asChild>
-            <button className="button button--secondary" type="button">
-              Cancel
-            </button>
-          </DialogClose>
-          <button className="button button--primary" type="submit">
-            Save item
-          </button>
-        </div>
       </form>
     </Dialog>
   );

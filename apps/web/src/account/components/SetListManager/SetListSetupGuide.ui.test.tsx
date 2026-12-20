@@ -57,4 +57,12 @@ describe("SetListSetupGuide", () => {
     await Promise.resolve();
     expect(navigate).not.toHaveBeenCalled();
   });
+
+  it("renders a dismiss button when onDismiss is provided", () => {
+    const onDismiss = vi.fn();
+    render(<SetListSetupGuide onDismiss={onDismiss} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss setup tip" }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
 });

@@ -18,7 +18,7 @@ import {
   updateOrganizationPoll,
 } from "../api/polls";
 import { queryKeys } from "../api/queryKeys";
-import { PollEditDialog } from "./components/PollsPage/PollEditDialog";
+import { PollEditDialog, type PollFieldErrors } from "./components/PollsPage/PollEditDialog";
 import { PollResultsDialog } from "./components/PollsPage/PollResultsDialog";
 
 type Poll = OrganizationPollSummary;
@@ -134,8 +134,9 @@ export function PollsPage({ enabled }: { readonly enabled: boolean }) {
       : { polls, status: "ready" };
 
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<PollFieldErrors>({});
   const [formData, setFormData] = useState<PollFormData>(defaultInitialPollFormData);
+  const [initialExpiresAt, setInitialExpiresAt] = useState<string>("");
   const [loadingPollId, setLoadingPollId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [sharingPollId, setSharingPollId] = useState<string | null>(null);
@@ -152,42 +153,44 @@ export function PollsPage({ enabled }: { readonly enabled: boolean }) {
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
 
   function openCreateDialog(): void {
+    const defaultExpiry = defaultExpirationDateTimeLocal();
     setFormData({
       archivedAt: "",
       description: "",
       editingPollHasResponses: false,
       editingPollId: null,
-      expiresAt: defaultExpirationDateTimeLocal(),
+      expiresAt: defaultExpiry,
       multipleChoice: false,
       optionIds: [crypto.randomUUID(), crypto.randomUUID()],
       options: ["Yes", "No"],
       title: "",
     });
-    setDialogError(null);
+    setInitialExpiresAt(defaultExpiry);
+    setFieldErrors({});
     setMessage(null);
     setDialogOpen(true);
   }
 
   async function openEditDialog(poll: Poll): Promise<void> {
     setLoadingPollId(poll.id);
-    setDialogError(null);
+    setFieldErrors({});
     setMessage(null);
     try {
       const details = await getOrganizationPoll(poll.id);
+      const sortedOptions = details.options.slice().sort((a, b) => a.sortOrder - b.sortOrder);
+      const expiryLocal = toDateTimeLocal(details.expiresAt);
       setFormData({
         archivedAt: details.archivedAt,
         description: details.description,
         editingPollHasResponses: poll.responseCount > 0,
         editingPollId: details.id,
-        expiresAt: toDateTimeLocal(details.expiresAt),
+        expiresAt: expiryLocal,
         multipleChoice: details.multipleChoice,
-        optionIds: details.options.map(({ id }) => id),
-        options: details.options
-          .slice()
-          .sort((a, b) => a.sortOrder - b.sortOrder)
-          .map(({ label }) => label),
+        optionIds: sortedOptions.map(({ id }) => id),
+        options: sortedOptions.map(({ label }) => label),
         title: details.title,
       });
+      setInitialExpiresAt(expiryLocal);
       setDialogOpen(true);
     } catch {
       setMessage("The poll could not be loaded for editing. Try again.");
@@ -212,55 +215,143 @@ export function PollsPage({ enabled }: { readonly enabled: boolean }) {
     }
   }
 
-  async function savePoll(event: SyntheticEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSaving(true);
-    setDialogError(null);
+  function validatePollOptions(options: readonly string[]): {
+    invalidOptionIndices?: number[];
+    optionsError?: string;
+  } {
+    const invalidOptionIndices: number[] = [];
+    const seenLabels = new Map<string, number>();
+    let hasBlank = false;
+    let hasDuplicate = false;
+
+    for (let index = 0; index < options.length; index += 1) {
+      const normalized = (options[index] ?? "").trim().toLowerCase();
+      if (!normalized) {
+        invalidOptionIndices.push(index);
+        hasBlank = true;
+        continue;
+      }
+      const existingIndex = seenLabels.get(normalized);
+      if (existingIndex !== undefined) {
+        if (!invalidOptionIndices.includes(existingIndex)) {
+          invalidOptionIndices.push(existingIndex);
+        }
+        invalidOptionIndices.push(index);
+        hasDuplicate = true;
+      } else {
+        seenLabels.set(normalized, index);
+      }
+    }
+
+    let optionsError: string | undefined;
+    if (options.length < 2) optionsError = "Add at least two poll options.";
+    else if (options.length > 100) optionsError = "A poll can have at most 100 options.";
+    else if (hasBlank) optionsError = "Every option needs a label (or remove the blank row).";
+    else if (hasDuplicate) {
+      optionsError = "Option labels must be unique so votes aren't ambiguous.";
+    }
+
+    return {
+      ...(invalidOptionIndices.length > 0 ? { invalidOptionIndices } : {}),
+      ...(optionsError ? { optionsError } : {}),
+    };
+  }
+
+  function validatePollForm(data: PollFormData): PollFieldErrors {
+    const errors: {
+      expiresAt?: string;
+      invalidOptionIndices?: number[];
+      options?: string;
+      title?: string;
+    } = {};
+
+    if (!data.title.trim()) {
+      errors.title = "Enter a poll title so members know what they're voting on.";
+    }
+
+    const optionValidation = validatePollOptions(data.options);
+    if (optionValidation.optionsError) errors.options = optionValidation.optionsError;
+    if (optionValidation.invalidOptionIndices) {
+      errors.invalidOptionIndices = optionValidation.invalidOptionIndices;
+    }
+
+    const isoExpiry = toIsoDateTime(data.expiresAt);
+    const isNewOrChangedExpiry = data.editingPollId === null || data.expiresAt !== initialExpiresAt;
+    if (!isoExpiry) {
+      errors.expiresAt = "Choose an expiration date and time.";
+    } else if (isNewOrChangedExpiry && new Date(isoExpiry).getTime() <= Date.now()) {
+      errors.expiresAt = "Expiration must be in the future.";
+    }
+
+    return errors;
+  }
+
+  async function savePollInternal(andShare: boolean): Promise<void> {
+    setFieldErrors({});
     setMessage(null);
+
+    const validationErrors = validatePollForm(formData);
+    if (validationErrors.title || validationErrors.options || validationErrors.expiresAt) {
+      setFieldErrors(validationErrors);
+      return;
+    }
+
+    setSaving(true);
     const request = organizationPollRequestSchema.safeParse({
       archivedAt: formData.archivedAt || undefined,
       description: formData.description,
       expiresAt: toIsoDateTime(formData.expiresAt),
       multipleChoice: formData.multipleChoice,
-      options: formData.options
-        .map((label, index) => ({
-          id: formData.optionIds[index] ?? crypto.randomUUID(),
-          label: label.trim(),
-          sortOrder: index,
-        }))
-        .filter((option) => option.label),
+      options: formData.options.map((label, index) => ({
+        id: formData.optionIds[index] ?? crypto.randomUUID(),
+        label: label.trim(),
+        sortOrder: index,
+      })),
       title: formData.title,
     });
     if (!request.success) {
       setSaving(false);
-      setDialogError("Add a title, expiration date, and exactly two poll options.");
+      setFieldErrors({
+        form: "Check the poll title, expiration date, and options, then try again.",
+      });
       return;
     }
     try {
       const editing = formData.editingPollId !== null;
+      const pollId = editing ? formData.editingPollId : crypto.randomUUID();
       if (editing) {
-        await updateOrganizationPoll(formData.editingPollId, request.data);
+        await updateOrganizationPoll(pollId, request.data);
       } else {
-        await createOrganizationPoll({ ...request.data, id: crypto.randomUUID() });
+        await createOrganizationPoll({ ...request.data, id: pollId });
       }
       await queryClient.invalidateQueries({ queryKey: queryKeys.organization.polls(showArchived) });
+      const createdTitle = request.data.title;
       setFormData(defaultInitialPollFormData);
-      setDialogError(null);
+      setFieldErrors({});
       setDialogOpen(false);
-      setMessage(editing ? "Poll updated." : "Poll created.");
+      if (!editing && andShare) {
+        await sharePollById(pollId, createdTitle);
+      } else {
+        setMessage(editing ? "Poll updated." : "Poll created.");
+      }
     } catch {
-      setDialogError(
-        formData.editingPollId
+      setFieldErrors({
+        form: formData.editingPollId
           ? "The poll could not be updated. Try again."
           : "The poll could not be created. Try again.",
-      );
+      });
     } finally {
       setSaving(false);
     }
   }
 
-  async function sharePoll(poll: Poll) {
-    setSharingPollId(poll.id);
+  async function savePoll(event: SyntheticEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await savePollInternal(false);
+  }
+
+  async function sharePollById(pollId: string, pollTitle: string): Promise<void> {
+    setSharingPollId(pollId);
     setCommunicationsDraftId(null);
     setMessage(null);
     try {
@@ -280,8 +371,8 @@ export function PollsPage({ enabled }: { readonly enabled: boolean }) {
           voiceParts: [],
         },
         channel: "Email",
-        contentMarkdown: `Hi {recipientName},\n\nPlease respond to this poll:\n\nPoll: ${poll.title}\n\n{{POLL_LINK:${poll.id}}}\n\nThank you!`,
-        subject: `Poll: ${poll.title}`,
+        contentMarkdown: `Hi {recipientName},\n\nPlease respond to this poll:\n\nPoll: ${pollTitle}\n\n{{POLL_LINK:${pollId}}}\n\nThank you!`,
+        subject: `Poll: ${pollTitle}`,
       });
       setCommunicationsDraftId(draft.id);
       setMessage(
@@ -292,6 +383,10 @@ export function PollsPage({ enabled }: { readonly enabled: boolean }) {
     } finally {
       setSharingPollId(null);
     }
+  }
+
+  async function sharePoll(poll: Poll) {
+    await sharePollById(poll.id, poll.title);
   }
 
   async function handleArchivePoll(pollId: string): Promise<void> {
@@ -529,8 +624,24 @@ export function PollsPage({ enabled }: { readonly enabled: boolean }) {
         description={formData.description}
         editingPollHasResponses={formData.editingPollHasResponses}
         editingPollId={formData.editingPollId}
-        error={dialogError}
         expiresAt={formData.expiresAt}
+        fieldErrors={fieldErrors}
+        multipleChoice={formData.multipleChoice}
+        onAddOption={() => {
+          setFormData((prev) => {
+            if (prev.options.length >= 100) return prev;
+            return {
+              ...prev,
+              optionIds: [...prev.optionIds, crypto.randomUUID()],
+              options: [...prev.options, ""],
+            };
+          });
+          setFieldErrors((prev) => ({
+            ...prev,
+            invalidOptionIndices: undefined,
+            options: undefined,
+          }));
+        }}
         onArchive={handleArchivePoll}
         onClose={() => {
           setDialogOpen(false);
@@ -540,15 +651,70 @@ export function PollsPage({ enabled }: { readonly enabled: boolean }) {
         }}
         onExpiresAtChange={(expiresAt) => {
           setFormData((prev) => ({ ...prev, expiresAt }));
+          setFieldErrors((prev) => ({ ...prev, expiresAt: undefined }));
+        }}
+        onMoveOption={(index, direction) => {
+          setFormData((prev) => {
+            const target = index + direction;
+            if (target < 0 || target >= prev.options.length) return prev;
+            const nextOptions = [...prev.options];
+            const nextIds = [...prev.optionIds];
+            const currentOption = nextOptions[index];
+            const targetOption = nextOptions[target];
+            if (currentOption === undefined || targetOption === undefined) return prev;
+            nextOptions[index] = targetOption;
+            nextOptions[target] = currentOption;
+            const currentId = nextIds[index] ?? crypto.randomUUID();
+            const targetId = nextIds[target] ?? crypto.randomUUID();
+            nextIds[index] = targetId;
+            nextIds[target] = currentId;
+            return { ...prev, optionIds: nextIds, options: nextOptions };
+          });
+          setFieldErrors((prev) => ({
+            ...prev,
+            invalidOptionIndices: undefined,
+            options: undefined,
+          }));
+        }}
+        onMultipleChoiceChange={(multipleChoice) => {
+          setFormData((prev) => ({ ...prev, multipleChoice }));
         }}
         onOptionsChange={(options) => {
-          setFormData((prev) => ({ ...prev, options }));
+          setFormData((prev) => ({
+            ...prev,
+            optionIds: options.map((_, index) => prev.optionIds[index] ?? crypto.randomUUID()),
+            options,
+          }));
+          setFieldErrors((prev) => ({
+            ...prev,
+            invalidOptionIndices: undefined,
+            options: undefined,
+          }));
+        }}
+        onRemoveOption={(index) => {
+          setFormData((prev) => {
+            if (prev.options.length <= 2) return prev;
+            return {
+              ...prev,
+              optionIds: prev.optionIds.filter((_, idx) => idx !== index),
+              options: prev.options.filter((_, idx) => idx !== index),
+            };
+          });
+          setFieldErrors((prev) => ({
+            ...prev,
+            invalidOptionIndices: undefined,
+            options: undefined,
+          }));
         }}
         onSave={(event) => {
           void savePoll(event);
         }}
+        onSaveAndShare={() => {
+          void savePollInternal(true);
+        }}
         onTitleChange={(title) => {
           setFormData((prev) => ({ ...prev, title }));
+          setFieldErrors((prev) => ({ ...prev, title: undefined }));
         }}
         open={dialogOpen}
         options={[...formData.options]}

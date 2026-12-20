@@ -1079,21 +1079,24 @@ test("poll creation requires and defaults an expiration date", async ({ page }) 
   // Allow up to 120_000 ms (2 minutes) to prevent flaking when the dialog opens near minute boundaries.
   expect(Math.abs(expirationTime - Date.now() - 3 * 24 * 60 * 60 * 1_000)).toBeLessThan(120_000);
 
-  // Verify sticky modal action bar spans full width flush to the bottom of .dialog__body with zero peek gap
+  // Verify pinned modal action bar spans full width flush to the bottom of the dialog below .dialog__body with zero peek gap
   const footerGeometry = await dialog.evaluate((dialogEl) => {
     const body = dialogEl.querySelector<HTMLElement>(".dialog__body");
     const actions = dialogEl.querySelector<HTMLElement>(".dialog__actions");
     if (!body || !actions) return null;
     body.scrollTop = Math.min(24, Math.max(0, body.scrollHeight - body.clientHeight));
+    const dialogRect = dialogEl.getBoundingClientRect();
     const bodyRect = body.getBoundingClientRect();
     const actionsRect = actions.getBoundingClientRect();
     return {
-      bottomGap: Math.abs(bodyRect.bottom - actionsRect.bottom),
+      bodyToActionsGap: Math.abs(actionsRect.top - bodyRect.bottom),
+      bottomGap: Math.abs(dialogRect.bottom - actionsRect.bottom),
       leftGap: Math.abs(actionsRect.left - bodyRect.left),
       rightGap: Math.abs(bodyRect.right - actionsRect.right),
     };
   });
   expect(footerGeometry).not.toBeNull();
+  expect(footerGeometry?.bodyToActionsGap).toBeLessThanOrEqual(1.5);
   expect(footerGeometry?.bottomGap).toBeLessThanOrEqual(1.5);
   expect(footerGeometry?.leftGap).toBeLessThanOrEqual(1.5);
   expect(footerGeometry?.rightGap).toBeLessThanOrEqual(1.5);

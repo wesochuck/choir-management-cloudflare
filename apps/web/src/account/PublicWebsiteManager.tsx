@@ -1130,6 +1130,7 @@ function RelabelBuiltInPageModal({
 
 function WebsiteEditorModals(props: EditorModalsProps) {
   const { buttonDialog, cropDialog, sections, altDialog, renamingPage } = props;
+  const [renderedAtMs] = useState(() => Date.now());
   const activeButton = buttonDialog?.button ?? null;
   const cropShape = resolveCropStageShape(findSectionById(sections, cropDialog?.sectionId));
   return (
@@ -1266,7 +1267,9 @@ function WebsiteEditorModals(props: EditorModalsProps) {
           logoImageUrl={props.logoPreviewUrl}
           navigationReadiness={{
             publishedPerformanceCount: props.performances.length,
-            ticketedPerformanceCount: props.performances.filter((p) => p.isTicketingEnabled).length,
+            ticketedPerformanceCount: props.performances.filter(
+              (p) => p.isTicketingEnabled && new Date(p.startsAt).getTime() > renderedAtMs,
+            ).length,
           }}
           onChange={props.onChangeField}
           onClose={props.onCloseSettings}

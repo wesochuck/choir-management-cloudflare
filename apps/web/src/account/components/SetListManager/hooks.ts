@@ -1,4 +1,8 @@
-import type { OrganizationEvent, OrganizationMusicPiece } from "@choir/contracts";
+import type {
+  OrganizationEvent,
+  OrganizationMusicPiece,
+  OrganizationMusicPieceRequest,
+} from "@choir/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   canInsertSetListCustomEntryAt,
@@ -24,6 +28,7 @@ import type { PlayerAction, Resources, SetListItem } from "./types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AuthApiError } from "../../../api/client";
 import { updateOrganizationEvent } from "../../../api/events";
+import { createOrganizationMusicPiece } from "../../../api/music";
 import {
   generatePublicPlayerToken,
   getPublicPlayerLinkStatus,
@@ -198,6 +203,42 @@ function useSetListSelectionInitializer(params: {
   }
 }
 
+function libraryPieceRequestFromSetListItem(
+  item: SetListItem,
+): { readonly error: string } | { readonly request: OrganizationMusicPieceRequest } {
+  const title = item.title.trim();
+  if (!title) {
+    return { error: "Enter a title before adding this item to the music library." };
+  }
+  const rawDuration = item.duration?.trim() ?? "";
+  const durationSeconds = rawDuration ? parseSetListDuration(rawDuration) : null;
+  if (rawDuration && durationSeconds === null) {
+    return {
+      error: "Duration must be minutes, minutes:seconds, hours:minutes:seconds, or named units.",
+    };
+  }
+  if (durationSeconds !== null && durationSeconds > 86_400) {
+    return { error: "Duration must be 24 hours or less." };
+  }
+  return {
+    request: {
+      arranger: "",
+      catalogId: "",
+      composer: item.composer?.trim() ?? "",
+      copies: null,
+      durationSeconds,
+      genres: [],
+      notes: item.notes?.trim() ?? "",
+      parentId: null,
+      purchaseDate: null,
+      scoreFileIds: {},
+      sectionBuckets: [],
+      title,
+      trackFileIds: {},
+    },
+  };
+}
+
 export function useSetListManagerController({
   enabled,
   initialEventId = null,
@@ -232,6 +273,7 @@ export function useSetListManagerController({
   const [customDialogOpen, setCustomDialogOpen] = useState(false);
   const [customInsertionIndex, setCustomInsertionIndex] = useState<number | null>(null);
   const [editingItem, setEditingItem] = useState<SetListItem | null>(null);
+  const [convertingToLibrary, setConvertingToLibrary] = useState(false);
   const [busy, setBusy] = useState(false);
   const [playerAction, setPlayerAction] = useState<PlayerAction>(null);
   const [linkStatus, setLinkStatus] = useState<PublicPlayerLinkStatus | null>(null);
@@ -498,7 +540,7 @@ export function useSetListManagerController({
     setCopyEventId("");
   }
 
-  async function save(): Promise<boolean> {
+  async function save(overrideItems?: readonly SetListItem[]): Promise<boolean> {
     if (inFlightSavePromiseRef.current) {
       return inFlightSavePromiseRef.current;
     }
@@ -507,13 +549,19 @@ export function useSetListManagerController({
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
-    if (items.some((item) => item.duration && parseSetListDuration(item.duration) === null)) {
+    const itemsToSave = overrideItems ? [...overrideItems] : items;
+    if (itemsToSave.some((item) => item.duration && parseSetListDuration(item.duration) === null)) {
       setError("Correct invalid item durations before saving.");
       return false;
     }
     const eventId = selectedEvent.id;
     const saveRevision = draftRevisionRef.current;
-    const request = eventRequestFrom(selectedEvent, items, approved, defaultTransitionSeconds);
+    const request = eventRequestFrom(
+      selectedEvent,
+      itemsToSave,
+      approved,
+      defaultTransitionSeconds,
+    );
     lastSaveRevisionRef.current = saveRevision;
     setBusy(true);
     setError(null);
@@ -550,6 +598,58 @@ export function useSetListManagerController({
 
     inFlightSavePromiseRef.current = savePromise;
     return savePromise;
+  }
+
+  async function convertItemToLibraryPiece(item: SetListItem): Promise<boolean> {
+    if (convertingToLibrary) return false;
+    const prepared = libraryPieceRequestFromSetListItem(item);
+    if ("error" in prepared) {
+      setError(prepared.error);
+      return false;
+    }
+
+    setConvertingToLibrary(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const created = await createOrganizationMusicPiece(prepared.request);
+      queryClient.setQueryData<readonly OrganizationMusicPiece[]>(
+        queryKeys.organization.music,
+        (current) =>
+          [...(current ?? []).filter((piece) => piece.id !== created.id), created].toSorted(
+            (a, b) => a.title.localeCompare(b.title),
+          ),
+      );
+      const linkedItem: SetListItem = {
+        ...item,
+        composer: created.composer || undefined,
+        duration: durationFromSeconds(created.durationSeconds),
+        notes: undefined,
+        pieceId: created.id,
+        title: created.title,
+      };
+      const nextItems = items.map((candidate) =>
+        candidate.id === item.id ? linkedItem : candidate,
+      );
+      updateDraftItems(() => nextItems);
+      closeItemEditor();
+      const saved = await save(nextItems);
+      setMessage(
+        saved
+          ? `Added "${created.title}" to the music library and linked it.`
+          : `Added "${created.title}" to the music library. Save the set list to finish linking it.`,
+      );
+      return true;
+    } catch (caught: unknown) {
+      setError(
+        caught instanceof AuthApiError
+          ? caught.message
+          : "The music piece could not be added to the library.",
+      );
+      return false;
+    } finally {
+      setConvertingToLibrary(false);
+    }
   }
 
   useEffect(() => {
@@ -745,6 +845,8 @@ export function useSetListManagerController({
     approved,
     busy,
     closeItemEditor,
+    convertItemToLibraryPiece,
+    convertingToLibrary,
     copyEventId,
     copyListText,
     copyMissingItems,

@@ -8,6 +8,7 @@ import type {
 import {
   calculateSetListTiming,
   formatSetListDuration,
+  isSetListSongItem,
   normalizeSetListDuration,
   parseSetListDuration,
 } from "@choir/domain";
@@ -229,6 +230,47 @@ export function setListItemRecordingStatus(
   return { status: "missing" };
 }
 
+export type SetListItemLinkStatus = "custom" | "linked" | "missing" | "unlinked";
+
+export function setListItemLinkStatus(
+  item: SetListItem,
+  musicById: ReadonlyMap<string, OrganizationMusicPiece>,
+): SetListItemLinkStatus {
+  if (itemType(item) !== "song") return "custom";
+  if (!item.pieceId) return "unlinked";
+  return musicById.has(item.pieceId) ? "linked" : "missing";
+}
+
+export interface SetListLibraryCoverage {
+  readonly missingLibraryCount: number;
+  readonly unlinkedCount: number;
+  readonly unlinkedOrMissingCount: number;
+}
+
+export function setListLibraryCoverage(
+  items: readonly SetListItem[],
+  music: readonly OrganizationMusicPiece[],
+): SetListLibraryCoverage {
+  const musicById = new Map(music.map((piece) => [piece.id, piece]));
+  let unlinkedCount = 0;
+  let missingLibraryCount = 0;
+
+  for (const item of items) {
+    const status = setListItemLinkStatus(item, musicById);
+    if (status === "unlinked") {
+      unlinkedCount += 1;
+    } else if (status === "missing") {
+      missingLibraryCount += 1;
+    }
+  }
+
+  return {
+    missingLibraryCount,
+    unlinkedCount,
+    unlinkedOrMissingCount: unlinkedCount + missingLibraryCount,
+  };
+}
+
 export interface SetListRecordingCoverage {
   readonly songCount: number;
   readonly songsMissingRecording: number;
@@ -361,6 +403,53 @@ export function setListTiming(
     }),
     defaultTransitionSeconds,
   );
+}
+
+function isSameWorkTransition(
+  prev: SetListItem | undefined,
+  item: SetListItem,
+  musicById: ReadonlyMap<string, OrganizationMusicPiece>,
+  parentPieceId: string | undefined,
+): boolean {
+  if (!prev || !isSetListSongItem(prev) || !isSetListSongItem(item)) return true;
+  const prevPiece = prev.pieceId ? musicById.get(prev.pieceId) : undefined;
+  const prevParentPieceId = prevPiece?.parentId ?? undefined;
+  return (
+    Boolean(prevParentPieceId && prevParentPieceId === (parentPieceId ?? item.pieceId)) ||
+    Boolean(parentPieceId && parentPieceId === prev.pieceId)
+  );
+}
+
+/**
+ * Returns the cumulative offset in seconds from the start of the event for each item,
+ * matching the transition rule in `calculateSetListTransitionCount`.
+ */
+export function setListItemStartOffsets(
+  items: readonly SetListItem[],
+  music: readonly OrganizationMusicPiece[],
+  defaultTransitionSeconds: number,
+): number[] {
+  const musicById = new Map(music.map((piece) => [piece.id, piece]));
+  const safeDefaultSeconds = Math.max(0, Math.floor(defaultTransitionSeconds));
+  const offsets: number[] = [];
+  let cursor = 0;
+
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
+    if (!item) continue;
+    const piece = item.pieceId ? musicById.get(item.pieceId) : undefined;
+    const parentPieceId = piece?.parentId ?? undefined;
+
+    if (index > 0 && !isSameWorkTransition(items[index - 1], item, musicById, parentPieceId)) {
+      cursor += safeDefaultSeconds;
+    }
+
+    offsets.push(cursor);
+    if (item.type === "intermission" && item.cueKind === "quick") continue;
+    cursor += effectiveSetListItemDurationSeconds(item, piece ? [piece] : []);
+  }
+
+  return offsets;
 }
 
 export function normalizeItems(items: readonly SetListItem[]): SetListItem[] {

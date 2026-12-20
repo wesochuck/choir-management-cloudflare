@@ -364,6 +364,8 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       "pdf",
       "recordings",
       "set list",
+      "unlinked",
+      "not in library",
       "featured number",
       "practice player",
       "folders",

@@ -59,14 +59,15 @@ describe("SetListItemRow", () => {
 
     expect(screen.getByText("Test Song")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /reorder test song/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Set list details" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Remove" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Actions for Test Song" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Insert item after Test Song" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Test Song"));
     expect(onOpenItemEditor).toHaveBeenCalledWith(0);
 
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Test Song" }));
+    expect(screen.getByRole("menuitem", { name: "Set list details" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
     expect(onRemoveItem).toHaveBeenCalledWith(0);
 
     await userEvent.click(screen.getByRole("button", { name: "Insert item after Test Song" }));
@@ -74,7 +75,7 @@ describe("SetListItemRow", () => {
     expect(onInsertCustom).toHaveBeenCalledWith(1);
   });
 
-  it("renders a quick cue row with instruction, 0:00 duration, and dedicated actions", () => {
+  it("renders a quick cue row with instruction, 0:00 duration, and dedicated actions", async () => {
     const onOpenItemEditor = vi.fn();
     const onRemoveItem = vi.fn();
 
@@ -116,10 +117,12 @@ describe("SetListItemRow", () => {
     // Quick Cues do not render an insertion zone after themselves.
     expect(screen.queryByRole("button", { name: /insert custom entry/i })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Lighting Cue" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
     expect(onOpenItemEditor).toHaveBeenCalledWith(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Lighting Cue" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
     expect(onRemoveItem).toHaveBeenCalledWith(1);
   });
 
@@ -155,5 +158,88 @@ describe("SetListItemRow", () => {
     );
 
     expect(screen.queryByRole("button", { name: /insert custom entry/i })).not.toBeInTheDocument();
+  });
+
+  it("shows Not in library badge and Link to library action for unlinked songs", async () => {
+    const onLinkToLibrary = vi.fn();
+
+    render(
+      <ol>
+        <SetListItemRow
+          dragIndex={null}
+          dragOverBoundary={null}
+          index={0}
+          item={mockItem}
+          itemsLength={1}
+          keyboardDragIndex={null}
+          linkStatus="unlinked"
+          music={[]}
+          onDropDraggedItem={vi.fn()}
+          onInsertCustom={vi.fn()}
+          onKeyboardReorderKeyDown={vi.fn()}
+          onLinkToLibrary={onLinkToLibrary}
+          onOpenItemEditor={vi.fn()}
+          onRemoveItem={vi.fn()}
+          onRowDragEnd={vi.fn()}
+          onRowDragOver={vi.fn()}
+          onRowDragStart={vi.fn()}
+          onRowDrop={vi.fn()}
+          onRowPointerCancel={vi.fn()}
+          onRowPointerDown={vi.fn()}
+          onRowPointerUp={vi.fn()}
+          onSetDragOverBoundary={vi.fn()}
+          recentlyMovedItemId={null}
+          reorderingDisabled={true}
+          showNotes={false}
+        />
+      </ol>,
+    );
+
+    expect(screen.getByText("Not in library")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /reorder test song/i })).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Insert item after Test Song" }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Test Song" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Link to library" }));
+    expect(onLinkToLibrary).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows Missing from library badge for broken links", async () => {
+    render(
+      <ol>
+        <SetListItemRow
+          dragIndex={null}
+          dragOverBoundary={null}
+          index={0}
+          item={{ ...mockItem, pieceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }}
+          itemsLength={1}
+          keyboardDragIndex={null}
+          linkStatus="missing"
+          music={[]}
+          onDropDraggedItem={vi.fn()}
+          onInsertCustom={vi.fn()}
+          onKeyboardReorderKeyDown={vi.fn()}
+          onLinkToLibrary={vi.fn()}
+          onOpenItemEditor={vi.fn()}
+          onRemoveItem={vi.fn()}
+          onRowDragEnd={vi.fn()}
+          onRowDragOver={vi.fn()}
+          onRowDragStart={vi.fn()}
+          onRowDrop={vi.fn()}
+          onRowPointerCancel={vi.fn()}
+          onRowPointerDown={vi.fn()}
+          onRowPointerUp={vi.fn()}
+          onSetDragOverBoundary={vi.fn()}
+          recentlyMovedItemId={null}
+          showNotes={false}
+        />
+      </ol>,
+    );
+
+    expect(screen.getByText("Missing from library")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Test Song" }));
+    expect(screen.getByRole("menuitem", { name: "Link to library" })).toBeInTheDocument();
   });
 });

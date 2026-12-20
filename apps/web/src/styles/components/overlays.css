@@ -52,7 +52,8 @@
     box-sizing: border-box;
   }
 
-  .dialog--responsive.dialog--recording-repair {
+  .dialog--responsive.dialog--recording-repair,
+  .dialog--responsive.dialog--poll-editor {
     width: min(64rem, calc(100% - 2rem));
     max-width: min(64rem, calc(100% - 2rem));
   }

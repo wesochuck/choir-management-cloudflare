@@ -26,6 +26,8 @@ import {
   setListItemRecordingStatus,
   setListPreviewRows,
   setListPrintedCredit,
+  setListItemLinkStatus,
+  setListLibraryCoverage,
   setListRecordingCoverage,
 } from "./utils";
 import type { SetListItem } from "./types";
@@ -802,6 +804,34 @@ describe("setListRecordingCoverage", () => {
       songCount: 1,
       songsMissingRecording: 0,
       songsWithRecording: 1,
+    });
+  });
+});
+
+describe("setListItemLinkStatus and setListLibraryCoverage", () => {
+  it("classifies custom, linked, unlinked, and missing songs accurately", () => {
+    const linkedPiece = piece({ id: pieceId, title: "Linked Song" });
+    const musicList = [linkedPiece];
+    const musicById = new Map(musicList.map((entry) => [entry.id, entry]));
+
+    const items: SetListItem[] = [
+      { id: "1", pieceId, title: "Linked Song", type: "song" },
+      { id: "2", title: "Intermission", type: "intermission" },
+      { id: "3", title: "Custom Song", type: "song" },
+      { id: "4", pieceId: otherPieceId, title: "Deleted Song", type: "song" },
+    ];
+
+    expect(items.map((item) => setListItemLinkStatus(item, musicById))).toEqual([
+      "linked",
+      "custom",
+      "unlinked",
+      "missing",
+    ]);
+
+    expect(setListLibraryCoverage(items, musicList)).toEqual({
+      missingLibraryCount: 1,
+      unlinkedCount: 1,
+      unlinkedOrMissingCount: 2,
     });
   });
 });

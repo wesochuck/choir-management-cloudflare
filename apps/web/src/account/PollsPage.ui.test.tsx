@@ -4,7 +4,12 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { archiveOrganizationPoll, listOrganizationPolls } from "../api";
+import {
+  archiveOrganizationPoll,
+  createOrganizationPoll,
+  listOrganizationPolls,
+  saveOrganizationCommunicationDraft,
+} from "../api";
 import { PollEditDialog } from "./components/PollsPage/PollEditDialog";
 import { PollsPage } from "./PollsPage";
 
@@ -21,45 +26,97 @@ vi.mock("../api/polls", async (importOriginal) => {
   };
 });
 
-describe("PollEditDialog exactly two options (#171)", () => {
-  it("describes the dialog as asking a question with exactly two response options", () => {
+vi.mock("../api/communications", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    saveOrganizationCommunicationDraft: vi.fn(),
+  };
+});
+
+describe("PollEditDialog UI/UX improvements", () => {
+  it("supports dynamic options, choice mode toggle, presets, and live preview", async () => {
+    const user = userEvent.setup();
+    const onOptionsChange = vi.fn();
+    const onAddOption = vi.fn();
+    const onMoveOption = vi.fn();
+    const onRemoveOption = vi.fn();
+    const onMultipleChoiceChange = vi.fn();
+
     render(
       <PollEditDialog
-        description=""
+        description="Pick all dates that work"
         editingPollHasResponses={false}
         editingPollId={null}
         error={null}
         expiresAt="2026-10-20T18:00"
+        multipleChoice={false}
+        onAddOption={onAddOption}
         onClose={vi.fn()}
         onDescriptionChange={vi.fn()}
         onExpiresAtChange={vi.fn()}
-        onOptionsChange={vi.fn()}
+        onMoveOption={onMoveOption}
+        onMultipleChoiceChange={onMultipleChoiceChange}
+        onOptionsChange={onOptionsChange}
+        onRemoveOption={onRemoveOption}
         onSave={vi.fn()}
+        onSaveAndShare={vi.fn()}
         onTitleChange={vi.fn()}
         open={true}
-        options={["Yes", "No"]}
+        options={["Yes", "Maybe", "No"]}
         saving={false}
-        title=""
+        title="Extra rehearsal?"
       />,
     );
 
     expect(screen.getByRole("dialog", { name: "Create poll" })).toBeInTheDocument();
     expect(
-      screen.getByText("Ask a question with exactly two response options (Yes and No by default)."),
+      screen.getByText(
+        "Ask members a question and choose whether they pick one option or several.",
+      ),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Option 1")).toHaveValue("Yes");
-    expect(screen.getByLabelText("Option 2")).toHaveValue("No");
-    expect(screen.queryByLabelText("Option 3")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Option 2")).toHaveValue("Maybe");
+    expect(screen.getByLabelText("Option 3")).toHaveValue("No");
+
+    const preview = screen.getByRole("complementary", { name: "Member voting preview" });
+    expect(within(preview).getByText("Extra rehearsal?")).toBeInTheDocument();
+    expect(within(preview).getByText("Pick all dates that work")).toBeInTheDocument();
+    expect(within(preview).getByText("Single choice")).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText("Allow multiple selections"));
+    expect(onMultipleChoiceChange).toHaveBeenCalledWith(true);
+
+    await user.click(screen.getByRole("button", { name: "+ Add option" }));
+    expect(onAddOption).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "Move Option 2 up" }));
+    expect(onMoveOption).toHaveBeenCalledWith(1, -1);
+
+    await user.click(screen.getByRole("button", { name: "Remove Option 3" }));
+    expect(onRemoveOption).toHaveBeenCalledWith(2);
+
+    await user.click(screen.getByRole("button", { name: "Use Yes / No" }));
+    expect(onOptionsChange).toHaveBeenCalledWith(["Yes", "No"]);
+
+    expect(
+      screen.getByRole("button", { name: "Create & prepare email draft" }),
+    ).toBeInTheDocument();
   });
 
-  it("surfaces validation error specifying exactly two poll options", () => {
+  it("surfaces field-level validation errors on the specific invalid fields", () => {
     render(
       <PollEditDialog
         description=""
         editingPollHasResponses={false}
         editingPollId={null}
-        error="Add a title, expiration date, and exactly two poll options."
-        expiresAt="2026-10-20T18:00"
+        expiresAt=""
+        fieldErrors={{
+          expiresAt: "Choose an expiration date and time.",
+          invalidOptionIndices: [0, 1],
+          options: "Option labels must be unique so votes aren't ambiguous.",
+          title: "Enter a poll title so members know what they're voting on.",
+        }}
         onClose={vi.fn()}
         onDescriptionChange={vi.fn()}
         onExpiresAtChange={vi.fn()}
@@ -67,18 +124,26 @@ describe("PollEditDialog exactly two options (#171)", () => {
         onSave={vi.fn()}
         onTitleChange={vi.fn()}
         open={true}
-        options={["Yes", "No"]}
+        options={["Yes", "Yes"]}
         saving={false}
         title=""
       />,
     );
 
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Add a title, expiration date, and exactly two poll options.",
-    );
+    expect(
+      screen.getByText("Enter a poll title so members know what they're voting on."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Option labels must be unique so votes aren't ambiguous."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Choose an expiration date and time.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Title")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Option 1")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Option 2")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText(/Description/)).not.toHaveAttribute("aria-invalid", "true");
   });
 
-  it("locks option inputs and informs user when poll has received responses", () => {
+  it("locks option inputs, multiple-choice toggle, and hides add/remove controls when poll has responses", () => {
     render(
       <PollEditDialog
         description="Annual banquet attendance"
@@ -86,9 +151,11 @@ describe("PollEditDialog exactly two options (#171)", () => {
         editingPollId="poll-123"
         error={null}
         expiresAt="2026-10-20T18:00"
+        multipleChoice={true}
         onClose={vi.fn()}
         onDescriptionChange={vi.fn()}
         onExpiresAtChange={vi.fn()}
+        onMultipleChoiceChange={vi.fn()}
         onOptionsChange={vi.fn()}
         onSave={vi.fn()}
         onTitleChange={vi.fn()}
@@ -104,14 +171,14 @@ describe("PollEditDialog exactly two options (#171)", () => {
       screen.getByText(/This poll has received responses\. Option structure is locked/),
     ).toBeInTheDocument();
 
-    const opt1 = screen.getByLabelText<HTMLInputElement>("Option 1");
-    const opt2 = screen.getByLabelText<HTMLInputElement>("Option 2");
-    expect(opt1).toBeDisabled();
-    expect(opt2).toBeDisabled();
+    expect(screen.getByLabelText<HTMLInputElement>("Option 1")).toBeDisabled();
+    expect(screen.getByLabelText<HTMLInputElement>("Option 2")).toBeDisabled();
+    expect(screen.getByLabelText<HTMLInputElement>("Allow multiple selections")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "+ Add option" })).not.toBeInTheDocument();
 
     // Title and description remain editable
     expect(screen.getByLabelText<HTMLInputElement>("Title")).not.toBeDisabled();
-    expect(screen.getByLabelText<HTMLTextAreaElement>("Description")).not.toBeDisabled();
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/Description/)).not.toBeDisabled();
   });
 
   it("calls onOptionsChange when editing option text", async () => {
@@ -281,5 +348,98 @@ describe("PollsPage archive controls and safeguards (#170)", () => {
     expect(within(table).getByText("Archived")).toBeInTheDocument();
     expect(within(table).queryByRole("button", { name: "Archive" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
+  });
+
+  it("validates fields and supports Create & prepare email draft flow", async () => {
+    const user = userEvent.setup();
+    vi.mocked(listOrganizationPolls).mockResolvedValue([]);
+    vi.mocked(createOrganizationPoll).mockResolvedValue({
+      archivedAt: "",
+      createdAt: "2026-12-19T12:00:00.000Z",
+      createdBy: "admin",
+      description: "",
+      expiresAt: "2027-01-20T18:00:00.000Z",
+      id: "a0000000-0000-4000-8000-000000000099",
+      multipleChoice: true,
+      options: [],
+      title: "Spring retreat dates",
+      updatedAt: "2026-12-19T12:00:00.000Z",
+    });
+    vi.mocked(saveOrganizationCommunicationDraft).mockResolvedValue({
+      audience: {
+        contactEmailStatus: null,
+        contactIds: [],
+        contactListIds: [],
+        contactSmsStatus: null,
+        contactSource: null,
+        eventId: null,
+        globalStatuses: ["Active", "Idle"],
+        profileIds: [],
+        rsvp: "All",
+        targetAudiences: ["Members"],
+        ticketBuyerMode: "marketing",
+        voiceParts: [],
+      },
+      channel: "Email",
+      contentMarkdown: "",
+      createdAt: "2026-12-19T12:00:00.000Z",
+      draftRevision: 1,
+      eventPromotion: null,
+      id: "draft-123",
+      queuedByName: null,
+      queuedByUserId: null,
+      reach: {
+        audienceOverLimit: false,
+        both: 0,
+        email: 10,
+        sms: 0,
+        ticketBuyerPurchasesOverLimit: 0,
+        total: 10,
+        undeliverableTicketBuyerPurchases: 0,
+        unreachable: 0,
+      },
+      sentAt: null,
+      status: "Draft",
+      subject: "Poll: Spring retreat dates",
+      updatedAt: "2026-12-19T12:00:00.000Z",
+    });
+
+    renderPollsPage();
+
+    await user.click(await screen.findByRole("button", { name: "Create poll" }));
+    const dialog = screen.getByRole("dialog", { name: "Create poll" });
+
+    // Submit empty title -> shows field-level error
+    await user.click(within(dialog).getByRole("button", { name: "Create & prepare email draft" }));
+    expect(
+      within(dialog).getByText("Enter a poll title so members know what they're voting on."),
+    ).toBeInTheDocument();
+    expect(createOrganizationPoll).not.toHaveBeenCalled();
+
+    // Fill title, add 3rd option, enable multiple choice, pick future preset
+    await user.type(within(dialog).getByLabelText(/Title/), "Spring retreat dates");
+    await user.click(within(dialog).getByRole("button", { name: "Use Yes / Maybe / No" }));
+    await user.click(within(dialog).getByLabelText("Allow multiple selections"));
+    await user.click(within(dialog).getByRole("button", { name: "+1 week" }));
+
+    await user.click(within(dialog).getByRole("button", { name: "Create & prepare email draft" }));
+
+    expect(createOrganizationPoll).toHaveBeenCalledWith(
+      expect.objectContaining({
+        multipleChoice: true,
+        options: expect.arrayContaining([
+          expect.objectContaining({ label: "Yes", sortOrder: 0 }),
+          expect.objectContaining({ label: "Maybe", sortOrder: 1 }),
+          expect.objectContaining({ label: "No", sortOrder: 2 }),
+        ]),
+        title: "Spring retreat dates",
+      }),
+    );
+    expect(saveOrganizationCommunicationDraft).toHaveBeenCalled();
+    expect(await screen.findByText(/A personalized email draft is ready/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open the draft in Communications" })).toHaveAttribute(
+      "href",
+      "/admin/communications?draftId=draft-123",
+    );
   });
 });

@@ -122,7 +122,7 @@ describe("SetListManager default Performance selection", () => {
     expect(screen.getByRole("combobox", { name: "Select event" })).toHaveValue(defaultEvent.id);
     expect(screen.getByText("Today song")).toBeInTheDocument();
     expect(screen.getByLabelText("Between songs")).toHaveValue(25);
-    expect(screen.getAllByRole("checkbox", { name: /approved/i })[0]).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: /draft/i })).not.toBeChecked();
   });
 
   it("previews and autosaves a numbered position change with the item details", async () => {
@@ -145,10 +145,11 @@ describe("SetListManager default Performance selection", () => {
     await flushResourceLoad();
 
     const orderedItems = screen.getByRole("list", { name: "Ordered set-list items" });
-    const openDetails = () => {
+    const openDetails = async () => {
       const row = within(orderedItems).getByText("Carol of the Bells").closest("li");
       if (!row) throw new Error("Missing row for Carol of the Bells");
-      return user.click(within(row).getByRole("button", { name: "Set list details" }));
+      await user.click(within(row).getByRole("button", { name: "Actions for Carol of the Bells" }));
+      return user.click(screen.getByRole("menuitem", { name: "Set list details" }));
     };
     const dialog = () => within(screen.getByRole("dialog", { name: "Edit set-list item" }));
     const position = () => dialog().getByRole("combobox", { name: "Position in this set list" });
@@ -259,7 +260,7 @@ describe("SetListManager default Performance selection", () => {
     expect(screen.getByRole("combobox", { name: "Select event" })).toHaveValue(pastEvent.id);
     expect(screen.getByText("Past song")).toBeInTheDocument();
     expect(screen.getByLabelText("Between songs")).toHaveValue(40);
-    expect(screen.getAllByRole("checkbox", { name: /approved/i })[0]).toBeChecked();
+    expect(screen.getByRole("switch", { name: /approved/i })).toBeChecked();
     linked.unmount();
 
     const invalid = render(<SetListManager enabled initialEventId="invalid-event-id" />);

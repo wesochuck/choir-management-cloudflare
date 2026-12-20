@@ -43,6 +43,7 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
         heading: "Set Lists, Featured Numbers & Folder Reports",
         body: [
           "Build an event's Set List, credit soloists or small groups on a [[Featured Number]], and approve the list to publish it to attending {performers}. Share a [[Practice Player Link]] for passwordless audio access, and track physical music folders in the Music Folder Report.",
+          "Songs added without a Music Library match show a **Not in library** badge (or **Missing from library** if a linked piece was deleted). Select **Show unlinked only** above the list to focus on them, and use **Link to library** (or **Set list details**) to either **Add to music library** as a new piece or **Link existing piece**. Pieces already on the set list cannot be linked twice; reordering is paused while the filter is active.",
         ],
         actionLinks: [
           { label: "Manage Set Lists", target: { kind: "feature", featureId: "setlists" } },

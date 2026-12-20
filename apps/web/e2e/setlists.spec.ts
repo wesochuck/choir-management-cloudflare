@@ -339,7 +339,7 @@ test("shows music library notes on the set list only when the announcer toggle i
 
   // Notes stay hidden until the announcer toggle is enabled.
   await expect(page.locator(".set-list-item-notes")).toHaveCount(0);
-  await page.getByRole("checkbox", { name: /Show announcer notes/i }).check();
+  await page.getByRole("checkbox", { name: /^Announcer notes$/i }).check();
   await expect(page.locator(".set-list-item-notes")).toHaveText(
     "Announce the arranger before this piece.",
   );
@@ -353,7 +353,7 @@ test("shows music library notes on the set list only when the announcer toggle i
   );
   await printDialog.locator(".dialog__actions").getByRole("button", { name: "Close" }).click();
 
-  await page.getByRole("checkbox", { name: /Show announcer notes/i }).uncheck();
+  await page.getByRole("checkbox", { name: /^Announcer notes$/i }).uncheck();
   await expect(page.locator(".set-list-item-notes")).toHaveCount(0);
 });
 
@@ -406,32 +406,32 @@ test("updates between-song transition time, reflects in timing breakdown, end ti
   await page.goto("/admin/setlists");
   await expect(page.getByRole("heading", { name: "Set lists" })).toBeVisible();
 
-  // Songs duration: 2 pieces of 180s = 360s = 6:00. Transition is 0 so between-song is hidden.
-  await expect(page.locator(".set-list-summary")).toContainText("Songs 6:00");
-  await expect(page.locator(".set-list-summary")).not.toContainText("Between-song time");
-  await expect(page.locator(".set-list-summary")).toContainText("Estimated runtime 6:00");
-  await expect(page.locator(".set-list-summary")).toContainText("Scheduled duration 10:00");
-  await expect(page.locator(".set-list-summary")).toContainText("Remaining time 4:00");
+  // Songs duration: 2 pieces of 180s = 360s = 6:00. Transition is 0 so Transitions row is hidden.
+  const rail = page.locator(".set-list-rail");
+  await expect(rail.locator(".set-list-rail__legend")).toContainText("Songs");
+  await expect(rail.locator(".set-list-rail__legend")).toContainText("6:00");
+  await expect(rail.locator(".set-list-rail__legend")).not.toContainText("Transitions");
+  await expect(rail.locator(".set-list-rail__runtime")).toHaveText("6:00");
+  await expect(rail.locator(".set-list-rail__scheduled")).toContainText("10:00");
+  await expect(rail.locator(".set-list-budget-pill")).toHaveText("4:00 left");
 
   // Update default transition time to 45 seconds.
   const transitionInput = page.locator("#set-list-transition-seconds");
-  await expect(transitionInput).toHaveAccessibleDescription(
-    "Transition time applies between songs, except within a work or around custom entries.",
-  );
+  await expect(transitionInput).toHaveAccessibleDescription(/1 transition|0 transitions/);
   await expect(page.locator(".set-list-toolbar details")).toHaveCount(0);
   await expect(transitionInput).toHaveValue("0");
   await transitionInput.fill("45");
 
-  // Summary breakdown should now show Between-song time: 1 transition * 45s = 0:45
+  // Summary breakdown should now show Transitions: 1 transition * 45s = 0:45
   // Total estimated runtime: 6:45
-  await expect(page.locator(".set-list-summary__transition-label + dd")).toHaveText("0:45");
-  await expect(page.locator(".set-list-summary")).toContainText("1 transition × 45 sec");
-  await expect(page.locator(".set-list-summary")).toContainText("Estimated runtime 6:45");
-  await expect(page.locator(".set-list-summary")).toContainText("Remaining time 3:15");
+  await expect(rail.locator(".set-list-rail__legend")).toContainText("Transitions");
+  await expect(rail.locator(".set-list-rail__legend")).toContainText("0:45");
+  await expect(rail).toContainText("1 transition × 45 sec");
+  await expect(rail.locator(".set-list-rail__runtime")).toHaveText("6:45");
+  await expect(rail.locator(".set-list-budget-pill")).toHaveText("3:15 left");
 
-  const summary = page.locator(".set-list-summary");
-  await expect(summary.getByRole("region", { name: "Set list summary" })).toBeVisible();
-  await expect(summary.getByRole("region", { name: "Set list timing" })).toBeVisible();
+  await expect(rail.getByRole("region", { name: "Set list summary" })).toBeVisible();
+  await expect(rail.getByRole("region", { name: "Set list timing" })).toBeVisible();
   const originalViewport = page.viewportSize();
   for (const width of [1920, 1280, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
@@ -440,46 +440,16 @@ test("updates between-song transition time, reflects in timing breakdown, end ti
         document.documentElement.setAttribute("data-theme", value);
       }, theme);
       await expect
-        .poll(() => summary.evaluate((element) => element.scrollWidth <= element.clientWidth))
+        .poll(() => rail.evaluate((element) => element.scrollWidth <= element.clientWidth))
         .toBe(true);
-      for (const group of [".set-list-summary__breakdown", ".set-list-summary__timing"]) {
-        // Every metric shares a label column and a value edge at all viewport sizes.
-        const edges = await summary
-          .locator(`${group} > div > dd:first-of-type`)
-          .evaluateAll((values) => values.map((value) => value.getBoundingClientRect().right));
-        expect(Math.max(...edges) - Math.min(...edges)).toBeLessThanOrEqual(1);
-        const rows = await summary.locator(`${group} > div`).evaluateAll((elements) =>
-          elements.map((element) => {
-            const label = element.querySelector("dt")?.getBoundingClientRect();
-            const value = element.querySelector("dd")?.getBoundingClientRect();
-            return (
-              label &&
-              value &&
-              label.right < value.left &&
-              label.top < value.bottom &&
-              value.top < label.bottom
-            );
-          }),
-        );
-        expect(rows.every(Boolean)).toBe(true);
-      }
-      const transitionHelp = page.locator("#set-list-transition-help");
-      if (width >= 1280) {
-        const fitsOneLine = await transitionHelp.evaluate(
-          (element) =>
-            element.getBoundingClientRect().height <=
-            Number.parseFloat(getComputedStyle(element).lineHeight) + 1,
-        );
-        expect(fitsOneLine).toBe(true);
-      }
       await testInfo.attach(`set-list-toolbar-${theme}-${String(width)}`, {
-        body: await page.locator(".set-list-toolbar").screenshot({
+        body: await page.locator(".set-list-add-bar").screenshot({
           path: testInfo.outputPath(`set-list-toolbar-${theme}-${String(width)}.png`),
         }),
         contentType: "image/png",
       });
       await testInfo.attach(`runtime-summary-${theme}-${String(width)}`, {
-        body: await summary.screenshot({
+        body: await rail.screenshot({
           path: testInfo.outputPath(`runtime-summary-${theme}-${String(width)}.png`),
         }),
         contentType: "image/png",
@@ -495,8 +465,8 @@ test("updates between-song transition time, reflects in timing breakdown, end ti
   await editDialog.getByRole("button", { name: "Insert entry" }).click();
 
   // Now the items are: Opening Song (song), Intermission (custom), Finale (song).
-  // No two songs are directly adjacent, so automatic between-song time drops to 0 and hides!
-  await expect(page.locator(".set-list-summary")).not.toContainText("Between-song time");
+  // No two songs are directly adjacent, so automatic transition count drops to 0.
+  await expect(rail).toContainText("0 transitions × 45 sec");
 
   // Intermission has no duration set, so missing duration warning is displayed.
   await expect(page.locator(".set-list-duration-warning")).toContainText(
@@ -522,7 +492,7 @@ test("updates between-song transition time, reflects in timing breakdown, end ti
 
 test("shows recording coverage and plays inline audio previews in set list builder", async ({
   page,
-}) => {
+}, testInfo) => {
   await page.addInitScript(() => {
     const playingMedia = new WeakSet<HTMLMediaElement>();
     Object.defineProperty(HTMLMediaElement.prototype, "duration", {
@@ -680,22 +650,27 @@ test("shows recording coverage and plays inline audio previews in set list build
   await page.goto("/admin/setlists");
   await expect(page.getByRole("heading", { name: "Set lists" })).toBeVisible();
 
-  // Item count and recording coverage share one row; custom entries are excluded from coverage.
-  await expect(page.locator(".set-list-summary__breakdown")).toContainText("2/3 recorded");
-  await expect(page.locator(".set-list-summary__counts")).toContainText("2/3 recorded · 1 missing");
-  await expect(
-    page.locator(".set-list-summary dt").filter({ hasText: /^Recordings$/ }),
-  ).toHaveCount(0);
+  // Item count and recording coverage appear in the readiness rail; custom entries are excluded from coverage.
+  await expect(page.locator(".set-list-readiness")).toContainText("2/3 recorded");
+  await expect(page.locator(".set-list-readiness")).toContainText("2/3 recorded · 1 missing");
+  await expect(page.locator(".set-list-rail dt").filter({ hasText: /^Recordings$/ })).toHaveCount(
+    0,
+  );
 
-  // Row 1 (Carol of the Bells) has Tutti recording player and practice link, but no redundant summary status text
+  // Row 1 (Carol of the Bells) has Tutti recording player (on desktop) and practice link, but no redundant summary status text
   const item1 = page.locator(".set-list-item").first();
   await expect(item1).toContainText("Carol of the Bells");
   await expect(item1).not.toContainText("Recording: Tutti");
+  const isMobile = testInfo.project.name === "mobile-chromium";
   const playButton1 = item1.getByRole("button", {
     name: "Play Tutti recording for Carol of the Bells",
   });
-  await expect(playButton1).toBeVisible();
-  await expect(item1.getByRole("link", { name: "Open practice" })).toBeVisible();
+  if (!isMobile) {
+    await expect(playButton1).toBeVisible();
+  }
+  await item1.getByRole("button", { name: "Actions for Carol of the Bells" }).click();
+  await expect(page.getByRole("menuitem", { name: "Open practice" })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // Row 2 (Intermission) is a custom entry - no recording status or playback controls
   const item2 = page.locator(".set-list-item").nth(1);
@@ -710,10 +685,11 @@ test("shows recording coverage and plays inline audio previews in set list build
   await expect(item3).not.toContainText("No recording");
   await expect(item3.getByRole("button", { name: /Play/ })).not.toBeVisible();
 
-  // Row 4 (O Holy Night) has Tenor fallback recording player, but no redundant summary status text
+  // Row 4 (O Holy Night) has Tenor fallback recording player (on desktop), but no redundant summary status text
   const item4 = page.locator(".set-list-item").nth(3);
   await expect(item4).toContainText("O Holy Night");
   await expect(item4).not.toContainText("Recording: Tenor");
+  if (isMobile) return;
   const playButton4 = item4.getByRole("button", {
     name: "Play Tenor recording for O Holy Night",
   });
@@ -821,30 +797,27 @@ test("keeps song rows compact while insert zones stay usable", async ({ page }, 
       const rootFont = Number.parseFloat(
         getComputedStyle(document.documentElement).fontSize.replace("px", ""),
       );
-      const token = getComputedStyle(document.documentElement)
-        .getPropertyValue("--font-size-md")
+      const titleToken = getComputedStyle(document.documentElement)
+        .getPropertyValue("--font-size-sm")
         .trim();
-      const list = item.closest(".set-list-items");
-      const title = item.querySelector(".set-list-item-title strong");
-      const summary = item.querySelector(".set-list-item-summary");
-      const heading = item.querySelector<HTMLElement>(".set-list-item-heading");
+      const metaToken = getComputedStyle(document.documentElement)
+        .getPropertyValue("--font-size-xs")
+        .trim();
+      const title = item.querySelector(".set-list-item-title-line strong");
+      const summary = item.querySelector(".set-list-item-inline-meta");
       const itemStyle = getComputedStyle(item);
       return {
-        expectedSummaryFont: `${String(Number.parseFloat(token) * rootFont)}px`,
-        headingMarginBottom: heading ? getComputedStyle(heading).marginBottom : null,
+        expectedSummaryFont: `${String(Number.parseFloat(metaToken) * rootFont)}px`,
+        expectedTitleFont: `${String(Number.parseFloat(titleToken) * rootFont)}px`,
         itemHeight: item.getBoundingClientRect().height,
         itemPaddingTop: itemStyle.paddingTop,
-        listFont: list ? getComputedStyle(list).fontSize : null,
         summaryFont: summary ? getComputedStyle(summary).fontSize : null,
         titleFont: title ? getComputedStyle(title).fontSize : null,
       };
     });
-  // Inside-card density: 8px block padding with a 6px heading gap, while text
-  // keeps its inherited sizes (title at the list base size, summary at the
-  // --font-size-md token).
+  // Inside-card density: 8px block padding, while text uses compact --font-size-sm / --font-size-xs tokens.
   expect(metrics.itemPaddingTop).toBe("8px");
-  expect(metrics.headingMarginBottom).toBe("6px");
-  expect(metrics.titleFont).toBe(metrics.listFont);
+  expect(metrics.titleFont).toBe(metrics.expectedTitleFont);
   expect(metrics.summaryFont).toBe(metrics.expectedSummaryFont);
   expect(metrics.itemHeight).toBeLessThan(110);
 
@@ -1085,11 +1058,12 @@ test("creates and edits Quick cues, omits them from print and copy, and uses dat
   // Quick cue does not produce missing duration warning
   await expect(page.locator(".set-list-duration-warning")).toHaveCount(0);
 
-  // Summary breakdown displays Quick cues count
-  await expect(page.locator(".set-list-summary__breakdown")).toContainText("Quick cues 1");
+  // Summary rail displays Quick cues count
+  await expect(page.locator(".set-list-rail__count")).toContainText("1 cue");
 
-  // 4. Edit Quick cue
-  await quickCueRow.getByRole("button", { name: "Edit" }).click();
+  // 4. Edit Quick cue via row actions menu
+  await quickCueRow.locator(".set-list-row-menu-trigger").click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
   const existingItemDialog = page.getByRole("dialog", { name: "Edit set-list item" });
   await expect(existingItemDialog).toBeVisible();
   await expect(existingItemDialog.getByRole("radio", { name: "Quick cue" })).toBeChecked();
@@ -1112,7 +1086,8 @@ test("creates and edits Quick cues, omits them from print and copy, and uses dat
     .getByRole("list", { name: "Ordered set-list items" })
     .getByRole("listitem")
     .filter({ hasText: "Finale" });
-  await finale.getByRole("button", { name: "Set list details" }).click();
+  await finale.locator(".set-list-row-menu-trigger").click();
+  await page.getByRole("menuitem", { name: "Set list details" }).click();
   await expect(existingItemDialog.getByLabel("Title")).toHaveValue("Finale");
   await page.keyboard.press("Escape");
   await expect(existingItemDialog).not.toBeVisible();
@@ -1131,8 +1106,8 @@ test("creates and edits Quick cues, omits them from print and copy, and uses dat
   await customDialog.getByRole("button", { name: "Add item" }).click();
   await expect(customDialog).not.toBeVisible();
 
-  // Summary breakdown displays Quick cues count of 2
-  await expect(page.locator(".set-list-summary__breakdown")).toContainText("Quick cues 2");
+  // Summary rail displays Quick cues count of 2
+  await expect(page.locator(".set-list-rail__count")).toContainText("2 cues");
 
   // Quick Cues suppress announcement time but are omitted from program output.
   await page.getByRole("button", { name: "Print & Copy" }).click();
