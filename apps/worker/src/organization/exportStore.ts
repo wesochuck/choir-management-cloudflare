@@ -44,7 +44,8 @@ const EXPORT_TABLES = [
 ] as const;
 
 const exportOrganizationIdSchema = z.string().min(1).max(128);
-const MAX_ROWS_PER_TABLE = 10_000;
+const MAX_ROWS_PER_TABLE = 25_000;
+const MAX_EXPORT_FILES = 10_000;
 const EXPORT_PAGE_SIZE = 1_000;
 const exportFormatSchema = z.literal("json");
 const exportContextSchema = z.object({
@@ -364,7 +365,7 @@ function readFiles(storage: DurableObjectStorage): {
       "SELECT COUNT(*) AS count FROM private_files WHERE status = 'ready'",
     )
     .one().count;
-  if (fileCount > MAX_ROWS_PER_TABLE) {
+  if (fileCount > MAX_EXPORT_FILES) {
     return { fileCount, files: [], tooLarge: true };
   }
 
