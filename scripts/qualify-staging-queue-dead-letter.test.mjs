@@ -14,6 +14,7 @@ describe("staging queue dead-letter qualification helpers", () => {
       "run canonical-LCC maintenance before taking the dead-letter baseline",
       "snapshot open queue dead letters without printing operational payloads",
       "create one temporary audition addressed only to an RFC-reserved example.test fixture",
+      "schedule the temporary audition to queue applicant-only notification delivery",
       "delete the audition through the supported Organization API before notification resolution",
       "run canonical-LCC maintenance to flush the qualification-owned notification outbox",
       "poll for a new Organization-owned audition_notification dead letter with bounded waits (up to five minutes)",

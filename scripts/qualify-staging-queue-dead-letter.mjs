@@ -54,6 +54,7 @@ export function queueDeadLetterQualificationPlan() {
     "run canonical-LCC maintenance before taking the dead-letter baseline",
     "snapshot open queue dead letters without printing operational payloads",
     "create one temporary audition addressed only to an RFC-reserved example.test fixture",
+    "schedule the temporary audition to queue applicant-only notification delivery",
     "delete the audition through the supported Organization API before notification resolution",
     "run canonical-LCC maintenance to flush the qualification-owned notification outbox",
     "poll for a new Organization-owned audition_notification dead letter with bounded waits (up to five minutes)",
@@ -149,6 +150,24 @@ async function createFailureAudition(cookie) {
       typeof result.body.createdAt === "string" ? result.body.createdAt : new Date().toISOString(),
     id: uuid(result.body.id, "audition ID"),
   };
+}
+
+async function scheduleFailureAudition(cookie, auditionId) {
+  const scheduledTimeSlot = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  const result = await request(
+    `${organizationHost}/api/organization/auditions/${encodeURIComponent(auditionId)}`,
+    "PUT",
+    {
+      scheduledTimeSlot,
+      status: "scheduled",
+    },
+    cookie,
+  );
+  if (result.response.status !== 200) {
+    throw new Error(
+      `Failure audition scheduling failed with HTTP ${String(result.response.status)}.`,
+    );
+  }
 }
 
 async function deleteFailureAudition(cookie, auditionId) {
@@ -255,6 +274,8 @@ async function main() {
     const fixture = await createFailureAudition(cookie);
     auditionId = fixture.id;
     console.log("PASS qualification-owned audition failure fixture created");
+    await scheduleFailureAudition(cookie, fixture.id);
+    console.log("PASS qualification-owned audition scheduled to enqueue notification");
     await deleteFailureAudition(cookie, fixture.id);
     deleted = true;
     console.log("PASS qualification-owned audition source deleted before delivery");
