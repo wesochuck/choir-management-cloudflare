@@ -442,7 +442,7 @@ test("enrolls, verifies, and safely manages an Organization MFA policy", async (
     }),
   );
   await page.goto("/admin/settings?tab=team");
-  await expect(page.getByRole("group", { name: "Team & access" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Team & access" })).toBeVisible();
 
   await page.goto("/admin/settings/setup-checklist");
   const providerStatus = page.getByRole("group", { name: "Payments and email setup" });

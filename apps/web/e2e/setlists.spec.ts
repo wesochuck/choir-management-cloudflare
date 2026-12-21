@@ -406,14 +406,14 @@ test("updates between-song transition time, reflects in timing breakdown, end ti
   await page.goto("/admin/setlists");
   await expect(page.getByRole("heading", { name: "Set lists" })).toBeVisible();
 
-  // Songs duration: 2 pieces of 180s = 360s = 6:00. Transition is 0 so Transitions row is hidden.
+  // Songs duration: 2 pieces of 180s = 360s = 6m. Transition is 0 so Transitions row is hidden.
   const rail = page.locator(".set-list-rail");
   await expect(rail.locator(".set-list-rail__legend")).toContainText("Songs");
-  await expect(rail.locator(".set-list-rail__legend")).toContainText("6:00");
+  await expect(rail.locator(".set-list-rail__legend")).toContainText("6m");
   await expect(rail.locator(".set-list-rail__legend")).not.toContainText("Transitions");
-  await expect(rail.locator(".set-list-rail__runtime")).toHaveText("6:00");
-  await expect(rail.locator(".set-list-rail__scheduled")).toContainText("10:00");
-  await expect(rail.locator(".set-list-budget-pill")).toHaveText("4:00 left");
+  await expect(rail.locator(".set-list-rail__runtime")).toHaveText("6 min");
+  await expect(rail.locator(".set-list-rail__scheduled")).toContainText("10m");
+  await expect(rail.locator(".set-list-budget-pill")).toHaveText("4m left");
 
   // Update default transition time to 45 seconds.
   const transitionInput = page.locator("#set-list-transition-seconds");
@@ -422,13 +422,13 @@ test("updates between-song transition time, reflects in timing breakdown, end ti
   await expect(transitionInput).toHaveValue("0");
   await transitionInput.fill("45");
 
-  // Summary breakdown should now show Transitions: 1 transition * 45s = 0:45
-  // Total estimated runtime: 6:45
+  // Summary breakdown should now show Transitions: 1 transition * 45s = 45s
+  // Total estimated runtime: 405s (rounds to 7 min; 195s left rounds to 3m left)
   await expect(rail.locator(".set-list-rail__legend")).toContainText("Transitions");
-  await expect(rail.locator(".set-list-rail__legend")).toContainText("0:45");
+  await expect(rail.locator(".set-list-rail__legend")).toContainText("45s");
   await expect(rail).toContainText("1 transition × 45 sec");
-  await expect(rail.locator(".set-list-rail__runtime")).toHaveText("6:45");
-  await expect(rail.locator(".set-list-budget-pill")).toHaveText("3:15 left");
+  await expect(rail.locator(".set-list-rail__runtime")).toHaveText("7 min");
+  await expect(rail.locator(".set-list-budget-pill")).toHaveText("3m left");
 
   await expect(rail.getByRole("region", { name: "Set list summary" })).toBeVisible();
   await expect(rail.getByRole("region", { name: "Set list timing" })).toBeVisible();
