@@ -219,7 +219,7 @@ describe("Roster integrated invitations, linking, and access status", () => {
     // Switch to Invitations & links tab via the callout button
     await user.click(screen.getByRole("button", { name: "Review & link" }));
     expect(await screen.findByRole("group", { name: "Invite by link" })).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Pending invitations" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Pending invitations" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Unlinked portal accounts" })).toBeInTheDocument();
   });
 });
