@@ -435,6 +435,201 @@ function isHardEmailSuppressed(
   return Boolean(hardSuppression);
 }
 
+function nonEmptyOrNull(value: string | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : null;
+}
+
+function resolvePublicSignupTargetListId(
+  storage: ContactStoreStorage,
+  organizationId: string,
+  isListSignup: boolean,
+  trimmedToken: string,
+): string | null {
+  if (!isListSignup) {
+    const settings = getContactSignupSettingsFromStore(storage, organizationId);
+    if (!settings.enabled) {
+      throw new ContactStoreError("contact_list_not_found", "Public signup is not enabled.");
+    }
+    return null;
+  }
+  const listRow = storage.sql
+    .exec<{ readonly [column: string]: SqlStorageValue; readonly listId: string }>(
+      `SELECT sl.list_id AS listId
+       FROM contact_list_signup_links sl
+       JOIN contact_lists l ON l.id = sl.list_id
+       WHERE sl.token = ?
+         AND sl.enabled = 1
+         AND l.system_key IS NULL
+       LIMIT 1`,
+      trimmedToken,
+    )
+    .toArray()
+    .at(0);
+  if (!listRow) {
+    throw new ContactStoreError(
+      "contact_list_not_found",
+      "This signup link is invalid or disabled.",
+    );
+  }
+  return listRow.listId;
+}
+
+function upsertPublicSignupContact(
+  storage: ContactStoreStorage,
+  input: {
+    readonly email: string;
+    readonly firstName: string | undefined;
+    readonly lastName: string | undefined;
+    readonly normalized: string;
+    readonly now: string;
+    readonly signupSource: string;
+  },
+): {
+  readonly contactId: string;
+  readonly existing: boolean;
+  readonly outcome: "created" | "updated";
+  readonly profileId: string | null;
+} {
+  const existing = storage.sql
+    .exec<{
+      readonly [column: string]: SqlStorageValue;
+      readonly id: string;
+      readonly profileId: string | null;
+    }>(
+      `SELECT id, profile_id AS profileId
+       FROM contacts
+       WHERE normalized_email = ?
+       LIMIT 1`,
+      input.normalized,
+    )
+    .toArray()
+    .at(0);
+
+  if (existing) {
+    // Never overwrite admin-stored fields on existing contacts.
+    return {
+      contactId: existing.id,
+      existing: true,
+      outcome: "updated",
+      profileId: existing.profileId,
+    };
+  }
+
+  const contactId = crypto.randomUUID();
+  const firstName = nonEmptyOrNull(input.firstName);
+  const lastName = nonEmptyOrNull(input.lastName);
+  const displayName = deriveDisplayName({ email: input.email, firstName, lastName });
+  storage.sql.exec(
+    `INSERT INTO contacts
+       (id, first_name, last_name, display_name, email, normalized_email,
+        source, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    contactId,
+    firstName,
+    lastName,
+    displayName.length > 0 ? displayName : null,
+    input.email,
+    input.normalized,
+    input.signupSource,
+    input.now,
+    input.now,
+  );
+  return { contactId, existing: false, outcome: "created", profileId: null };
+}
+
+function applyEmailOptIn(
+  storage: ContactStoreStorage,
+  input: {
+    readonly contactId: string;
+    readonly existing: boolean;
+    readonly initialOutcome: "created" | "updated";
+    readonly now: string;
+    readonly profileId: string | null;
+    readonly signupSource: string;
+  },
+): "created" | "resubscribed" | "suppressed" | "updated" {
+  if (input.existing && isHardEmailSuppressed(storage, input.contactId, input.profileId)) {
+    return "suppressed";
+  }
+
+  let outcome: "created" | "resubscribed" | "updated" = input.initialOutcome;
+  if (input.existing) {
+    const currentPref = storage.sql
+      .exec<{ readonly [column: string]: SqlStorageValue; readonly status: string }>(
+        `SELECT status
+         FROM contact_communication_preferences
+         WHERE contact_id = ? AND channel = 'email'
+         LIMIT 1`,
+        input.contactId,
+      )
+      .toArray()
+      .at(0);
+    if (currentPref?.status === "unsubscribed") {
+      outcome = "resubscribed";
+    }
+  }
+
+  storage.sql.exec(
+    `INSERT INTO contact_communication_preferences
+       (contact_id, channel, status, source, observed_at, updated_at)
+     VALUES (?, 'email', 'subscribed', ?, ?, ?)
+     ON CONFLICT(contact_id, channel) DO UPDATE SET
+       status = 'subscribed',
+       source = excluded.source,
+       observed_at = excluded.observed_at,
+       updated_at = excluded.updated_at`,
+    input.contactId,
+    input.signupSource,
+    input.now,
+    input.now,
+  );
+
+  if (input.profileId) {
+    const cleared = storage.sql
+      .exec<{ readonly [column: string]: SqlStorageValue; readonly doNotEmail: number }>(
+        `SELECT do_not_email AS doNotEmail FROM profiles WHERE id = ? LIMIT 1`,
+        input.profileId,
+      )
+      .toArray()
+      .at(0);
+    if (cleared?.doNotEmail === 1) {
+      storage.sql.exec(
+        `UPDATE profiles SET do_not_email = 0, updated_at = ? WHERE id = ?`,
+        input.now,
+        input.profileId,
+      );
+      if (outcome === "updated") outcome = "resubscribed";
+    }
+    storage.sql.exec(
+      `UPDATE communication_suppressions
+       SET active = 0, updated_at = ?
+       WHERE profile_id = ?
+         AND channel = 'email'
+         AND active = 1
+         AND reason = 'user_unsubscribe'`,
+      input.now,
+      input.profileId,
+    );
+  }
+
+  const marketingOptInListId = ensureSystemContactList(storage.sql, {
+    defaultDescription: MARKETING_OPT_IN_DESCRIPTION,
+    defaultName: MARKETING_OPT_IN_NAME,
+    now: input.now,
+    systemKey: MARKETING_OPT_IN_SYSTEM_KEY,
+  });
+  storage.sql.exec(
+    `INSERT OR IGNORE INTO contact_list_memberships (contact_id, list_id, created_at)
+     VALUES (?, ?, ?)`,
+    input.contactId,
+    marketingOptInListId,
+    input.now,
+  );
+
+  return outcome;
+}
+
 export function submitPublicContactSignupInStore(
   storage: ContactStoreStorage,
   input: SubmitPublicContactSignupInput,
@@ -468,178 +663,44 @@ export function submitPublicContactSignupInStore(
   let outcome: "created" | "resubscribed" | "suppressed" | "updated" = "created";
 
   storage.transactionSync(() => {
-    let targetListId: string | null = null;
-    if (isListSignup) {
-      const listRow = storage.sql
-        .exec<{ readonly [column: string]: SqlStorageValue; readonly listId: string }>(
-          `SELECT sl.list_id AS listId
-           FROM contact_list_signup_links sl
-           JOIN contact_lists l ON l.id = sl.list_id
-           WHERE sl.token = ?
-             AND sl.enabled = 1
-             AND l.system_key IS NULL
-           LIMIT 1`,
-          trimmedToken,
-        )
-        .toArray()
-        .at(0);
-      if (!listRow) {
-        throw new ContactStoreError(
-          "contact_list_not_found",
-          "This signup link is invalid or disabled.",
-        );
-      }
-      targetListId = listRow.listId;
-    } else {
-      const settings = getContactSignupSettingsFromStore(storage, input.organizationId);
-      if (!settings.enabled) {
-        throw new ContactStoreError("contact_list_not_found", "Public signup is not enabled.");
-      }
-    }
-
-    const existing = storage.sql
-      .exec<{
-        readonly [column: string]: SqlStorageValue;
-        readonly id: string;
-        readonly profileId: string | null;
-      }>(
-        `SELECT id, profile_id AS profileId
-         FROM contacts
-         WHERE normalized_email = ?
-         LIMIT 1`,
-        normalized,
-      )
-      .toArray()
-      .at(0);
-
-    let contactId: string;
-    let profileId: string | null = null;
-
-    if (existing) {
-      // Never overwrite admin-stored fields on existing contacts.
-      contactId = existing.id;
-      profileId = existing.profileId;
-      outcome = "updated";
-    } else {
-      contactId = crypto.randomUUID();
-      const firstName = parsed.data.firstName?.trim() || null;
-      const lastName = parsed.data.lastName?.trim() || null;
-      const displayName =
-        deriveDisplayName({
-          email: parsed.data.email,
-          firstName,
-          lastName,
-        }) || null;
-      storage.sql.exec(
-        `INSERT INTO contacts
-           (id, first_name, last_name, display_name, email, normalized_email,
-            source, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        contactId,
-        firstName,
-        lastName,
-        displayName,
-        parsed.data.email,
-        normalized,
-        signupSource,
-        now,
-        now,
-      );
-      outcome = "created";
-    }
+    const targetListId = resolvePublicSignupTargetListId(
+      storage,
+      input.organizationId,
+      isListSignup,
+      trimmedToken,
+    );
+    const contact = upsertPublicSignupContact(storage, {
+      email: parsed.data.email,
+      firstName: parsed.data.firstName,
+      lastName: parsed.data.lastName,
+      normalized,
+      now,
+      signupSource,
+    });
 
     if (targetListId) {
       storage.sql.exec(
         `INSERT OR IGNORE INTO contact_list_memberships (contact_id, list_id, created_at)
          VALUES (?, ?, ?)`,
-        contactId,
+        contact.contactId,
         targetListId,
         now,
       );
     }
 
-    const hardSuppressed = existing ? isHardEmailSuppressed(storage, contactId, profileId) : false;
-    if (hardSuppressed) {
-      outcome = "suppressed";
-    } else {
-      if (existing) {
-        const currentPref = storage.sql
-          .exec<{ readonly [column: string]: SqlStorageValue; readonly status: string }>(
-            `SELECT status
-             FROM contact_communication_preferences
-             WHERE contact_id = ? AND channel = 'email'
-             LIMIT 1`,
-            contactId,
-          )
-          .toArray()
-          .at(0);
-        if (currentPref?.status === "unsubscribed") {
-          outcome = "resubscribed";
-        }
-      }
-
-      storage.sql.exec(
-        `INSERT INTO contact_communication_preferences
-           (contact_id, channel, status, source, observed_at, updated_at)
-         VALUES (?, 'email', 'subscribed', ?, ?, ?)
-         ON CONFLICT(contact_id, channel) DO UPDATE SET
-           status = 'subscribed',
-           source = excluded.source,
-           observed_at = excluded.observed_at,
-           updated_at = excluded.updated_at`,
-        contactId,
-        signupSource,
-        now,
-        now,
-      );
-
-      if (profileId) {
-        const cleared = storage.sql
-          .exec<{ readonly [column: string]: SqlStorageValue; readonly doNotEmail: number }>(
-            `SELECT do_not_email AS doNotEmail FROM profiles WHERE id = ? LIMIT 1`,
-            profileId,
-          )
-          .toArray()
-          .at(0);
-        if (cleared?.doNotEmail === 1) {
-          storage.sql.exec(
-            `UPDATE profiles SET do_not_email = 0, updated_at = ? WHERE id = ?`,
-            now,
-            profileId,
-          );
-          if (outcome === "updated") outcome = "resubscribed";
-        }
-        storage.sql.exec(
-          `UPDATE communication_suppressions
-           SET active = 0, updated_at = ?
-           WHERE profile_id = ?
-             AND channel = 'email'
-             AND active = 1
-             AND reason = 'user_unsubscribe'`,
-          now,
-          profileId,
-        );
-      }
-
-      const marketingOptInListId = ensureSystemContactList(storage.sql, {
-        defaultDescription: MARKETING_OPT_IN_DESCRIPTION,
-        defaultName: MARKETING_OPT_IN_NAME,
-        now,
-        systemKey: MARKETING_OPT_IN_SYSTEM_KEY,
-      });
-      storage.sql.exec(
-        `INSERT OR IGNORE INTO contact_list_memberships (contact_id, list_id, created_at)
-         VALUES (?, ?, ?)`,
-        contactId,
-        marketingOptInListId,
-        now,
-      );
-    }
+    outcome = applyEmailOptIn(storage, {
+      contactId: contact.contactId,
+      existing: contact.existing,
+      initialOutcome: contact.outcome,
+      now,
+      profileId: contact.profileId,
+      signupSource,
+    });
 
     writePublicSignupAudit(storage, {
       action:
         outcome === "resubscribed" ? "contact.public_signup_resubscribed" : "contact.public_signup",
-      actorId: contactId,
+      actorId: contact.contactId,
       actorType: "public_link",
       occurredAt: now,
       requestId: input.requestId,
@@ -648,7 +709,7 @@ export function submitPublicContactSignupInStore(
         outcome,
         targetListId,
       },
-      targetId: contactId,
+      targetId: contact.contactId,
       targetType: "contact",
     });
   });

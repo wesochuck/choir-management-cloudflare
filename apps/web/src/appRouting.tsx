@@ -302,26 +302,42 @@ function isPublicWebsiteRoute(pathname: string): boolean {
   );
 }
 
+const STANDALONE_PUBLIC_EXACT_PATHS = new Set([
+  "/tickets",
+  "/donate",
+  "/rsvp",
+  "/poll",
+  "/unsubscribe",
+  "/contacts/signup",
+  "/checkout/return",
+  "/checkout/reminders/stop",
+  "/forgot-password",
+  "/reset-password",
+  "/confirm-email-change",
+  "/join-roster",
+]);
+
+const STANDALONE_PUBLIC_PREFIXES = ["/tickets/", "/donate/", "/contacts/signup/"] as const;
+
 function isStandalonePublicRoute(pathname: string): boolean {
   return (
-    pathname === "/tickets" ||
-    pathname.startsWith("/tickets/") ||
-    pathname === "/donate" ||
-    pathname.startsWith("/donate/") ||
-    pathname === "/rsvp" ||
-    pathname === "/poll" ||
-    pathname === "/unsubscribe" ||
-    pathname === "/contacts/signup" ||
-    pathname.startsWith("/contacts/signup/") ||
-    pathname === "/checkout/return" ||
-    pathname === "/checkout/reminders/stop" ||
+    STANDALONE_PUBLIC_EXACT_PATHS.has(pathname) ||
+    STANDALONE_PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix)) ||
     isDoorAccessPath(pathname) ||
-    isPracticePlayerPath(pathname) ||
-    pathname === "/forgot-password" ||
-    pathname === "/reset-password" ||
-    pathname === "/confirm-email-change" ||
-    pathname === "/join-roster"
+    isPracticePlayerPath(pathname)
   );
+}
+
+function contactSignupRoute(pathname: string) {
+  if (pathname === "/contacts/signup") {
+    return <PublicContactSignupView token={null} />;
+  }
+  if (pathname.startsWith("/contacts/signup/")) {
+    const rawSegment = pathname.slice("/contacts/signup/".length);
+    const decodedToken = rawSegment ? decodeURIComponent(rawSegment) : null;
+    return <PublicContactSignupView token={decodedToken} />;
+  }
+  return null;
 }
 
 function publicUtilityRoute(
@@ -331,6 +347,8 @@ function publicUtilityRoute(
 ) {
   const recovery = passwordRecoveryRoute(pathname, resetLocation);
   if (recovery) return recovery;
+  const signup = contactSignupRoute(pathname);
+  if (signup) return signup;
   if (pathname === "/checkout/return" || pathname === "/checkout/reminders/stop") {
     return (
       <Suspense fallback={<p role="status">Loading checkout…</p>}>
@@ -342,14 +360,6 @@ function publicUtilityRoute(
     return (
       <PublicUnsubscribeView token={new URLSearchParams(window.location.search).get("token")} />
     );
-  }
-  if (pathname === "/contacts/signup") {
-    return <PublicContactSignupView token={null} />;
-  }
-  if (pathname.startsWith("/contacts/signup/")) {
-    const rawSegment = pathname.slice("/contacts/signup/".length);
-    const decodedToken = rawSegment ? decodeURIComponent(rawSegment) : null;
-    return <PublicContactSignupView token={decodedToken} />;
   }
   if (pathname === "/confirm-email-change") {
     return (

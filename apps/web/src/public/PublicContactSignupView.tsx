@@ -1,5 +1,5 @@
 import type { PublicContactSignupInfo } from "@choir/contracts";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type SyntheticEvent } from "react";
 
 import { AuthApiError } from "../api/client";
 import { getPublicContactSignupInfo, submitPublicContactSignup } from "../api/contactSignup";
@@ -10,32 +10,35 @@ type LoadState =
   | { readonly status: "unavailable" };
 
 export function PublicContactSignupView({ token }: { readonly token: string | null }) {
-  const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
+  const [resolved, setResolved] = useState<{
+    readonly state: LoadState;
+    readonly token: string | null;
+  } | null>(null);
   const [email, setEmail] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submittedMessage, setSubmittedMessage] = useState<string | null>(null);
+  const loadState: LoadState = resolved?.token === token ? resolved.state : { status: "loading" };
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoadState({ status: "loading" });
     getPublicContactSignupInfo(token, controller.signal)
       .then((info) => {
-        setLoadState({ info, status: "ready" });
+        setResolved({ state: { info, status: "ready" }, token });
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         if (err instanceof DOMException && err.name === "AbortError") return;
-        setLoadState({ status: "unavailable" });
+        setResolved({ state: { status: "unavailable" }, token });
       });
     return () => {
       controller.abort();
     };
   }, [token]);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
@@ -55,7 +58,7 @@ export function PublicContactSignupView({ token }: { readonly token: string | nu
     } catch (err: unknown) {
       if (err instanceof AuthApiError) {
         if (err.status === 404) {
-          setLoadState({ status: "unavailable" });
+          setResolved({ state: { status: "unavailable" }, token });
           return;
         }
         setError(err.message);

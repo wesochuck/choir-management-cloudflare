@@ -141,8 +141,11 @@ describe("contact public signup store", () => {
     });
     expect(enabled.enabled).toBe(true);
     expect(enabled.token).toBeTruthy();
+    if (!enabled.token) {
+      throw new Error("Expected enabled signup link to return a token.");
+    }
 
-    const firstToken = enabled.token!;
+    const firstToken = enabled.token;
     expect(getPublicContactSignupInfoFromStore(storage, ORG_ID, firstToken)).toEqual({
       enabled: true,
       kind: "list",

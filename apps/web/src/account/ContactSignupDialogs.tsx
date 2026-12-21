@@ -84,6 +84,78 @@ export function OrganizationContactSignupCard({ enabled }: { readonly enabled: b
   );
 }
 
+function listSignupNotice(action: ContactListSignupLinkAction): string {
+  if (action === "rotate") {
+    return "Signup link rotated. Previous QR codes and links will no longer work.";
+  }
+  return action === "enable" ? "Signup link enabled." : "Signup link disabled.";
+}
+
+function ListSignupLinkContent({
+  busy,
+  isActive,
+  isLoading,
+  listName,
+  onAction,
+  token,
+}: {
+  readonly busy: boolean;
+  readonly isActive: boolean;
+  readonly isLoading: boolean;
+  readonly listName: string | undefined;
+  readonly onAction: (action: ContactListSignupLinkAction) => void;
+  readonly token: string | null | undefined;
+}) {
+  if (isLoading) {
+    return (
+      <p className="notice notice--info" role="status">
+        Loading signup link…
+      </p>
+    );
+  }
+  if (!isActive || !token) {
+    return (
+      <p>
+        Public signup is currently disabled for this list. Enable it to generate a shareable link
+        and QR code.
+      </p>
+    );
+  }
+  return (
+    <>
+      <QRCodeShareCard
+        description="Anyone with this link or QR code can subscribe to this list."
+        path={`/contacts/signup/${encodeURIComponent(token)}`}
+        title={`${listName ?? "Contact list"} signup`}
+      />
+      <div className="table-actions">
+        <button
+          aria-busy={busy}
+          className="button button--secondary"
+          disabled={busy}
+          onClick={() => {
+            onAction("rotate");
+          }}
+          type="button"
+        >
+          Rotate link
+        </button>
+        <button
+          aria-busy={busy}
+          className="button button--secondary"
+          disabled={busy}
+          onClick={() => {
+            onAction("disable");
+          }}
+          type="button"
+        >
+          Disable link
+        </button>
+      </div>
+    </>
+  );
+}
+
 export function ContactListSignupLinkDialog({
   list,
   onClose,
@@ -95,11 +167,17 @@ export function ContactListSignupLinkDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const queryListId = list && !list.systemManaged ? list.id : null;
 
   const linkQuery = useQuery({
-    enabled: list !== null && !list.systemManaged,
-    queryFn: ({ signal }) => getOrganizationContactListSignupLink(list!.id, signal),
-    queryKey: listSignupQueryKey(list?.id ?? "none"),
+    enabled: queryListId !== null,
+    queryFn: ({ signal }) => {
+      if (!queryListId) {
+        return Promise.reject(new Error("Contact list is not available."));
+      }
+      return getOrganizationContactListSignupLink(queryListId, signal);
+    },
+    queryKey: listSignupQueryKey(queryListId ?? "none"),
   });
 
   async function runAction(action: ContactListSignupLinkAction) {
@@ -110,13 +188,7 @@ export function ContactListSignupLinkDialog({
     try {
       const updated = await updateOrganizationContactListSignupLink(list.id, action);
       queryClient.setQueryData(listSignupQueryKey(list.id), updated);
-      if (action === "rotate") {
-        setNotice("Signup link rotated. Previous QR codes and links will no longer work.");
-      } else if (action === "enable") {
-        setNotice("Signup link enabled.");
-      } else {
-        setNotice("Signup link disabled.");
-      }
+      setNotice(listSignupNotice(action));
     } catch (err: unknown) {
       setError(
         err instanceof AuthApiError
@@ -130,14 +202,13 @@ export function ContactListSignupLinkDialog({
 
   const link = linkQuery.data;
   const isActive = Boolean(link?.enabled && link.token);
+  const description = list
+    ? `Share a QR code or link so people can sign up for “${list.name}”. Signups are also added to Marketing Opt-In.`
+    : "Share a signup link for this contact list.";
 
   return (
     <Dialog
-      description={
-        list
-          ? `Share a QR code or link so people can sign up for “${list.name}”. Signups are also added to Marketing Opt-In.`
-          : "Share a signup link for this contact list."
-      }
+      description={description}
       onClose={() => {
         if (!busy) onClose();
       }}
@@ -155,48 +226,16 @@ export function ContactListSignupLinkDialog({
             {notice}
           </p>
         ) : null}
-        {linkQuery.isLoading ? (
-          <p className="notice notice--info" role="status">
-            Loading signup link…
-          </p>
-        ) : isActive && link?.token ? (
-          <>
-            <QRCodeShareCard
-              description="Anyone with this link or QR code can subscribe to this list."
-              path={`/contacts/signup/${encodeURIComponent(link.token)}`}
-              title={`${list?.name ?? "Contact list"} signup`}
-            />
-            <div className="table-actions">
-              <button
-                aria-busy={busy}
-                className="button button--secondary"
-                disabled={busy}
-                onClick={() => {
-                  void runAction("rotate");
-                }}
-                type="button"
-              >
-                Rotate link
-              </button>
-              <button
-                aria-busy={busy}
-                className="button button--secondary"
-                disabled={busy}
-                onClick={() => {
-                  void runAction("disable");
-                }}
-                type="button"
-              >
-                Disable link
-              </button>
-            </div>
-          </>
-        ) : (
-          <p>
-            Public signup is currently disabled for this list. Enable it to generate a shareable
-            link and QR code.
-          </p>
-        )}
+        <ListSignupLinkContent
+          busy={busy}
+          isActive={isActive}
+          isLoading={linkQuery.isLoading}
+          listName={list?.name}
+          onAction={(action) => {
+            void runAction(action);
+          }}
+          token={link?.token}
+        />
         <div className="dialog__actions">
           {!isActive ? (
             <button
