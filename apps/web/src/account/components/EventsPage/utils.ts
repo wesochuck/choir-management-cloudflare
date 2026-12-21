@@ -181,6 +181,22 @@ export function eventSaveLabel(busy: boolean, editingId: string | null): string 
   return editingId ? "Save event" : "Create event";
 }
 
+export const MAX_BULK_REHEARSALS = 52;
+
+export type BulkRehearsalMode = "count" | "start-date";
+
+function parseLocalDateMidday(dateString: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString)) return null;
+  const date = new Date(`${dateString}T12:00:00Z`);
+  if (!Number.isFinite(date.getTime())) return null;
+  return date.toISOString().slice(0, 10) === dateString ? date : null;
+}
+
+export function localDayOfWeek(dateString: string): number | null {
+  const date = parseLocalDateMidday(dateString);
+  return date ? date.getUTCDay() : null;
+}
+
 export function rehearsalDatesBeforePerformance(
   performance: OrganizationEvent,
   count: number,
@@ -191,8 +207,8 @@ export function rehearsalDatesBeforePerformance(
   const localPerformanceStart = utcToZonedLocalDateTime(performance.startsAt, timezone);
   if (!localPerformanceStart) return null;
   const performanceDate = localPerformanceStart.slice(0, 10);
-  const cursor = new Date(`${performanceDate}T12:00:00Z`);
-  if (!Number.isFinite(cursor.getTime())) return null;
+  const cursor = parseLocalDateMidday(performanceDate);
+  if (!cursor) return null;
   while (cursor.getUTCDay() !== dayOfWeek) cursor.setUTCDate(cursor.getUTCDate() - 1);
   if (cursor.getTime() >= new Date(`${performanceDate}T00:00:00Z`).getTime()) {
     cursor.setUTCDate(cursor.getUTCDate() - 7);
@@ -206,6 +222,184 @@ export function rehearsalDatesBeforePerformance(
     cursor.setUTCDate(cursor.getUTCDate() - 7);
   }
   return dates.reverse();
+}
+
+export function rehearsalDatesFromStartDate(
+  performance: OrganizationEvent,
+  startDate: string,
+  dayOfWeek: number,
+  time: string,
+  timezone: string,
+):
+  | { readonly dates: readonly string[]; readonly status: "ok"; readonly shiftedFromStart: boolean }
+  | { readonly status: "invalid-date" | "not-before-performance" | "too-many" } {
+  const localPerformanceStart = utcToZonedLocalDateTime(performance.startsAt, timezone);
+  if (!localPerformanceStart) return { status: "invalid-date" };
+  const performanceDate = localPerformanceStart.slice(0, 10);
+  const performanceMidday = parseLocalDateMidday(performanceDate);
+  const cursor = parseLocalDateMidday(startDate);
+  if (!performanceMidday || !cursor) return { status: "invalid-date" };
+  if (cursor.getTime() >= performanceMidday.getTime()) {
+    return { status: "not-before-performance" };
+  }
+  const shiftedFromStart = cursor.getUTCDay() !== dayOfWeek;
+  while (cursor.getUTCDay() !== dayOfWeek) cursor.setUTCDate(cursor.getUTCDate() + 1);
+  if (cursor.getTime() >= performanceMidday.getTime()) {
+    return { status: "not-before-performance" };
+  }
+  const dates: string[] = [];
+  while (cursor.getTime() < performanceMidday.getTime()) {
+    if (dates.length >= MAX_BULK_REHEARSALS) {
+      return { status: "too-many" };
+    }
+    const date = cursor.toISOString().slice(0, 10);
+    const startsAt = zonedLocalDateTimeToUtc(`${date}T${time}`, timezone);
+    if (!startsAt) return { status: "invalid-date" };
+    dates.push(startsAt);
+    cursor.setUTCDate(cursor.getUTCDate() + 7);
+  }
+  return dates.length > 0
+    ? { dates, shiftedFromStart, status: "ok" }
+    : { status: "not-before-performance" };
+}
+
+export function formatBulkRehearsalDate(isoString: string, timezone: string): string {
+  return new Intl.DateTimeFormat(undefined, {
+    day: "numeric",
+    month: "short",
+    timeZone: timezone,
+    weekday: "short",
+    year: "numeric",
+  }).format(new Date(isoString));
+}
+
+export function formatBulkRehearsalDateInput(isoString: string, timezone: string): string {
+  const local = utcToZonedLocalDateTime(isoString, timezone);
+  return local ? local.slice(0, 10) : "";
+}
+
+export type BulkRehearsalPreview =
+  | { readonly status: "incomplete"; readonly message: string }
+  | { readonly status: "invalid"; readonly message: string }
+  | {
+      readonly count: number;
+      readonly dates: readonly string[];
+      readonly firstDate: string;
+      readonly lastDate: string;
+      readonly shiftedFromStart: boolean;
+      readonly status: "ready";
+    };
+
+function readyPreviewFromDates(
+  dates: readonly string[] | null,
+  shiftedFromStart: boolean,
+  fallbackError: string,
+): BulkRehearsalPreview {
+  const firstDate = dates?.[0];
+  const lastDate = dates && dates.length > 0 ? dates[dates.length - 1] : undefined;
+  if (!dates || !firstDate || !lastDate) {
+    return { message: fallbackError, status: "invalid" };
+  }
+  return {
+    count: dates.length,
+    dates,
+    firstDate,
+    lastDate,
+    shiftedFromStart,
+    status: "ready",
+  };
+}
+
+function previewFromCount(
+  performance: OrganizationEvent,
+  count: string,
+  parsedDay: number,
+  rehearsalTime: string,
+  timezone: string,
+): BulkRehearsalPreview {
+  const parsedCount = Number.parseInt(count, 10);
+  if (!Number.isInteger(parsedCount) || parsedCount < 1 || parsedCount > MAX_BULK_REHEARSALS) {
+    return {
+      message: `Enter a count between 1 and ${String(MAX_BULK_REHEARSALS)}.`,
+      status: "invalid",
+    };
+  }
+  return readyPreviewFromDates(
+    rehearsalDatesBeforePerformance(performance, parsedCount, parsedDay, rehearsalTime, timezone),
+    false,
+    "Rehearsal dates could not be calculated in the Organization timezone.",
+  );
+}
+
+function previewFromStartDate(
+  performance: OrganizationEvent,
+  startDate: string,
+  parsedDay: number,
+  rehearsalTime: string,
+  timezone: string,
+): BulkRehearsalPreview {
+  if (!startDate) {
+    return { message: "Choose a start date to preview dates.", status: "incomplete" };
+  }
+  const result = rehearsalDatesFromStartDate(
+    performance,
+    startDate,
+    parsedDay,
+    rehearsalTime,
+    timezone,
+  );
+  if (result.status === "ok") {
+    return readyPreviewFromDates(
+      result.dates,
+      result.shiftedFromStart,
+      "Enter a valid start date.",
+    );
+  }
+  if (result.status === "invalid-date") {
+    return { message: "Enter a valid start date.", status: "invalid" };
+  }
+  if (result.status === "not-before-performance") {
+    return {
+      message: `No ${DAYS_OF_WEEK[parsedDay] ?? "matching"} rehearsals fall between that start date and the performance.`,
+      status: "invalid",
+    };
+  }
+  return {
+    message: `That start date creates more than ${String(MAX_BULK_REHEARSALS)} rehearsals. Choose a later start date.`,
+    status: "invalid",
+  };
+}
+
+export function computeBulkRehearsalPreview({
+  count,
+  dayOfWeek,
+  mode,
+  performance,
+  rehearsalTime,
+  startDate,
+  timezone,
+}: {
+  readonly count: string;
+  readonly dayOfWeek: string;
+  readonly mode: BulkRehearsalMode;
+  readonly performance: OrganizationEvent | undefined;
+  readonly rehearsalTime: string;
+  readonly startDate: string;
+  readonly timezone: string | undefined;
+}): BulkRehearsalPreview {
+  if (!performance || !timezone) {
+    return { message: "Select a target performance to preview dates.", status: "incomplete" };
+  }
+  const parsedDay = Number.parseInt(dayOfWeek, 10);
+  if (!Number.isInteger(parsedDay) || parsedDay < 0 || parsedDay > 6) {
+    return { message: "Choose a day of the week to preview dates.", status: "incomplete" };
+  }
+  if (!/^\d{2}:\d{2}$/.test(rehearsalTime)) {
+    return { message: "Enter a valid rehearsal time to preview dates.", status: "incomplete" };
+  }
+  return mode === "count"
+    ? previewFromCount(performance, count, parsedDay, rehearsalTime, timezone)
+    : previewFromStartDate(performance, startDate, parsedDay, rehearsalTime, timezone);
 }
 
 function matchesRoutePrefix(path: string, prefix: string): boolean {

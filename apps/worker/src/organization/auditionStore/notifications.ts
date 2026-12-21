@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { auditionSystemCommunicationTemplateIds } from "../schema";
 import { insertNotificationReceipt } from "../notificationInboxStore";
+import { primaryRosterContactSql } from "../organizationStore/rosterContact";
 import { renderAuditionSystemCommunication } from "./helpers";
 
 export function queueAuditionNotification(
@@ -89,7 +90,7 @@ export function queueCreateNotifications(
       readonly profileId: string;
     }>(
       `SELECT p.id AS profileId, p.display_name AS displayName,
-              (SELECT c.email FROM contacts c WHERE c.profile_id = p.id ORDER BY c.created_at, c.id LIMIT 1) AS email
+              (SELECT c.email FROM contacts c WHERE c.id = ${primaryRosterContactSql}) AS email
        FROM profiles p
        WHERE p.global_status = 'Active'
          AND p.do_not_email = 0

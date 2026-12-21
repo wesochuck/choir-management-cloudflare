@@ -1,5 +1,8 @@
-import { buildOrganizationExportArchive } from "../../organization/organizationExport";
-import { organizationExportKey } from "../../organization/exportStore";
+import {
+  buildPagedOrganizationExportArchive,
+  MAX_ORGANIZATION_EXPORT_BYTES,
+} from "../../organization/organizationExport";
+import { EXPORT_PAGE_SIZE, organizationExportKey } from "../../organization/exportStore";
 import {
   invokeOrganizationRpc,
   organizationStoreStub,
@@ -7,7 +10,7 @@ import {
 } from "../../organization/rpc/client";
 import type { DeliveryJob } from "../contracts";
 import type { JobConsumerEnv } from "./shared";
-import { organizationExportJobSchema, organizationExportSnapshotSchema } from "./shared";
+import { organizationExportJobSchema } from "./shared";
 
 const EXPORT_FILE_PAGE_SIZE = 1_000;
 
@@ -30,24 +33,24 @@ async function listOrganizationExportFiles(
   }
 }
 
-function assertExportSafety(
+function assertExportFilesSafety(
   exportId: string,
   organizationId: string,
   safety: {
     readonly fileCount: number;
-    readonly maxRowsPerTable: number;
+    readonly filesTooLarge: boolean;
     readonly tableCounts: Readonly<Record<string, number>>;
-    readonly tooLarge: boolean;
   },
 ): void {
-  if (!safety.tooLarge) return;
+  if (!safety.filesTooLarge) return;
   console.error(
     JSON.stringify({
       event: "organization_export_too_large",
       exportId,
       fileCount: safety.fileCount,
-      maxRowsPerTable: safety.maxRowsPerTable,
+      maxBytes: MAX_ORGANIZATION_EXPORT_BYTES,
       organizationId,
+      reason: "too_many_files",
       tableCounts: safety.tableCounts,
     }),
   );
@@ -160,22 +163,30 @@ export async function deliverOrganizationExportJob(
   if (exportJob.data.status === "completed") return;
 
   let archiveKey: string | null = null;
+  let tableCounts: Readonly<Record<string, number>> | null = null;
+  let fileCount: number | null = null;
   try {
-    const snapshotUrl = new URL("https://organization.internal/internal/export/snapshot");
-    snapshotUrl.searchParams.set("organizationId", job.organizationId);
-    const snapshotResponse = await invokeOrganizationRpc(objectStub, snapshotUrl);
-    const snapshot = organizationExportSnapshotSchema.safeParse(
-      await snapshotResponse.json().catch(() => null),
-    );
-    if (!snapshotResponse.ok || !snapshot.success) {
-      throw new Error("The Organization export snapshot is unavailable.");
-    }
-    assertExportSafety(job.jobId, job.organizationId, snapshot.data.safety);
-    const files = await readExportFiles(env.ORGANIZATION_FILES, job.organizationId, snapshot.data);
-    const archive = await buildOrganizationExportArchive({
+    const metadata = await objectStub.readOrganizationExportMetadata(job.organizationId);
+    tableCounts = metadata.tableCounts;
+    fileCount = metadata.fileCount;
+    assertExportFilesSafety(job.jobId, job.organizationId, metadata);
+    const files = await readExportFiles(env.ORGANIZATION_FILES, job.organizationId, {
+      files: metadata.files,
+      safety: { fileCount: metadata.fileCount },
+    });
+    const archive = await buildPagedOrganizationExportArchive({
       files,
+      metadata: metadata.metadata,
       organizationId: job.organizationId,
-      snapshot: snapshot.data,
+      readTablePage: ({ afterRowId, maxRowId, table }) =>
+        objectStub.readOrganizationExportTablePage({
+          afterRowId,
+          limit: EXPORT_PAGE_SIZE,
+          maxRowId,
+          organizationId: job.organizationId,
+          table,
+        }),
+      tableBounds: metadata.tableBounds,
     });
     archiveKey = organizationExportKey(job.organizationId, job.jobId);
     await env.ORGANIZATION_FILES.put(archiveKey, archive.archive, {
@@ -205,6 +216,19 @@ export async function deliverOrganizationExportJob(
     );
     if (!completeResponse.ok) throw new Error("The Organization export completion was rejected.");
   } catch (error: unknown) {
+    if (error instanceof Error && error.message === "export_too_large" && tableCounts !== null) {
+      console.error(
+        JSON.stringify({
+          event: "organization_export_too_large",
+          exportId: job.jobId,
+          fileCount,
+          maxBytes: MAX_ORGANIZATION_EXPORT_BYTES,
+          organizationId: job.organizationId,
+          reason: "byte_limit_exceeded",
+          tableCounts,
+        }),
+      );
+    }
     await reconcileExportFailure(env, objectStub, exportJob.data, job, archiveKey, error);
   }
 }

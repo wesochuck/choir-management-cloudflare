@@ -512,7 +512,7 @@ function pollPlaceholder(contentMarkdown: string): CommunicationPlaceholderDefin
     category: "Poll",
     channels: ["Email"],
     contexts: ["poll"],
-    description: "A private, one-time response link for this poll and each member.",
+    description: "A private, reusable response link for this poll and each member.",
     label: "Poll response link",
     tag: match[0],
   };
@@ -549,7 +549,7 @@ export function findCommunicationPlaceholderDefinition(
       category: "Poll",
       channels: ["Email"],
       contexts: ["poll"],
-      description: "A private, one-time response link for this poll and each member.",
+      description: "A private, reusable response link for this poll and each member.",
       label: "Poll response link",
       tag,
     };

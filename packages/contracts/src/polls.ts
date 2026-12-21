@@ -24,7 +24,7 @@ export const publicRsvpDetailsResponseSchema = z.object({
         }
       }, "Invalid IANA timezone"),
     title: z.string(),
-    type: z.enum(["Performance", "Rehearsal"]),
+    type: z.enum(["Performance", "Rehearsal", "Other"]),
     venueAddress: z.string(),
     venueName: z.string(),
   }),

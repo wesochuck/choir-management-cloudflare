@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 
 import { OrganizationFeatureIcon } from "../account/organizationFeatures/OrganizationFeatureIcon";
 import { areAuditionDatesPassed } from "@choir/domain";
+import { AuthApiError } from "../api/client";
 import {
   getPublicAuditionDetails,
   getPublicAuditionSettings,
@@ -63,7 +64,11 @@ export type PageStatus =
   | { type: "inquiry_error"; message: string; settings: PublicAuditionSettings }
   | { type: "settings_error"; message: string }
   | { type: "not_found" }
-  | { type: "ready_details"; details: AuditionDetails }
+  | {
+      type: "ready_details";
+      details: AuditionDetails;
+      sections?: readonly { readonly code: string; readonly name: string }[];
+    }
   | { type: "updating"; details: AuditionDetails }
   | { type: "updated"; details: AuditionDetails }
   | { type: "update_error"; details: AuditionDetails };
@@ -316,24 +321,14 @@ function submitInquiry(
   });
 }
 
-async function submitAuditionUpdate(
-  token: string,
-  voicePart: string,
-  availabilityNotes: string,
-): Promise<void> {
-  try {
-    await submitPublicAuditionUpdate(token, voicePart, availabilityNotes);
-  } catch {
-    throw new Error("update_failed");
-  }
-}
-
 export function AuditionForm({
-  onSubmit,
   busy,
+  errorMessage,
+  onSubmit,
   settings,
 }: {
   readonly busy: boolean;
+  readonly errorMessage?: string | null | undefined;
   readonly settings: PublicAuditionSettings;
   readonly onSubmit: (data: {
     availabilityNotes: string;
@@ -371,6 +366,11 @@ export function AuditionForm({
         });
       }}
     >
+      {errorMessage ? (
+        <p className="notice notice--error" role="alert">
+          {errorMessage}
+        </p>
+      ) : null}
       <label className="field" htmlFor="audition-name">
         Name *
         <input
@@ -443,7 +443,7 @@ export function AuditionForm({
         Availability notes (optional)
         <textarea
           id="audition-availability-notes"
-          maxLength={2000}
+          maxLength={5000}
           onChange={(e) => {
             setAvailabilityNotes(e.target.value);
           }}
@@ -490,11 +490,101 @@ export function AuditionForm({
   );
 }
 
+const AUDITION_STATUS_LABEL: Readonly<Record<string, string>> = {
+  cancelled: "Cancelled",
+  completed: "Completed",
+  no_show: "No Show",
+  pending: "Pending Review",
+  scheduled: "Scheduled",
+};
+
+function AuditionDetailSummary({ details }: { readonly details: AuditionDetails }) {
+  return (
+    <div className="surface-card form-stack">
+      <p>
+        Status: <strong>{AUDITION_STATUS_LABEL[details.status] ?? details.status}</strong>
+      </p>
+      <p>
+        Submitted:{" "}
+        {new Date(details.createdAt).toLocaleDateString(undefined, {
+          ...(details.timezone ? { timeZone: details.timezone } : {}),
+        })}
+      </p>
+      {details.scheduledTimeSlot && (
+        <p>
+          Scheduled audition:{" "}
+          {details.timezone
+            ? formatAuditionDate(details.scheduledTimeSlot, details.timezone)
+            : new Date(details.scheduledTimeSlot).toLocaleString()}
+        </p>
+      )}
+      {details.requestedSlots && details.requestedSlots.length > 0 && (
+        <p>
+          Preferred times:{" "}
+          {details.requestedSlots
+            .map((slot) =>
+              details.timezone
+                ? formatAuditionDate(slot, details.timezone)
+                : new Date(slot).toLocaleString(),
+            )
+            .join(", ")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function AuditionSectionField({
+  onChange,
+  sections,
+  value,
+}: {
+  readonly onChange: (value: string) => void;
+  readonly sections: readonly { readonly code: string; readonly name: string }[];
+  readonly value: string;
+}) {
+  const hasCustomVoicePart =
+    value.length > 0 && !sections.some((section) => section.name === value);
+  return (
+    <label className="field" htmlFor="update-voice-part">
+      Section
+      {sections.length > 0 ? (
+        <select
+          id="update-voice-part"
+          onChange={(e) => {
+            onChange(e.target.value);
+          }}
+          value={value}
+        >
+          <option value="">Unsure / Placement needed</option>
+          {hasCustomVoicePart ? <option value={value}>{value}</option> : null}
+          {sections.map((section) => (
+            <option key={section.code} value={section.name}>
+              {section.name}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input
+          id="update-voice-part"
+          onChange={(e) => {
+            onChange(e.target.value);
+          }}
+          type="text"
+          value={value}
+        />
+      )}
+    </label>
+  );
+}
+
 function AuditionDetailView({
   details,
+  sections = [],
   token,
 }: {
   readonly details: AuditionDetails;
+  readonly sections?: readonly { readonly code: string; readonly name: string }[] | undefined;
   readonly token: string;
 }) {
   const [voicePart, setVoicePart] = useState(details.voicePart ?? "");
@@ -503,112 +593,86 @@ function AuditionDetailView({
   const [submitted, setSubmitted] = useState(false);
   const [updateError, setUpdateError] = useState<string | null>(null);
 
+  const isTerminal =
+    details.status === "cancelled" ||
+    details.status === "completed" ||
+    details.status === "no_show";
+
   function handleUpdate() {
     setSubmitting(true);
     setUpdateError(null);
-    submitAuditionUpdate(token, voicePart, availabilityNotes)
+    submitPublicAuditionUpdate(token, voicePart, availabilityNotes)
       .then(() => {
         setSubmitted(true);
         setSubmitting(false);
       })
-      .catch(() => {
-        setUpdateError("Your changes could not be saved. Please try again.");
+      .catch((caught: unknown) => {
+        setUpdateError(
+          caught instanceof AuthApiError
+            ? caught.message
+            : "Your changes could not be saved. Please try again.",
+        );
         setSubmitting(false);
       });
   }
 
-  const statusLabel: Record<string, string> = {
-    cancelled: "Cancelled",
-    completed: "Completed",
-    no_show: "No Show",
-    pending: "Pending Review",
-    scheduled: "Scheduled",
-  };
-
   if (submitted) {
     return (
-      <p className="notice notice--success" role="status">
-        Your information has been updated. Thank you!
-      </p>
+      <div className="form-stack">
+        <p className="notice notice--success" role="status">
+          Your information has been updated. Thank you!
+        </p>
+        <button
+          className="button button--secondary"
+          onClick={() => {
+            setSubmitted(false);
+          }}
+          type="button"
+        >
+          Back to audition details
+        </button>
+      </div>
     );
   }
 
   return (
-    <div className="space-y-4">
+    <div className="form-stack">
       {updateError ? (
         <p className="notice notice--error" role="alert">
           {updateError}
         </p>
       ) : null}
-      <div className="rounded border p-4">
-        <p className="text-sm text-text-muted">
-          Status: <strong>{statusLabel[details.status] ?? details.status}</strong>
+      <AuditionDetailSummary details={details} />
+      {isTerminal ? (
+        <p className="notice">
+          This audition is {AUDITION_STATUS_LABEL[details.status]?.toLowerCase() ?? details.status}{" "}
+          and can no longer be updated online. Contact the organization if you have questions.
         </p>
-        <p className="text-sm text-text-muted">
-          Submitted:{" "}
-          {new Date(details.createdAt).toLocaleDateString(undefined, {
-            ...(details.timezone ? { timeZone: details.timezone } : {}),
-          })}
-        </p>
-        {details.scheduledTimeSlot && (
-          <p className="text-sm text-text-muted">
-            Scheduled audition:{" "}
-            {details.timezone
-              ? formatAuditionDate(details.scheduledTimeSlot, details.timezone)
-              : new Date(details.scheduledTimeSlot).toLocaleString()}
-          </p>
-        )}
-        {details.requestedSlots && details.requestedSlots.length > 0 && (
-          <p className="text-sm text-text-muted">
-            Preferred times:{" "}
-            {details.requestedSlots
-              .map((slot) =>
-                details.timezone
-                  ? formatAuditionDate(slot, details.timezone)
-                  : new Date(slot).toLocaleString(),
-              )
-              .join(", ")}
-          </p>
-        )}
-      </div>
-
-      <div>
-        <label className="block text-sm font-medium" htmlFor="update-voice-part">
-          Section
-        </label>
-        <input
-          className="mt-1 w-full rounded border p-2"
-          id="update-voice-part"
-          onChange={(e) => {
-            setVoicePart(e.target.value);
-          }}
-          type="text"
-          value={voicePart}
-        />
-      </div>
-      <div>
-        <label className="block text-sm font-medium" htmlFor="update-availability">
-          Availability Notes
-        </label>
-        <textarea
-          className="mt-1 w-full rounded border p-2 text-sm"
-          id="update-availability"
-          maxLength={5000}
-          onChange={(e) => {
-            setAvailabilityNotes(e.target.value);
-          }}
-          rows={4}
-          value={availabilityNotes}
-        />
-      </div>
-      <button
-        className={`button button--primary w-full ${submitting ? "button--disabled" : ""}`}
-        disabled={submitting}
-        onClick={handleUpdate}
-        type="button"
-      >
-        {submitting ? "Saving..." : "Update Information"}
-      </button>
+      ) : (
+        <>
+          <AuditionSectionField onChange={setVoicePart} sections={sections} value={voicePart} />
+          <label className="field" htmlFor="update-availability">
+            Availability Notes
+            <textarea
+              id="update-availability"
+              maxLength={5000}
+              onChange={(e) => {
+                setAvailabilityNotes(e.target.value);
+              }}
+              rows={4}
+              value={availabilityNotes}
+            />
+          </label>
+          <button
+            className={`button button--primary ${submitting ? "button--disabled" : ""}`}
+            disabled={submitting}
+            onClick={handleUpdate}
+            type="button"
+          >
+            {submitting ? "Saving..." : "Update Information"}
+          </button>
+        </>
+      )}
     </div>
   );
 }
@@ -764,9 +828,7 @@ export function PublicAuditionView({
           const isClosed =
             !settings.enabled ||
             (settings.mode === "audition" &&
-              (!settings.defaultPerformanceId ||
-                settings.slots.length === 0 ||
-                areAuditionDatesPassed(settings)));
+              (settings.slots.length === 0 || areAuditionDatesPassed(settings)));
 
           if (isClosed) {
             setPageStatus({
@@ -789,9 +851,13 @@ export function PublicAuditionView({
       return;
     }
 
-    fetchAuditionDetails(token)
-      .then((details) => {
-        setPageStatus({ details, type: "ready_details" });
+    Promise.all([fetchAuditionDetails(token), fetchAuditionSettings().catch(() => null)])
+      .then(([details, settings]) => {
+        setPageStatus({
+          details,
+          sections: settings?.sections ?? [],
+          type: "ready_details",
+        });
       })
       .catch(() => {
         setPageStatus({ type: "not_found" });
@@ -808,7 +874,9 @@ export function PublicAuditionView({
     voicePart: string;
   }) {
     const settings =
-      pageStatus.type === "ready_form" || pageStatus.type === "submitting_inquiry"
+      pageStatus.type === "ready_form" ||
+      pageStatus.type === "submitting_inquiry" ||
+      pageStatus.type === "inquiry_error"
         ? pageStatus.settings
         : fallbackPublicAuditionSettings;
     setPageStatus({ settings, type: "submitting_inquiry" });
@@ -829,9 +897,12 @@ export function PublicAuditionView({
           type: "inquiry_submitted",
         });
       })
-      .catch(() => {
+      .catch((caught: unknown) => {
         setPageStatus({
-          message: "Unable to submit inquiry. Please check your information and try again.",
+          message:
+            caught instanceof AuthApiError
+              ? caught.message
+              : "Unable to submit inquiry. Please check your information and try again.",
           settings,
           type: "inquiry_error",
         });
@@ -839,7 +910,9 @@ export function PublicAuditionView({
   }
 
   const formSettings =
-    pageStatus.type === "ready_form" || pageStatus.type === "submitting_inquiry"
+    pageStatus.type === "ready_form" ||
+    pageStatus.type === "submitting_inquiry" ||
+    pageStatus.type === "inquiry_error"
       ? pageStatus.settings
       : fallbackPublicAuditionSettings;
 
@@ -848,19 +921,14 @@ export function PublicAuditionView({
     pageStatus.type === "not_found" ||
     pageStatus.type === "settings_error" ||
     pageStatus.type === "closed" ||
-    pageStatus.type === "inquiry_submitted" ||
-    pageStatus.type === "inquiry_error"
+    pageStatus.type === "inquiry_submitted"
   ) {
     return (
       <PublicAuditionStatusCard
         embedded={embedded}
         onRetry={() => {
-          if (pageStatus.type === "inquiry_error") {
-            setPageStatus({ settings: formSettings, type: "ready_form" });
-          } else {
-            setPageStatus({ type: "loading" });
-            setRetryCount((current) => current + 1);
-          }
+          setPageStatus({ type: "loading" });
+          setRetryCount((current) => current + 1);
         }}
         pageStatus={pageStatus}
       />
@@ -876,7 +944,11 @@ export function PublicAuditionView({
             Welcome, <strong>{pageStatus.details.name}</strong>.
           </p>
           <hr className="my-4" />
-          <AuditionDetailView details={pageStatus.details} token={token ?? ""} />
+          <AuditionDetailView
+            details={pageStatus.details}
+            sections={pageStatus.sections}
+            token={token ?? ""}
+          />
         </section>
       </AuditionContainer>
     );
@@ -902,6 +974,7 @@ export function PublicAuditionView({
         )}
         <AuditionForm
           busy={pageStatus.type === "submitting_inquiry"}
+          errorMessage={pageStatus.type === "inquiry_error" ? pageStatus.message : null}
           onSubmit={handleInquirySubmit}
           settings={formSettings}
         />

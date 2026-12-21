@@ -98,17 +98,19 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     );
     if ("code" in result) {
       const status = result.code === "invalid_link" ? 404 : result.status;
+      const errorMessages: Readonly<Record<string, string>> = {
+        event_canceled: "This event has been canceled, so RSVP responses are closed.",
+        invalid_link: "This RSVP link is invalid or expired.",
+        rsvp_closed: "RSVP responses are closed for this event.",
+        rsvp_decline_note_required: "A note is required when declining a rehearsal.",
+        rsvp_emergency_note_required: "A reason is required for an emergency cancellation.",
+        rsvp_voice_part_required:
+          "A voice part must be assigned to your profile before you can RSVP for this event. Contact an Organization manager.",
+      };
       return context.json(
         {
           code: result.code,
-          message:
-            result.code === "invalid_link"
-              ? "This RSVP link is invalid or expired."
-              : result.code === "rsvp_decline_note_required"
-                ? "A note is required when declining a rehearsal."
-                : result.code === "rsvp_emergency_note_required"
-                  ? "A reason is required for an emergency cancellation."
-                  : "RSVP could not be submitted.",
+          message: errorMessages[result.code] ?? "RSVP could not be submitted.",
           requestId: context.get("requestId"),
         } satisfies ProblemDetails,
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
@@ -234,10 +236,19 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
                 : result.status === 429
                   ? 429
                   : 503;
+      const errorMessages: Readonly<Record<string, string>> = {
+        invalid_link: "This poll link is invalid or expired.",
+        poll_archived: "This poll has been archived and is no longer accepting responses.",
+        poll_expired: "This poll has closed and is no longer accepting responses.",
+        poll_not_found: "This poll could not be found.",
+        poll_option_not_found: "One or more selected options are no longer valid for this poll.",
+        profile_not_found: "Your profile could not be found in this Organization.",
+        single_choice_only: "Please select only one option for this poll.",
+      };
       return context.json(
         {
           code: result.code,
-          message: "Poll response could not be submitted.",
+          message: errorMessages[result.code] ?? "Poll response could not be submitted.",
           requestId: context.get("requestId"),
         } satisfies ProblemDetails,
         status,

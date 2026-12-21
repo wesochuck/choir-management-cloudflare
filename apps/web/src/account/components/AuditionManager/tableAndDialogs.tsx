@@ -54,27 +54,32 @@ export function AuditionTable({
       id: "preferredTimes",
       mobileLabel: "Preferred times",
       render: (audition) =>
-        audition.scheduledTimeSlot
-          ? formatDate(audition.scheduledTimeSlot, timezone)
-          : audition.requestedSlots.length > 0
-            ? (() => {
-                const requestedState = requestedSlotState(audition.requestedSlots);
-                return (
-                  <>
-                    <span>{String(audition.requestedSlots.length)} requested</span>
-                    {requestedState.passedCount === audition.requestedSlots.length ? (
-                      <small className="table-secondary audition-time-status audition-time-status--past">
-                        All requested times passed
-                      </small>
-                    ) : requestedState.passedCount > 0 ? (
-                      <small className="table-secondary audition-time-status audition-time-status--past">
-                        {String(requestedState.passedCount)} passed
-                      </small>
-                    ) : null}
-                  </>
-                );
-              })()
-            : "Any time",
+        audition.scheduledTimeSlot ? (
+          <>
+            <span>{formatDate(audition.scheduledTimeSlot, timezone)}</span>
+            <small className="table-secondary">Scheduled</small>
+          </>
+        ) : audition.requestedSlots.length > 0 ? (
+          (() => {
+            const requestedState = requestedSlotState(audition.requestedSlots);
+            return (
+              <>
+                <span>{String(audition.requestedSlots.length)} requested</span>
+                {requestedState.passedCount === audition.requestedSlots.length ? (
+                  <small className="table-secondary audition-time-status audition-time-status--past">
+                    All requested times passed
+                  </small>
+                ) : requestedState.passedCount > 0 ? (
+                  <small className="table-secondary audition-time-status audition-time-status--past">
+                    {String(requestedState.passedCount)} passed
+                  </small>
+                ) : null}
+              </>
+            );
+          })()
+        ) : (
+          "Any time"
+        ),
       sortValue: (audition) => audition.scheduledTimeSlot ?? audition.requestedSlots[0] ?? "",
     },
     {
@@ -108,7 +113,7 @@ export function AuditionTable({
           >
             Edit
           </button>
-          {audition.status === "scheduled" || audition.status === "completed" ? (
+          {audition.status === "scheduled" ? (
             <button
               className="button button--secondary button--small"
               onClick={() => {
@@ -148,12 +153,16 @@ export function AuditionTable({
                   onSchedule(audition);
                 },
               },
-              {
-                label: "Convert to Profile",
-                onSelect: () => {
-                  onConvert(audition);
-                },
-              },
+              ...(audition.status !== "completed"
+                ? [
+                    {
+                      label: "Convert to Profile",
+                      onSelect: () => {
+                        onConvert(audition);
+                      },
+                    },
+                  ]
+                : []),
               {
                 label: "Delete",
                 onSelect: () => {

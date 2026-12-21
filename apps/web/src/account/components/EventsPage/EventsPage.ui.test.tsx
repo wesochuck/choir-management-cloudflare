@@ -30,6 +30,8 @@ vi.mock("../../../api/events", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
+    archiveOrganizationEvent: vi.fn(),
+    createOrganizationEvent: vi.fn(),
     createOrganizationVenue: vi.fn(),
     getOrganizationCalendarSettings: vi.fn(),
     listOrganizationEvents: vi.fn(),
@@ -65,6 +67,8 @@ vi.mock("../../../api/profiles", async (importOriginal) => {
 });
 
 import {
+  archiveOrganizationEvent,
+  createOrganizationEvent,
   getOrganizationCalendarSettings,
   getOrganizationRosterConfiguration as getAuthRosterConfiguration,
   listOrganizationEvents,
@@ -414,5 +418,147 @@ describe("EventsPage bulk rehearsals past event filtering", () => {
     expect(within(dialog).getByRole("combobox", { name: "Target performance" })).toHaveValue(
       secondUpcoming.id,
     );
+  });
+
+  it("previews the computed start date and supports scheduling by start date", async () => {
+    const user = userEvent.setup();
+    const springPerformance = organizationEventSchema.parse({
+      ...performanceEvent,
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      startsAt: "2027-05-06T23:00:00.000Z", // Thu May 6, 2027 7:00 PM EDT
+      title: "Ham & Eggs 2027 Thursday",
+    });
+    vi.mocked(listOrganizationEvents).mockResolvedValue([springPerformance]);
+    vi.mocked(getOrganizationCalendarSettings).mockResolvedValue({
+      timezone: "America/New_York",
+    });
+    vi.mocked(createOrganizationEvent).mockImplementation((request) =>
+      Promise.resolve(
+        organizationEventSchema.parse({
+          ...springPerformance,
+          id: crypto.randomUUID(),
+          parentPerformanceId: request.parentPerformanceId,
+          startsAt: request.startsAt,
+          title: request.title,
+          type: request.type,
+          venueId: request.venueId,
+        }),
+      ),
+    );
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <EventsPage enabled />
+      </QueryClientProvider>,
+    );
+
+    const bulkButton = await screen.findByRole("button", { name: "Bulk add rehearsals" });
+    await waitFor(() => {
+      expect(bulkButton).toBeEnabled();
+    });
+    await user.click(bulkButton);
+
+    const dialog = await screen.findByRole("dialog", { name: "Bulk add rehearsals" });
+    const titleInput = within(dialog).getByLabelText("Rehearsal title *");
+    expect(titleInput).toHaveValue("Ham & Eggs 2027 Thursday rehearsal");
+    await user.clear(titleInput);
+    await user.type(titleInput, "Ham & Eggs 2027 rehearsal");
+    expect(within(dialog).getByText("Choose a day of the week to preview dates.")).toBeVisible();
+
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Day of week" }), "1");
+    await waitFor(() => {
+      expect(within(dialog).getByRole("status")).toHaveTextContent(
+        /First rehearsal:.*Mar 15, 2027/,
+      );
+    });
+    expect(within(dialog).getByRole("status")).toHaveTextContent(/Last:.*May 3, 2027/);
+    expect(within(dialog).getByRole("status")).toHaveTextContent(
+      "8 weekly rehearsals named “Ham & Eggs 2027 rehearsal” leading up to Ham & Eggs 2027 Thursday.",
+    );
+
+    // Switch to Start date mode and confirm it pre-fills the computed start date
+    await user.click(within(dialog).getByRole("radio", { name: "Start date" }));
+    const startDateInput = within(dialog).getByLabelText("First rehearsal date");
+    expect(startDateInput).toHaveValue("2027-03-15");
+
+    // Pick a later start date (3 Mondays before May 6: Apr 19, Apr 26, May 3)
+    await user.clear(startDateInput);
+    await user.type(startDateInput, "2027-04-19");
+    await waitFor(() => {
+      expect(within(dialog).getByRole("status")).toHaveTextContent(
+        "3 weekly rehearsals named “Ham & Eggs 2027 rehearsal” leading up to Ham & Eggs 2027 Thursday.",
+      );
+    });
+
+    // Switch back to Number of rehearsals and confirm Count syncs to 3
+    await user.click(within(dialog).getByRole("radio", { name: "Number of rehearsals" }));
+    expect(within(dialog).getByRole("spinbutton", { name: "Count" })).toHaveValue(3);
+
+    // Switch back to Start date and submit
+    await user.click(within(dialog).getByRole("radio", { name: "Start date" }));
+    await user.selectOptions(
+      within(dialog).getByRole("combobox", { name: "Rehearsal venue *" }),
+      venueId,
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Generate rehearsals" }));
+
+    await waitFor(() => {
+      expect(createOrganizationEvent).toHaveBeenCalledTimes(3);
+    });
+    expect(
+      vi.mocked(createOrganizationEvent).mock.calls.map(([request]) => ({
+        startsAt: request.startsAt,
+        title: request.title,
+      })),
+    ).toEqual([
+      { startsAt: "2027-04-19T23:00:00.000Z", title: "Ham & Eggs 2027 rehearsal" },
+      { startsAt: "2027-04-26T23:00:00.000Z", title: "Ham & Eggs 2027 rehearsal" },
+      { startsAt: "2027-05-03T23:00:00.000Z", title: "Ham & Eggs 2027 rehearsal" },
+    ]);
+  });
+
+  it("supports selecting multiple events and bulk archiving them with confirmation", async () => {
+    const user = userEvent.setup();
+    const firstRehearsal = organizationEventSchema.parse({
+      ...otherEvent,
+      id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      startsAt: "2099-03-01T23:00:00.000Z",
+      title: "Rehearsal One",
+      type: "Rehearsal",
+    });
+    const secondRehearsal = organizationEventSchema.parse({
+      ...otherEvent,
+      id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      startsAt: "2099-03-08T23:00:00.000Z",
+      title: "Rehearsal Two",
+      type: "Rehearsal",
+    });
+    vi.mocked(listOrganizationEvents).mockResolvedValue([firstRehearsal, secondRehearsal]);
+    vi.mocked(archiveOrganizationEvent).mockResolvedValue(undefined);
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <EventsPage enabled />
+      </QueryClientProvider>,
+    );
+
+    const selectAll = await screen.findByRole("checkbox", { name: "Select all visible events" });
+    await user.click(selectAll);
+
+    const bulkBar = await screen.findByRole("region", { name: "Bulk event actions" });
+    expect(bulkBar).toHaveTextContent("2 events selected");
+
+    await user.click(within(bulkBar).getByRole("button", { name: "Archive selected" }));
+    const confirmDialog = await screen.findByRole("dialog", { name: "Archive 2 events?" });
+    expect(within(confirmDialog).getByText("Rehearsal One")).toBeVisible();
+    expect(within(confirmDialog).getByText("Rehearsal Two")).toBeVisible();
+
+    await user.click(within(confirmDialog).getByRole("button", { name: "Archive 2 events" }));
+    await waitFor(() => {
+      expect(archiveOrganizationEvent).toHaveBeenCalledTimes(2);
+    });
+    expect(archiveOrganizationEvent).toHaveBeenCalledWith(firstRehearsal.id);
+    expect(archiveOrganizationEvent).toHaveBeenCalledWith(secondRehearsal.id);
+    expect(await screen.findByText("2 events archived.")).toBeVisible();
   });
 });

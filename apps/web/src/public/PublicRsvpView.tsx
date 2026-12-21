@@ -1,4 +1,5 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
+import { AuthApiError } from "../api/client";
 import { getPublicRsvpDetails, submitPublicQuickRsvp } from "../api/public";
 import { getEventVenueDetails } from "../shared/venueDetails";
 
@@ -29,11 +30,13 @@ export interface RsvpDetails {
 type PageStatus =
   | { type: "loading" }
   | { type: "no_token" }
+  | { type: "sample" }
   | { type: "not_found" }
+  | { type: "load_error" }
   | { type: "ready"; details: RsvpDetails }
   | { type: "submitting"; details: RsvpDetails }
-  | { type: "submit_error"; details: RsvpDetails }
-  | { type: "submitted"; details: RsvpDetails };
+  | { type: "submit_error"; details: RsvpDetails; message: string }
+  | { type: "submitted"; details: RsvpDetails; emergencyCancel: boolean };
 
 function formatDate(iso: string, timezone: string): string {
   const d = new Date(iso);
@@ -126,11 +129,19 @@ function DeclineIcon() {
   );
 }
 
-async function fetchRsvpDetails(token: string): Promise<RsvpDetails> {
+async function fetchRsvpDetails(
+  token: string,
+): Promise<
+  | { readonly ok: true; readonly details: RsvpDetails }
+  | { readonly ok: false; readonly reason: "not_found" | "load_error" }
+> {
   try {
-    return await getPublicRsvpDetails(token);
-  } catch {
-    throw new Error("not_found");
+    return { ok: true, details: await getPublicRsvpDetails(token) };
+  } catch (error: unknown) {
+    if (error instanceof AuthApiError && error.status === 404) {
+      return { ok: false, reason: "not_found" };
+    }
+    return { ok: false, reason: "load_error" };
   }
 }
 
@@ -139,15 +150,19 @@ async function submitRsvp(
   rsvpValue: "Yes" | "No" | "Pending",
   note: string,
   emergencyCancel = false,
-): Promise<void> {
+): Promise<string | null> {
   try {
     if (emergencyCancel) {
       await submitPublicQuickRsvp(token, rsvpValue, note, true);
     } else {
       await submitPublicQuickRsvp(token, rsvpValue, note);
     }
-  } catch {
-    throw new Error("submit_failed");
+    return null;
+  } catch (error: unknown) {
+    if (error instanceof AuthApiError && error.message.trim() !== "") {
+      return error.message;
+    }
+    return "Your RSVP could not be submitted. Please try again.";
   }
 }
 
@@ -558,23 +573,85 @@ export function RsvpEventBody({ details }: { readonly details: RsvpDetails }) {
   );
 }
 
-export function PublicRsvpView() {
-  const [token] = useState<string | null>(() =>
-    new URLSearchParams(window.location.search).get("token"),
+export function RsvpSubmittedSummary({
+  details,
+  emergencyCancel = false,
+  onChangeResponse,
+}: {
+  readonly details: RsvpDetails;
+  readonly emergencyCancel?: boolean;
+  readonly onChangeResponse?: () => void;
+}) {
+  const recordedNote = details.rsvp === "No" ? details.rsvpNote.trim() : "";
+  return (
+    <main className="auth-layout">
+      <section aria-labelledby="rsvp-title" className="auth-card flex flex-col gap-4">
+        <h1 className="m-0 text-hero leading-tight" id="rsvp-title">
+          RSVP Submitted
+        </h1>
+        <p className="notice notice--success m-0" role="status">
+          Thank you, {details.profileName}. Your response for <strong>{details.event.title}</strong>{" "}
+          on {formatDate(details.event.startsAt, details.event.timezone)} at{" "}
+          {formatTime(details.event.startsAt, details.event.timezone)} has been recorded as{" "}
+          <strong>{details.rsvp === "Yes" ? "Attending" : "Not attending"}</strong>.
+        </p>
+        {emergencyCancel ? (
+          <p className="notice notice--info m-0" role="status">
+            Organization managers have been notified of your emergency cancellation.
+          </p>
+        ) : null}
+        {recordedNote ? (
+          <div className="rounded-control border border-border bg-surface px-4 py-3">
+            <p className="m-0 text-xs font-semibold text-text-muted">Your note</p>
+            <p className="m-0 mt-1 whitespace-pre-wrap text-sm text-text">{recordedNote}</p>
+          </div>
+        ) : null}
+        <div className="flex flex-col gap-3">
+          {details.canSubmit && onChangeResponse ? (
+            <button
+              className="button button--primary w-full"
+              onClick={onChangeResponse}
+              type="button"
+            >
+              Change response
+            </button>
+          ) : null}
+          <a className="button button--secondary w-full" href="/">
+            Return to the Organization site
+          </a>
+        </div>
+      </section>
+    </main>
   );
+}
+
+export function PublicRsvpView() {
+  const [params] = useState<{ readonly isSample: boolean; readonly token: string | null }>(() => {
+    const search = new URLSearchParams(window.location.search);
+    return {
+      isSample: search.get("sample") === "1",
+      token: search.get("token"),
+    };
+  });
+  const token = params.token;
   const [pageStatus, setPageStatus] = useState<PageStatus>(() => ({
-    type: token ? "loading" : "no_token",
+    type: token ? "loading" : params.isSample ? "sample" : "no_token",
   }));
 
   useEffect(() => {
     if (!token) return;
-    fetchRsvpDetails(token)
-      .then((details) => {
-        setPageStatus({ type: "ready", details });
-      })
-      .catch(() => {
-        setPageStatus({ type: "not_found" });
-      });
+    let active = true;
+    void fetchRsvpDetails(token).then((result) => {
+      if (!active) return;
+      if (result.ok) {
+        setPageStatus({ type: "ready", details: result.details });
+      } else {
+        setPageStatus({ type: result.reason });
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [token]);
 
   function handleSubmit(rsvpValue: "Yes" | "No", rsvpNote: string, emergencyCancel = false) {
@@ -583,31 +660,51 @@ export function PublicRsvpView() {
     }
     const details = pageStatus.details;
     setPageStatus({ type: "submitting", details });
-    submitRsvp(token, rsvpValue, rsvpNote, emergencyCancel)
-      .then(() => {
-        const updatedDetails: RsvpDetails = {
-          ...details,
-          canEmergencyCancel: emergencyCancel ? false : details.canEmergencyCancel,
-          rsvp: rsvpValue,
-          rsvpNote,
-        };
-        setPageStatus({ type: "submitted", details: updatedDetails });
-      })
-      .catch(() => {
-        setPageStatus({ type: "submit_error", details });
-      });
+    void submitRsvp(token, rsvpValue, rsvpNote, emergencyCancel).then((errorMessage) => {
+      if (errorMessage !== null) {
+        setPageStatus({ type: "submit_error", details, message: errorMessage });
+        return;
+      }
+      const updatedDetails: RsvpDetails = {
+        ...details,
+        canEmergencyCancel: emergencyCancel ? false : details.canEmergencyCancel,
+        rsvp: rsvpValue,
+        rsvpNote: rsvpValue === "No" ? rsvpNote : "",
+      };
+      setPageStatus({ type: "submitted", details: updatedDetails, emergencyCancel });
+    });
   }
 
   function handleRetry() {
     if (!token) return;
     setPageStatus({ type: "loading" });
-    fetchRsvpDetails(token)
-      .then((details) => {
-        setPageStatus({ type: "ready", details });
-      })
-      .catch(() => {
-        setPageStatus({ type: "not_found" });
-      });
+    void fetchRsvpDetails(token).then((result) => {
+      if (result.ok) {
+        setPageStatus({ type: "ready", details: result.details });
+      } else {
+        setPageStatus({ type: result.reason });
+      }
+    });
+  }
+
+  if (pageStatus.type === "sample") {
+    return (
+      <main className="auth-layout">
+        <section aria-labelledby="rsvp-title" className="auth-card flex flex-col gap-4">
+          <h1 className="m-0 text-hero leading-tight" id="rsvp-title">
+            Sample RSVP Link
+          </h1>
+          <p className="notice notice--info m-0" role="status">
+            This is a preview link from a test email. When you send an event communication, each
+            recipient receives a personal RSVP link that opens their event response page with no
+            login required.
+          </p>
+          <a className="button button--secondary w-full" href="/">
+            Return to the Organization site
+          </a>
+        </section>
+      </main>
+    );
   }
 
   if (pageStatus.type === "no_token") {
@@ -666,35 +763,38 @@ export function PublicRsvpView() {
     );
   }
 
-  if (pageStatus.type === "submitted") {
+  if (pageStatus.type === "load_error") {
     return (
       <main className="auth-layout">
         <section aria-labelledby="rsvp-title" className="auth-card flex flex-col gap-4">
           <h1 className="m-0 text-hero leading-tight" id="rsvp-title">
-            RSVP Submitted
+            Unable to Load RSVP
           </h1>
-          <p className="notice notice--success m-0" role="status">
-            Thank you, {pageStatus.details.profileName}. Your response has been recorded as{" "}
-            <strong>{pageStatus.details.rsvp === "Yes" ? "Attending" : "Not attending"}</strong>.
+          <p className="notice notice--error m-0" role="alert">
+            We couldn&apos;t load your RSVP details right now. Please try again.
           </p>
           <div className="flex flex-col gap-3">
-            {pageStatus.details.canSubmit && (
-              <button
-                className="button button--primary w-full"
-                onClick={() => {
-                  setPageStatus({ type: "ready", details: pageStatus.details });
-                }}
-                type="button"
-              >
-                Change response
-              </button>
-            )}
+            <button className="button button--primary w-full" onClick={handleRetry} type="button">
+              Retry
+            </button>
             <a className="button button--secondary w-full" href="/">
               Return to the Organization site
             </a>
           </div>
         </section>
       </main>
+    );
+  }
+
+  if (pageStatus.type === "submitted") {
+    return (
+      <RsvpSubmittedSummary
+        details={pageStatus.details}
+        emergencyCancel={pageStatus.emergencyCancel}
+        onChangeResponse={() => {
+          setPageStatus({ type: "ready", details: pageStatus.details });
+        }}
+      />
     );
   }
 
@@ -709,7 +809,7 @@ export function PublicRsvpView() {
         />
         {pageStatus.type === "submit_error" && (
           <p className="notice notice--error mt-4 mb-0" role="alert">
-            Your RSVP could not be submitted. Please try again.
+            {pageStatus.message}
           </p>
         )}
       </section>

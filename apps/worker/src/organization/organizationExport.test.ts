@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildOrganizationExportArchive,
+  buildPagedOrganizationExportArchive,
   MAX_ORGANIZATION_EXPORT_BYTES,
   readArchiveStreamAsText,
 } from "./organizationExport";
@@ -208,5 +209,67 @@ describe("organization export archive streaming and hashing", () => {
     const payloadBytes = new TextEncoder().encode(JSON.stringify(payload));
     expect(payloadBytes.byteLength).toBe(exportArchive.byteCount);
     expect(independentSha256Hex(payloadBytes)).toBe(exportArchive.checksumSha256);
+  });
+
+  it("matches the snapshot archive byte-for-byte when built via paged table reads", async () => {
+    const exportedAt = "2026-12-21T12:00:00.000Z";
+    const metadata = { name: "Test Choir", organizationId: "org-paged" };
+    const auditRows = Array.from({ length: 5 }, (_, i) => ({
+      id: `audit-${String(i + 1)}`,
+      seq: i + 1,
+    }));
+    const eventRows = [
+      { id: "event-1", title: "Winter Concert" },
+      { id: "event-2", title: "Spring Gala" },
+    ];
+    const snapshotArchive = await buildOrganizationExportArchive({
+      exportedAt,
+      files: [],
+      organizationId: "org-paged",
+      snapshot: {
+        metadata,
+        records: {
+          audit_events: auditRows,
+          empty_table: [],
+          events: eventRows,
+        },
+      },
+    });
+    const pagedTables: Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>> = {
+      audit_events: auditRows,
+      empty_table: [],
+      events: eventRows,
+    };
+    const pagedArchive = await buildPagedOrganizationExportArchive({
+      exportedAt,
+      files: [],
+      metadata,
+      organizationId: "org-paged",
+      readTablePage: ({ afterRowId, maxRowId, table }) => {
+        const rows = pagedTables[table] ?? [];
+        const pageSize = 2;
+        const start = afterRowId;
+        const end = Math.min(start + pageSize, maxRowId, rows.length);
+        return Promise.resolve({
+          done: end >= Math.min(maxRowId, rows.length),
+          nextAfterRowId: end,
+          rows: rows.slice(start, end),
+        });
+      },
+      tableBounds: {
+        audit_events: { maxRowId: auditRows.length },
+        empty_table: { maxRowId: 0 },
+        events: { maxRowId: eventRows.length },
+      },
+    });
+
+    const [snapshotText, pagedText] = await Promise.all([
+      readArchiveStreamAsText(snapshotArchive.archive),
+      readArchiveStreamAsText(pagedArchive.archive),
+    ]);
+    expect(pagedArchive.byteCount).toBe(snapshotArchive.byteCount);
+    expect(pagedArchive.checksumSha256).toBe(snapshotArchive.checksumSha256);
+    expect(pagedArchive.manifest).toEqual(snapshotArchive.manifest);
+    expect(pagedText).toBe(snapshotText);
   });
 });

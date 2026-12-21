@@ -118,11 +118,17 @@ export function renderTestEmailPayload(options: TestEmailTemplateOptions): {
     options.parentPerformance,
   );
 
-  const testRsvpLink = `[Open RSVP page](https://${options.baseDomain || "localhost"}/rsvp?sample=1) (No login required.)`;
-  const testPlayerLink = `[Open practice player](https://${options.baseDomain || "localhost"}/player?sample=1) (No login required.)`;
+  const testRsvpLink = `[Open RSVP page](${logoOrigin}/rsvp?sample=1) (No login required.)`;
+  const testPlayerLink = `[Open practice player](${logoOrigin}/player?sample=1) (No login required.)`;
+  const testPollLink = `[Respond Here (No login required)](${logoOrigin}/poll?sample=1)`;
+
+  const contentWithPollLinks = options.contentMarkdown.replace(
+    /\{\{POLL_LINK:[0-9a-f-]{36}\}\}/gi,
+    () => testPollLink,
+  );
 
   const templatedContent = renderCommunicationTemplate(
-    options.contentMarkdown,
+    contentWithPollLinks,
     testRecipientName,
     {
       PLAYER_LINK: testPlayerLink,

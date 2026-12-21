@@ -11,7 +11,6 @@ import { AuthApiError } from "../../../../api/client";
 import { createOrganizationVenue } from "../../../../api/events";
 import { usePersistedDraft } from "../../../../persistence";
 import { formatDate, slotUtcValue } from "../utils";
-import type { AdministratorRecipient } from "../types";
 import {
   DEFAULT_REHEARSAL_END,
   DEFAULT_REHEARSAL_START,
@@ -33,7 +32,6 @@ export function SettingsForm({
   timezone,
   venues,
 }: {
-  readonly administratorRecipients?: readonly AdministratorRecipient[];
   readonly initial: OrganizationAuditionSettings;
   readonly onCancel: () => void;
   readonly onDirtyChange: (dirty: boolean) => void;
@@ -54,6 +52,7 @@ export function SettingsForm({
   const [newVenueError, setNewVenueError] = useState<string | null>(null);
   const [newVenueBusy, setNewVenueBusy] = useState(false);
   const [newVenueOpen, setNewVenueOpen] = useState(false);
+  const [newVenueTarget, setNewVenueTarget] = useState<"audition" | "rehearsal">("rehearsal");
   const [rehearsalDay, setRehearsalDay] = useState<DayOfWeek>("tuesday");
   const [rehearsalStart, setRehearsalStart] = useState(DEFAULT_REHEARSAL_START);
   const [rehearsalEnd, setRehearsalEnd] = useState(DEFAULT_REHEARSAL_END);
@@ -188,10 +187,11 @@ export function SettingsForm({
     }));
   }
 
-  function openNewVenueDialog() {
+  function openNewVenueDialog(target: "audition" | "rehearsal") {
     setNewVenueAddress("");
     setNewVenueError(null);
     setNewVenueName("");
+    setNewVenueTarget(target);
     setNewVenueOpen(true);
   }
 
@@ -207,7 +207,12 @@ export function SettingsForm({
     try {
       const venue = await createOrganizationVenue(name, address);
       onVenueCreated(venue);
-      setRehearsalVenueId(venue.id);
+      if (newVenueTarget === "audition") {
+        setError(null);
+        setDraft((current) => ({ ...current, venueId: venue.id }));
+      } else {
+        setRehearsalVenueId(venue.id);
+      }
       setNewVenueOpen(false);
     } catch (caught: unknown) {
       setNewVenueError(
@@ -336,7 +341,13 @@ export function SettingsForm({
               </select>
               <span className="field-help" id="audition-settings-venue-help">
                 Choose where these audition time slots will take place.{" "}
-                <button className="text-button" onClick={openNewVenueDialog} type="button">
+                <button
+                  className="text-button"
+                  onClick={() => {
+                    openNewVenueDialog("audition");
+                  }}
+                  type="button"
+                >
                   Add a new venue
                 </button>
               </span>
@@ -405,7 +416,9 @@ export function SettingsForm({
         <RegularRehearsalScheduleSection
           draft={draft}
           onAddSession={addRehearsalSession}
-          onAddVenue={openNewVenueDialog}
+          onAddVenue={() => {
+            openNewVenueDialog("rehearsal");
+          }}
           onRemoveSession={(index) => {
             setDraft((current) => ({
               ...current,
@@ -451,7 +464,7 @@ export function SettingsForm({
           if (!newVenueBusy) setNewVenueOpen(false);
         }}
         open={newVenueOpen}
-        title="Add rehearsal venue"
+        title={newVenueTarget === "audition" ? "Add audition venue" : "Add rehearsal venue"}
       >
         <form
           className="form-stack"

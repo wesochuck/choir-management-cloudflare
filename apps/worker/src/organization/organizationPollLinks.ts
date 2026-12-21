@@ -1,8 +1,46 @@
+import { POLL_ARCHIVE_DELAY_DAYS } from "@choir/domain";
 import { z } from "zod";
 import { issueSignedLink, verifySignedLinkScope } from "../security/signedLinks";
 import type { Env } from "../env";
 import { invokeOrganizationRpc, organizationStoreStub } from "./rpc/client";
 import { mutateOrganizationStore, readOrganizationStore } from "./rpc/repository";
+
+const DEFAULT_POLL_LINK_TTL_SECONDS = 30 * 24 * 60 * 60;
+
+export function pollTokenExpiresAt(issuedAt: number, pollExpiresAt?: string | null): number {
+  if (!pollExpiresAt) return issuedAt + DEFAULT_POLL_LINK_TTL_SECONDS;
+  const parsedMs = Date.parse(pollExpiresAt);
+  if (!Number.isFinite(parsedMs)) return issuedAt + DEFAULT_POLL_LINK_TTL_SECONDS;
+  const boundedSeconds = Math.floor(parsedMs / 1000) + POLL_ARCHIVE_DELAY_DAYS * 24 * 60 * 60;
+  return Math.max(issuedAt + 60, boundedSeconds);
+}
+
+export async function readPollTokenExpiry(
+  env: Partial<Pick<Env, "ORGANIZATION_STORE">>,
+  organizationId: string,
+  pollId: string,
+  issuedAt: number,
+): Promise<number> {
+  const store = env.ORGANIZATION_STORE;
+  if (!store) return issuedAt + DEFAULT_POLL_LINK_TTL_SECONDS;
+  try {
+    const response = await readOrganizationStore(
+      { ORGANIZATION_STORE: store },
+      organizationId,
+      "/internal/polls/poll",
+      {
+        pollId,
+      },
+    );
+    if (!response.ok) return issuedAt + DEFAULT_POLL_LINK_TTL_SECONDS;
+    const parsed = z
+      .object({ expiresAt: z.string().optional() })
+      .safeParse(await readJsonSafe(response));
+    return pollTokenExpiresAt(issuedAt, parsed.success ? parsed.data.expiresAt : null);
+  } catch {
+    return issuedAt + DEFAULT_POLL_LINK_TTL_SECONDS;
+  }
+}
 
 function readJsonSafe(response: Response): Promise<unknown> {
   return response.json();
@@ -51,11 +89,12 @@ export async function generatePollTokens(
   profileIds: readonly string[],
 ): Promise<{ readonly tokens: Record<string, string> }> {
   const issuedAt = Math.floor(Date.now() / 1000);
+  const expiresAt = await readPollTokenExpiry(env, organizationId, pollId, issuedAt);
   const signedTokens = await Promise.all(
     profileIds.map(async (profileId) => {
       const token = await issueSignedLink(env.SIGNED_LINK_SECRET, {
         algorithm: "HS256",
-        expiresAt: issuedAt + 30 * 24 * 60 * 60,
+        expiresAt,
         issuedAt,
         nonce: crypto.randomUUID(),
         organizationId,
@@ -113,7 +152,10 @@ export async function submitPollResponse(
     organizationStoreStub(env, organizationId),
     `https://organization.internal/internal/profiles/member?profileId=${encodeURIComponent(envelope.subjectId)}`,
   );
-  const raw: unknown = profileRow.ok ? await readJsonSafe(profileRow) : null;
+  if (!profileRow.ok) {
+    return { code: "profile_not_found", status: 404 };
+  }
+  const raw: unknown = await readJsonSafe(profileRow);
   const profile =
     raw !== null && typeof raw === "object"
       ? (z.object({ displayName: z.string().optional() }).safeParse(raw).data ?? null)

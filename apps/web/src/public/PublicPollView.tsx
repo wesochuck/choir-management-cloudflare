@@ -17,7 +17,7 @@ type PageStatus =
   | { type: "not_found" }
   | { type: "ready"; details: PollDetails }
   | { type: "submitting"; details: PollDetails }
-  | { type: "submit_error"; details: PollDetails }
+  | { type: "submit_error"; details: PollDetails; errorMessage: string }
   | { type: "submitted"; details: PollDetails };
 
 async function fetchPollDetails(token: string): Promise<PollDetails> {
@@ -31,8 +31,13 @@ async function fetchPollDetails(token: string): Promise<PollDetails> {
 async function submitPollVote(token: string, optionIds: string[]): Promise<void> {
   try {
     await submitPublicPollVote(token, optionIds);
-  } catch {
-    throw new Error("submit_failed");
+  } catch (error: unknown) {
+    throw new Error(
+      error instanceof Error && error.message
+        ? error.message
+        : "Your vote could not be submitted. Please try again.",
+      { cause: error },
+    );
   }
 }
 
@@ -369,8 +374,15 @@ export function PublicPollView() {
         const updatedDetails: PollDetails = { ...details, responseOptionIds: optionIds };
         setPageStatus({ type: "submitted", details: updatedDetails });
       })
-      .catch(() => {
-        setPageStatus({ type: "submit_error", details });
+      .catch((error: unknown) => {
+        setPageStatus({
+          type: "submit_error",
+          details,
+          errorMessage:
+            error instanceof Error && error.message
+              ? error.message
+              : "Your vote could not be submitted. Please try again.",
+        });
       });
   }
 
@@ -491,7 +503,7 @@ export function PublicPollView() {
         />
         {pageStatus.type === "submit_error" && (
           <p className="notice notice--error" role="alert">
-            Your vote could not be submitted. Please try again.
+            {pageStatus.errorMessage}
           </p>
         )}
       </section>

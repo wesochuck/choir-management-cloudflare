@@ -7,6 +7,7 @@ import {
 import { z } from "zod";
 import type { Env } from "../../env";
 import { issuePlayerToken } from "../../organization/organizationPlayerLinks";
+import { readPollTokenExpiry } from "../../organization/organizationPollLinks";
 import { issueRsvpToken } from "../../organization/organizationRsvpLinks";
 import { issueSignedLink } from "../../security/signedLinks";
 import { mutateOrganizationStore, readOrganizationStore } from "../../organization/rpc/repository";
@@ -650,7 +651,7 @@ export function renderSafeTicketSnapshotContent(
 
 export async function renderPollLinks(
   env: Pick<JobConsumerEnv, "PRODUCT_BASE_DOMAIN" | "SIGNED_LINK_SECRET"> &
-    Partial<Pick<JobConsumerEnv, "CONTROL_DB">>,
+    Partial<Pick<JobConsumerEnv, "CONTROL_DB" | "ORGANIZATION_STORE">>,
   organizationId: string,
   content: string,
   delivery: {
@@ -661,7 +662,11 @@ export async function renderPollLinks(
   maxLength = DEFAULT_COMMUNICATION_RENDER_BODY_LIMIT,
 ): Promise<string> {
   const pollIds = [
-    ...new Set([...content.matchAll(pollPlaceholderPattern)].map((match) => match[1])),
+    ...new Set(
+      [...content.matchAll(pollPlaceholderPattern)]
+        .map((match) => match[1])
+        .filter((id): id is string => typeof id === "string"),
+    ),
   ];
   if (pollIds.length === 0) {
     if (content.length > maxLength) {
@@ -674,23 +679,23 @@ export async function renderPollLinks(
   const issuedAt = Math.floor(Date.now() / 1_000);
   const tokens = new Map(
     await Promise.all(
-      pollIds.map(
-        async (pollId) =>
-          [
-            pollId,
-            await issueSignedLink(env.SIGNED_LINK_SECRET, {
-              algorithm: "HS256",
-              expiresAt: issuedAt + 30 * 24 * 60 * 60,
-              issuedAt,
-              nonce: crypto.randomUUID(),
-              organizationId,
-              purpose: "poll",
-              resourceId: pollId,
-              subjectId: delivery.profileId,
-              version: 1,
-            }),
-          ] as const,
-      ),
+      pollIds.map(async (pollId) => {
+        const expiresAt = await readPollTokenExpiry(env, organizationId, pollId, issuedAt);
+        return [
+          pollId,
+          await issueSignedLink(env.SIGNED_LINK_SECRET, {
+            algorithm: "HS256",
+            expiresAt,
+            issuedAt,
+            nonce: crypto.randomUUID(),
+            organizationId,
+            purpose: "poll",
+            resourceId: pollId,
+            subjectId: delivery.profileId,
+            version: 1,
+          }),
+        ] as const;
+      }),
     ),
   );
   return replaceBoundedPattern(

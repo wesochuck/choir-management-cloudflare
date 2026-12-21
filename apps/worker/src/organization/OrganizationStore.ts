@@ -1,3 +1,4 @@
+import { readOrganizationExportMetadata, readOrganizationExportTablePage } from "./exportStore";
 import { manageCashBatch } from "./seasonStore/cashBatch";
 import { readTicketGift, requestGiftClaim, confirmGiftClaim } from "./ticketGiftStore";
 import { readCommerceReportFirstSale, readCommerceReportPage } from "./commerceReportStore";
@@ -1414,5 +1415,13 @@ export class OrganizationStore extends DurableObject {
 
   markInboundAttachmentsCleaned(input: Parameters<typeof markInboundAttachmentsCleanedInStore>[1]) {
     return markInboundAttachmentsCleanedInStore(this.ctx.storage, input);
+  }
+
+  readOrganizationExportMetadata(organizationId: string) {
+    return readOrganizationExportMetadata(this.ctx.storage, organizationId);
+  }
+
+  readOrganizationExportTablePage(input: Parameters<typeof readOrganizationExportTablePage>[1]) {
+    return readOrganizationExportTablePage(this.ctx.storage, input);
   }
 }

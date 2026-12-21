@@ -7,8 +7,6 @@ import type {
   OrganizationAudition,
   OrganizationAuditionCreateRequest,
   OrganizationAuditionSettings,
-  OrganizationMembershipSummary,
-  OrganizationProfile,
   OrganizationVenue,
 } from "@choir/contracts";
 import { auditionStatusSchema } from "@choir/contracts";
@@ -25,8 +23,6 @@ import {
 import { queryKeys } from "../../../api/queryKeys";
 import {
   organizationEventsQueryOptions,
-  organizationMembershipsQueryOptions,
-  organizationProfilesQueryOptions,
   organizationRosterConfigurationQueryOptions,
   organizationVenuesQueryOptions,
 } from "../../hooks/organizationQueries";
@@ -37,32 +33,11 @@ import { localScheduleInputValue, slotUtcValue, STATUS_OPTIONS, fallbackSettings
 
 import { ManagerStatusPanel } from "./shared";
 
-import type { Props, ManagerState, AuditionTab, AdministratorRecipient } from "./types";
+import type { Props, ManagerState, AuditionTab } from "./types";
 
 import { SettingsForm } from "./settings";
 
 import { AuditionTable, AuditionDialogs } from "./tableAndDialogs";
-
-function deriveAdministratorRecipients(
-  profiles: readonly OrganizationProfile[] | undefined,
-  memberships: readonly OrganizationMembershipSummary[] | undefined,
-): readonly AdministratorRecipient[] {
-  if (!profiles || !memberships) return [];
-  const profilesById = new Map(profiles.map((profile) => [profile.id, profile]));
-  const recipients: AdministratorRecipient[] = [];
-  for (const membership of memberships) {
-    if (
-      (membership.role === "owner" || membership.role === "administrator") &&
-      membership.profileId !== null
-    ) {
-      const profile = profilesById.get(membership.profileId);
-      if (profile) {
-        recipients.push({ email: membership.email, profile, role: membership.role });
-      }
-    }
-  }
-  return recipients;
-}
 
 function useAuditionResourceQueries(enabled: boolean) {
   const auditionsQuery = useQuery({
@@ -81,8 +56,6 @@ function useAuditionResourceQueries(enabled: boolean) {
     ...organizationRosterConfigurationQueryOptions(),
     enabled,
   });
-  const profilesQuery = useQuery({ ...organizationProfilesQueryOptions(), enabled });
-  const membershipsQuery = useQuery({ ...organizationMembershipsQueryOptions(), enabled });
   const timezoneQuery = useOrganizationTimezone(enabled);
 
   const state: ManagerState = useMemo(() => {
@@ -93,13 +66,7 @@ function useAuditionResourceQueries(enabled: boolean) {
     return { status: "loading" };
   }, [auditionsQuery.data, auditionsQuery.isError]);
 
-  const administratorRecipients = useMemo(
-    () => deriveAdministratorRecipients(profilesQuery.data, membershipsQuery.data?.memberships),
-    [membershipsQuery.data, profilesQuery.data],
-  );
-
   return {
-    administratorRecipients,
     performances: useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]),
     rosterConfiguration: rosterConfigQuery.data ?? null,
     settings: settingsQuery.data ?? fallbackSettings,
@@ -111,11 +78,22 @@ function useAuditionResourceQueries(enabled: boolean) {
   };
 }
 
+function signupShareDescription(
+  settings: OrganizationAuditionSettings,
+  performerLabelPlural: string,
+): string {
+  const ready =
+    settings.enabled &&
+    (settings.mode === "open_inquiry" || (Boolean(settings.venueId) && settings.slots.length > 0));
+  return ready
+    ? `Share this link or download the QR code so prospective ${performerLabelPlural.toLowerCase()} can submit an audition request.`
+    : "This is the public audition signup link. Configure a venue and time slots, then enable requests before sharing it.";
+}
+
 export function AuditionManager({ enabled }: Props) {
   const queryClient = useQueryClient();
   const { partLabel, performerLabelPlural } = useOrganizationTerminology();
   const {
-    administratorRecipients,
     performances,
     rosterConfiguration,
     settings,
@@ -184,10 +162,7 @@ export function AuditionManager({ enabled }: Props) {
     const saved = await updateOrganizationAuditionSettings(next);
     queryClient.setQueryData<OrganizationAuditionSettings>(
       queryKeys.organization.auditionSettings,
-      (current) => ({
-        ...saved,
-        migrationReviews: current?.migrationReviews ?? saved.migrationReviews,
-      }),
+      saved,
     );
     setNotice("Audition settings saved.");
   }
@@ -369,7 +344,6 @@ export function AuditionManager({ enabled }: Props) {
             </p>
             {settingsLoaded ? (
               <SettingsForm
-                administratorRecipients={administratorRecipients}
                 initial={settings}
                 onCancel={() => {
                   void requestSettingsTab("inquiries");
@@ -402,11 +376,7 @@ export function AuditionManager({ enabled }: Props) {
           >
             <QRCodeShareCard
               asFieldset
-              description={
-                settings.enabled && settings.defaultPerformanceId && settings.slots.length > 0
-                  ? `Share this link or download the QR code so prospective ${performerLabelPlural.toLowerCase()} can submit an audition request.`
-                  : "This is the public audition signup link. Configure a performance and time slots, then enable requests before sharing it."
-              }
+              description={signupShareDescription(settings, performerLabelPlural)}
               path="/auditions"
               title="Public audition signup page"
             />

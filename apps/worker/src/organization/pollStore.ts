@@ -14,6 +14,14 @@ function safeParseStringArray(value: unknown): string[] {
   return value.filter((v): v is string => typeof v === "string");
 }
 
+function parseOptionIds(raw: string): string[] {
+  try {
+    return [...new Set(safeParseStringArray(JSON.parse(raw)))];
+  } catch {
+    return [];
+  }
+}
+
 const managementRequestSchema = z.discriminatedUnion("action", [
   actorSchema.extend({
     action: z.literal("create_poll"),
@@ -130,7 +138,7 @@ function attachOptionTallies(storage: DurableObjectStorage, polls: readonly Poll
       pollMap = new Map<string, number>();
       countsByPollOption.set(resp.pollId, pollMap);
     }
-    const ids = safeParseStringArray(JSON.parse(resp.optionIds));
+    const ids = parseOptionIds(resp.optionIds);
     for (const id of ids) {
       pollMap.set(id, (pollMap.get(id) ?? 0) + 1);
     }
@@ -291,7 +299,7 @@ export function readPollResultsFromStore(
   }
 
   for (const resp of responses) {
-    const selectedIds = safeParseStringArray(JSON.parse(resp.optionIds));
+    const selectedIds = parseOptionIds(resp.optionIds);
     for (const optId of selectedIds) {
       const list = optionRespondentsMap.get(optId);
       if (list) {
@@ -378,7 +386,10 @@ export function readProfilePollFromStore(
     )
     .toArray()
     .at(0);
-  const profileName = profileRow?.displayName ?? "";
+  if (!profileRow) {
+    return Response.json({ code: "profile_not_found" }, { status: 404 });
+  }
+  const profileName = profileRow.displayName;
   const responseRow = storage.sql
     .exec<{ optionIds: string }>(
       "SELECT option_ids AS optionIds FROM poll_responses WHERE poll_id = ? AND profile_id = ? LIMIT 1",
@@ -387,9 +398,7 @@ export function readProfilePollFromStore(
     )
     .toArray()
     .at(0);
-  const responseOptionIds: string[] = responseRow
-    ? safeParseStringArray(JSON.parse(responseRow.optionIds))
-    : [];
+  const responseOptionIds: string[] = responseRow ? parseOptionIds(responseRow.optionIds) : [];
   return Response.json({
     canSubmit: pollRow.archivedAt === "" && !isExpired(pollRow.expiresAt),
     description: pollRow.description,
@@ -548,12 +557,13 @@ export async function managePollInStore(
         return Response.json({ code: "single_choice_only" }, { status: 400 });
       }
       const uniqueOptionIds = new Set(response.optionIds);
-      const placeholders = response.optionIds.map(() => "?").join(", ");
+      const dedupedOptionIds = [...uniqueOptionIds];
+      const placeholders = dedupedOptionIds.map(() => "?").join(", ");
       const ownedOptions = storage.sql
         .exec<{ id: string }>(
           `SELECT id FROM poll_options WHERE poll_id = ? AND id IN (${placeholders})`,
           pollId,
-          ...response.optionIds,
+          ...dedupedOptionIds,
         )
         .toArray();
       if (ownedOptions.length !== uniqueOptionIds.size) {
@@ -565,7 +575,7 @@ export async function managePollInStore(
          VALUES (?, ?, ?, ?, ?)`,
         pollId,
         response.profileId,
-        JSON.stringify(response.optionIds),
+        JSON.stringify(dedupedOptionIds),
         response.profileName,
         nowIso(),
       );

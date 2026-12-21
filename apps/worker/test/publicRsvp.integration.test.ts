@@ -666,5 +666,104 @@ describe("public RSVP signed flow", () => {
       }),
     );
     expect(presentAttempt.status).toBe(409);
+    await expect(presentAttempt.json()).resolves.toMatchObject({
+      code: "rsvp_closed",
+      message: "RSVP responses are closed for this event.",
+    });
+  });
+
+  it("supports Other events and respects other_event_rsvp_mode = 'off'", async () => {
+    const otherEventId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    await runInDurableObject<OrganizationStore, null>(
+      stores.get(stores.idFromName("organization-alpha")),
+      (_instance, state) => {
+        const now = new Date().toISOString();
+        state.storage.sql.exec(
+          `INSERT INTO events
+            (id, title, type, starts_at, duration_minutes, call_time, location, venue_id,
+             parent_performance_id, details, set_list_json, set_list_approved,
+             other_event_rsvp_mode, is_archived, created_at, updated_at)
+           VALUES (?, 'alpha Social', 'Other', ?, 90, '', '', NULL, NULL, '', '[]', 0, 'optional', 0, ?, ?)`,
+          otherEventId,
+          new Date(Date.now() + 10 * 24 * 60 * 60 * 1_000).toISOString(),
+          now,
+          now,
+        );
+        return null;
+      },
+    );
+
+    const token = await issueRsvpToken("organization-alpha", otherEventId, ALPHA_PROFILE);
+    const openResponse = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/rsvp-details", {
+        body: JSON.stringify({ token }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(openResponse.status).toBe(200);
+    const openParsed = publicRsvpDetailsResponseSchema.parse(await openResponse.json());
+    expect(openParsed.event.type).toBe("Other");
+    expect(openParsed.canSubmit).toBe(true);
+
+    await runInDurableObject<OrganizationStore, null>(
+      stores.get(stores.idFromName("organization-alpha")),
+      (_instance, state) => {
+        state.storage.sql.exec(
+          "UPDATE events SET other_event_rsvp_mode = 'off' WHERE id = ?",
+          otherEventId,
+        );
+        return null;
+      },
+    );
+
+    const closedResponse = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/rsvp-details", {
+        body: JSON.stringify({ token }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(closedResponse.status).toBe(200);
+    const closedParsed = publicRsvpDetailsResponseSchema.parse(await closedResponse.json());
+    expect(closedParsed.event.type).toBe("Other");
+    expect(closedParsed.canSubmit).toBe(false);
+
+    const submitClosed = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/quick-rsvp", {
+        body: JSON.stringify({ rsvp: "Yes", rsvpNote: "", token }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(submitClosed.status).toBe(409);
+    await expect(submitClosed.json()).resolves.toMatchObject({
+      code: "rsvp_closed",
+      message: "RSVP responses are closed for this event.",
+    });
+  });
+
+  it("returns an actionable message when a profile lacks a voice part", async () => {
+    await runInDurableObject<OrganizationStore, null>(
+      stores.get(stores.idFromName("organization-alpha")),
+      (_instance, state) => {
+        state.storage.sql.exec("UPDATE profiles SET voice_part = '' WHERE id = ?", ALPHA_PROFILE);
+        return null;
+      },
+    );
+    const token = await issueRsvpToken("organization-alpha", ALPHA_EVENT, ALPHA_PROFILE);
+    const response = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/quick-rsvp", {
+        body: JSON.stringify({ rsvp: "Yes", rsvpNote: "", token }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(response.status).toBe(422);
+    await expect(response.json()).resolves.toMatchObject({
+      code: "rsvp_voice_part_required",
+      message:
+        "A voice part must be assigned to your profile before you can RSVP for this event. Contact an Organization manager.",
+    });
   });
 });

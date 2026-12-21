@@ -376,4 +376,116 @@ describe("public poll signed flow", () => {
     );
     expect(updatedRow).toEqual([ALPHA_OPTION_B]);
   });
+
+  it("sets no-referrer on public poll API responses", async () => {
+    const token = await issuePollToken("organization-alpha", ALPHA_POLL, ALPHA_PROFILE);
+    const detailsResponse = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/poll-details", {
+        body: JSON.stringify({ token }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(detailsResponse.headers.get("referrer-policy")).toBe("no-referrer");
+
+    const voteResponse = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/poll-vote", {
+        body: JSON.stringify({ optionIds: [ALPHA_OPTION_A], token }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(voteResponse.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
+  it("deduplicates duplicate option IDs on multiple-choice poll submissions", async () => {
+    await runInDurableObject<OrganizationStore, null>(
+      stores.get(stores.idFromName("organization-alpha")),
+      (_instance, state) => {
+        state.storage.sql.exec("UPDATE polls SET multiple_choice = 1 WHERE id = ?", ALPHA_POLL);
+        return null;
+      },
+    );
+    const token = await issuePollToken("organization-alpha", ALPHA_POLL, ALPHA_PROFILE);
+    const submitResponse = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/poll-vote", {
+        body: JSON.stringify({
+          optionIds: [ALPHA_OPTION_A, ALPHA_OPTION_A, ALPHA_OPTION_B],
+          token,
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(submitResponse.status).toBe(200);
+
+    const stored = await runInDurableObject<OrganizationStore, string[] | null>(
+      stores.get(stores.idFromName("organization-alpha")),
+      (_instance, state) => {
+        const result = state.storage.sql
+          .exec<{ optionIds: string }>(
+            `SELECT option_ids AS optionIds FROM poll_responses
+             WHERE poll_id = ? AND profile_id = ?`,
+            ALPHA_POLL,
+            ALPHA_PROFILE,
+          )
+          .toArray()
+          .at(0);
+        return result ? safeParseStringArray(JSON.parse(result.optionIds)) : null;
+      },
+    );
+    expect(stored).toEqual([ALPHA_OPTION_A, ALPHA_OPTION_B]);
+  });
+
+  it("rejects poll details and votes for a missing profile", async () => {
+    const missingProfileId = "99999999-9999-4999-8999-999999999999";
+    const token = await issuePollToken("organization-alpha", ALPHA_POLL, missingProfileId);
+
+    const detailsResponse = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/poll-details", {
+        body: JSON.stringify({ token }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(detailsResponse.status).toBe(404);
+    await expect(detailsResponse.json()).resolves.toMatchObject({ code: "profile_poll_not_found" });
+
+    const voteResponse = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/poll-vote", {
+        body: JSON.stringify({ optionIds: [ALPHA_OPTION_A], token }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(voteResponse.status).toBe(404);
+    await expect(voteResponse.json()).resolves.toMatchObject({ code: "profile_not_found" });
+  });
+
+  it("returns a descriptive message when voting on an archived poll", async () => {
+    await runInDurableObject<OrganizationStore, null>(
+      stores.get(stores.idFromName("organization-alpha")),
+      (_instance, state) => {
+        state.storage.sql.exec(
+          "UPDATE polls SET archived_at = ? WHERE id = ?",
+          new Date().toISOString(),
+          ALPHA_POLL,
+        );
+        return null;
+      },
+    );
+    const token = await issuePollToken("organization-alpha", ALPHA_POLL, ALPHA_PROFILE);
+    const response = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/poll-vote", {
+        body: JSON.stringify({ optionIds: [ALPHA_OPTION_A], token }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(response.status).toBe(410);
+    await expect(response.json()).resolves.toMatchObject({
+      code: "poll_archived",
+      message: "This poll has been archived and is no longer accepting responses.",
+    });
+  });
 });

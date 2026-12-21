@@ -223,6 +223,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       }
       const profile = await createOrganizationProfile(context.env, {
         actorUserId: authorization.userId,
+        email: audition.data.email,
         organizationId: authorization.organizationId,
         profile: organizationProfileRequestSchema.parse({
           displayName: audition.data.name,
@@ -251,6 +252,16 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         201,
       );
     } catch (error: unknown) {
+      if (error instanceof EmailRecipientSuppressedError) {
+        return context.json(
+          {
+            code: error.code,
+            message: error.message,
+            requestId: context.get("requestId"),
+          } satisfies ProblemDetails,
+          error.status,
+        );
+      }
       if (error instanceof OrganizationProfileMutationError) {
         return context.json(
           {

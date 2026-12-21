@@ -422,6 +422,16 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       body.data.voicePart,
     );
     if (isErrorResponse(result)) {
+      if (result.status === 409) {
+        return context.json(
+          {
+            code: "audition_closed",
+            message: "This audition can no longer be updated.",
+            requestId: requestIdValue,
+          } satisfies ProblemDetails,
+          409,
+        );
+      }
       return context.json(
         {
           code: "not_found",

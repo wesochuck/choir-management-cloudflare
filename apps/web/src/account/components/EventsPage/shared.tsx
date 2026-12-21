@@ -5,7 +5,7 @@ import type {
 } from "@choir/contracts";
 import { isRsvpDeadlinePassed, rsvpDeadlineFromDate } from "@choir/domain";
 import { DataTable, DropdownMenu, type DataTableColumn } from "@choir/ui";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   displayEventDate,
   displayEventDateBadge,
@@ -104,6 +104,49 @@ function buildEventOverflowItems(
   ];
 }
 
+function mobileEventMetaParts(candidate: OrganizationEvent, timezone: string): string[] {
+  const metaParts: string[] = [];
+  if (candidate.type === "Performance" && candidate.exemptFromRsvpProcessing) {
+    metaParts.push("RSVP exempt");
+  } else if (candidate.type === "Performance") {
+    const deadline = displayRsvpDeadline(candidate, timezone);
+    if (deadline) metaParts.push(deadline);
+  }
+  if (candidate.type === "Performance" && candidate.exemptFromDonationsProcessing) {
+    metaParts.push("Donations exempt");
+  }
+  return metaParts;
+}
+
+function EventSelectionCheckbox({
+  candidate,
+  checked,
+  className,
+  onToggle,
+  timezone,
+}: {
+  readonly candidate: OrganizationEvent;
+  readonly checked: boolean;
+  readonly className?: string | undefined;
+  readonly onToggle: (eventId: string, selected: boolean) => void;
+  readonly timezone: string;
+}) {
+  return (
+    <input
+      aria-label={`Select ${candidate.title} (${displayEventMobileDateTime(candidate.startsAt, timezone)})`}
+      checked={checked}
+      className={className}
+      onChange={(change) => {
+        onToggle(candidate.id, change.target.checked);
+      }}
+      onClick={(click) => {
+        click.stopPropagation();
+      }}
+      type="checkbox"
+    />
+  );
+}
+
 export function EventList({
   canManageSetLists = true,
   events,
@@ -114,6 +157,9 @@ export function EventList({
   onCancel,
   onClone,
   onEdit,
+  onToggleEventSelection,
+  onToggleVisibleSelection,
+  selectedEventIds,
   timezone,
   venues,
 }: {
@@ -126,13 +172,75 @@ export function EventList({
   readonly onCancel: (event: OrganizationEvent) => void;
   readonly onClone: (event: OrganizationEvent) => void;
   readonly onEdit: (event: OrganizationEvent) => void;
+  readonly onToggleEventSelection?: ((eventId: string, selected: boolean) => void) | undefined;
+  readonly onToggleVisibleSelection?:
+    ((eventIds: readonly string[], selected: boolean) => void) | undefined;
+  readonly selectedEventIds?: ReadonlySet<string> | undefined;
   readonly timezone: string;
   readonly venues: readonly OrganizationVenue[];
 }) {
   const venueMap = useMemo(() => new Map(venues.map((venue) => [venue.id, venue.name])), [venues]);
+  const selectionEnabled =
+    selectedEventIds !== undefined &&
+    onToggleEventSelection !== undefined &&
+    onToggleVisibleSelection !== undefined;
+
+  const displayRows = useMemo(() => {
+    const source = filteredEvents.length > 0 ? filteredEvents : events.length > 0 ? [] : events;
+    return [...source].sort((left, right) => left.startsAt.localeCompare(right.startsAt));
+  }, [events, filteredEvents]);
+
+  const selectedVisibleCount = useMemo(() => {
+    if (!selectedEventIds) return 0;
+    return displayRows.filter((row) => selectedEventIds.has(row.id)).length;
+  }, [displayRows, selectedEventIds]);
+  const allVisibleSelected = displayRows.length > 0 && selectedVisibleCount === displayRows.length;
+  const selectAllRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate =
+        selectedVisibleCount > 0 && selectedVisibleCount < displayRows.length;
+    }
+  }, [displayRows.length, selectedVisibleCount]);
 
   const columns = useMemo<readonly DataTableColumn<OrganizationEvent>[]>(
     () => [
+      ...(selectionEnabled
+        ? [
+            {
+              header: "Select",
+              headerContent: (
+                <input
+                  aria-label="Select all visible events"
+                  checked={allVisibleSelected}
+                  disabled={displayRows.length === 0}
+                  onChange={(change) => {
+                    onToggleVisibleSelection(
+                      displayRows.map((row) => row.id),
+                      change.target.checked,
+                    );
+                  }}
+                  onClick={(click) => {
+                    click.stopPropagation();
+                  }}
+                  ref={selectAllRef}
+                  type="checkbox"
+                />
+              ),
+              id: "selection",
+              mobileLabel: "Select",
+              render: (candidate: OrganizationEvent) => (
+                <EventSelectionCheckbox
+                  candidate={candidate}
+                  checked={selectedEventIds.has(candidate.id)}
+                  onToggle={onToggleEventSelection}
+                  timezone={timezone}
+                />
+              ),
+            } satisfies DataTableColumn<OrganizationEvent>,
+          ]
+        : []),
       {
         header: "Event",
         id: "event",
@@ -246,22 +354,23 @@ export function EventList({
       },
     ],
     [
+      allVisibleSelected,
       canManageSetLists,
+      displayRows,
       navigate,
       onArchive,
       onBulkAddRehearsals,
       onCancel,
       onClone,
       onEdit,
+      onToggleEventSelection,
+      onToggleVisibleSelection,
+      selectedEventIds,
+      selectionEnabled,
       timezone,
       venueMap,
     ],
   );
-
-  const displayRows = useMemo(() => {
-    const source = filteredEvents.length > 0 ? filteredEvents : events.length > 0 ? [] : events;
-    return [...source].sort((left, right) => left.startsAt.localeCompare(right.startsAt));
-  }, [events, filteredEvents]);
 
   return (
     <DataTable
@@ -274,19 +383,19 @@ export function EventList({
         const badge = displayEventDateBadge(candidate.startsAt, timezone);
         const venueName =
           (candidate.venueId ? venueMap.get(candidate.venueId) : undefined) ?? candidate.location;
-        const metaParts: string[] = [];
-        if (candidate.type === "Performance" && candidate.exemptFromRsvpProcessing) {
-          metaParts.push("RSVP exempt");
-        } else if (candidate.type === "Performance") {
-          const deadline = displayRsvpDeadline(candidate, timezone);
-          if (deadline) metaParts.push(deadline);
-        }
-        if (candidate.type === "Performance" && candidate.exemptFromDonationsProcessing) {
-          metaParts.push("Donations exempt");
-        }
+        const metaParts = mobileEventMetaParts(candidate, timezone);
         return (
           <div className="event-mobile-card">
             <div className="event-mobile-card__top">
+              {selectionEnabled ? (
+                <EventSelectionCheckbox
+                  candidate={candidate}
+                  checked={selectedEventIds.has(candidate.id)}
+                  className="mt-1 shrink-0"
+                  onToggle={onToggleEventSelection}
+                  timezone={timezone}
+                />
+              ) : null}
               <div aria-hidden="true" className="event-mobile-card__date-badge">
                 <span className="event-mobile-card__date-month">{badge.month}</span>
                 <span className="event-mobile-card__date-day">{badge.day}</span>

@@ -32,14 +32,22 @@ import {
   isRsvpReturnTo,
   isTicketingReturnTo,
   shouldShowPageError,
+  type BulkRehearsalMode,
+  MAX_BULK_REHEARSALS,
   rehearsalDatesBeforePerformance,
+  rehearsalDatesFromStartDate,
 } from "./utils";
 
 import { EventList } from "./shared";
 
 import type { EventsState, EventTab } from "./types";
 
-import { EventEditorDialog, ArchiveEventDialog, CancelEventDialog } from "./dialogs";
+import {
+  EventEditorDialog,
+  ArchiveEventDialog,
+  BulkArchiveEventsDialog,
+  CancelEventDialog,
+} from "./dialogs";
 
 import { BulkRehearsalDialog } from "./bulkRehearsals";
 
@@ -77,13 +85,18 @@ export function EventsPage({
   const [handledInitialEventKey, setHandledInitialEventKey] = useState<string | null>(null);
   const [archiveCandidate, setArchiveCandidate] = useState<OrganizationEvent | null>(null);
   const [busy, setBusy] = useState(false);
+  const [bulkArchiveOpen, setBulkArchiveOpen] = useState(false);
   const [bulkRehearsalOpen, setBulkRehearsalOpen] = useState(false);
   const [cancelCandidate, setCancelCandidate] = useState<OrganizationEvent | null>(null);
   const [bulkRehearsalCount, setBulkRehearsalCount] = useState("8");
   const [bulkRehearsalDay, setBulkRehearsalDay] = useState("");
+  const [bulkRehearsalMode, setBulkRehearsalMode] = useState<BulkRehearsalMode>("count");
   const [bulkRehearsalPerformanceId, setBulkRehearsalPerformanceId] = useState("");
+  const [bulkRehearsalStartDate, setBulkRehearsalStartDate] = useState("");
   const [bulkRehearsalTime, setBulkRehearsalTime] = useState("19:00");
+  const [bulkRehearsalTitle, setBulkRehearsalTitle] = useState("");
   const [bulkRehearsalVenueId, setBulkRehearsalVenueId] = useState("");
+  const [selectedEventIds, setSelectedEventIds] = useState<ReadonlySet<string>>(() => new Set());
   const [dialogOpen, setDialogOpen] = useState(initialAction === "create");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editorInitialSection, setEditorInitialSection] = useState<string | null>(
@@ -251,6 +264,31 @@ export function EventsPage({
     void queryClient.invalidateQueries({ queryKey: queryKeys.organization.venues });
   }
 
+  const selectedVisibleEvents = useMemo(
+    () => filteredEvents.filter((candidate) => selectedEventIds.has(candidate.id)),
+    [filteredEvents, selectedEventIds],
+  );
+
+  function toggleEventSelection(eventId: string, selected: boolean) {
+    setSelectedEventIds((current) => {
+      const next = new Set(current);
+      if (selected) next.add(eventId);
+      else next.delete(eventId);
+      return next;
+    });
+  }
+
+  function toggleVisibleSelection(eventIds: readonly string[], selected: boolean) {
+    setSelectedEventIds((current) => {
+      const next = new Set(current);
+      for (const id of eventIds) {
+        if (selected) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  }
+
   const bulkRehearsalPerformances = useMemo(() => {
     if (state.status !== "ready") return [];
     return state.events.filter(
@@ -271,7 +309,10 @@ export function EventsPage({
     setBulkRehearsalVenueId(tbd?.id ?? "");
     setBulkRehearsalDay("");
     setBulkRehearsalCount("8");
+    setBulkRehearsalMode("count");
+    setBulkRehearsalStartDate("");
     setBulkRehearsalTime("19:00");
+    setBulkRehearsalTitle(target ? `${target.title} rehearsal` : "");
     setError(null);
     setSuccess(null);
     setBulkRehearsalOpen(true);
@@ -451,29 +492,94 @@ export function EventsPage({
     }
   }
 
-  function validateBulkRehearsals(): {
-    readonly count: number;
-    readonly dayOfWeek: number;
-    readonly target: OrganizationEvent;
-  } | null {
+  async function bulkArchiveEvents() {
+    if (selectedVisibleEvents.length === 0) return;
+    setBusy(true);
+    setError(null);
+    setSuccess(null);
+    const targets = selectedVisibleEvents;
+    try {
+      const outcomes = await Promise.allSettled(
+        targets.map((candidate) => archiveOrganizationEvent(candidate.id)),
+      );
+      const archivedIds = new Set<string>();
+      for (let index = 0; index < outcomes.length; index += 1) {
+        if (outcomes[index]?.status === "fulfilled") {
+          const target = targets[index];
+          if (target) archivedIds.add(target.id);
+        }
+      }
+      const failedCount = targets.length - archivedIds.size;
+      if (archivedIds.size > 0) {
+        queryClient.setQueryData<OrganizationEvent[]>(queryKeys.organization.events, (current) =>
+          (current ?? []).filter((candidate) => !archivedIds.has(candidate.id)),
+        );
+        void queryClient.invalidateQueries({ queryKey: queryKeys.organization.events });
+        setSelectedEventIds((current) => {
+          const next = new Set(current);
+          for (const id of archivedIds) next.delete(id);
+          return next;
+        });
+      }
+      if (failedCount === 0) {
+        setBulkArchiveOpen(false);
+        setSuccess(
+          `${String(archivedIds.size)} ${archivedIds.size === 1 ? "event" : "events"} archived.`,
+        );
+      } else {
+        setError(
+          archivedIds.size > 0
+            ? `${String(archivedIds.size)} archived, ${String(failedCount)} could not be archived. Try again.`
+            : "The selected events could not be archived.",
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function validateBulkRehearsalVenue(venueId: string): string | null {
+    if (state.status !== "ready") return null;
+    if (!venueId) {
+      return "Select a rehearsal venue before generating. Use TBD when the location is unknown.";
+    }
+    if (!state.venues.some((venue) => venue.id === venueId)) {
+      return "The selected rehearsal venue is no longer available. Choose another venue.";
+    }
+    return null;
+  }
+
+  function validateBulkRehearsals():
+    | {
+        readonly count: number;
+        readonly dayOfWeek: number;
+        readonly mode: "count";
+        readonly target: OrganizationEvent;
+        readonly title: string;
+      }
+    | {
+        readonly dayOfWeek: number;
+        readonly mode: "start-date";
+        readonly startDate: string;
+        readonly target: OrganizationEvent;
+        readonly title: string;
+      }
+    | null {
     if (state.status !== "ready") return null;
     const target = state.events.find(({ id }) => id === bulkRehearsalPerformanceId);
-    const count = Number.parseInt(bulkRehearsalCount, 10);
     const dayOfWeek = Number.parseInt(bulkRehearsalDay, 10);
+    const title = bulkRehearsalTitle.trim();
     if (target?.type !== "Performance") {
       setError("Choose a target Performance.");
       return null;
     }
-    if (!bulkRehearsalVenueId) {
-      setError("Select a rehearsal venue before generating. Use TBD when the location is unknown.");
+    if (!title) {
+      setError("Enter a rehearsal title before generating.");
       return null;
     }
-    if (!state.venues.some((venue) => venue.id === bulkRehearsalVenueId)) {
-      setError("The selected rehearsal venue is no longer available. Choose another venue.");
-      return null;
-    }
-    if (!Number.isInteger(count) || count < 1 || count > 52) {
-      setError("Choose between 1 and 52 rehearsals.");
+    const venueError = validateBulkRehearsalVenue(bulkRehearsalVenueId);
+    if (venueError) {
+      setError(venueError);
       return null;
     }
     if (!Number.isInteger(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) {
@@ -484,24 +590,59 @@ export function EventsPage({
       setError("Enter a valid rehearsal time.");
       return null;
     }
-    return { count, dayOfWeek, target };
+    if (bulkRehearsalMode === "count") {
+      const count = Number.parseInt(bulkRehearsalCount, 10);
+      if (!Number.isInteger(count) || count < 1 || count > MAX_BULK_REHEARSALS) {
+        setError(`Choose between 1 and ${String(MAX_BULK_REHEARSALS)} rehearsals.`);
+        return null;
+      }
+      return { count, dayOfWeek, mode: "count", target, title };
+    }
+    if (!bulkRehearsalStartDate) {
+      setError("Choose a start date.");
+      return null;
+    }
+    return { dayOfWeek, mode: "start-date", startDate: bulkRehearsalStartDate, target, title };
   }
 
   async function bulkAddRehearsals() {
     if (state.status !== "ready") return;
     const validated = validateBulkRehearsals();
     if (!validated) return;
-    const { count, dayOfWeek, target } = validated;
-    const startsAt = rehearsalDatesBeforePerformance(
-      target,
-      count,
-      dayOfWeek,
-      bulkRehearsalTime,
-      state.timezone,
-    );
-    if (!startsAt) {
-      setError("The rehearsal dates could not be created in the Organization timezone.");
-      return;
+    const { dayOfWeek, target } = validated;
+    let startsAt: readonly string[];
+    if (validated.mode === "count") {
+      const computed = rehearsalDatesBeforePerformance(
+        target,
+        validated.count,
+        dayOfWeek,
+        bulkRehearsalTime,
+        state.timezone,
+      );
+      if (!computed) {
+        setError("The rehearsal dates could not be created in the Organization timezone.");
+        return;
+      }
+      startsAt = computed;
+    } else {
+      const result = rehearsalDatesFromStartDate(
+        target,
+        validated.startDate,
+        dayOfWeek,
+        bulkRehearsalTime,
+        state.timezone,
+      );
+      if (result.status !== "ok") {
+        setError(
+          result.status === "invalid-date"
+            ? "Enter a valid start date."
+            : result.status === "not-before-performance"
+              ? "No rehearsals fall between that start date and the target Performance."
+              : `That start date creates more than ${String(MAX_BULK_REHEARSALS)} rehearsals. Choose a later start date.`,
+        );
+        return;
+      }
+      startsAt = result.dates;
     }
     setBusy(true);
     setError(null);
@@ -512,7 +653,7 @@ export function EventsPage({
             ...emptyEvent,
             parentPerformanceId: target.id,
             startsAt: start,
-            title: `${target.title} rehearsal`,
+            title: validated.title,
             type: "Rehearsal",
             venueId: bulkRehearsalVenueId,
           }),
@@ -686,7 +827,8 @@ export function EventsPage({
               }
             />
           </div>
-          {shouldShowPageError(error, dialogOpen, archiveCandidate, cancelCandidate) ? (
+          {!bulkArchiveOpen &&
+          shouldShowPageError(error, dialogOpen, archiveCandidate, cancelCandidate) ? (
             <p className="notice notice--error" role="alert">
               {error}
             </p>
@@ -724,6 +866,42 @@ export function EventsPage({
               Events could not be loaded.
             </p>
           ) : null}
+          {readyState && selectedVisibleEvents.length > 0 ? (
+            <div
+              aria-label="Bulk event actions"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-raised)]/40 px-3.5 py-2"
+              role="region"
+            >
+              <span className="text-sm font-medium text-[var(--color-text)]">
+                {String(selectedVisibleEvents.length)}{" "}
+                {selectedVisibleEvents.length === 1 ? "event" : "events"} selected
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  className="button button--secondary button--small"
+                  disabled={busy}
+                  onClick={() => {
+                    setSelectedEventIds(new Set());
+                  }}
+                  type="button"
+                >
+                  Clear selection
+                </button>
+                <button
+                  className="button button--danger button--small"
+                  disabled={busy}
+                  onClick={() => {
+                    setError(null);
+                    setSuccess(null);
+                    setBulkArchiveOpen(true);
+                  }}
+                  type="button"
+                >
+                  Archive selected
+                </button>
+              </div>
+            </div>
+          ) : null}
           {readyState ? (
             <EventList
               canManageSetLists={canManageSetLists}
@@ -745,6 +923,9 @@ export function EventsPage({
               }}
               onClone={openClone}
               onEdit={openEdit}
+              onToggleEventSelection={toggleEventSelection}
+              onToggleVisibleSelection={toggleVisibleSelection}
+              selectedEventIds={selectedEventIds}
               timezone={readyState.timezone}
               venues={readyState.venues}
             />
@@ -786,6 +967,18 @@ export function EventsPage({
           if (!busy) setArchiveCandidate(null);
         }}
       />
+      <BulkArchiveEventsDialog
+        busy={busy}
+        error={error}
+        events={selectedVisibleEvents}
+        onArchive={() => {
+          void bulkArchiveEvents();
+        }}
+        onClose={() => {
+          if (!busy) setBulkArchiveOpen(false);
+        }}
+        open={bulkArchiveOpen}
+      />
       <CancelEventDialog
         busy={busy}
         cancelCandidate={cancelCandidate}
@@ -802,6 +995,7 @@ export function EventsPage({
         count={bulkRehearsalCount}
         dayOfWeek={bulkRehearsalDay}
         error={error}
+        mode={bulkRehearsalMode}
         onClose={() => {
           if (!busy) setBulkRehearsalOpen(false);
         }}
@@ -815,10 +1009,15 @@ export function EventsPage({
         rehearsalTime={bulkRehearsalTime}
         setCount={setBulkRehearsalCount}
         setDayOfWeek={setBulkRehearsalDay}
+        setMode={setBulkRehearsalMode}
         setPerformanceId={setBulkRehearsalPerformanceId}
         setRehearsalTime={setBulkRehearsalTime}
+        setStartDate={setBulkRehearsalStartDate}
+        setTitle={setBulkRehearsalTitle}
         setVenueId={setBulkRehearsalVenueId}
+        startDate={bulkRehearsalStartDate}
         timezone={readyState?.timezone}
+        title={bulkRehearsalTitle}
         venueId={bulkRehearsalVenueId}
         venues={readyState?.venues ?? []}
       />

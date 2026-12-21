@@ -1,7 +1,13 @@
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { PublicRsvpView, RsvpEventBody, RsvpForm, type RsvpDetails } from "./PublicRsvpView";
+import {
+  PublicRsvpView,
+  RsvpEventBody,
+  RsvpForm,
+  RsvpSubmittedSummary,
+  type RsvpDetails,
+} from "./PublicRsvpView";
 
 const mockEvent = {
   callTime: "6:30 PM",
@@ -69,6 +75,38 @@ describe("PublicRsvpView", () => {
     const html = renderToString(<PublicRsvpView />);
     expect(html).toContain("Loading RSVP...");
     expect(location.search).toBe("?token=sample-rsvp-token-123");
+  });
+
+  it("renders a sample preview notice for test email links", () => {
+    vi.stubGlobal("window", {
+      history: { replaceState: vi.fn() },
+      location: { search: "?sample=1" },
+    });
+
+    const html = renderToString(<PublicRsvpView />);
+    expect(html).toContain("Sample RSVP Link");
+    expect(html).toContain("This is a preview link from a test email.");
+  });
+});
+
+describe("RsvpSubmittedSummary", () => {
+  it("shows event context, decline note, and emergency cancellation notice", () => {
+    const html = renderToString(
+      <RsvpSubmittedSummary
+        details={{
+          ...mockRsvpPending,
+          canSubmit: false,
+          rsvp: "No",
+          rsvpNote: "Sudden family emergency",
+        }}
+        emergencyCancel
+      />,
+    );
+
+    expect(html).toContain("Weekly Rehearsal");
+    expect(html).toContain("Not attending");
+    expect(html).toContain("Sudden family emergency");
+    expect(html).toContain("Organization managers have been notified");
   });
 });
 

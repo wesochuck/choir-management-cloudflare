@@ -234,6 +234,7 @@ interface EventProfileRsvpRow {
   readonly id: string;
   readonly isCanceled: number;
   readonly location: string;
+  readonly otherEventRsvpMode: "off" | "optional" | "response_requested" | null;
   readonly rsvpDeadlineDate: string;
   readonly rsvp: "No" | "Pending" | "Yes";
   readonly rsvpNote: string;
@@ -263,6 +264,7 @@ export function readProfileEventRsvpFromStore(
          e.duration_minutes AS durationMinutes, e.call_time AS callTime,
          e.is_canceled AS isCanceled, e.location, e.details,
          e.exempt_from_rsvp_processing AS exemptFromRsvpProcessing,
+         e.other_event_rsvp_mode AS otherEventRsvpMode,
          COALESCE(e.rsvp_deadline_date, '') AS rsvpDeadlineDate,
          COALESCE(v.name, '') AS venueName, COALESCE(v.address, '') AS venueAddress,
          COALESCE(r.attendance, 'Pending') AS attendance,
@@ -295,6 +297,7 @@ export function readProfileEventRsvpFromStore(
       durationMinutes: row.durationMinutes,
       exemptFromRsvpProcessing: row.exemptFromRsvpProcessing,
       isCanceled: row.isCanceled,
+      otherEventRsvpMode: row.otherEventRsvpMode,
       rsvpDeadlineDate: row.rsvpDeadlineDate === "" ? null : row.rsvpDeadlineDate,
       startsAt: row.startsAt,
       type: row.type,

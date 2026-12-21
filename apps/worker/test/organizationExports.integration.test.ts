@@ -16,6 +16,7 @@ import {
   runInDurableObject,
 } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import { readCapturedPlatformEmailsForTest } from "../src/auth/platformEmail";
 import type { OrganizationStore } from "../src/organization/OrganizationStore";
@@ -169,7 +170,7 @@ describe("Organization export integration", () => {
     ).toBe("completed");
   });
 
-  it("fails oversized exports with explicit safety counts before writing an archive", async () => {
+  it("streams tables larger than the legacy snapshot cap via paged Workers RPC", async () => {
     const stub = stores.get(stores.idFromName("organization-alpha"));
     await runInDurableObject<OrganizationStore, undefined>(stub, (_instance, state) => {
       const now = new Date().toISOString();
@@ -210,6 +211,7 @@ describe("Organization export integration", () => {
     expect(createResponse.status).toBe(200);
     expect(created.exportId).toMatch(/^[0-9a-f-]{36}$/);
 
+    // Legacy snapshot endpoint keeps its safety cap for rollback compatibility.
     const snapshotResponse = await stub.fetch(
       "https://organization.internal/internal/export/snapshot?organizationId=organization-alpha",
     );
@@ -219,6 +221,7 @@ describe("Organization export integration", () => {
     expect(snapshot.safety.tableCounts.audit_events).toBeGreaterThan(25_000);
     expect(snapshot.records.audit_events).toHaveLength(25_000);
 
+    // Paged Workers RPC delivery succeeds with all >25,000 rows intact.
     const message = {
       attempts: 1,
       body: {
@@ -229,7 +232,7 @@ describe("Organization export integration", () => {
         organizationId: "organization-alpha",
         version: 1,
       },
-      id: `oversized-export-${created.exportId}`,
+      id: `paged-export-${created.exportId}`,
       timestamp: new Date("2026-07-21T12:00:00.000Z"),
     } as const;
     const batch = createMessageBatch("choir-management-jobs-local", [message]);
@@ -242,18 +245,32 @@ describe("Organization export integration", () => {
       SIGNED_LINK_SECRET: env.SIGNED_LINK_SECRET,
     });
     const queueResult = await getQueueResult(batch, executionContext);
-    expect(queueResult).toMatchObject({ retryMessages: expect.any(Array) });
+    expect(queueResult).toMatchObject({ retryMessages: [] });
 
     const statusResponse = await stub.fetch(
       `https://organization.internal/internal/export/job?organizationId=organization-alpha&exportId=${created.exportId}`,
     );
     expect(await statusResponse.json()).toMatchObject({
-      errorCode: "export_too_large",
-      status: "failed",
+      status: "completed",
     });
-    await expect(
-      organizationFiles.head(organizationExportKey("organization-alpha", created.exportId)),
-    ).resolves.toBeNull();
+
+    const object = await organizationFiles.get(
+      organizationExportKey("organization-alpha", created.exportId),
+    );
+    expect(object).not.toBeNull();
+    const archiveSchema = z.object({
+      manifest: z.object({
+        recordCounts: z.record(z.string(), z.number()),
+      }),
+      payload: z.object({
+        records: z.record(z.string(), z.array(z.unknown())),
+      }),
+    });
+    const archive = archiveSchema.parse(await object?.json());
+    const expectedAuditCount = snapshot.safety.tableCounts.audit_events ?? 0;
+    expect(expectedAuditCount).toBeGreaterThan(25_000);
+    expect(archive.manifest.recordCounts.audit_events).toBe(expectedAuditCount);
+    expect(archive.payload.records.audit_events).toHaveLength(expectedAuditCount);
   });
 
   it("cleans up an archive when export completion is rejected after the write", async () => {

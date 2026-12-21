@@ -168,8 +168,9 @@ export function createAuditionInStore(
         { status: input.status ?? "pending" },
         now,
       );
+    } else {
+      queueCreateNotifications(storage, id, input.name, input.email);
     }
-    queueCreateNotifications(storage, id, input.name, input.email);
   });
   return id;
 }
@@ -250,8 +251,17 @@ function updateAuditionResponseInStore(
   if (!auditionSlotsAreConfigured(storage, input.requestedSlots)) {
     return Response.json({ code: "invalid_audition_slot" }, { status: 400 });
   }
+  if (
+    responseMode === "public" &&
+    (previous.status === "cancelled" ||
+      previous.status === "completed" ||
+      previous.status === "no_show")
+  ) {
+    return Response.json({ code: "audition_closed" }, { status: 409 });
+  }
   const nextStatus = input.status ?? previous.status;
-  const nextScheduledTime = input.scheduledTimeSlot ?? previous.scheduledTimeSlot;
+  const nextScheduledTime =
+    input.scheduledTimeSlot !== undefined ? input.scheduledTimeSlot : previous.scheduledTimeSlot;
   if (nextStatus === "scheduled" && !nextScheduledTime) {
     return Response.json({ code: "scheduled_time_required" }, { status: 400 });
   }
@@ -356,6 +366,30 @@ function recordAuditionUpdateSideEffects(
     (previous.status !== "scheduled" || input.scheduledTimeSlot !== undefined);
   if (!shouldNotify) return;
   const scheduledFor = input.scheduledTimeSlot ?? previous.scheduledTimeSlot ?? now;
+  const newReminderDedupeKey = `audition-reminder:${auditionId}:${scheduledFor}`;
+  // Suppress any previously queued reminders for older slots so a reschedule never sends a stale reminder.
+  const staleReminders = storage.sql
+    .exec<{ readonly id: string }>(
+      `SELECT id FROM audition_notifications
+       WHERE audition_id = ? AND kind = 'audition_reminder' AND status = 'queued' AND dedupe_key <> ?`,
+      auditionId,
+      newReminderDedupeKey,
+    )
+    .toArray();
+  for (const stale of staleReminders) {
+    storage.sql.exec(
+      `UPDATE audition_notifications
+       SET status = 'suppressed', failure_detail = 'superseded_by_reschedule', updated_at = ?
+       WHERE id = ?`,
+      now,
+      stale.id,
+    );
+    storage.sql.exec(
+      `DELETE FROM scheduled_job_outbox
+       WHERE kind = 'audition_notification' AND idempotency_key = ?`,
+      `audition-notification:${stale.id}`,
+    );
+  }
   const values = auditionTemplateValues(storage, scheduledFor);
   const confirmation = renderAuditionSystemCommunication(
     storage,

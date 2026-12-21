@@ -137,6 +137,23 @@ router.use("*", async (context, next) => {
   await next();
 });
 
+const NO_REFERRER_EXACT_PATHS = new Set([
+  "/api/calendar/feed",
+  "/api/public/poll-details",
+  "/api/public/poll-vote",
+  "/api/public/player/share",
+  "/api/public/unsubscribe",
+]);
+
+function requiresNoReferrerHeader(responsePath: string): boolean {
+  return (
+    NO_REFERRER_EXACT_PATHS.has(responsePath) ||
+    responsePath.startsWith("/api/public/door/") ||
+    responsePath.startsWith("/api/public/checkout-reminders/") ||
+    responsePath.startsWith("/checkout/")
+  );
+}
+
 router.use("*", async (context, next) => {
   await next();
   const requestUrl = new URL(context.req.url);
@@ -158,14 +175,7 @@ router.use("*", async (context, next) => {
   );
   setSecurityHeaders(
     context.res.headers,
-    responsePath === "/api/calendar/feed" ||
-      responsePath === "/api/public/unsubscribe" ||
-      responsePath === "/api/public/player/share" ||
-      responsePath.startsWith("/api/public/door/") ||
-      responsePath.startsWith("/api/public/checkout-reminders/") ||
-      responsePath.startsWith("/checkout/")
-      ? "no-referrer"
-      : "strict-origin-when-cross-origin",
+    requiresNoReferrerHeader(responsePath) ? "no-referrer" : "strict-origin-when-cross-origin",
   );
   const allowOrigin = resolveCorsOrigin(context.req.header("origin"), requestUrl);
   setCorsHeaders(context.res.headers, allowOrigin);

@@ -1,7 +1,7 @@
 import type { DurableObjectStorage, SqlStorageValue } from "@cloudflare/workers-types";
 import { z } from "zod";
 
-const EXPORT_TABLES = [
+export const EXPORT_TABLES = [
   "organization_metadata",
   "profiles",
   "venues",
@@ -43,10 +43,41 @@ const EXPORT_TABLES = [
   "public_website_document_slugs",
 ] as const;
 
+export type ExportTableName = (typeof EXPORT_TABLES)[number];
+
+const exportTableSet = new Set<string>(EXPORT_TABLES);
 const exportOrganizationIdSchema = z.string().min(1).max(128);
 const MAX_ROWS_PER_TABLE = 25_000;
 const MAX_EXPORT_FILES = 10_000;
-const EXPORT_PAGE_SIZE = 1_000;
+export const EXPORT_PAGE_SIZE = 1_000;
+
+export interface OrganizationExportTableBound {
+  readonly count: number;
+  readonly maxRowId: number;
+}
+
+export interface OrganizationExportMetadataResult {
+  readonly fileCount: number;
+  readonly files: OrganizationExportSnapshot["files"];
+  readonly filesTooLarge: boolean;
+  readonly metadata: OrganizationExportSnapshot["metadata"];
+  readonly tableBounds: Readonly<Record<string, OrganizationExportTableBound>>;
+  readonly tableCounts: Readonly<Record<string, number>>;
+}
+
+export interface OrganizationExportTablePageResult {
+  readonly done: boolean;
+  readonly nextAfterRowId: number;
+  readonly rows: readonly Readonly<Record<string, SqlStorageValue>>[];
+}
+
+const exportTablePageInputSchema = z.object({
+  afterRowId: z.number().int().nonnegative(),
+  limit: z.number().int().min(1).max(EXPORT_PAGE_SIZE).default(EXPORT_PAGE_SIZE),
+  maxRowId: z.number().int().nonnegative(),
+  organizationId: exportOrganizationIdSchema,
+  table: z.string().refine((value): value is ExportTableName => exportTableSet.has(value)),
+});
 const exportFormatSchema = z.literal("json");
 const exportContextSchema = z.object({
   actorType: z.enum(["organization_member", "platform_administrator"]),
@@ -406,6 +437,72 @@ function readFiles(storage: DurableObjectStorage): {
     if (page.length < EXPORT_PAGE_SIZE) break;
   }
   return { fileCount, files, tooLarge: false };
+}
+
+export function readOrganizationExportMetadata(
+  storage: DurableObjectStorage,
+  organizationId: string,
+): OrganizationExportMetadataResult {
+  const parsedOrganizationId = exportOrganizationIdSchema.parse(organizationId);
+  const metadata = readMetadata(storage, parsedOrganizationId);
+  const files = readFiles(storage);
+  const tableCounts: Record<string, number> = {};
+  const tableBounds: Record<string, OrganizationExportTableBound> = {};
+  for (const table of EXPORT_TABLES) {
+    const bound = storage.sql
+      .exec<{ readonly count: number; readonly maxRowId: number }>(
+        `SELECT COUNT(*) AS count, COALESCE(MAX(rowid), 0) AS maxRowId FROM ${table}`,
+      )
+      .one();
+    tableCounts[table] = bound.count;
+    tableBounds[table] = { count: bound.count, maxRowId: bound.maxRowId };
+  }
+  return {
+    fileCount: files.fileCount,
+    files: files.files,
+    filesTooLarge: files.tooLarge,
+    metadata,
+    tableBounds,
+    tableCounts,
+  };
+}
+
+export function readOrganizationExportTablePage(
+  storage: DurableObjectStorage,
+  input: {
+    readonly afterRowId: number;
+    readonly limit?: number;
+    readonly maxRowId: number;
+    readonly organizationId: string;
+    readonly table: string;
+  },
+): OrganizationExportTablePageResult {
+  const parsed = exportTablePageInputSchema.parse(input);
+  readMetadata(storage, parsed.organizationId);
+  if (parsed.maxRowId === 0 || parsed.afterRowId >= parsed.maxRowId) {
+    return { done: true, nextAfterRowId: parsed.afterRowId, rows: [] };
+  }
+  const page = storage.sql
+    .exec<Readonly<Record<string, SqlStorageValue>> & { readonly __exportRowId: number }>(
+      `SELECT rowid AS __exportRowId, * FROM ${parsed.table}
+       WHERE rowid > ? AND rowid <= ? ORDER BY rowid LIMIT ?`,
+      parsed.afterRowId,
+      parsed.maxRowId,
+      parsed.limit,
+    )
+    .toArray();
+  const rows: Readonly<Record<string, SqlStorageValue>>[] = [];
+  let nextAfterRowId = parsed.afterRowId;
+  for (const row of page) {
+    const { __exportRowId, ...record } = row;
+    rows.push(record);
+    nextAfterRowId = __exportRowId;
+  }
+  return {
+    done: page.length < parsed.limit || nextAfterRowId >= parsed.maxRowId,
+    nextAfterRowId,
+    rows,
+  };
 }
 
 export function readOrganizationExportSnapshot(

@@ -215,13 +215,13 @@ export async function readOrganizationMemberDashboard(
     pollsResult,
   );
 
-  const pollTokenMap = new Map(polls.polls.map((poll) => [poll.id, poll.linkToken]));
+  const pollTokenMap = new Map(polls.polls.map((poll) => [poll.id.toLowerCase(), poll.linkToken]));
   const rawBulletins = bulletinsResult.status === "fulfilled" ? bulletinsResult.value : [];
   const bulletins = rawBulletins.map((bulletin) => {
     const contentMarkdown = bulletin.contentMarkdown.replace(
       /\{\{POLL_LINK:([0-9a-f-]{36})\}\}/gi,
       (_, pollId: string) => {
-        const token = pollTokenMap.get(pollId);
+        const token = pollTokenMap.get(pollId.toLowerCase());
         return token
           ? `[Respond to poll](/poll?token=${encodeURIComponent(token)})`
           : "[Respond to poll](/dashboard)";

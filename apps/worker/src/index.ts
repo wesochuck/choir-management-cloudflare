@@ -94,6 +94,7 @@ function applyAssetResponseHeaders(
 ): void {
   const isPracticeShare = practiceSharePathSlug(pathname) !== null;
   const isDoorAccess = doorAccessPathSlug(pathname) !== null;
+  const isPollPage = pathname === "/poll";
   if (
     !headers.has("cache-control") ||
     (headers.get("content-type") ?? "").toLowerCase().includes("text/html")
@@ -102,13 +103,13 @@ function applyAssetResponseHeaders(
   }
   setSecurityHeaders(
     headers,
-    isPracticeShare || isDoorAccess || pathname.startsWith("/checkout/")
+    isPracticeShare || isDoorAccess || isPollPage || pathname.startsWith("/checkout/")
       ? "no-referrer"
       : "strict-origin-when-cross-origin",
     undefined,
     allowsPublicGoogleAds(pathname, contentStatus),
   );
-  if (isPracticeShare || isDoorAccess) headers.set("x-robots-tag", "noindex");
+  if (isPracticeShare || isDoorAccess || isPollPage) headers.set("x-robots-tag", "noindex");
 }
 
 const worker = {

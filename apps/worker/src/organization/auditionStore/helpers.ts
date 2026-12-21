@@ -32,22 +32,41 @@ export function storedAuditionSettings(
   now: Date = new Date(),
 ): OrganizationAuditionSettings {
   try {
-    const raw = storage.sql
-      .exec<{ readonly settings: string }>(
-        "SELECT audition_settings_json AS settings FROM organization_metadata LIMIT 1",
+    const row = storage.sql
+      .exec<{ readonly organizationId: string; readonly settings: string }>(
+        "SELECT organization_id AS organizationId, audition_settings_json AS settings FROM organization_metadata LIMIT 1",
       )
       .toArray()
-      .at(0)?.settings;
-    if (raw) {
-      const parsed = organizationAuditionSettingsSchema.safeParse(JSON.parse(raw));
+      .at(0);
+    if (row?.settings) {
+      const parsed = organizationAuditionSettingsSchema.safeParse(JSON.parse(row.settings));
       if (parsed.success) {
         if (parsed.data.enabled && areAuditionDatesPassed(parsed.data, now)) {
           const disabled: OrganizationAuditionSettings = { ...parsed.data, enabled: false };
           const nowIso = now.toISOString();
+          const requestId = `audition-auto-disabled:${row.organizationId}:${nowIso}`;
           storage.transactionSync(() => {
             storage.sql.exec(
               "UPDATE organization_metadata SET audition_settings_json = ?, updated_at = ?",
               JSON.stringify(disabled),
+              nowIso,
+            );
+            storage.sql.exec(
+              `INSERT OR IGNORE INTO audit_events
+                (id, actor_type, actor_id, action, target_type, target_id,
+                 request_id, change_summary, occurred_at)
+               VALUES (?, 'organization_system', 'system:audition_expiration', 'audition.settings_auto_disabled',
+                 'audition_settings', ?, ?, ?, ?)`,
+              requestId,
+              row.organizationId,
+              requestId,
+              JSON.stringify({
+                defaultPerformanceId: disabled.defaultPerformanceId,
+                enabled: false,
+                mode: disabled.mode,
+                reason: "audition_dates_passed",
+                slotCount: disabled.slots.length,
+              }),
               nowIso,
             );
           });
