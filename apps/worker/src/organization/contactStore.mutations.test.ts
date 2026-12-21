@@ -115,7 +115,7 @@ describe("contact schema migrations with real SQLite", () => {
     )) {
       if (isNameRow(row)) contactTables.push(row.name);
     }
-    expect(contactTables).toHaveLength(6);
+    expect(contactTables).toHaveLength(8);
   });
 
   it("is idempotent across repeated runs", () => {
