@@ -22,6 +22,7 @@ export * from "./musicFolderReports";
 export * from "./commerceReports";
 export * from "./search";
 export * from "./contacts";
+export * from "./contactSignup";
 export * from "./contactImports";
 export * from "./rosterInvites";
 export * from "./profileReconciliation";

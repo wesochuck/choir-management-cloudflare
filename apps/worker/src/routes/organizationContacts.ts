@@ -5,8 +5,12 @@ import {
   contactCommunicationStatusSchema,
   contactCreateRequestSchema,
   contactListCreateRequestSchema,
+  contactListSignupLinkResponseSchema,
+  contactListSignupLinkUpdateRequestSchema,
   contactListUpdateRequestSchema,
   contactSearchRequestSchema,
+  contactSignupSettingsResponseSchema,
+  contactSignupSettingsUpdateRequestSchema,
   contactUpdateRequestSchema,
   removeContactsFromListRequestSchema,
   type ContactCommunicationStatus,
@@ -864,6 +868,162 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         error,
         context.get("requestId"),
         "Contacts could not be removed from the list.",
+      );
+      return context.json(result.problem, result.status);
+    }
+  });
+
+  router.get("/api/organization/contacts/signup-settings", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    try {
+      const stub = organizationStoreStub(context.env, authorization.organizationId);
+      const settings = await stub.getContactSignupSettings({
+        organizationId: authorization.organizationId,
+      });
+      return context.json(
+        contactSignupSettingsResponseSchema.parse({
+          ...settings,
+          requestId: context.get("requestId"),
+        }),
+      );
+    } catch (error: unknown) {
+      const result = contactProblem(
+        error,
+        context.get("requestId"),
+        "Signup settings could not be loaded.",
+      );
+      return context.json(result.problem, result.status);
+    }
+  });
+
+  router.patch("/api/organization/contacts/signup-settings", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    const parsed = contactSignupSettingsUpdateRequestSchema.safeParse(
+      await context.req.json<unknown>().catch(() => null),
+    );
+    if (!parsed.success) {
+      return context.json(
+        validationProblem("Valid signup settings are required.", context.get("requestId")),
+        400,
+      );
+    }
+    try {
+      const stub = organizationStoreStub(context.env, authorization.organizationId);
+      const settings = await stub.updateContactSignupSettings({
+        actorUserId: authorization.userId,
+        enabled: parsed.data.enabled,
+        organizationId: authorization.organizationId,
+        requestId: context.get("requestId"),
+      });
+      return context.json(
+        contactSignupSettingsResponseSchema.parse({
+          ...settings,
+          requestId: context.get("requestId"),
+        }),
+      );
+    } catch (error: unknown) {
+      const result = contactProblem(
+        error,
+        context.get("requestId"),
+        "Signup settings could not be updated.",
+      );
+      return context.json(result.problem, result.status);
+    }
+  });
+
+  router.get("/api/organization/contact-lists/:listId/signup-link", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    const listId = context.req.param("listId");
+    if (!z.uuid().safeParse(listId).success) {
+      return context.json(
+        validationProblem("A valid contact list ID is required.", context.get("requestId")),
+        400,
+      );
+    }
+    try {
+      const stub = organizationStoreStub(context.env, authorization.organizationId);
+      const link = await stub.getContactListSignupLink({
+        listId,
+        organizationId: authorization.organizationId,
+      });
+      return context.json(
+        contactListSignupLinkResponseSchema.parse({
+          ...link,
+          requestId: context.get("requestId"),
+        }),
+      );
+    } catch (error: unknown) {
+      const result = contactProblem(
+        error,
+        context.get("requestId"),
+        "The list signup link could not be loaded.",
+      );
+      return context.json(result.problem, result.status);
+    }
+  });
+
+  router.post("/api/organization/contact-lists/:listId/signup-link", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    const listId = context.req.param("listId");
+    if (!z.uuid().safeParse(listId).success) {
+      return context.json(
+        validationProblem("A valid contact list ID is required.", context.get("requestId")),
+        400,
+      );
+    }
+    const parsed = contactListSignupLinkUpdateRequestSchema.safeParse(
+      await context.req.json<unknown>().catch(() => null),
+    );
+    if (!parsed.success) {
+      return context.json(
+        validationProblem("A valid signup link action is required.", context.get("requestId")),
+        400,
+      );
+    }
+    try {
+      const stub = organizationStoreStub(context.env, authorization.organizationId);
+      const link = await stub.updateContactListSignupLink({
+        action: parsed.data.action,
+        actorUserId: authorization.userId,
+        listId,
+        organizationId: authorization.organizationId,
+        requestId: context.get("requestId"),
+      });
+      return context.json(
+        contactListSignupLinkResponseSchema.parse({
+          ...link,
+          requestId: context.get("requestId"),
+        }),
+      );
+    } catch (error: unknown) {
+      const result = contactProblem(
+        error,
+        context.get("requestId"),
+        "The list signup link could not be updated.",
       );
       return context.json(result.problem, result.status);
     }

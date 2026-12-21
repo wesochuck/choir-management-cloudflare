@@ -3003,6 +3003,25 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
        WHERE contact_list_id IS NOT NULL`,
     ],
   },
+  {
+    version: 175,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS contact_signup_settings (
+        id TEXT PRIMARY KEY CHECK (id = 'default'),
+        enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+        updated_by TEXT,
+        updated_at TEXT NOT NULL
+      ) STRICT`,
+      `CREATE TABLE IF NOT EXISTS contact_list_signup_links (
+        list_id TEXT PRIMARY KEY REFERENCES contact_lists(id) ON DELETE CASCADE,
+        token TEXT NOT NULL UNIQUE,
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT`,
+    ],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

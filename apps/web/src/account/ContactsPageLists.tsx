@@ -15,6 +15,7 @@ import {
 } from "../api/contacts";
 import { queryKeys } from "../api/queryKeys";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
+import { ContactListSignupLinkDialog, OrganizationContactSignupCard } from "./ContactSignupDialogs";
 import {
   EMPTY_CONTACT_LIST_VALUES,
   filterVisibleContactLists,
@@ -97,12 +98,14 @@ export function ContactListsTable({
   emptyMessage = "No contact lists yet",
   onDelete,
   onEdit,
+  onShareSignup,
   onViewMembers,
   rows,
 }: {
   readonly emptyMessage?: string;
   readonly onDelete: (list: ContactList) => void;
   readonly onEdit: (list: ContactList) => void;
+  readonly onShareSignup?: (list: ContactList) => void;
   readonly onViewMembers: (list: ContactList) => void;
   readonly rows: readonly ContactListRow[];
 }) {
@@ -151,6 +154,18 @@ export function ContactListsTable({
           render: (list) => (
             <div className="table-actions">
               <ContactListMessageLink list={list} />
+              {!list.systemManaged && onShareSignup ? (
+                <button
+                  aria-label={`Signup link for ${list.name}`}
+                  className="button button--secondary button--small"
+                  onClick={() => {
+                    onShareSignup(list);
+                  }}
+                  type="button"
+                >
+                  Signup link
+                </button>
+              ) : null}
               <button
                 aria-label={`View members of ${list.name}`}
                 className="button button--secondary button--small"
@@ -252,6 +267,7 @@ export function ContactsListsTab({ enabled }: { readonly enabled: boolean }) {
   const [formValues, setFormValues] = useState<ContactListFormValues>(EMPTY_CONTACT_LIST_VALUES);
   const [formError, setFormError] = useState<string | null>(null);
   const [viewingList, setViewingList] = useState<ContactList | null>(null);
+  const [signupList, setSignupList] = useState<ContactList | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [showPastConcerts, setShowPastConcerts] = useState(false);
   const [referenceTimeMs] = useState(() => Date.now());
@@ -426,6 +442,7 @@ export function ContactsListsTab({ enabled }: { readonly enabled: boolean }) {
 
   return (
     <>
+      <OrganizationContactSignupCard enabled={enabled} />
       <div className="page-toolbar">
         <label className="checkbox-row" htmlFor="contact-lists-show-past-concerts">
           <input
@@ -478,6 +495,7 @@ export function ContactsListsTab({ enabled }: { readonly enabled: boolean }) {
               void removeList(list);
             }}
             onEdit={openEdit}
+            onShareSignup={setSignupList}
             onViewMembers={setViewingList}
             rows={visibleRows}
           />
@@ -556,6 +574,12 @@ export function ContactsListsTab({ enabled }: { readonly enabled: boolean }) {
           </DialogClose>
         </div>
       </Dialog>
+      <ContactListSignupLinkDialog
+        list={signupList}
+        onClose={() => {
+          setSignupList(null);
+        }}
+      />
       {confirmationDialog}
     </>
   );

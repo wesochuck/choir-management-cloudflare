@@ -14,6 +14,7 @@ import { registerRoutes as registerPublicTicketDoorAccessRoutes } from "../publi
 import { registerRoutes as registerRosterInviteEnrollmentRoutes } from "../rosterInviteEnrollment";
 import { registerRoutes as registerPaymentsRoutes } from "../payments";
 import { registerRoutes as registerPublicDocumentsRoutes } from "../publicDocuments";
+import { registerRoutes as registerPublicContactSignupRoutes } from "../publicContactSignup";
 
 export function registerPublicGroupRoutes(router: Hono<WorkerHonoEnvironment>): void {
   registerPublicCoreRoutes(router);
@@ -31,4 +32,5 @@ export function registerPublicGroupRoutes(router: Hono<WorkerHonoEnvironment>): 
   registerRosterInviteEnrollmentRoutes(router);
   registerPaymentsRoutes(router);
   registerPublicDocumentsRoutes(router);
+  registerPublicContactSignupRoutes(router);
 }

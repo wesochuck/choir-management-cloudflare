@@ -118,17 +118,26 @@ import {
   deleteContactInStore,
   deleteContactListInStore,
   getContactFromStore,
+  getContactListSignupLinkFromStore,
+  getContactSignupSettingsFromStore,
+  getPublicContactSignupInfoFromStore,
   listContactListsFromStore,
   listContactsFromStore,
   removeContactsFromListInStore,
+  submitPublicContactSignupInStore,
   updateContactInStore,
   updateContactListInStore,
+  updateContactListSignupLinkInStore,
+  updateContactSignupSettingsInStore,
   type BulkMembershipInput,
   type CreateContactInput,
   type CreateContactListInput,
   type ListContactsInput,
+  type SubmitPublicContactSignupInput,
   type UpdateContactInput,
   type UpdateContactListInput,
+  type UpdateContactListSignupLinkInput,
+  type UpdateContactSignupSettingsInput,
 } from "./contactStore";
 import type {
   OrganizationEmailDomainDnsRecord,
@@ -653,6 +662,36 @@ export class OrganizationStore extends DurableObject {
 
   removeContactsFromList(input: BulkMembershipInput) {
     return removeContactsFromListInStore(this.ctx.storage, input);
+  }
+
+  getContactSignupSettings(input: { readonly organizationId: string | null }) {
+    return getContactSignupSettingsFromStore(this.ctx.storage, input.organizationId);
+  }
+
+  updateContactSignupSettings(input: UpdateContactSignupSettingsInput) {
+    return updateContactSignupSettingsInStore(this.ctx.storage, input);
+  }
+
+  getContactListSignupLink(input: {
+    readonly listId: string;
+    readonly organizationId: string | null;
+  }) {
+    return getContactListSignupLinkFromStore(this.ctx.storage, input.organizationId, input.listId);
+  }
+
+  updateContactListSignupLink(input: UpdateContactListSignupLinkInput) {
+    return updateContactListSignupLinkInStore(this.ctx.storage, input);
+  }
+
+  getPublicContactSignupInfo(input: {
+    readonly organizationId: string | null;
+    readonly token?: string | null | undefined;
+  }) {
+    return getPublicContactSignupInfoFromStore(this.ctx.storage, input.organizationId, input.token);
+  }
+
+  submitPublicContactSignup(input: SubmitPublicContactSignupInput) {
+    return submitPublicContactSignupInStore(this.ctx.storage, input);
   }
 
   // Phase 5 staged CSV contact imports: strongly typed Durable Object RPC

@@ -103,6 +103,11 @@ const PublicDoorAccessView = lazyWithRetry(() =>
 const PublicUnsubscribeView = lazyWithRetry(() =>
   import("./public/PublicUnsubscribeView").then((m) => ({ default: m.PublicUnsubscribeView })),
 );
+const PublicContactSignupView = lazyWithRetry(() =>
+  import("./public/PublicContactSignupView").then((m) => ({
+    default: m.PublicContactSignupView,
+  })),
+);
 const PublicCheckoutReminderView = lazyWithRetry(() =>
   import("./public/PublicCheckoutReminderView").then((m) => ({
     default: m.PublicCheckoutReminderView,
@@ -306,6 +311,8 @@ function isStandalonePublicRoute(pathname: string): boolean {
     pathname === "/rsvp" ||
     pathname === "/poll" ||
     pathname === "/unsubscribe" ||
+    pathname === "/contacts/signup" ||
+    pathname.startsWith("/contacts/signup/") ||
     pathname === "/checkout/return" ||
     pathname === "/checkout/reminders/stop" ||
     isDoorAccessPath(pathname) ||
@@ -335,6 +342,14 @@ function publicUtilityRoute(
     return (
       <PublicUnsubscribeView token={new URLSearchParams(window.location.search).get("token")} />
     );
+  }
+  if (pathname === "/contacts/signup") {
+    return <PublicContactSignupView token={null} />;
+  }
+  if (pathname.startsWith("/contacts/signup/")) {
+    const rawSegment = pathname.slice("/contacts/signup/".length);
+    const decodedToken = rawSegment ? decodeURIComponent(rawSegment) : null;
+    return <PublicContactSignupView token={decodedToken} />;
   }
   if (pathname === "/confirm-email-change") {
     return (
