@@ -1109,6 +1109,47 @@ const populatedUpgrades = [
       ).toEqual([{ contactListId: listId, kind: "contact_list" }]);
     },
   },
+  {
+    version: 175,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      const now = "2026-06-01T12:00:00.000Z";
+      const listId = "99999999-9999-4999-8999-999999999999";
+      sql.exec(
+        `INSERT INTO contact_lists (id, name, created_at, updated_at)
+         VALUES (?, 'Spring Updates', ?, ?)`,
+        listId,
+        now,
+        now,
+      );
+      upgrade();
+      sql.exec(
+        `INSERT INTO contact_signup_settings (id, enabled, updated_by, updated_at)
+         VALUES ('default', 1, 'user-1', ?)`,
+        now,
+      );
+      sql.exec(
+        `INSERT INTO contact_list_signup_links (list_id, token, enabled, created_by, created_at, updated_at)
+         VALUES (?, 'spring-updates-token-123456', 1, 'user-1', ?, ?)`,
+        listId,
+        now,
+        now,
+      );
+      expect(
+        sql
+          .exec<{ readonly enabled: number; readonly id: string }>(
+            "SELECT id, enabled FROM contact_signup_settings",
+          )
+          .toArray(),
+      ).toEqual([{ enabled: 1, id: "default" }]);
+      expect(
+        sql
+          .exec<{ readonly enabled: number; readonly listId: string; readonly token: string }>(
+            "SELECT list_id AS listId, token, enabled FROM contact_list_signup_links",
+          )
+          .toArray(),
+      ).toEqual([{ enabled: 1, listId, token: "spring-updates-token-123456" }]);
+    },
+  },
 ];
 
 afterEach(async () => {
