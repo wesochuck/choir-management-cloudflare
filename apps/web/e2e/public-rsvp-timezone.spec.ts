@@ -60,7 +60,7 @@ for (const timezone of [undefined, null, "Invalid/Timezone"]) {
       route.fulfill({ json: { ...details, event: { ...details.event, timezone } } }),
     );
     await page.goto(`/rsvp?token=${token}`);
-    await expect(page.getByRole("heading", { name: "Link Not Found" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Unable to Load RSVP" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Weekly Rehearsal" })).not.toBeVisible();
     expect(new URL(page.url()).searchParams.get("token")).toBe(token);
   });
