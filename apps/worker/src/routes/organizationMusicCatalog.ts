@@ -1,4 +1,7 @@
-import { readOrganizationCalendarSettings } from "../calendar/organizationCalendar";
+import {
+  readOrganizationCalendarSettings,
+  readOrganizationRosterConfiguration,
+} from "../calendar/organizationCalendar";
 import { registerAudioLoudnessRoutes } from "./organizationAudioLoudness";
 import { type ProblemDetails } from "@choir/contracts";
 import { withCsvExportTimestamp, timestampedExportFilename, renderMusicCsv } from "@choir/domain";
@@ -46,14 +49,14 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       );
     }
     try {
-      const pieces = await listOrganizationMusicPieces(context.env, authorization.organizationId);
-      const { timezone } = await readOrganizationCalendarSettings(
-        context.env,
-        authorization.organizationId,
-      );
+      const [pieces, { timezone }, rosterConfiguration] = await Promise.all([
+        listOrganizationMusicPieces(context.env, authorization.organizationId),
+        readOrganizationCalendarSettings(context.env, authorization.organizationId),
+        readOrganizationRosterConfiguration(context.env, authorization.organizationId),
+      ]);
       const createdAt = new Date();
       return context.body(
-        withCsvExportTimestamp(renderMusicCsv(pieces), createdAt, timezone),
+        withCsvExportTimestamp(renderMusicCsv(pieces, rosterConfiguration), createdAt, timezone),
         200,
         {
           "cache-control": "private, no-store",

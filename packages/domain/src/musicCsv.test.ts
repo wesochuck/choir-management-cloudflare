@@ -31,9 +31,94 @@ describe("music CSV", () => {
     ).toBe(
       [
         musicCsvHeader,
-        '"\'=Hallelujah","Handel","Doe, Jane ""J""","24","CAT-1","1:02:05","","S;A","Classical;Sacred","2026-05-01","Line one\nLine two"',
+        '"\'=Hallelujah","Handel","Doe, Jane ""J""","24","CAT-1","1:02:05","","S;A","Classical;Sacred","2026-05-01","Line one\nLine two",""',
       ].join("\n"),
     );
+  });
+
+  it("renders Practice Tracks semicolon-delimited in Tutti, section, voice-part, and fallback order", () => {
+    expect(
+      renderMusicCsv(
+        [
+          {
+            arranger: "",
+            catalogId: "CAT-2",
+            composer: "Bach",
+            copies: 12,
+            durationSeconds: 180,
+            genres: [],
+            notes: "",
+            purchaseDate: null,
+            sectionBuckets: [],
+            title: "Jesu",
+            trackFileIds: {
+              alto: "file-legacy",
+              A2: "file-a2",
+              S: "file-s",
+              tutti: "file-tutti",
+              S1: "file-s1",
+              A: "file-a",
+              blank: "   ",
+              solo: "file-solo",
+            },
+          },
+          {
+            arranger: "",
+            catalogId: "",
+            composer: "",
+            copies: null,
+            durationSeconds: null,
+            genres: [],
+            notes: "",
+            purchaseDate: null,
+            sectionBuckets: [],
+            title: "No Tracks",
+          },
+        ],
+        {
+          sections: [{ code: "S" }, { code: "A" }],
+          voiceParts: [
+            { label: "S1", sectionCode: "S" },
+            { label: "A2", sectionCode: "A" },
+          ],
+        },
+      ),
+    ).toBe(
+      [
+        musicCsvHeader,
+        '"Jesu","Bach","","12","CAT-2","3:00","","All","","","","Tutti;S;A;S1;A2;alto;solo"',
+        '"No Tracks","","","","","","","All","","","",""',
+      ].join("\n"),
+    );
+  });
+
+  it("ignores Practice Tracks when importing an exported CSV", () => {
+    const csv = [
+      musicCsvHeader,
+      '"Hallelujah","Handel","","10","CAT-1","4:05","","S;A","Sacred","2026-05-01","","Tutti;S;A"',
+    ].join("\n");
+    const inspection = inspectMusicCsv(csv);
+    expect(inspection.warnings).toEqual([
+      {
+        header: "Practice Tracks",
+        message: "This column is not part of the preferred music format and will be ignored.",
+        sourceIndex: 11,
+      },
+    ]);
+    expect(parseMusicCsv(csv)).toEqual([
+      {
+        arranger: "",
+        catalogId: "CAT-1",
+        composer: "Handel",
+        copies: 10,
+        durationSeconds: 245,
+        genres: ["Sacred"],
+        notes: "",
+        purchaseDate: "2026-05-01",
+        sectionBuckets: ["S", "A"],
+        title: "Hallelujah",
+      },
+    ]);
   });
 
   it("parses quoted multiline fields and all supported legacy columns", () => {

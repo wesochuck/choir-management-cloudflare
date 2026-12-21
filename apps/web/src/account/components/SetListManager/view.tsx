@@ -1,3 +1,4 @@
+import type { OrganizationMusicPiece } from "@choir/contracts";
 import { OrganizationTimezoneStatus } from "../OrganizationTimezoneStatus";
 import { Dialog, DialogClose, DropdownMenu } from "@choir/ui";
 import { canInsertSetListCustomEntryAt } from "@choir/domain";
@@ -1180,9 +1181,22 @@ export function SetListManagerView({
                   error={error}
                   initialLinkPickerOpen={openEditorWithLinkPicker}
                   items={items}
+                  onTuttiTrackSaved={(savedPiece) => {
+                    queryClient.setQueryData<readonly OrganizationMusicPiece[]>(
+                      queryKeys.organization.music,
+                      (current) =>
+                        [
+                          ...(current ?? []).filter((piece) => piece.id !== savedPiece.id),
+                          savedPiece,
+                        ].toSorted((a, b) => a.title.localeCompare(b.title)),
+                    );
+                    void queryClient.invalidateQueries({ queryKey: queryKeys.organization.music });
+                  }}
                   performerLabelPlural={performerLabelPlural}
                   presentation={presentation}
                   resources={resources}
+                  returnEventId={selectedEvent.id}
+                  rosterConfiguration={rosterQuery.data ?? null}
                   saveItemEdit={saveItemEdit}
                   setEditingItem={setEditingItem}
                 />

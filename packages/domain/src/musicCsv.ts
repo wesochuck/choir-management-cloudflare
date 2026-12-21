@@ -12,6 +12,12 @@ export interface MusicCsvPiece {
   readonly purchaseDate: string | null;
   readonly sectionBuckets: readonly string[];
   readonly title: string;
+  readonly trackFileIds?: Readonly<Record<string, string>>;
+}
+
+export interface MusicCsvTrackOrder {
+  readonly sections?: readonly { readonly code: string }[];
+  readonly voiceParts?: readonly { readonly label: string; readonly sectionCode: string }[];
 }
 
 export class MusicCsvError extends Error {
@@ -25,7 +31,7 @@ export class MusicCsvError extends Error {
 }
 
 export const musicCsvHeader =
-  "Title,Composer,Arranger,Copies,Catalog ID,Duration,Voicing,Applies To,Genres,Purchase Date,Notes";
+  "Title,Composer,Arranger,Copies,Catalog ID,Duration,Voicing,Applies To,Genres,Purchase Date,Notes,Practice Tracks";
 
 export const musicCsvColumnOptions = [
   "Title",
@@ -51,7 +57,58 @@ function formatDuration(seconds: number | null): string {
     : `${String(minutes)}:${String(remainder).padStart(2, "0")}`;
 }
 
-export function renderMusicCsv(pieces: readonly MusicCsvPiece[]): string {
+function createTrackKeyComparator(
+  trackOrder?: MusicCsvTrackOrder,
+): (left: string, right: string) => number {
+  const sections = trackOrder?.sections ?? [];
+  const voiceParts = trackOrder?.voiceParts ?? [];
+  const sectionOrder = new Map(sections.map(({ code }, index) => [code, index]));
+  const voicePartOrder = new Map(voiceParts.map(({ label }, index) => [label, index]));
+  const voicePartByLabel = new Map(voiceParts.map((voicePart) => [voicePart.label, voicePart]));
+
+  function rank(key: string): readonly [number, number, number] {
+    if (key.trim().toLowerCase() === "tutti") return [0, 0, 0];
+    const sectionIndex = sectionOrder.get(key);
+    if (sectionIndex !== undefined) return [1, sectionIndex, 0];
+    const voicePart = voicePartByLabel.get(key);
+    if (voicePart) {
+      return [
+        2,
+        sectionOrder.get(voicePart.sectionCode) ?? Number.MAX_SAFE_INTEGER,
+        voicePartOrder.get(key) ?? Number.MAX_SAFE_INTEGER,
+      ];
+    }
+    return [3, 0, 0];
+  }
+
+  return (left: string, right: string): number => {
+    const leftRank = rank(left);
+    const rightRank = rank(right);
+    if (leftRank[0] !== rightRank[0]) return leftRank[0] - rightRank[0];
+    if (leftRank[1] !== rightRank[1]) return leftRank[1] - rightRank[1];
+    if (leftRank[2] !== rightRank[2]) return leftRank[2] - rightRank[2];
+    return leftRank[0] === 0 ? 0 : left.localeCompare(right);
+  };
+}
+
+function formatPracticeTracks(
+  trackFileIds: Readonly<Record<string, string>> | undefined,
+  compareKeys: (left: string, right: string) => number,
+): string {
+  if (!trackFileIds) return "";
+  return Object.entries(trackFileIds)
+    .filter((entry): entry is [string, string] => entry[1].trim().length > 0)
+    .map(([key]) => key)
+    .toSorted(compareKeys)
+    .map((key) => (key.trim().toLowerCase() === "tutti" ? "Tutti" : key))
+    .join(";");
+}
+
+export function renderMusicCsv(
+  pieces: readonly MusicCsvPiece[],
+  trackOrder?: MusicCsvTrackOrder,
+): string {
+  const compareTrackKeys = createTrackKeyComparator(trackOrder);
   return [
     musicCsvHeader,
     ...pieces.map((piece) =>
@@ -67,6 +124,7 @@ export function renderMusicCsv(pieces: readonly MusicCsvPiece[]): string {
         piece.genres.join(";"),
         piece.purchaseDate,
         piece.notes,
+        formatPracticeTracks(piece.trackFileIds, compareTrackKeys),
       ]
         .map(escapeCsvField)
         .join(","),

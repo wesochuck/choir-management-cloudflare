@@ -1,8 +1,9 @@
-import type { OrganizationMusicPiece } from "@choir/contracts";
+import type { OrganizationMusicPiece, OrganizationRosterConfiguration } from "@choir/contracts";
 import { parseSetListDuration } from "@choir/domain";
 import { Dialog, DialogClose } from "@choir/ui";
-import { useMemo, useState, type SyntheticEvent } from "react";
+import { useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from "react";
 
+import { uploadTuttiPracticeTrack } from "../../MusicCatalog/uploadTuttiPracticeTrack";
 import type { SetListManagerModel } from "../hooks";
 import type { SetListPresentationEntry } from "../presentation";
 import { SetListCreditEditor } from "../shared";
@@ -104,22 +105,105 @@ function MusicLibraryLinkPicker({
 function LinkedMusicPieceBanner({
   linkedMusicHref,
   linkedMusicPiece,
+  onTuttiTrackSaved,
+  rosterConfiguration,
 }: {
   readonly linkedMusicHref: string | undefined;
   readonly linkedMusicPiece: OrganizationMusicPiece;
+  readonly onTuttiTrackSaved?:
+    ((piece: OrganizationMusicPiece, message: string) => void) | undefined;
+  readonly rosterConfiguration?: OrganizationRosterConfiguration | null | undefined;
 }) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
+  const hasTuttiTrack = Boolean(linkedMusicPiece.trackFileIds.tutti);
+
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>): Promise<void> {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setIsUploading(true);
+    setUploadError(null);
+    setUploadStatus(null);
+    try {
+      const result = await uploadTuttiPracticeTrack({
+        configuration: rosterConfiguration,
+        file,
+        piece: linkedMusicPiece,
+      });
+      setUploadStatus("Tutti practice track attached.");
+      onTuttiTrackSaved?.(result.piece, result.message);
+    } catch (caught: unknown) {
+      setUploadError(
+        caught instanceof Error
+          ? caught.message
+          : "The Tutti practice track could not be uploaded.",
+      );
+    } finally {
+      setIsUploading(false);
+    }
+  }
+
   return (
-    <section aria-label="Linked music library piece" className="set-list-linked-piece">
+    <section
+      aria-label="Linked music library piece"
+      className="set-list-linked-piece set-list-linked-piece--linked"
+    >
       <div>
         <strong>{linkedMusicPiece.title}</strong>
         <p className="field-help">
           Title, composer, and duration are managed in the music library.
+          {hasTuttiTrack ? " Tutti practice track attached." : ""}
         </p>
       </div>
-      {linkedMusicHref ? (
-        <a className="button button--secondary button--small" href={linkedMusicHref}>
-          Edit in music library
-        </a>
+      <div className="set-list-linked-piece__actions">
+        {onTuttiTrackSaved ? (
+          <>
+            <input
+              accept="audio/*"
+              aria-label={`Upload Tutti practice track for ${linkedMusicPiece.title}`}
+              className="sr-only"
+              disabled={isUploading}
+              ref={fileInputRef}
+              type="file"
+              onChange={(event) => {
+                void handleFileChange(event);
+              }}
+            />
+            <button
+              className="button button--secondary button--small"
+              disabled={isUploading}
+              type="button"
+              onClick={() => {
+                fileInputRef.current?.click();
+              }}
+            >
+              {isUploading
+                ? "Uploading Tutti…"
+                : hasTuttiTrack
+                  ? "Replace Tutti track"
+                  : "Add Tutti track"}
+            </button>
+          </>
+        ) : null}
+        {linkedMusicHref ? (
+          <a className="button button--secondary button--small" href={linkedMusicHref}>
+            Edit in music library
+          </a>
+        ) : null}
+      </div>
+      {uploadStatus ? (
+        <p className="field-help" role="status">
+          {uploadStatus}
+        </p>
+      ) : null}
+      {uploadError ? (
+        <p className="notice notice--error" role="alert">
+          {uploadError}
+        </p>
       ) : null}
     </section>
   );
@@ -148,6 +232,8 @@ function MusicLibraryLinkSection({
   music,
   onConvertToLibrary,
   onLinkExistingPiece,
+  onTuttiTrackSaved,
+  rosterConfiguration,
 }: {
   readonly convertingToLibrary: boolean;
   readonly editingItem: SetListItem;
@@ -158,6 +244,9 @@ function MusicLibraryLinkSection({
   readonly music: readonly OrganizationMusicPiece[];
   readonly onConvertToLibrary?: ((item: SetListItem) => Promise<boolean>) | undefined;
   readonly onLinkExistingPiece: (piece: OrganizationMusicPiece) => void;
+  readonly onTuttiTrackSaved?:
+    ((piece: OrganizationMusicPiece, message: string) => void) | undefined;
+  readonly rosterConfiguration?: OrganizationRosterConfiguration | null | undefined;
 }) {
   const [pickerOpen, setPickerOpen] = useState(initialLinkPickerOpen);
   const isLinked = Boolean(editingItem.pieceId);
@@ -169,6 +258,8 @@ function MusicLibraryLinkSection({
       <LinkedMusicPieceBanner
         linkedMusicHref={linkedMusicHref}
         linkedMusicPiece={linkedMusicPiece}
+        onTuttiTrackSaved={onTuttiTrackSaved}
+        rosterConfiguration={rosterConfiguration}
       />
     );
   }
@@ -236,9 +327,12 @@ export function EditItemDialog({
   error,
   initialLinkPickerOpen = false,
   items,
+  onTuttiTrackSaved,
   performerLabelPlural,
   presentation,
   resources,
+  returnEventId,
+  rosterConfiguration,
   saveItemEdit,
   setEditingItem,
 }: {
@@ -249,9 +343,13 @@ export function EditItemDialog({
   readonly error: string | null;
   readonly initialLinkPickerOpen?: boolean | undefined;
   readonly items: readonly SetListItem[];
+  readonly onTuttiTrackSaved?:
+    ((piece: OrganizationMusicPiece, message: string) => void) | undefined;
   readonly performerLabelPlural: string;
   readonly presentation: readonly SetListPresentationEntry[];
   readonly resources: SetListManagerModel["resources"];
+  readonly returnEventId?: string | undefined;
+  readonly rosterConfiguration?: OrganizationRosterConfiguration | null | undefined;
   readonly saveItemEdit: (destination: string) => void;
   readonly setEditingItem: (item: SetListItem) => void;
 }) {
@@ -267,10 +365,13 @@ export function EditItemDialog({
       ),
     [editingItem.id, items],
   );
+  const returnTo = returnEventId
+    ? `/admin/setlists?${new URLSearchParams({ eventId: returnEventId }).toString()}`
+    : "/admin/setlists";
   const linkedMusicHref = linkedMusicPiece
     ? `/admin/library?${new URLSearchParams({
         pieceId: linkedMusicPiece.id,
-        returnTo: "/admin/setlists",
+        returnTo,
       }).toString()}`
     : undefined;
   const editingTitle = linkedMusicPiece?.title ?? editingItem.title;
@@ -333,6 +434,8 @@ export function EditItemDialog({
             });
             setLinkedPieceChanged(true);
           }}
+          onTuttiTrackSaved={onTuttiTrackSaved}
+          rosterConfiguration={rosterConfiguration}
         />
         <SetListPositionField
           destination={destination}

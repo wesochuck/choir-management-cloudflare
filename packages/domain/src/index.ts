@@ -169,6 +169,7 @@ export {
   type MusicCsvColumnWarning,
   type MusicCsvInspection,
   type MusicCsvPiece,
+  type MusicCsvTrackOrder,
 } from "./musicCsv";
 export { calculateSeatingSuggestions, isSeatingSectionMismatch } from "./seatingAlgorithm";
 export type { SeatingFormationStrategy } from "./seatingAlgorithm";

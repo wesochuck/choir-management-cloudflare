@@ -232,13 +232,33 @@ export function attendanceTabFromSearch(search: string): "attendance" | "automat
   return tab === "automation" ? "automation" : "attendance";
 }
 
+export function sanitizeMusicReturnTo(returnTo: string | null | undefined): string | null {
+  if (!returnTo) return null;
+  if (!returnTo.startsWith("/") || returnTo.startsWith("//") || returnTo.includes("\\")) {
+    return null;
+  }
+  try {
+    const parsed = new URL(returnTo, "https://example.invalid");
+    if (parsed.origin !== "https://example.invalid") return null;
+    if (parsed.pathname === "/admin/setlists") {
+      return `${parsed.pathname}${parsed.search}`;
+    }
+    if (parsed.pathname === "/admin/library/settings" && !parsed.search) {
+      return parsed.pathname;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function renderMusicPage({
   focusedEnabled,
   musicCatalogView,
   musicPieceId,
   navigate,
   pathname,
-  returnToSetList,
+  returnTo,
   search,
 }: {
   readonly focusedEnabled: boolean;
@@ -246,7 +266,7 @@ function renderMusicPage({
   readonly musicPieceId: string | null;
   readonly navigate: (href: string) => void;
   readonly pathname: string;
-  readonly returnToSetList: boolean;
+  readonly returnTo: string | null;
   readonly search: string;
 }): ReactNode {
   if (pathname.endsWith("/settings") || new URLSearchParams(search).get("tab") === "settings") {
@@ -268,13 +288,7 @@ function renderMusicPage({
       initialPieceId={musicPieceId}
       navigate={navigate}
       onClearCreditFilter={handleClearCreditFilter}
-      returnTo={
-        returnToSetList
-          ? "/admin/setlists"
-          : new URLSearchParams(search).get("returnTo") === "/admin/library/settings"
-            ? "/admin/library/settings"
-            : null
-      }
+      returnTo={returnTo}
       view={musicCatalogView}
     />
   );
@@ -370,7 +384,7 @@ export function renderOrganizationPage(
   const routeParams = new URLSearchParams(routeState.search);
   const rosterProfileId = routeParams.get("profileId");
   const rosterSection = rosterSectionFromSearch(routeState.search);
-  const returnToSetList = routeParams.get("returnTo") === "/admin/setlists";
+  const musicReturnTo = sanitizeMusicReturnTo(routeParams.get("returnTo"));
   const musicPieceId = routeParams.get("pieceId");
   const musicCatalogView = routeParams.get("view") === "credits" ? "credits" : "catalog";
   const rsvpEventId = routeParams.get("eventId");
@@ -404,7 +418,7 @@ export function renderOrganizationPage(
       musicPieceId,
       navigate,
       pathname,
-      returnToSetList,
+      returnTo: musicReturnTo,
       search: routeState.search,
     }),
     "/admin/library/settings": (
@@ -416,7 +430,7 @@ export function renderOrganizationPage(
       musicPieceId,
       navigate,
       pathname,
-      returnToSetList,
+      returnTo: musicReturnTo,
       search: routeState.search,
     }),
     "/admin/music/settings": <MusicLibrarySettings enabled={focusedEnabled} navigate={navigate} />,

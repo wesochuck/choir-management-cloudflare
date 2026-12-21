@@ -5,6 +5,7 @@ import {
   renderOrganizationPage,
   safeAdminReturnPath,
   sanitizeEventsReturnTo,
+  sanitizeMusicReturnTo,
   ticketingTabFromSearch,
 } from "./workspacesUtils";
 import { staticNavigationItems } from "../CommandPalette/navigationIndex";
@@ -203,6 +204,20 @@ describe("renderOrganizationPage routing and aliases", () => {
     expect(ticketingTabFromSearch("?tab=willcall")).toBe("willcall");
     expect(ticketingTabFromSearch("?tab=auditions")).toBeNull();
     expect(ticketingTabFromSearch("")).toBeNull();
+  });
+
+  it("sanitizes music library returnTo values and preserves set-list eventId", () => {
+    expect(sanitizeMusicReturnTo("/admin/setlists")).toBe("/admin/setlists");
+    expect(sanitizeMusicReturnTo("/admin/setlists?eventId=event-123")).toBe(
+      "/admin/setlists?eventId=event-123",
+    );
+    expect(sanitizeMusicReturnTo("/admin/library/settings")).toBe("/admin/library/settings");
+    expect(sanitizeMusicReturnTo("/admin/library/settings?tab=extra")).toBeNull();
+    expect(sanitizeMusicReturnTo("/admin/events")).toBeNull();
+    expect(sanitizeMusicReturnTo("https://evil.com")).toBeNull();
+    expect(sanitizeMusicReturnTo("//evil.com/admin/setlists")).toBeNull();
+    expect(sanitizeMusicReturnTo("/\\admin/setlists")).toBeNull();
+    expect(sanitizeMusicReturnTo(null)).toBeNull();
   });
 
   it("resolves safe admin return paths and rejects non-admin routes and open redirects", () => {

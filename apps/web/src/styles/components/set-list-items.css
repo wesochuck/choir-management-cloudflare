@@ -499,6 +499,12 @@
     margin: var(--spacing-3xs) 0 0;
   }
 
+  .set-list-linked-piece--linked {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--spacing-xs);
+  }
+
   .set-list-linked-piece--missing {
     flex-direction: column;
     align-items: stretch;

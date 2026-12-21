@@ -299,7 +299,7 @@
   .music-audio-track {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(7rem, 0.35fr) minmax(12rem, 1fr);
+    grid-template-columns: minmax(7rem, 0.35fr) minmax(0, 1fr);
     align-items: center;
     gap: var(--spacing-sm);
     padding: var(--spacing-sm);
@@ -351,20 +351,24 @@
   }
 
   .music-audio-track__controls {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    display: flex;
+    flex-wrap: wrap;
     min-width: 0;
     align-items: center;
     gap: var(--spacing-xs);
   }
 
-  .music-audio-tracks--repair .music-audio-track {
-    grid-template-columns: minmax(0, 1fr);
+  .music-audio-track__controls > .music-audio-track__player {
+    flex: 1 1 14rem;
+    width: auto;
   }
 
-  .music-audio-tracks--repair .music-audio-track__controls {
-    display: flex;
-    flex-wrap: wrap;
+  .music-audio-track__controls > a {
+    white-space: nowrap;
+  }
+
+  .music-audio-tracks--repair .music-audio-track {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .music-audio-tracks--repair .music-audio-track__player {
@@ -562,7 +566,9 @@
   .dialog--music-editor .music-editor-mobile-nav {
     display: none;
   }
-  .music-editor-return {
+  .music-editor-return,
+  .dialog--music-editor .music-library-return {
+    margin: 0;
     padding: var(--spacing-xs) var(--spacing-lg);
     border-bottom: 1px solid var(--color-border);
   }
@@ -655,6 +661,10 @@
     .dialog--music-editor .music-piece-form__actions {
       padding: var(--spacing-sm);
     }
+    .music-editor-return,
+    .dialog--music-editor .music-library-return {
+      padding: var(--spacing-xs) var(--spacing-sm);
+    }
   }
 
   @media (max-width: 48rem) {
@@ -673,12 +683,15 @@
     }
 
     .music-audio-track__controls {
-      grid-template-columns: 1fr;
-      align-items: stretch;
+      align-items: center;
+    }
+
+    .music-audio-track__controls > .music-audio-track__player {
+      flex: 1 0 100%;
     }
 
     .music-audio-tracks--repair .music-audio-track__controls {
-      grid-template-columns: 1fr;
+      justify-content: flex-start;
     }
 
     .music-audio-track-add label {

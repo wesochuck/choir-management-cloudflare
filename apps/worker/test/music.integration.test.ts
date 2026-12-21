@@ -753,8 +753,13 @@ describe("Organization music catalog", () => {
       /"Export created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (?:AM|PM) UTC \(UTC\)"$/,
     );
     expect(exportText).toContain(
-      '"\'=Safe title","Handel","Doe, Jane","24","CAT-1","4:05","","S;A","Classical;Sacred","2026-05-01","Owned ""copies"""',
+      '"\'=Safe title","Handel","Doe, Jane","24","CAT-1","4:05","","S;A","Classical;Sacred","2026-05-01","Owned ""copies""",""',
     );
+    expect(
+      exportText.startsWith(
+        "Title,Composer,Arranger,Copies,Catalog ID,Duration,Voicing,Applies To,Genres,Purchase Date,Notes,Practice Tracks\n",
+      ),
+    ).toBe(true);
 
     const invalid = await exports.default.fetch(
       api("alpha.localhost", "/api/organization/music/import", cookie, {
@@ -920,6 +925,13 @@ describe("Organization music catalog", () => {
       ).json(),
     );
     expect(withTrack.trackFileIds).toEqual({ tutti: audioFileId });
+    const trackedExport = await exports.default.fetch(
+      api("alpha.localhost", "/api/organization/music/export", cookie),
+    );
+    expect(trackedExport.status).toBe(200);
+    expect(await trackedExport.text()).toContain(
+      '"Catalog Work","Traditional","Elaine Hagenberg","80","CAT-100","4:05","","S;A","Sacred;Contemporary","2026-07-01","Owned octavos","Tutti"',
+    );
 
     expect(
       await exports.default.fetch(
