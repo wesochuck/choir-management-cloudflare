@@ -14,6 +14,7 @@ export const probePlan = new Map([
   ["PUT /api/organization/checkout-reminder-settings", { expected: 400, kind: "validation" }],
   ["GET /api/public/checkout-reminders/recovery", { expected: 404, kind: "fail-closed" }],
   ["POST /api/public/checkout-reminders/stop", { expected: 404, kind: "fail-closed" }],
+  ["GET /api/public/contacts/signup", { expected: 404, kind: "fail-closed" }],
   // Authenticated reads (session cookie on the canonical Organization hosts)
   ["GET /api/setup/health", { expected: 200, kind: "read-auth" }],
   ["GET /api/organization/audition-settings", { expected: 200, kind: "read-auth" }],
@@ -255,6 +256,9 @@ export function isExpectedAnonymousBoundary(row, result) {
   }
   if (route === "/api/public/donation-receipt") {
     return result.status === 404 && result.code === "donation_receipt_not_found";
+  }
+  if (row.method === "GET" && route === "/api/public/contacts/signup") {
+    return result.status === 404 && result.code === "signup_unavailable";
   }
   if (
     route === "/api/calendar/feed" ||
