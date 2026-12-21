@@ -249,10 +249,15 @@ export function MusicCatalogTable({
             header: "Publisher",
             id: "publisher",
             render: (piece) => {
-              const url = buildMusicPublisherSearchUrl(publisherSearchTemplate, piece.catalogId);
+              const url = buildMusicPublisherSearchUrl(
+                publisherSearchTemplate,
+                piece.catalogId,
+                piece.title,
+              );
+              const searchLabel = piece.catalogId.trim() || piece.title.trim();
               return url ? (
                 <a
-                  aria-label={`Search ${piece.catalogId} on the publisher website`}
+                  aria-label={`Search ${searchLabel} on the publisher website`}
                   className="music-publisher-search-link"
                   href={url}
                   rel="noreferrer"

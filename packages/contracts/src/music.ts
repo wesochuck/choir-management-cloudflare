@@ -38,17 +38,21 @@ function validateMusicLibrarySettings(
   context: z.RefinementCtx,
 ): void {
   if (!settings.publisherSearchTemplate) return;
-  if (!settings.publisherSearchTemplate.includes("{catalogId}")) {
+  const hasCatalogId = settings.publisherSearchTemplate.includes("{catalogId}");
+  const hasTitle = settings.publisherSearchTemplate.includes("{title}");
+  if (!hasCatalogId && !hasTitle) {
     context.addIssue({
       code: "custom",
-      message: "The publisher search URL must include the {catalogId} placeholder.",
+      message: "The publisher search URL must include the {catalogId} or {title} placeholder.",
       path: ["publisherSearchTemplate"],
     });
     return;
   }
   try {
     const resolved = new URL(
-      settings.publisherSearchTemplate.replaceAll("{catalogId}", "catalog-id"),
+      settings.publisherSearchTemplate
+        .replaceAll("{catalogId}", "catalog-id")
+        .replaceAll("{title}", "piece-title"),
     );
     if (resolved.protocol !== "https:") throw new Error("https_required");
   } catch {

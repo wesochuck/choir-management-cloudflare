@@ -1,10 +1,22 @@
-export function buildMusicPublisherSearchUrl(template: string, catalogId: string): string | null {
+export function buildMusicPublisherSearchUrl(
+  template: string,
+  catalogId: string,
+  title = "",
+): string | null {
   const trimmedTemplate = template.trim();
   const trimmedCatalogId = catalogId.trim();
-  if (!trimmedTemplate || !trimmedCatalogId || !trimmedTemplate.includes("{catalogId}")) {
+  const trimmedTitle = title.trim();
+  const hasCatalogId = trimmedTemplate.includes("{catalogId}");
+  const hasTitle = trimmedTemplate.includes("{title}");
+  if (!trimmedTemplate || (!hasCatalogId && !hasTitle)) {
     return null;
   }
-  const candidate = trimmedTemplate.replaceAll("{catalogId}", encodeURIComponent(trimmedCatalogId));
+  if ((hasCatalogId && !trimmedCatalogId) || (hasTitle && !trimmedTitle)) {
+    return null;
+  }
+  const candidate = trimmedTemplate
+    .replaceAll("{catalogId}", encodeURIComponent(trimmedCatalogId))
+    .replaceAll("{title}", encodeURIComponent(trimmedTitle));
   try {
     const url = new URL(candidate);
     return url.protocol === "https:" ? url.toString() : null;

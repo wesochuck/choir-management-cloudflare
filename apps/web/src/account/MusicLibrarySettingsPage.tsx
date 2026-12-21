@@ -22,121 +22,104 @@ import { organizationMusicQueryOptions } from "./hooks/organizationQueries";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
 
 interface MusicCatalogSettingsProps {
-  readonly busy?: boolean | undefined;
   readonly defaultPageSize: number;
   readonly onDefaultPageSizeChange: (value: number) => void;
-  readonly onSave?: (() => void) | undefined;
   readonly onTemplateChange: (value: string) => void;
-  readonly savedDefaultPageSize?: number | undefined;
-  readonly savedTemplate?: string | undefined;
   readonly template: string;
 }
 
 function MusicCatalogSettingsSection({
-  busy = false,
   defaultPageSize,
   onDefaultPageSizeChange,
-  onSave,
   onTemplateChange,
-  savedDefaultPageSize,
-  savedTemplate,
   template,
 }: MusicCatalogSettingsProps) {
-  const dirty =
-    (savedDefaultPageSize !== undefined && defaultPageSize !== savedDefaultPageSize) ||
-    (savedTemplate !== undefined && template.trim() !== savedTemplate.trim());
   return (
-    <fieldset className="music-publisher-settings">
-      <legend>Catalog table &amp; lookup settings</legend>
-      <div className="music-catalog-settings__form form-stack">
-        <div className="field">
-          <label htmlFor="music-catalog-default-page-size">Default rows per page</label>
-          <select
-            aria-describedby="music-catalog-default-page-size-help"
-            id="music-catalog-default-page-size"
-            value={String(defaultPageSize)}
-            onChange={(event) => {
-              onDefaultPageSizeChange(Number(event.target.value));
-            }}
-          >
-            <option value="25">25 pieces</option>
-            <option value="50">50 pieces</option>
-            <option value="100">100 pieces (default)</option>
-            <option value="250">250 pieces</option>
-          </select>
-          <span className="field-help" id="music-catalog-default-page-size-help">
-            The initial page size used when opening the Music Catalog table.
-          </span>
+    <fieldset className="music-settings__row">
+      <legend className="sr-only">Catalog table &amp; lookup settings</legend>
+      <div className="music-settings__row-grid">
+        <div className="music-settings__row-heading">
+          <h2 className="music-settings__title">Catalog table &amp; lookup</h2>
+          <p className="music-settings__subtitle">Table defaults &amp; links</p>
         </div>
-        <div className="field">
-          <label htmlFor="music-publisher-template">Publisher search URL template</label>
-          <input
-            aria-describedby="music-publisher-settings-help"
-            id="music-publisher-template"
-            placeholder="https://publisher.example/search?catalog={catalogId}"
-            type="text"
-            value={template}
-            onChange={(event) => {
-              onTemplateChange(event.target.value);
-            }}
-          />
-          <span className="field-help" id="music-publisher-settings-help">
-            Leave blank to hide. Use <code>{"{catalogId}"}</code> where the catalog number belongs.
-          </span>
+        <div className="music-settings__row-body">
+          <div className="music-catalog-settings__form form-stack">
+            <div className="field">
+              <label htmlFor="music-catalog-default-page-size">Default rows per page</label>
+              <select
+                aria-describedby="music-catalog-default-page-size-help"
+                className="music-settings__select"
+                id="music-catalog-default-page-size"
+                value={String(defaultPageSize)}
+                onChange={(event) => {
+                  onDefaultPageSizeChange(Number(event.target.value));
+                }}
+              >
+                <option value="25">25 pieces</option>
+                <option value="50">50 pieces</option>
+                <option value="100">100 pieces (default)</option>
+                <option value="250">250 pieces</option>
+              </select>
+              <span className="field-help" id="music-catalog-default-page-size-help">
+                The initial page size used when opening the Music Catalog table.
+              </span>
+            </div>
+            <div className="field">
+              <label htmlFor="music-publisher-template">Publisher search URL template</label>
+              <input
+                aria-describedby="music-publisher-settings-help"
+                id="music-publisher-template"
+                placeholder="https://publisher.example/search?catalog={catalogId}&title={title}"
+                type="text"
+                value={template}
+                onChange={(event) => {
+                  onTemplateChange(event.target.value);
+                }}
+              />
+              <span className="field-help" id="music-publisher-settings-help">
+                Leave blank to hide. Use <code>{"{catalogId}"}</code> and/or{" "}
+                <code>{"{title}"}</code> in the URL.
+              </span>
+            </div>
+          </div>
         </div>
-        <button
-          className="button button--secondary"
-          disabled={busy || !dirty}
-          onClick={onSave}
-          type="button"
-        >
-          Save catalog settings
-        </button>
       </div>
     </fieldset>
   );
 }
 
 interface MusicPracticeSettingsProps {
-  readonly busy?: boolean | undefined;
   readonly lifetimeDays: number;
   readonly onLifetimeChange: (value: number) => void;
-  readonly onSave?: (() => void) | undefined;
-  readonly savedLifetimeDays?: number | undefined;
 }
 
 function MusicPracticeSettingsSection({
-  busy = false,
   lifetimeDays,
   onLifetimeChange,
-  onSave,
-  savedLifetimeDays,
 }: MusicPracticeSettingsProps) {
-  const dirty = savedLifetimeDays !== undefined && lifetimeDays !== savedLifetimeDays;
   return (
-    <fieldset className="music-practice-settings">
-      <legend>Public practice-player links</legend>
-      <div className="music-practice-settings__form form-stack">
-        <div className="field">
-          <label htmlFor="music-practice-lifetime-days">Link lifetime (days)</label>
-          <NumberInput
-            id="music-practice-lifetime-days"
-            min="1"
-            max="3650"
-            value={lifetimeDays}
-            onChange={(event) => {
-              onLifetimeChange(Number(event.target.value));
-            }}
-          />
+    <fieldset className="music-settings__row">
+      <legend className="sr-only">Public practice-player links</legend>
+      <div className="music-settings__row-grid">
+        <div className="music-settings__row-heading">
+          <h2 className="music-settings__title">Public practice-player links</h2>
+          <p className="music-settings__subtitle">Link expiry</p>
         </div>
-        <button
-          className="button button--secondary"
-          disabled={busy || !dirty}
-          onClick={onSave}
-          type="button"
-        >
-          Save practice settings
-        </button>
+        <div className="music-settings__row-body">
+          <label className="music-settings__inline-field" htmlFor="music-practice-lifetime-days">
+            <span>Link lifetime (days)</span>
+            <NumberInput
+              className="music-settings__number-input"
+              id="music-practice-lifetime-days"
+              min="1"
+              max="3650"
+              value={lifetimeDays}
+              onChange={(event) => {
+                onLifetimeChange(Number(event.target.value));
+              }}
+            />
+          </label>
+        </div>
       </div>
     </fieldset>
   );
@@ -371,86 +354,94 @@ function MusicGenreSettingsSection({
   );
 
   return (
-    <fieldset className="music-library-genre-settings">
-      <legend>Genres in your catalog</legend>
-      <form
-        className="music-library-genre-settings__add"
-        onSubmit={(event) => {
-          event.preventDefault();
-          submitAdd();
-        }}
-      >
-        <div className="field">
-          <label htmlFor="music-genre-new-label">Add genre labels</label>
-          <input
-            aria-describedby="music-genre-new-label-help"
-            id="music-genre-new-label"
-            maxLength={100}
-            placeholder="e.g. Folk, Gospel, Pop"
-            type="text"
-            value={newLabel}
-            onChange={(event) => {
-              setNewLabel(event.target.value);
-              if (localError) setLocalError(null);
+    <fieldset className="music-settings__row">
+      <legend className="sr-only">Genres in your catalog</legend>
+      <div className="music-settings__row-grid">
+        <div className="music-settings__row-heading">
+          <h2 className="music-settings__title">Genres in your catalog</h2>
+          <p className="music-settings__subtitle">Catalog labels</p>
+        </div>
+        <div className="music-settings__row-body">
+          <form
+            className="music-library-genre-settings__add field"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submitAdd();
             }}
+          >
+            <label htmlFor="music-genre-new-label">Add genre labels</label>
+            <div className="music-library-genre-settings__add-row">
+              <input
+                aria-describedby="music-genre-new-label-help"
+                id="music-genre-new-label"
+                maxLength={100}
+                placeholder="e.g. Folk, Gospel, Pop"
+                type="text"
+                value={newLabel}
+                onChange={(event) => {
+                  setNewLabel(event.target.value);
+                  if (localError) setLocalError(null);
+                }}
+              />
+              <button
+                className="button button--secondary button--control-height"
+                disabled={busyLabel !== null || newLabel.trim() === ""}
+                type="submit"
+              >
+                Add to list
+              </button>
+            </div>
+            <span className="field-help" id="music-genre-new-label-help">
+              Type one or more genre labels (comma-separated) and click &ldquo;Add to list&rdquo; to
+              stage them.
+            </span>
+          </form>
+          {localError ? (
+            <p className="notice notice--error" role="alert">
+              {localError}
+            </p>
+          ) : null}
+          {pendingGenres.length > 0 ? (
+            <div
+              aria-label="Staged genres"
+              className="music-library-genre-settings__staged-banner"
+              role="region"
+            >
+              <p className="music-library-genre-settings__staged-count">
+                <strong>{String(pendingGenres.length)}</strong> new genre
+                {pendingGenres.length === 1 ? "" : "s"} staged to be saved.
+              </p>
+              <div className="music-library-genre-settings__staged-actions">
+                <button
+                  className="button button--primary button--small"
+                  disabled={busyLabel !== null}
+                  onClick={onSavePending}
+                  type="button"
+                >
+                  {busyLabel === "batch-add"
+                    ? "Saving…"
+                    : `Save ${String(pendingGenres.length)} new genre${pendingGenres.length === 1 ? "" : "s"}`}
+                </button>
+                <button
+                  className="button button--secondary button--small"
+                  disabled={busyLabel !== null}
+                  onClick={onClearPending}
+                  type="button"
+                >
+                  Clear staged
+                </button>
+              </div>
+            </div>
+          ) : null}
+          <DataTable
+            columns={columns}
+            emptyMessage="No genres yet. Add labels above to organize catalog pieces."
+            initialSort={{ columnId: "name", direction: "asc" }}
+            keySelector={(row) => row.id}
+            rows={rows}
           />
-          <span className="field-help" id="music-genre-new-label-help">
-            Type one or more genre labels (comma-separated) and click &ldquo;Add to list&rdquo; to
-            stage them.
-          </span>
         </div>
-        <button
-          className="button button--secondary"
-          disabled={busyLabel !== null || newLabel.trim() === ""}
-          type="submit"
-        >
-          Add to list
-        </button>
-      </form>
-      {localError ? (
-        <p className="notice notice--error" role="alert">
-          {localError}
-        </p>
-      ) : null}
-      {pendingGenres.length > 0 ? (
-        <div
-          aria-label="Staged genres"
-          className="music-library-genre-settings__staged-banner"
-          role="region"
-        >
-          <p className="music-library-genre-settings__staged-count">
-            <strong>{String(pendingGenres.length)}</strong> new genre
-            {pendingGenres.length === 1 ? "" : "s"} staged to be saved.
-          </p>
-          <div className="music-library-genre-settings__staged-actions">
-            <button
-              className="button button--primary button--small"
-              disabled={busyLabel !== null}
-              onClick={onSavePending}
-              type="button"
-            >
-              {busyLabel === "batch-add"
-                ? "Saving…"
-                : `Save ${String(pendingGenres.length)} new genre${pendingGenres.length === 1 ? "" : "s"}`}
-            </button>
-            <button
-              className="button button--secondary button--small"
-              disabled={busyLabel !== null}
-              onClick={onClearPending}
-              type="button"
-            >
-              Clear staged
-            </button>
-          </div>
-        </div>
-      ) : null}
-      <DataTable
-        columns={columns}
-        emptyMessage="No genres have been added to catalog pieces yet."
-        initialSort={{ columnId: "name", direction: "asc" }}
-        keySelector={(row) => row.id}
-        rows={rows}
-      />
+      </div>
     </fieldset>
   );
 }
@@ -518,8 +509,6 @@ export function MusicLibrarySettingsPage({
   const {
     draft: settings,
     error: draftError,
-    persisted: savedSettings,
-    save,
     saving,
     updateField,
   } = usePersistedDraft<OrganizationMusicLibrarySettings>({
@@ -678,85 +667,72 @@ export function MusicLibrarySettingsPage({
         </p>
       ) : null}
       {settings ? (
-        <>
-          <MusicGenreSettingsSection
-            busyLabel={genreBusy}
-            genreCounts={genreCounts}
-            genres={genres}
-            onAddPending={(labels) => {
-              setPendingGenres((current) => [...current, ...labels]);
-              setError(null);
-              setSuccess(null);
-            }}
-            onClearPending={() => {
-              setPendingGenres([]);
-            }}
-            onDelete={(label) => {
-              void removeGenre(label);
-            }}
-            onRemovePending={(label) => {
-              setPendingGenres((current) =>
-                current.filter((item) => genreKey(item) !== genreKey(label)),
-              );
-            }}
-            onRename={(currentLabel, newLabel) => {
-              void renameGenre(currentLabel, newLabel);
-            }}
-            onSavePending={() => {
-              void savePendingGenres();
-            }}
-            pendingGenres={pendingGenres}
-          />
-          <MusicCatalogSettingsSection
-            busy={saving}
-            defaultPageSize={settings.defaultPageSize}
-            onDefaultPageSizeChange={(value) => {
-              updateField("defaultPageSize", value);
-              setError(null);
-              setSuccess(null);
-            }}
-            onSave={() => {
-              void save();
-            }}
-            onTemplateChange={(value) => {
-              updateField("publisherSearchTemplate", value);
-              setError(null);
-              setSuccess(null);
-            }}
-            savedDefaultPageSize={savedSettings?.defaultPageSize}
-            savedTemplate={savedSettings?.publisherSearchTemplate}
-            template={settings.publisherSearchTemplate}
-          />
-          <LoudnessAnalysisPanel
-            pieces={pieces}
-            navigate={navigate}
-            targetLufs={settings.practiceLoudnessTargetLufs ?? -18}
-            savedTargetLufs={savedSettings?.practiceLoudnessTargetLufs ?? -18}
-            saving={saving}
-            onTargetChange={(value) => {
-              updateField("practiceLoudnessTargetLufs", value);
-            }}
-            onSaveTarget={() => {
-              void save();
-            }}
-            onPieceSaved={(piece) => {
-              mergeUpdatedPieces([piece]);
-            }}
-          />
-          <MusicPracticeSettingsSection
-            busy={saving}
-            lifetimeDays={settings.practicePlayerLinkLifetimeDays}
-            onLifetimeChange={(value) => {
-              updateField("practicePlayerLinkLifetimeDays", value);
-              setError(null);
-              setSuccess(null);
-            }}
-            onSave={() => {
-              void save();
-            }}
-            savedLifetimeDays={savedSettings?.practicePlayerLinkLifetimeDays}
-          />
-        </>
+        <div className="music-settings">
+          <div className="music-settings__panel">
+            <MusicGenreSettingsSection
+              busyLabel={genreBusy}
+              genreCounts={genreCounts}
+              genres={genres}
+              onAddPending={(labels) => {
+                setPendingGenres((current) => [...current, ...labels]);
+                setError(null);
+                setSuccess(null);
+              }}
+              onClearPending={() => {
+                setPendingGenres([]);
+              }}
+              onDelete={(label) => {
+                void removeGenre(label);
+              }}
+              onRemovePending={(label) => {
+                setPendingGenres((current) =>
+                  current.filter((item) => genreKey(item) !== genreKey(label)),
+                );
+              }}
+              onRename={(currentLabel, newLabel) => {
+                void renameGenre(currentLabel, newLabel);
+              }}
+              onSavePending={() => {
+                void savePendingGenres();
+              }}
+              pendingGenres={pendingGenres}
+            />
+            <MusicCatalogSettingsSection
+              defaultPageSize={settings.defaultPageSize}
+              onDefaultPageSizeChange={(value) => {
+                updateField("defaultPageSize", value);
+                setError(null);
+                setSuccess(null);
+              }}
+              onTemplateChange={(value) => {
+                updateField("publisherSearchTemplate", value);
+                setError(null);
+                setSuccess(null);
+              }}
+              template={settings.publisherSearchTemplate}
+            />
+            <LoudnessAnalysisPanel
+              pieces={pieces}
+              navigate={navigate}
+              targetLufs={settings.practiceLoudnessTargetLufs ?? -18}
+              saving={saving}
+              onTargetChange={(value) => {
+                updateField("practiceLoudnessTargetLufs", value);
+              }}
+              onPieceSaved={(piece) => {
+                mergeUpdatedPieces([piece]);
+              }}
+            />
+            <MusicPracticeSettingsSection
+              lifetimeDays={settings.practicePlayerLinkLifetimeDays}
+              onLifetimeChange={(value) => {
+                updateField("practicePlayerLinkLifetimeDays", value);
+                setError(null);
+                setSuccess(null);
+              }}
+            />
+          </div>
+        </div>
       ) : null}
     </section>
   );

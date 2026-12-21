@@ -27,34 +27,19 @@ describe("LoudnessAnalysisPanel failure reporting", () => {
     vi.clearAllMocks();
   });
 
-  it("exposes the bounded LUFS setting, save, and reset", async () => {
+  it("exposes the bounded LUFS setting and reset", async () => {
     vi.mocked(loudnessRequest).mockResolvedValue({ statuses: [], failures: [] });
     const onTargetChange = vi.fn();
-    const onSaveTarget = vi.fn();
     const { rerender } = render(
-      <LoudnessAnalysisPanel
-        targetLufs={-14}
-        savedTargetLufs={-18}
-        onTargetChange={onTargetChange}
-        onSaveTarget={onSaveTarget}
-      />,
+      <LoudnessAnalysisPanel targetLufs={-14} onTargetChange={onTargetChange} />,
     );
     expect(screen.getByRole("group", { name: "Practice recording loudness" })).toBeVisible();
     fireEvent.change(screen.getByLabelText("Target loudness (LUFS)"), { target: { value: "-24" } });
     expect(onTargetChange).toHaveBeenCalledWith(-24);
-    await user.click(screen.getByRole("button", { name: "Save loudness target" }));
-    expect(onSaveTarget).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "Reset to −18 LUFS" }));
     expect(onTargetChange).toHaveBeenCalledWith(-18);
-    rerender(
-      <LoudnessAnalysisPanel
-        targetLufs={-9}
-        savedTargetLufs={-18}
-        onTargetChange={onTargetChange}
-        onSaveTarget={onSaveTarget}
-      />,
-    );
-    expect(screen.getByRole("button", { name: "Save loudness target" })).toBeDisabled();
+    rerender(<LoudnessAnalysisPanel targetLufs={-9} onTargetChange={onTargetChange} />);
+    expect(screen.getByLabelText("Target loudness (LUFS)")).toHaveAttribute("aria-invalid", "true");
   });
 
   it("links a failed recording to its piece editor and original download", async () => {

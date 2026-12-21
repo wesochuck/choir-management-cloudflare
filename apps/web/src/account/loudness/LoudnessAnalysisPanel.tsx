@@ -74,18 +74,14 @@ export function LoudnessAnalysisPanel({
   pieces = [],
   navigate,
   targetLufs = -18,
-  savedTargetLufs = -18,
   onTargetChange,
-  onSaveTarget,
   saving = false,
   onPieceSaved,
 }: {
   readonly pieces?: readonly OrganizationMusicPiece[];
   readonly navigate?: (href: string) => void;
   readonly targetLufs?: number;
-  readonly savedTargetLufs?: number;
   readonly onTargetChange?: (value: number) => void;
-  readonly onSaveTarget?: () => void;
   readonly saving?: boolean;
   readonly onPieceSaved?: (piece: OrganizationMusicPiece) => void;
 }) {
@@ -220,114 +216,119 @@ export function LoudnessAnalysisPanel({
   if (!loudnessAnalysisEnabled()) return null;
 
   return (
-    <fieldset aria-labelledby="audio-loudness-heading" className="music-loudness-settings">
-      <legend id="audio-loudness-heading">Practice recording loudness</legend>
-      <p>
-        Analyze attached MP3s in this browser to bring practice volumes closer together. Originals
-        and musical dynamics stay unchanged. Recordings with high peaks may remain quieter.
-      </p>
-      {onTargetChange ? (
-        <div className="form-stack">
-          <div className="field">
-            <label htmlFor="practice-target-lufs">Target loudness (LUFS)</label>
-            <NumberInput
-              id="practice-target-lufs"
-              min="-30"
-              max="-10"
-              step="0.5"
-              value={targetLufs}
-              disabled={saving}
-              aria-describedby="practice-target-help"
-              onChange={(event) => {
-                onTargetChange(Number(event.target.value));
-              }}
-            />
-            <p className="field-help" id="practice-target-help">
-              Default: −18 LUFS. Range: −30 to −10. Less-negative values are louder. Applies when
-              recordings are next loaded; existing measurements are reused. Peak protection may
-              limit the result.
-            </p>
-          </div>
+    <fieldset aria-labelledby="audio-loudness-heading" className="music-settings__row">
+      <legend className="sr-only">Practice recording loudness</legend>
+      <div className="music-settings__row-grid">
+        <div className="music-settings__row-heading">
+          <h2 className="music-settings__title" id="audio-loudness-heading">
+            Practice recording loudness
+          </h2>
+          <p className="music-settings__subtitle">Audio normalization</p>
+        </div>
+        <div className="music-settings__row-body">
+          <p>
+            Analyze attached MP3s in this browser to bring practice volumes closer together.
+            Originals and musical dynamics stay unchanged. Recordings with high peaks may remain
+            quieter.
+          </p>
+          {onTargetChange ? (
+            <div className="form-stack">
+              <div className="music-settings__inline-field">
+                <label className="music-settings__inline-field" htmlFor="practice-target-lufs">
+                  <span>Target loudness (LUFS)</span>
+                  <NumberInput
+                    className="music-settings__number-input"
+                    id="practice-target-lufs"
+                    min="-30"
+                    max="-10"
+                    step="0.5"
+                    value={targetLufs}
+                    disabled={saving}
+                    aria-invalid={invalidTargetLufs(targetLufs) || undefined}
+                    aria-describedby="practice-target-help"
+                    onChange={(event) => {
+                      onTargetChange(Number(event.target.value));
+                    }}
+                  />
+                </label>
+                <button
+                  className="text-button"
+                  type="button"
+                  disabled={saving || targetLufs === -18}
+                  onClick={() => {
+                    onTargetChange(-18);
+                  }}
+                >
+                  Reset to −18 LUFS
+                </button>
+              </div>
+              <p className="field-help music-settings__help" id="practice-target-help">
+                Default: −18 LUFS. Range: −30 to −10. Less-negative values are louder. Applies when
+                recordings are next loaded; existing measurements are reused. Peak protection may
+                limit the result.
+              </p>
+            </div>
+          ) : null}
+          <p role="status">
+            {summary} {progress}
+          </p>
+          {error ? <p role="alert">{error}</p> : null}
           <div className="button-row">
             <button
               className="button button--secondary"
+              disabled={running}
+              onClick={() => void run("resume")}
               type="button"
-              disabled={saving || targetLufs === savedTargetLufs || invalidTargetLufs(targetLufs)}
-              onClick={onSaveTarget}
             >
-              Save loudness target
+              Start / Resume analysis
             </button>
             <button
-              className="text-button"
-              type="button"
-              disabled={saving || targetLufs === -18}
+              className="button button--secondary"
               onClick={() => {
-                onTargetChange(-18);
+                controller.current?.abort();
+                pauseLoudnessAnalysis();
               }}
+              type="button"
             >
-              Reset to −18 LUFS
+              Pause
+            </button>
+            <button
+              className="button button--secondary"
+              disabled={running}
+              onClick={() => void run("retry_failed")}
+              type="button"
+            >
+              Retry failed
+            </button>
+            <button
+              className="button button--secondary"
+              disabled={running}
+              onClick={() => {
+                setConfirm(true);
+              }}
+              type="button"
+            >
+              Reanalyze all
             </button>
           </div>
+          {failures.length > 0 ? (
+            <div className="loudness-failures form-stack">
+              <h3>Failed or unsupported recordings</h3>
+              <p className="field-help">
+                The following recordings could not be normalized. Singers will hear them at their
+                original volume.
+              </p>
+              <DataTable<LoudnessFailure>
+                columns={failureColumns}
+                emptyMessage="No failed recordings."
+                initialSort={{ columnId: "piece", direction: "asc" }}
+                keySelector={(row) => row.fileId}
+                rows={failures}
+              />
+            </div>
+          ) : null}
         </div>
-      ) : null}
-      <p role="status">
-        {summary} {progress}
-      </p>
-      {error ? <p role="alert">{error}</p> : null}
-      <div className="button-row">
-        <button
-          className="button button--secondary"
-          disabled={running}
-          onClick={() => void run("resume")}
-          type="button"
-        >
-          Start / Resume analysis
-        </button>
-        <button
-          className="button button--secondary"
-          onClick={() => {
-            controller.current?.abort();
-            pauseLoudnessAnalysis();
-          }}
-          type="button"
-        >
-          Pause
-        </button>
-        <button
-          className="button button--secondary"
-          disabled={running}
-          onClick={() => void run("retry_failed")}
-          type="button"
-        >
-          Retry failed
-        </button>
-        <button
-          className="button button--secondary"
-          disabled={running}
-          onClick={() => {
-            setConfirm(true);
-          }}
-          type="button"
-        >
-          Reanalyze all
-        </button>
       </div>
-      {failures.length > 0 ? (
-        <div className="loudness-failures form-stack">
-          <h3>Failed or unsupported recordings</h3>
-          <p className="field-help">
-            The following recordings could not be normalized. Singers will hear them at their
-            original volume.
-          </p>
-          <DataTable<LoudnessFailure>
-            columns={failureColumns}
-            emptyMessage="No failed recordings."
-            initialSort={{ columnId: "piece", direction: "asc" }}
-            keySelector={(row) => row.fileId}
-            rows={failures}
-          />
-        </div>
-      ) : null}
       {repair ? (
         <Suspense fallback={<p role="status">Loading recording controls…</p>}>
           <LoudnessRecordingRepair

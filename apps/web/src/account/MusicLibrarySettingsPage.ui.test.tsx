@@ -98,7 +98,7 @@ describe("MusicLibrarySettingsPage genre management with DataTable & batch add",
     render(<MusicLibrarySettingsPage enabled={true} navigate={navigate} />);
 
     await waitFor(() => {
-      expect(screen.getByText("Genres in your catalog")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Genres in your catalog" })).toBeInTheDocument();
     });
 
     const table = screen.getByRole("table");

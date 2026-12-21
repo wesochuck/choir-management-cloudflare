@@ -645,20 +645,13 @@ test("manages genre labels from library settings and aligns the practice save co
   await page.goto("/admin/library/settings");
 
   const lifetimeInput = page.getByLabel("Link lifetime (days)");
-  const practiceSave = page.getByRole("button", { name: "Save practice settings" });
-  const inputBox = await lifetimeInput.boundingBox();
-  const buttonBox = await practiceSave.boundingBox();
-  expect(inputBox).not.toBeNull();
-  expect(buttonBox).not.toBeNull();
-  if (!inputBox || !buttonBox) {
-    throw new Error("Practice controls should have visible geometry");
+  await expect(lifetimeInput).toBeVisible();
+  const lifetimeBox = await lifetimeInput.boundingBox();
+  expect(lifetimeBox).not.toBeNull();
+  if (!lifetimeBox) {
+    throw new Error("Practice lifetime control should have visible geometry");
   }
-  // Below 40rem the form stacks, so bottom-edge alignment is a desktop assertion.
-  if ((page.viewportSize()?.width ?? 0) > 640) {
-    expect(
-      Math.abs(inputBox.y + inputBox.height - (buttonBox.y + buttonBox.height)),
-    ).toBeLessThanOrEqual(1);
-  }
+  expect(lifetimeBox.width).toBeLessThanOrEqual(120);
 
   const genreInput = page.getByLabel("Add genre labels");
   const genreButton = page.getByRole("button", { name: "Add to list" });
@@ -1086,7 +1079,10 @@ for (const theme of ["light", "dark"] as const) {
     const panel = page.getByRole("group", { name: "Practice recording loudness", exact: true });
     await expect(panel).toBeVisible();
     await panel.getByLabel("Target loudness (LUFS)").fill("-14");
-    await panel.getByRole("button", { name: "Save loudness target" }).click();
+    await page
+      .getByRole("region", { name: "Unsaved changes" })
+      .getByRole("button", { name: "Save changes" })
+      .click();
     await expect(page.getByText("Music library settings saved.")).toBeVisible();
     expect(settings.practiceLoudnessTargetLufs).toBe(-14);
     const downloadPromise = page.waitForEvent("download");

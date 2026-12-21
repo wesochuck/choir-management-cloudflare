@@ -840,6 +840,15 @@
     font-weight: var(--font-weight-semibold);
   }
 
+  .set-list-edit-event-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    flex: none;
+    white-space: nowrap;
+    text-decoration: none;
+  }
+
   .set-list-approval-pill {
     display: inline-flex;
     align-items: center;

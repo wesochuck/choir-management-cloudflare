@@ -210,7 +210,7 @@ export function pageDescription(pathname: string, search = ""): string | null {
     return "Manage owned works and movements. Audio tracks are stored securely as Organization files and will appear here when linked through the track workflow.";
   }
   if (["/admin/library/settings", "/admin/music/settings"].includes(pathname)) {
-    return "Configure publisher catalog links and the expiry period for public practice-player links.";
+    return "Manage catalog genres, table defaults, publisher lookup links, and practice-player settings.";
   }
   if (pathname === "/admin/tickets/scan")
     return "Choose a performance, then scan a QR code or enter a ticket number.";

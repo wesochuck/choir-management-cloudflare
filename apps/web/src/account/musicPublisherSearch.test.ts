@@ -25,4 +25,41 @@ describe("music publisher search links", () => {
     ).toBeNull();
     expect(buildMusicPublisherSearchUrl("", "ABC 12")).toBeNull();
   });
+
+  it("supports {title} alone and combined with {catalogId}", () => {
+    expect(
+      buildMusicPublisherSearchUrl(
+        "https://publisher.example/search?q={title}",
+        "",
+        "Ave Verum Corpus",
+      ),
+    ).toBe("https://publisher.example/search?q=Ave%20Verum%20Corpus");
+    expect(
+      buildMusicPublisherSearchUrl(
+        "https://publisher.example/search?catalog={catalogId}&title={title}",
+        "ABC 12",
+        "Silent Night",
+      ),
+    ).toBe("https://publisher.example/search?catalog=ABC%2012&title=Silent%20Night");
+  });
+
+  it("returns null when any placeholder value used in the template is empty", () => {
+    expect(
+      buildMusicPublisherSearchUrl("https://publisher.example/search?q={title}", "ABC 12"),
+    ).toBeNull();
+    expect(
+      buildMusicPublisherSearchUrl(
+        "https://publisher.example/search?catalog={catalogId}&title={title}",
+        "ABC 12",
+        "",
+      ),
+    ).toBeNull();
+    expect(
+      buildMusicPublisherSearchUrl(
+        "https://publisher.example/search?catalog={catalogId}&title={title}",
+        "",
+        "Silent Night",
+      ),
+    ).toBeNull();
+  });
 });

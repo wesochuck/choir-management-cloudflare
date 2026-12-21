@@ -173,17 +173,18 @@ test("keeps a long selected event to one truncated line at 320, 375, 390, 430, a
   const longEventTitle =
     "2026 Christmas & New Year Holiday Masterworks Mega Gala Concert Rehearsal with Combined Symphony and Special Guest Soloists";
   const longLocation = "Sanctuary Main Hall, North Campus Education Wing Room 101, Building B";
+  const now = Date.now();
   const longEvent = buildOrganizationEvent({
     id: "11111111-1111-4111-8111-111111111101",
     location: longLocation,
-    startsAt: "2026-12-20T19:00:00.000Z",
+    startsAt: new Date(now + 2 * 24 * 60 * 60 * 1000).toISOString(),
     title: longEventTitle,
     venueId: null,
   });
   const secondLongEvent = buildOrganizationEvent({
     id: "11111111-1111-4111-8111-111111111102",
     location: longLocation,
-    startsAt: "2026-12-21T19:00:00.000Z",
+    startsAt: new Date(now + 3 * 24 * 60 * 60 * 1000).toISOString(),
     title:
       "2026 Christmas & New Year Holiday Masterworks Mega Gala Concert Rehearsal - Evening Dress Call",
     venueId: null,

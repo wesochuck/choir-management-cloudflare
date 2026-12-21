@@ -227,6 +227,11 @@ describe("SetListManager Practice Player sharing and link stability", () => {
     render(<SetListManager enabled initialEventId={testEvent.id} />);
     await flushAsync();
 
+    // Share trigger is primary once the set list is ready to share
+    expect(screen.getByRole("button", { name: "Share practice player" })).toHaveClass(
+      "button--primary",
+    );
+
     // 1. Click Copy player link inside Share menu
     await openShareMenu();
     const copyButton = screen.getByRole("menuitem", { name: "Copy player link" });
@@ -243,8 +248,9 @@ describe("SetListManager Practice Player sharing and link stability", () => {
       "http://localhost:3000/practice/fall-concert#mR4vh8TQ2Lk7Vn5sDP3Jqw",
     );
 
-    // 2. Click Practice Player (open)
-    const openButton = screen.getByRole("button", { name: "Practice Player" });
+    // 2. Click Preview practice player inside Share menu
+    await openShareMenu();
+    const openButton = screen.getByRole("menuitem", { name: "Preview practice player" });
     act(() => {
       fireEvent.click(openButton);
     });
@@ -292,14 +298,19 @@ describe("SetListManager Practice Player sharing and link stability", () => {
     // Expired helper text is shown
     expect(screen.getByText(/Practice Player link expired Sep 27, 2026/i)).toBeInTheDocument();
 
-    // Copy and QR buttons should be disabled and must not silently generate a link
-    const openButton = screen.getByRole("button", { name: "Practice Player" });
-    expect(openButton).toBeDisabled();
+    // Share trigger demotes to secondary when expired
+    expect(screen.getByRole("button", { name: "Share practice player" })).toHaveClass(
+      "button--secondary",
+    );
+
+    // Copy, preview, and QR menu items should be disabled and must not silently generate a link
     await openShareMenu();
     const copyButton = screen.getByRole("menuitem", { name: "Copy player link" });
     const qrButton = screen.getByRole("menuitem", { name: "Player QR code" });
+    const openButton = screen.getByRole("menuitem", { name: "Preview practice player" });
     expect(copyButton).toBeDisabled();
     expect(qrButton).toBeDisabled();
+    expect(openButton).toBeDisabled();
 
     // Triggering click anyway must not call generatePublicPlayerToken or rotate
     act(() => {
@@ -419,9 +430,12 @@ describe("SetListManager Practice Player sharing and link stability", () => {
 
     const reason = "Approve this set list before opening the Practice Player.";
     expect(screen.getByText(reason)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Practice Player" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Share practice player" })).toHaveClass(
+      "button--secondary",
+    );
     await openShareMenu();
     expect(screen.getByRole("menuitem", { name: "Copy player link" })).toBeDisabled();
     expect(screen.getByRole("menuitem", { name: "Player QR code" })).toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: "Preview practice player" })).toBeDisabled();
   });
 });

@@ -61,7 +61,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       return context.json(
         {
           code: "validation_failed",
-          message: "Use a valid HTTPS publisher URL containing {catalogId}.",
+          message: "Use a valid HTTPS publisher URL containing {catalogId} or {title}.",
           requestId: context.get("requestId"),
         } satisfies ProblemDetails,
         400,

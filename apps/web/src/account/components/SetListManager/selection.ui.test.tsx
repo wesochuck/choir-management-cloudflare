@@ -258,6 +258,10 @@ describe("SetListManager default Performance selection", () => {
     const linked = render(<SetListManager enabled initialEventId={pastEvent.id} />);
     await flushResourceLoad();
     expect(screen.getByRole("combobox", { name: "Select event" })).toHaveValue(pastEvent.id);
+    expect(screen.getByRole("link", { name: "Edit event" })).toHaveAttribute(
+      "href",
+      `/admin/events?eventId=${pastEvent.id}&returnTo=%2Fadmin%2Fsetlists%3FeventId%3D${pastEvent.id}`,
+    );
     expect(screen.getByText("Past song")).toBeInTheDocument();
     expect(screen.getByLabelText("Between songs")).toHaveValue(40);
     expect(screen.getByRole("switch", { name: /approved/i })).toBeChecked();
@@ -269,12 +273,17 @@ describe("SetListManager default Performance selection", () => {
       "The requested performance could not be found or is not an active performance.",
     );
     expect(screen.getByRole("combobox", { name: "Select event" })).toHaveValue("");
+    expect(screen.queryByRole("link", { name: "Edit event" })).not.toBeInTheDocument();
     invalid.unmount();
 
     window.history.replaceState({}, "", `/admin/setlists?eventId=${futureEvent.id}`);
     render(<SetListManager enabled />);
     await flushResourceLoad();
     expect(screen.getByRole("combobox", { name: "Select event" })).toHaveValue(futureEvent.id);
+    expect(screen.getByRole("link", { name: "Edit event" })).toHaveAttribute(
+      "href",
+      `/admin/events?eventId=${futureEvent.id}&returnTo=%2Fadmin%2Fsetlists%3FeventId%3D${futureEvent.id}`,
+    );
     expect(screen.getByText("Future song")).toBeInTheDocument();
   });
 

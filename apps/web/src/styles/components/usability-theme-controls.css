@@ -73,22 +73,6 @@
       grid-template-columns: 1fr;
     }
 
-    .music-publisher-settings__form {
-      grid-template-columns: 1fr;
-    }
-
-    .music-publisher-settings__form .button {
-      justify-self: start;
-    }
-
-    .music-practice-settings__form {
-      grid-template-columns: 1fr;
-    }
-
-    .music-practice-settings__form .button {
-      justify-self: start;
-    }
-
     .signed-in-main .surface-card,
     .signed-in-main .compact-card {
       padding: var(--spacing-sm);

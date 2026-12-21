@@ -1,6 +1,6 @@
 import type { OrganizationMusicPiece } from "@choir/contracts";
 import { OrganizationTimezoneStatus } from "../OrganizationTimezoneStatus";
-import { Dialog, DialogClose, DropdownMenu } from "@choir/ui";
+import { Dialog, DialogClose } from "@choir/ui";
 import { canInsertSetListCustomEntryAt } from "@choir/domain";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -9,11 +9,9 @@ import { organizationRosterConfigurationQueryOptions } from "../../hooks/organiz
 import { BulkPracticeTrackImportDialog } from "../MusicCatalog/bulkTrackImport";
 import {
   displayEvent,
-  formatPracticePlayerExpiration,
   groupSetListForPresentation,
   normalizeItems,
   printTimeOnly,
-  setListBuilderCredit,
   setListHasLearningTrack,
   setListItemLinkStatus,
   setListItemRecordingStatus,
@@ -32,28 +30,13 @@ import { PracticePlayerShareDialog } from "./dialogs/PracticePlayerShareDialog";
 import { PrintPreviewDialog } from "./dialogs/PrintPreviewDialog";
 import { AppLink } from "../AuthenticatedShell/navigation";
 
+import { SetListAddPanel } from "./SetListAddPanel";
+import { SetListFilterBar, type SetListActiveFilter } from "./SetListFilterBar";
+import { SetListHeaderCard } from "./SetListHeaderCard";
 import { SetListItemRow, SetListItemSummaryText } from "./SetListItemRow";
 import { useSetListReorder } from "./useSetListReorder";
 
 export { SetListItemSummaryText };
-
-function MenuChevronIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      fill="none"
-      height="14"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="2"
-      viewBox="0 0 24 24"
-      width="14"
-    >
-      <path d="m6 9 6 6 6-6" />
-    </svg>
-  );
-}
 
 // eslint-disable-next-line complexity -- render composition preserves the existing screen's independent states and dialogs.
 export function SetListManagerView({
@@ -71,10 +54,7 @@ export function SetListManagerView({
   const [bulkTrackImportOpen, setBulkTrackImportOpen] = useState(false);
   const [copyDialogOpen, setCopyDialogOpen] = useState(false);
   const [showClockTimes, setShowClockTimes] = useState(true);
-  const [expirationHintDismissed, setExpirationHintDismissed] = useState(false);
-  const [activeFilter, setActiveFilter] = useState<
-    "all" | "songs" | "custom" | "missing" | "unlinked" | "quick"
-  >("all");
+  const [activeFilter, setActiveFilter] = useState<SetListActiveFilter>("all");
   const [openEditorWithLinkPicker, setOpenEditorWithLinkPicker] = useState(false);
   const queryClient = useQueryClient();
   const rosterQuery = useQuery({
@@ -253,15 +233,19 @@ export function SetListManagerView({
   const isFiltered = activeFilter !== "all";
   const showStartColumn = showClockTimes && Boolean(selectedEvent?.startsAt);
   const eventStartMs = selectedEvent?.startsAt ? new Date(selectedEvent.startsAt).getTime() : null;
-  const managePerformancesHref = selectedEventId
+  const selectedReturnTo = selectedEventId
+    ? `/admin/setlists?${new URLSearchParams({ eventId: selectedEventId }).toString()}`
+    : "/admin/setlists";
+  const editEventHref = selectedEventId
     ? `/admin/events?${new URLSearchParams({
-        type: "Performance",
-        returnTo: `/admin/setlists?eventId=${encodeURIComponent(selectedEventId)}`,
+        eventId: selectedEventId,
+        returnTo: selectedReturnTo,
       }).toString()}`
-    : `/admin/events?${new URLSearchParams({
-        type: "Performance",
-        returnTo: "/admin/setlists",
-      }).toString()}`;
+    : null;
+  const managePerformancesHref = `/admin/events?${new URLSearchParams({
+    type: "Performance",
+    returnTo: selectedReturnTo,
+  }).toString()}`;
 
   function formatStartLabel(index: number): string | undefined {
     if (!showStartColumn || eventStartMs === null || Number.isNaN(eventStartMs)) return undefined;
@@ -346,13 +330,12 @@ export function SetListManagerView({
     );
   }
 
+  const canSharePracticePlayer =
+    practicePlayerUnavailableReason === undefined && linkStatus?.status !== "expired";
+
   const shareMenuItems = [
     {
-      disabled:
-        busy ||
-        playerAction !== null ||
-        practicePlayerUnavailableReason !== undefined ||
-        linkStatus?.status === "expired",
+      disabled: busy || playerAction !== null || !canSharePracticePlayer,
       id: "copy-link",
       label: playerAction === "copy" ? "Copying link…" : "Copy player link",
       onSelect: () => {
@@ -360,15 +343,19 @@ export function SetListManagerView({
       },
     },
     {
-      disabled:
-        busy ||
-        playerAction !== null ||
-        practicePlayerUnavailableReason !== undefined ||
-        linkStatus?.status === "expired",
+      disabled: busy || playerAction !== null || !canSharePracticePlayer,
       id: "qr-code",
       label: playerAction === "qr" ? "Preparing QR code…" : "Player QR code",
       onSelect: () => {
         void openPlayerQrCode();
+      },
+    },
+    {
+      disabled: busy || playerAction !== null || !canSharePracticePlayer,
+      id: "open-player",
+      label: playerAction === "open" ? "Opening player…" : "Preview practice player",
+      onSelect: () => {
+        void openPracticePlayer();
       },
     },
     ...(linkStatus?.status === "expired"
@@ -456,188 +443,46 @@ export function SetListManagerView({
       ) : null}
       {performances.length > 0 ? (
         <div className="set-list-layout">
-          <div className="set-list-header-card">
-            <div className="set-list-header-row">
-              <div className="set-list-header-identity">
-                <label className="set-list-event-picker">
-                  <span className="sr-only">Select event</span>
-                  <select
-                    disabled={busy}
-                    value={selectedEventId}
-                    onChange={(event) => {
-                      const nextEvent = performances.find(({ id }) => id === event.target.value);
-                      setSelectedEventId(nextEvent?.id ?? "");
-                      setItems(normalizeItems(nextEvent?.setList ?? []));
-                      setApproved(nextEvent?.setListApproved ?? false);
-                      setDefaultTransitionSeconds(nextEvent?.setListDefaultTransitionSeconds ?? 0);
-                      setDirty(false);
-                      setMusicQuery("");
-                      setCopyEventId("");
-                      setActiveFilter("all");
-                      setError(null);
-                      setMessage(null);
-                    }}
-                  >
-                    {!selectedEvent ? <option value="">Choose a Performance…</option> : null}
-                    {performances.map((performance) => (
-                      <option
-                        key={performance.id}
-                        title={displayEvent(performance, timezone)}
-                        value={performance.id}
-                      >
-                        {displayEvent(performance, timezone)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {selectedEvent ? (
-                  <button
-                    aria-checked={approved}
-                    className={
-                      approved
-                        ? "set-list-approval-pill set-list-approval-pill--approved"
-                        : "set-list-approval-pill set-list-approval-pill--draft"
-                    }
-                    disabled={busy}
-                    onClick={() => {
-                      setApproved(!approved);
-                      markDraftDirty();
-                    }}
-                    role="switch"
-                    type="button"
-                  >
-                    <span aria-hidden="true" className="set-list-approval-switch">
-                      <span className="set-list-approval-switch__thumb" />
-                    </span>
-                    <span>
-                      {approved
-                        ? `Approved for ${performerLabelPlural.toLowerCase()}`
-                        : `Draft (hidden from ${performerLabelPlural.toLowerCase()})`}
-                    </span>
-                  </button>
-                ) : null}
-              </div>
-
-              {selectedEvent ? (
-                <div className="set-list-header-actions" aria-label="Set-list tools">
-                  <button
-                    className="button button--primary button--control-height"
-                    disabled={
-                      busy ||
-                      playerAction !== null ||
-                      practicePlayerUnavailableReason !== undefined ||
-                      linkStatus?.status === "expired"
-                    }
-                    onClick={() => {
-                      void openPracticePlayer();
-                    }}
-                    title={practicePlayerUnavailableReason}
-                    type="button"
-                  >
-                    {playerAction === "open" ? "Opening player…" : "Practice Player"}
-                  </button>
-                  <DropdownMenu
-                    accessibleLabel="Share practice player"
-                    items={shareMenuItems}
-                    trigger={
-                      <button
-                        className="button button--secondary button--control-height set-list-menu-trigger"
-                        type="button"
-                      >
-                        Share
-                        <MenuChevronIcon />
-                      </button>
-                    }
-                  />
-                  <button
-                    className="button button--secondary button--control-height"
-                    onClick={() => {
-                      setPrintDialogOpen(true);
-                    }}
-                    type="button"
-                  >
-                    Print &amp; Copy
-                  </button>
-                  <DropdownMenu
-                    accessibleLabel="More set-list actions"
-                    items={moreMenuItems}
-                    trigger={
-                      <button
-                        className="button button--secondary button--control-height set-list-menu-trigger"
-                        type="button"
-                      >
-                        More
-                        <MenuChevronIcon />
-                      </button>
-                    }
-                  />
-                </div>
-              ) : null}
-            </div>
-
-            <div className="set-list-header-status">
-              <div aria-live="polite" className="set-list-save-status">
-                {error ? (
-                  <p
-                    className="set-list-save-status__message set-list-save-status__message--error"
-                    role="alert"
-                  >
-                    {error}
-                  </p>
-                ) : message ? (
-                  <p
-                    className="set-list-save-status__message set-list-save-status__message--success"
-                    role="status"
-                  >
-                    {message}
-                  </p>
-                ) : selectedEvent ? (
-                  <span className="field-help set-list-save-status__idle">
-                    {busy
-                      ? "Saving automatically…"
-                      : dirty
-                        ? "Changes save automatically."
-                        : "All changes saved."}
-                  </span>
-                ) : null}
-              </div>
-
-              {selectedEvent ? (
-                <div className="set-list-header-status__right">
-                  {practicePlayerUnavailableReason || linkStatusError ? (
-                    <span className="field-help set-list-player-help">
-                      {practicePlayerUnavailableReason ?? linkStatusError}
-                    </span>
-                  ) : linkStatus?.expiresAt ? (
-                    <span
-                      className="set-list-player-expiration"
-                      tabIndex={0}
-                      aria-describedby="set-list-player-expiration-detail"
-                      data-dismissed={expirationHintDismissed}
-                      onFocus={() => {
-                        setExpirationHintDismissed(false);
-                      }}
-                      onMouseEnter={() => {
-                        setExpirationHintDismissed(false);
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === "Escape") setExpirationHintDismissed(true);
-                      }}
-                    >
-                      {formatPracticePlayerExpiration(linkStatus, undefined, "date")}
-                      <span
-                        className="set-list-player-expiration__detail"
-                        id="set-list-player-expiration-detail"
-                        role="tooltip"
-                      >
-                        {formatPracticePlayerExpiration(linkStatus)}
-                      </span>
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-          </div>
+          <SetListHeaderCard
+            approved={approved}
+            busy={busy}
+            canSharePracticePlayer={canSharePracticePlayer}
+            dirty={dirty}
+            editEventHref={editEventHref}
+            error={error}
+            linkStatus={linkStatus}
+            linkStatusError={linkStatusError}
+            message={message}
+            moreMenuItems={moreMenuItems}
+            navigate={navigate}
+            onOpenPrintDialog={() => {
+              setPrintDialogOpen(true);
+            }}
+            onSelectEvent={(eventId) => {
+              const nextEvent = performances.find(({ id }) => id === eventId);
+              setSelectedEventId(nextEvent?.id ?? "");
+              setItems(normalizeItems(nextEvent?.setList ?? []));
+              setApproved(nextEvent?.setListApproved ?? false);
+              setDefaultTransitionSeconds(nextEvent?.setListDefaultTransitionSeconds ?? 0);
+              setDirty(false);
+              setMusicQuery("");
+              setCopyEventId("");
+              setActiveFilter("all");
+              setError(null);
+              setMessage(null);
+            }}
+            onToggleApproved={() => {
+              setApproved(!approved);
+              markDraftDirty();
+            }}
+            performances={performances}
+            performerLabelPlural={performerLabelPlural}
+            practicePlayerUnavailableReason={practicePlayerUnavailableReason}
+            selectedEvent={selectedEvent}
+            selectedEventId={selectedEventId}
+            shareMenuItems={shareMenuItems}
+            timezone={timezone}
+          />
 
           {!selectedEvent ? (
             <div className="empty-state">
@@ -647,107 +492,20 @@ export function SetListManagerView({
             <>
               <div className="set-list-workspace">
                 <div className="set-list-workspace__main">
-                  <div className="set-list-add-panel">
-                    <div className="set-list-add-bar set-list-add-bar--slim">
-                      <div className="field set-list-music-search">
-                        <label className="sr-only" htmlFor="set-list-music-search">
-                          Search music library or enter a title
-                        </label>
-                        <input
-                          aria-controls="set-list-music-results"
-                          aria-expanded={Boolean(musicQuery.trim())}
-                          aria-autocomplete="list"
-                          id="set-list-music-search"
-                          onChange={(event) => {
-                            setMusicQuery(event.target.value);
-                          }}
-                          placeholder={`Search ${String(resources.music.length)} pieces to add, or enter a title…`}
-                          type="search"
-                          value={musicQuery}
-                        />
-                        {musicQuery.trim() ? (
-                          <div
-                            aria-label="Matching music"
-                            className="set-list-music-results"
-                            id="set-list-music-results"
-                            role="listbox"
-                          >
-                            {filteredMusic.length > 0 ? (
-                              filteredMusic.slice(0, 50).map((piece) => {
-                                const parentPiece = piece.parentId
-                                  ? musicById.get(piece.parentId)
-                                  : undefined;
-                                const childCount = piece.parentId
-                                  ? 0
-                                  : (childCountByParentId.get(piece.id) ?? 0);
-                                return (
-                                  <button
-                                    className="set-list-music-result"
-                                    key={piece.id}
-                                    onClick={() => {
-                                      addMusicPiece(piece);
-                                    }}
-                                    role="option"
-                                    type="button"
-                                  >
-                                    <strong>
-                                      {piece.parentId ? `↳ ${piece.title}` : piece.title}
-                                    </strong>
-                                    {parentPiece ? (
-                                      <span className="set-list-music-result__parent">
-                                        Movement of {parentPiece.title}
-                                      </span>
-                                    ) : null}
-                                    {childCount > 0 ? (
-                                      <span className="set-list-music-result__movement-count">
-                                        {String(childCount)}{" "}
-                                        {childCount === 1 ? "movement" : "movements"}
-                                      </span>
-                                    ) : null}
-                                    <span>
-                                      {setListBuilderCredit(piece.composer, piece.arranger) ??
-                                        "Composer not listed"}
-                                    </span>
-                                  </button>
-                                );
-                              })
-                            ) : (
-                              <p className="set-list-music-results__empty">
-                                No matching music pieces.
-                              </p>
-                            )}
-                          </div>
-                        ) : null}
-                      </div>
-                      <div className="set-list-add-actions">
-                        <button
-                          className="button button--primary button--small button--control-height"
-                          type="button"
-                          onClick={() => {
-                            openCustomItem(musicQuery.trim(), customDuration.trim(), "song");
-                          }}
-                        >
-                          + Add new song
-                        </button>
-                        {canInsertSetListCustomEntryAt(items, items.length) ? (
-                          <button
-                            className="button button--secondary button--small button--control-height"
-                            type="button"
-                            onClick={() => {
-                              insertCustomItem(items.length);
-                            }}
-                          >
-                            + Custom entry
-                          </button>
-                        ) : null}
-                      </div>
-                    </div>
-                    {musicQuery.trim() ? (
-                      <p className="field-help set-list-add-tip" aria-live="polite">
-                        {`${String(filteredMusic.length)} matching piece${filteredMusic.length === 1 ? "" : "s"}${filteredMusic.length > 50 ? " · showing first 50" : ""} · Select a result or add a new song.`}
-                      </p>
-                    ) : null}
-                  </div>
+                  <SetListAddPanel
+                    childCountByParentId={childCountByParentId}
+                    filteredMusic={filteredMusic}
+                    items={items}
+                    musicById={musicById}
+                    musicCount={resources.music.length}
+                    musicQuery={musicQuery}
+                    onAddMusicPiece={addMusicPiece}
+                    onAddNewSong={() => {
+                      openCustomItem(musicQuery.trim(), customDuration.trim(), "song");
+                    }}
+                    onInsertCustomEntry={insertCustomItem}
+                    onMusicQueryChange={setMusicQuery}
+                  />
 
                   {items.length === 0 ? (
                     <p className="empty-state">
@@ -755,126 +513,22 @@ export function SetListManagerView({
                     </p>
                   ) : (
                     <>
-                      <div className="set-list-reorder-help field-help">
-                        <div
-                          className="set-list-filter-pills"
-                          role="group"
-                          aria-label="Filter items"
-                        >
-                          <button
-                            aria-pressed={activeFilter === "all"}
-                            className="set-list-filter-toggle"
-                            onClick={() => {
-                              setActiveFilter("all");
-                            }}
-                            type="button"
-                          >
-                            All ({String(items.length)})
-                          </button>
-                          {songItemCount > 0 || activeFilter === "songs" ? (
-                            <button
-                              aria-pressed={activeFilter === "songs"}
-                              className="set-list-filter-toggle"
-                              onClick={() => {
-                                setActiveFilter((cur) => (cur === "songs" ? "all" : "songs"));
-                              }}
-                              type="button"
-                            >
-                              Songs ({String(songItemCount)})
-                            </button>
-                          ) : null}
-                          {customEntryCount > 0 || activeFilter === "custom" ? (
-                            <button
-                              aria-pressed={activeFilter === "custom"}
-                              className="set-list-filter-toggle"
-                              onClick={() => {
-                                setActiveFilter((cur) => (cur === "custom" ? "all" : "custom"));
-                              }}
-                              type="button"
-                            >
-                              Custom ({String(customEntryCount)})
-                            </button>
-                          ) : null}
-                          {coverage.songsMissingRecording > 0 || activeFilter === "missing" ? (
-                            <button
-                              aria-pressed={activeFilter === "missing"}
-                              className="set-list-filter-toggle"
-                              onClick={() => {
-                                setActiveFilter((cur) => (cur === "missing" ? "all" : "missing"));
-                              }}
-                              type="button"
-                            >
-                              Missing track ({String(coverage.songsMissingRecording)})
-                            </button>
-                          ) : null}
-                          {libraryCoverage.unlinkedOrMissingCount > 0 ||
-                          activeFilter === "unlinked" ? (
-                            <button
-                              aria-pressed={activeFilter === "unlinked"}
-                              className="set-list-filter-toggle"
-                              onClick={() => {
-                                setActiveFilter((cur) => (cur === "unlinked" ? "all" : "unlinked"));
-                              }}
-                              type="button"
-                            >
-                              Unlinked ({String(libraryCoverage.unlinkedOrMissingCount)})
-                            </button>
-                          ) : null}
-                          {quickCueCount > 0 || activeFilter === "quick" ? (
-                            <button
-                              aria-pressed={activeFilter === "quick"}
-                              className="set-list-filter-toggle"
-                              onClick={() => {
-                                setActiveFilter((cur) => (cur === "quick" ? "all" : "quick"));
-                              }}
-                              type="button"
-                            >
-                              Quick cues ({String(quickCueCount)})
-                            </button>
-                          ) : null}
-                        </div>
-
-                        <div className="set-list-view-toggles">
-                          {selectedEvent.startsAt ? (
-                            <label className="set-list-view-toggle checkbox-row">
-                              <input
-                                checked={showClockTimes}
-                                type="checkbox"
-                                onChange={(event) => {
-                                  setShowClockTimes(event.target.checked);
-                                }}
-                              />
-                              Clock times
-                            </label>
-                          ) : null}
-                          <label className="set-list-view-toggle checkbox-row">
-                            <input
-                              checked={showNotes}
-                              type="checkbox"
-                              onChange={(event) => {
-                                setShowNotes(event.target.checked);
-                              }}
-                            />
-                            Announcer notes
-                          </label>
-                          {!isFiltered ? (
-                            <details className="set-list-help-disclosure">
-                              <summary>Reorder keys</summary>
-                              <p>Space/Enter: pick up or drop · ↑/↓: move · Esc: cancel.</p>
-                            </details>
-                          ) : (
-                            <button
-                              className="text-button"
-                              onClick={() => {
-                                setActiveFilter("all");
-                              }}
-                              type="button"
-                            >
-                              Clear filter to reorder
-                            </button>
-                          )}
-                        </div>
-                      </div>
+                      <SetListFilterBar
+                        activeFilter={activeFilter}
+                        customEntryCount={customEntryCount}
+                        hasEventStart={Boolean(selectedEvent.startsAt)}
+                        isFiltered={isFiltered}
+                        itemsCount={items.length}
+                        missingRecordingCount={coverage.songsMissingRecording}
+                        onSetFilter={setActiveFilter}
+                        onToggleClockTimes={setShowClockTimes}
+                        onToggleNotes={setShowNotes}
+                        quickCueCount={quickCueCount}
+                        showClockTimes={showClockTimes}
+                        showNotes={showNotes}
+                        songItemCount={songItemCount}
+                        unlinkedCount={libraryCoverage.unlinkedOrMissingCount}
+                      />
 
                       <p className="sr-only" id="set-list-keyboard-reorder-help">
                         Press Space or Enter to pick up this item. Use Arrow Up or Arrow Down to

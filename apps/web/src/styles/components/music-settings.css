@@ -1,70 +1,116 @@
-/* Music publisher and practice settings. */
+/* Music library settings panel and rows (matching RSVP automation layout). */
 @layer components {
-  /* Music publisher and practice settings */
-  .music-loudness-settings,
-  .music-publisher-settings,
-  .music-practice-settings,
-  .music-library-genre-settings {
+  .music-settings {
+    container-type: inline-size;
+    container-name: music-settings;
     display: grid;
-    gap: var(--spacing-md);
-    min-width: 0;
-    margin-top: var(--spacing-lg);
-    padding: clamp(var(--spacing-md), 2vw, var(--spacing-lg));
+    gap: var(--spacing-sm);
+    max-width: 56rem;
+  }
+
+  .music-settings__panel {
     border: 1px solid var(--color-border);
     border-radius: var(--radius-card);
     background: var(--color-surface-raised);
+    overflow: hidden;
   }
 
-  .music-loudness-settings legend,
-  .music-publisher-settings legend,
-  .music-practice-settings legend,
-  .music-library-genre-settings legend {
-    padding-inline: var(--spacing-2xs);
-    color: var(--color-text);
+  .music-settings__row {
+    min-width: 0;
+    margin: 0;
+    padding: var(--spacing-lg);
+    border: 0;
+  }
+
+  .music-settings__row + .music-settings__row {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .music-settings__row-grid {
+    display: grid;
+    gap: var(--spacing-md);
+  }
+
+  @container music-settings (min-width: 42rem) {
+    .music-settings__row-grid {
+      grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
+      gap: var(--spacing-xl);
+      align-items: start;
+    }
+  }
+
+  .music-settings__row-heading {
+    display: grid;
+    gap: var(--spacing-3xs);
+    align-content: start;
+  }
+
+  .music-settings__title {
+    margin: 0;
     font-size: var(--font-size-md);
     font-weight: var(--font-weight-semibold);
+    line-height: var(--line-height-snug);
+    color: var(--color-text);
   }
 
-  .music-loudness-settings > p,
-  .music-loudness-settings .loudness-failures > h3,
-  .music-loudness-settings .loudness-failures > p {
+  .music-settings__subtitle {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+  }
+
+  .music-settings__row-body {
+    display: grid;
+    gap: var(--spacing-md);
+    min-width: 0;
+  }
+
+  .music-settings__row-body > p,
+  .music-settings__row .loudness-failures > h3,
+  .music-settings__row .loudness-failures > p {
     margin: 0;
   }
-  .music-loudness-settings .table-actions {
+
+  .music-settings__row .table-actions {
     flex-wrap: wrap;
   }
-  .music-publisher-settings__form,
+
+  .music-settings__inline-field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs) var(--spacing-sm);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-text);
+  }
+
+  .signed-in-main
+    .music-settings
+    .music-settings__inline-field
+    input[type="number"].music-settings__number-input {
+    width: 5.5rem;
+    flex: 0 0 auto;
+  }
+
+  .signed-in-main .music-settings select.music-settings__select {
+    width: auto;
+    max-width: 100%;
+    min-width: 13rem;
+    justify-self: start;
+  }
+
+  .music-settings__help {
+    margin: 0;
+  }
+
   .music-catalog-settings__form {
     display: grid;
     gap: var(--spacing-md);
   }
 
-  .music-publisher-settings__form .field,
   .music-catalog-settings__form .field {
     min-width: 0;
-  }
-
-  .music-publisher-settings__form .button,
-  .music-catalog-settings__form .button {
-    justify-self: start;
-    white-space: nowrap;
-  }
-
-  .music-practice-settings__form {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    /* The practice field has no help text below the input, so center
-     * alignment floats the button above the control row. Bottom-align
-     * the button with the input instead. */
-    align-items: end;
-  }
-
-  .music-practice-settings__form .field {
-    min-width: 0;
-  }
-
-  .music-practice-settings__form .button {
-    white-space: nowrap;
   }
 
   .music-library-genre-settings__empty {
@@ -73,17 +119,21 @@
   }
 
   .music-library-genre-settings__add {
+    min-width: 0;
+  }
+
+  .music-library-genre-settings__add-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--spacing-sm);
   }
 
-  .music-library-genre-settings__add .field {
-    min-width: 0;
-  }
-
-  .music-library-genre-settings__add .button {
+  .music-library-genre-settings__add-row .button {
+    height: var(--control-height);
+    min-height: var(--control-height);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    box-sizing: border-box;
     white-space: nowrap;
   }
 
