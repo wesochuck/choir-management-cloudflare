@@ -23,6 +23,7 @@ export function MusicEditorNav({
     readonly disabled: boolean;
   }[] = [
     { id: "details", label: "Piece details", disabled: false },
+    { id: "inventory", label: "Catalog & inventory", disabled: false },
     ...(!isMovement && saved
       ? [
           {

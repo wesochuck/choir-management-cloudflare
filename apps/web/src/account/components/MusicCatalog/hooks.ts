@@ -24,10 +24,18 @@ export function useMusicCatalogController({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<ReactNode>(null);
+  const [targetSetListEventId, setTargetSetListEventId] = useState("");
+  const onPieceCreatedRef = useRef<((saved: OrganizationMusicPiece) => Promise<void>) | undefined>(
+    undefined,
+  );
+  const handlePieceCreated = useCallback(async (saved: OrganizationMusicPiece) => {
+    await onPieceCreatedRef.current?.(saved);
+  }, []);
   const data = useMusicData({ enabled, setError });
   const filters = useMusicFilters({ creditFilter, onClearCreditFilter });
   const editor = useMusicEditor({
     busy,
+    onPieceCreated: handlePieceCreated,
     pieces: data.pieces,
     roster: data.roster,
     setBusy,
@@ -64,6 +72,19 @@ export function useMusicCatalogController({
     setError,
     setMessage,
     setPieces: data.setPieces,
+  });
+  useEffect(() => {
+    onPieceCreatedRef.current = async (saved: OrganizationMusicPiece) => {
+      if (targetSetListEventId && data.events.some((event) => event.id === targetSetListEventId)) {
+        await bulk.addSelectedPiecesToSetList({ eventId: targetSetListEventId, mode: "existing" }, [
+          saved,
+        ]);
+        return;
+      }
+      filters.setSelectedPieceIds((current) =>
+        current.includes(saved.id) ? current : [...current, saved.id],
+      );
+    };
   });
   const openedInitialPieceIdRef = useRef<string | null>(null);
   const selectPiece = useCallback(
@@ -183,7 +204,9 @@ export function useMusicCatalogController({
     setSearch: filters.setSearch,
     setSetListDialogOpen: bulk.setSetListDialogOpen,
     setSetListError: bulk.setSetListError,
+    setTargetSetListEventId,
     setUnlinkChildren: editor.setUnlinkChildren,
+    targetSetListEventId,
     timezone: data.timezone,
     toggleGenre: filters.toggleGenre,
     togglePieceSelection: filters.togglePieceSelection,

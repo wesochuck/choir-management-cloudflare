@@ -31,6 +31,7 @@ function mockCatalogModel(overrides: Partial<MusicCatalogModel> = {}): MusicCata
     editorDirty: false,
     editorDirtySections: {
       details: false,
+      inventory: false,
       movements: false,
       tracks: false,
       scores: false,
@@ -138,8 +139,10 @@ function mockCatalogModel(overrides: Partial<MusicCatalogModel> = {}): MusicCata
     setSetListDialogOpen: vi.fn(),
     setSetListError: vi.fn(),
     setShowUncategorized: vi.fn(),
+    setTargetSetListEventId: vi.fn(),
     setUnlinkChildren: vi.fn(),
     showUncategorized: false,
+    targetSetListEventId: "",
     timezone: "UTC",
     toggleGenre: vi.fn(),
     togglePieceSelection: vi.fn(),

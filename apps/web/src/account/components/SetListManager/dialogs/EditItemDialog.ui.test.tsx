@@ -136,6 +136,11 @@ describe("EditItemDialog linked piece Tutti practice track upload", () => {
     const banner = screen.getByRole("region", { name: "Linked music library piece" });
     expect(within(banner).getByRole("button", { name: "Replace Tutti track" })).toBeInTheDocument();
     expect(within(banner).getByText(/Tutti practice track attached\./i)).toBeInTheDocument();
+    expect(screen.getByLabelText("Title")).toBeDisabled();
+    expect(screen.getByLabelText("Composer")).toBeDisabled();
+    expect(screen.getByLabelText("Composer")).toHaveAttribute("placeholder", "Not set in library");
+    expect(screen.getByLabelText("Duration")).toBeDisabled();
+    expect(screen.getByLabelText("Duration")).toHaveAttribute("placeholder", "Not set in library");
   });
 
   it("shows an inline error when uploading a Tutti track fails", async () => {

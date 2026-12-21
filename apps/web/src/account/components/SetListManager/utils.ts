@@ -730,3 +730,37 @@ export function setListDocumentText(
     ...entries.flatMap((entry) => formatPresentationEntryLines(entry, showNotes)),
   ].join("\n");
 }
+
+export function formatTimingHeroDuration(totalSeconds: number): string {
+  const safeSeconds = Math.max(0, Math.floor(totalSeconds));
+  if (safeSeconds === 0) return "0 min";
+  if (safeSeconds < 60) return "< 1 min";
+  const roundedMinutes = Math.round(safeSeconds / 60);
+  const hours = Math.floor(roundedMinutes / 60);
+  const minutes = roundedMinutes % 60;
+  if (hours === 0) return `${String(minutes)} min`;
+  return minutes === 0 ? `${String(hours)} hr` : `${String(hours)} hr ${String(minutes)} min`;
+}
+
+export function formatTimingCompactDuration(
+  totalSeconds: number,
+  options?: { readonly roundToMinute?: boolean },
+): string {
+  const safeSeconds = Math.max(0, Math.floor(totalSeconds));
+  if (safeSeconds === 0) return "0m";
+  if (safeSeconds < 60) return `${String(safeSeconds)}s`;
+  if (options?.roundToMinute) {
+    const roundedMinutes = Math.round(safeSeconds / 60);
+    const hours = Math.floor(roundedMinutes / 60);
+    const minutes = roundedMinutes % 60;
+    if (hours === 0) return `${String(minutes)}m`;
+    return minutes === 0 ? `${String(hours)}h` : `${String(hours)}h ${String(minutes)}m`;
+  }
+  const hours = Math.floor(safeSeconds / 3_600);
+  const minutes = Math.floor((safeSeconds % 3_600) / 60);
+  const seconds = safeSeconds % 60;
+  if (hours > 0) {
+    return minutes === 0 ? `${String(hours)}h` : `${String(hours)}h ${String(minutes)}m`;
+  }
+  return seconds === 0 ? `${String(minutes)}m` : `${String(minutes)}m ${String(seconds)}s`;
+}

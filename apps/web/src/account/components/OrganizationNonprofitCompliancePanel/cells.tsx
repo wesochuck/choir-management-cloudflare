@@ -1,6 +1,11 @@
 import type { ComplianceAssignee, NonprofitComplianceTask } from "@choir/contracts";
 
-import { isCustomTask, type ComplianceStatus, type TaskCardActions } from "./types";
+import {
+  isCustomTask,
+  lastCompletedDisplay,
+  type ComplianceStatus,
+  type TaskCardActions,
+} from "./types";
 
 export function ResponsibleCell({
   assignees,
@@ -19,7 +24,11 @@ export function ResponsibleCell({
     : undefined;
   const contact = direct ?? (assigned ? { email: assigned.email, name: assigned.name } : null);
   if (!contact) {
-    return <span>{task.responsibleMembershipId ? "Needs reassignment" : "Unassigned"}</span>;
+    return (
+      <span className="compliance-muted">
+        {task.responsibleMembershipId ? "Needs reassignment" : "Unassigned"}
+      </span>
+    );
   }
   return (
     <div className="compliance-responsible">
@@ -38,11 +47,23 @@ export function TaskActionButtons({
   readonly operationBusy: boolean;
   readonly task: NonprofitComplianceTask;
 }): React.JSX.Element {
+  const needsDueDate = task.applicable && !task.nextDueDate;
   return (
     <div className="compliance-task-actions">
-      {task.applicable ? (
+      {needsDueDate ? (
         <button
-          className="button button--primary button--sm"
+          className="button button--secondary button--sm compliance-action--schedule"
+          disabled={operationBusy}
+          onClick={() => {
+            actions.onEdit(task);
+          }}
+          type="button"
+        >
+          Set due date
+        </button>
+      ) : task.applicable ? (
+        <button
+          className="button button--secondary button--sm"
           disabled={operationBusy}
           onClick={(event) => {
             actions.onComplete(task, event.currentTarget);
@@ -53,7 +74,7 @@ export function TaskActionButtons({
         </button>
       ) : null}
       <button
-        className="button button--secondary button--sm"
+        className="button button--secondary button--sm compliance-action--edit"
         disabled={operationBusy}
         onClick={() => {
           actions.onEdit(task);
@@ -64,7 +85,7 @@ export function TaskActionButtons({
       </button>
       {isCustomTask(task) ? (
         <button
-          className="button button--secondary button--sm"
+          className="button button--secondary button--sm compliance-action--archive"
           disabled={operationBusy}
           onClick={() => {
             actions.onArchive(task);
@@ -80,16 +101,20 @@ export function TaskActionButtons({
 
 export function RequirementCell({
   task,
+  timezone,
 }: {
   readonly task: NonprofitComplianceTask;
+  readonly timezone: string;
 }): React.JSX.Element {
   const custom = isCustomTask(task);
+  const completedDate = task.lastCompletedDate ? lastCompletedDisplay(task, timezone) : null;
+  const completedBy = task.lastCompletedByName ?? "Name unavailable";
   return (
     <div className="compliance-requirement">
       <strong className="compliance-requirement__title">{task.title}</strong>
       <div className="compliance-requirement__meta">
         <span
-          className="status-pill"
+          className="compliance-requirement__source"
           title={
             custom
               ? "Organization-defined custom reminder"
@@ -98,6 +123,16 @@ export function RequirementCell({
         >
           {custom ? "Custom" : "Built-in"}
         </span>
+        {completedDate ? (
+          <>
+            <span aria-hidden="true" className="compliance-requirement__sep">
+              ·
+            </span>
+            <span className="compliance-requirement__completed">
+              Completed {completedDate} by {completedBy}
+            </span>
+          </>
+        ) : null}
       </div>
       {task.kind === "ohio_unclaimed_funds_annual_report" ? (
         <div className="compliance-requirement__details">
@@ -138,13 +173,22 @@ export function RequirementCell({
   );
 }
 
-export function StatusCell({ status }: { readonly status: ComplianceStatus }): React.JSX.Element {
+export function StatusCell({
+  paused = false,
+  status,
+}: {
+  readonly paused?: boolean;
+  readonly status: ComplianceStatus;
+}): React.JSX.Element {
+  const effectiveLabel = paused ? "Paused" : status.label;
+  const effectiveTone = paused ? "neutral" : status.tone;
   return (
     <span
-      aria-label={`Status: ${status.label}`}
-      className={`status-pill status-pill--${status.tone} compliance-status-pill`}
+      aria-label={`Status: ${effectiveLabel}`}
+      className={`status-pill status-pill--${effectiveTone} compliance-status-pill`}
     >
-      Status: {status.label}
+      <span aria-hidden="true" className="compliance-status-pill__dot" />
+      <span>{effectiveLabel}</span>
     </span>
   );
 }

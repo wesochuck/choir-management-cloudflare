@@ -496,9 +496,9 @@ export function EditItemDialog({
           Title
           <input
             autoFocus={!editingItemIsLinked}
+            disabled={editingItemIsLinked}
             maxLength={300}
             required
-            readOnly={editingItemIsLinked}
             value={editingTitle}
             onChange={(event) => {
               if (!editingItemIsLinked) {
@@ -511,8 +511,9 @@ export function EditItemDialog({
           <label className="field">
             Composer
             <input
-              readOnly={editingItemIsLinked}
+              disabled={editingItemIsLinked}
               maxLength={300}
+              placeholder={editingItemIsLinked ? "Not set in library" : undefined}
               value={editingComposer}
               onChange={(event) => {
                 if (!editingItemIsLinked) {
@@ -541,9 +542,15 @@ export function EditItemDialog({
               aria-invalid={
                 Boolean(editingItem.duration) && parseSetListDuration(editingItem.duration) === null
               }
+              disabled={editingItemIsLinked}
               maxLength={20}
-              placeholder={itemType(editingItem) === "song" ? undefined : "4:05"}
-              readOnly={editingItemIsLinked}
+              placeholder={
+                editingItemIsLinked
+                  ? "Not set in library"
+                  : itemType(editingItem) === "song"
+                    ? undefined
+                    : "4:05"
+              }
               value={editingDuration}
               onChange={(event) => {
                 if (!editingItemIsLinked) {

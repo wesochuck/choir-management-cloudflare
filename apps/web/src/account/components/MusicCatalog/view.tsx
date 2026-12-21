@@ -1,10 +1,12 @@
 import type { OrganizationMusicPiece } from "@choir/contracts";
 import { type CsvColumnMapping, musicCsvColumnOptions, sortMusicMovements } from "@choir/domain";
 import { Dialog, DropdownMenu, Tabs, TabsContent } from "@choir/ui";
+import { ChevronDown, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { listOrganizationMusic } from "../../../api/music";
 import { MusicGenreFilter, MusicGenrePicker } from "./shared";
 import { formatParentWorkOption, normalizeDurationInput, uniqueLabels } from "./utils";
+import { performanceDateLabel } from "./tableUtils";
 import { MusicCatalogTable, SectionBuckets } from "./table";
 import { MusicPiecePerformances, MusicTuttiTrackDropzone } from "./performances";
 import { MusicAudioTracks, MusicBulkEditDialog, MusicDeleteControls } from "./tracksAndBulkEdit";
@@ -125,7 +127,9 @@ export function MusicCatalogView({
     setSearch,
     setSetListDialogOpen,
     setSetListError,
+    setTargetSetListEventId,
     setUnlinkChildren,
+    targetSetListEventId,
     timezone,
     toggleGenre,
     togglePieceSelection,
@@ -137,6 +141,13 @@ export function MusicCatalogView({
   const [setListTargetPieces, setSetListTargetPieces] = useState<
     readonly OrganizationMusicPiece[] | null
   >(null);
+  const performances = useMemo(
+    () =>
+      events
+        .filter((event) => event.type === "Performance")
+        .toSorted((left, right) => right.startsAt.localeCompare(left.startsAt)),
+    [events],
+  );
   const movements = useMemo(
     () =>
       sortMusicMovements(
@@ -283,79 +294,6 @@ export function MusicCatalogView({
                 onToggle={toggleGenre}
                 onToggleUncategorized={toggleUncategorized}
               />
-              <button
-                className="button button--secondary button--control-height music-catalog-toolbar__desktop-action"
-                disabled={selectedPieces.length === 0}
-                type="button"
-                onClick={() => {
-                  setBulkError(null);
-                  setBulkDialogOpen(true);
-                }}
-              >
-                Bulk edit{selectedPieces.length > 0 ? ` (${String(selectedPieces.length)})` : ""}
-              </button>
-              <button
-                className="button button--secondary button--control-height music-catalog-toolbar__desktop-action"
-                disabled={selectedPieces.length === 0}
-                type="button"
-                onClick={() => {
-                  setSetListTargetPieces(null);
-                  setSetListError(null);
-                  setSetListDialogOpen(true);
-                }}
-              >
-                Add to set list
-                {selectedPieces.length > 0 ? ` (${String(selectedPieces.length)})` : ""}
-              </button>
-              <button
-                className="button button--secondary button--control-height music-catalog-toolbar__desktop-action"
-                type="button"
-                onClick={() => {
-                  beginNew();
-                }}
-              >
-                Add music piece
-              </button>
-              <button
-                className="button button--secondary button--control-height music-catalog-toolbar__desktop-action"
-                type="button"
-                onClick={() => {
-                  setError(null);
-                  setMessage(null);
-                  setImportDialogOpen(true);
-                }}
-              >
-                Import CSV
-              </button>
-              <a
-                className="button button--secondary button--control-height music-catalog-toolbar__desktop-action"
-                download
-                href="/api/organization/music/export"
-              >
-                Export CSV
-              </a>
-              <button
-                className="button button--secondary button--control-height music-catalog-toolbar__desktop-action"
-                type="button"
-                onClick={() => {
-                  setError(null);
-                  setMessage(null);
-                  setBulkTrackImportOpen(true);
-                }}
-              >
-                Bulk upload practice tracks
-              </button>
-              <button
-                aria-label="Add music piece"
-                className="button button--primary button--control-height music-catalog-toolbar__mobile-add"
-                type="button"
-                onClick={() => {
-                  beginNew();
-                }}
-              >
-                <span aria-hidden="true">+</span>
-                <span>Add</span>
-              </button>
               <DropdownMenu
                 accessibleLabel="Library tools"
                 items={[
@@ -386,21 +324,42 @@ export function MusicCatalogView({
                 ]}
                 trigger={
                   <button
-                    className="button button--secondary button--control-height music-catalog-toolbar__mobile-tools"
+                    className="button button--secondary button--control-height music-catalog-toolbar__tools"
                     type="button"
                   >
-                    <span aria-hidden="true">⋯</span>
+                    <span className="music-catalog-toolbar__tools-label">Tools</span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="music-catalog-toolbar__tools-chevron"
+                      size={14}
+                      strokeWidth={2}
+                    />
+                    <span aria-hidden="true" className="music-catalog-toolbar__tools-dots">
+                      ⋯
+                    </span>
                   </button>
                 }
               />
+              <button
+                aria-label="Add music piece"
+                className="button button--primary button--control-height music-catalog-toolbar__add"
+                type="button"
+                onClick={() => {
+                  beginNew();
+                }}
+              >
+                <Plus aria-hidden="true" size={14} strokeWidth={2.25} />
+                <span className="music-catalog-toolbar__add-desktop">Add music piece</span>
+                <span className="music-catalog-toolbar__add-mobile">Add</span>
+              </button>
             </div>
             {selectedPieces.length > 0 ? (
               <div
                 aria-label="Selected music actions"
-                className="music-catalog-mobile-bulk"
+                className="music-catalog-selection-bar"
                 role="region"
               >
-                <div className="music-catalog-mobile-bulk__header">
+                <div className="music-catalog-selection-bar__header">
                   <strong>
                     {selectedPieces.length} {selectedPieces.length === 1 ? "piece" : "pieces"}{" "}
                     selected
@@ -415,7 +374,7 @@ export function MusicCatalogView({
                     Clear
                   </button>
                 </div>
-                <div className="music-catalog-mobile-bulk__actions">
+                <div className="music-catalog-selection-bar__actions">
                   <button
                     className="button button--secondary button--small"
                     onClick={() => {
@@ -626,42 +585,6 @@ export function MusicCatalogView({
                         />
                       </label>
                       <label className="field">
-                        Catalog ID
-                        <input
-                          maxLength={200}
-                          value={piece.catalogId}
-                          onChange={(event) => {
-                            setPiece((current) => ({ ...current, catalogId: event.target.value }));
-                          }}
-                        />
-                      </label>
-                      <label className="field">
-                        Purchase date
-                        <input
-                          type="date"
-                          value={piece.purchaseDate ?? ""}
-                          onChange={(event) => {
-                            setPiece((current) => ({
-                              ...current,
-                              purchaseDate: event.target.value || null,
-                            }));
-                          }}
-                        />
-                      </label>
-                      <label className="field">
-                        Copies
-                        <input
-                          inputMode="numeric"
-                          min="0"
-                          step="1"
-                          type="number"
-                          value={copiesInput}
-                          onChange={(event) => {
-                            setCopiesInput(event.target.value);
-                          }}
-                        />
-                      </label>
-                      <label className="field">
                         Duration (minutes:seconds)
                         <input
                           placeholder="4:05 or 4"
@@ -700,7 +623,7 @@ export function MusicCatalogView({
                           </small>
                         ) : null}
                       </label>
-                      <div className="field music-field--wide">
+                      <div className="field">
                         <span>Genres</span>
                         <MusicGenrePicker
                           availableGenres={availableGenres}
@@ -710,6 +633,68 @@ export function MusicCatalogView({
                           }}
                         />
                       </div>
+                      <label className="field music-field--wide">
+                        Notes
+                        <textarea
+                          maxLength={100_000}
+                          rows={3}
+                          value={piece.notes}
+                          onChange={(event) => {
+                            setPiece((current) => ({ ...current, notes: event.target.value }));
+                          }}
+                        />
+                      </label>
+                    </div>
+                    {!editingId ? (
+                      <MusicTuttiTrackDropzone
+                        disabled={busy}
+                        file={pendingTuttiFile}
+                        onChange={handlePendingTuttiFileChange}
+                      />
+                    ) : null}
+                  </TabsContent>
+                  <TabsContent
+                    aria-labelledby="music-piece-inventory-tab"
+                    id="music-piece-inventory"
+                    value="inventory"
+                  >
+                    <div className="music-fields-grid">
+                      <label className="field">
+                        Catalog ID
+                        <input
+                          maxLength={200}
+                          value={piece.catalogId}
+                          onChange={(event) => {
+                            setPiece((current) => ({ ...current, catalogId: event.target.value }));
+                          }}
+                        />
+                      </label>
+                      <label className="field">
+                        Purchase date
+                        <input
+                          type="date"
+                          value={piece.purchaseDate ?? ""}
+                          onChange={(event) => {
+                            setPiece((current) => ({
+                              ...current,
+                              purchaseDate: event.target.value || null,
+                            }));
+                          }}
+                        />
+                      </label>
+                      <label className="field">
+                        Copies
+                        <input
+                          inputMode="numeric"
+                          min="0"
+                          step="1"
+                          type="number"
+                          value={copiesInput}
+                          onChange={(event) => {
+                            setCopiesInput(event.target.value);
+                          }}
+                        />
+                      </label>
                       <label className="field music-field--wide">
                         Parent work
                         <select
@@ -729,25 +714,7 @@ export function MusicCatalogView({
                           ))}
                         </select>
                       </label>
-                      <label className="field music-field--wide">
-                        Notes
-                        <textarea
-                          maxLength={100_000}
-                          rows={4}
-                          value={piece.notes}
-                          onChange={(event) => {
-                            setPiece((current) => ({ ...current, notes: event.target.value }));
-                          }}
-                        />
-                      </label>
                     </div>
-                    {!editingId ? (
-                      <MusicTuttiTrackDropzone
-                        disabled={busy}
-                        file={pendingTuttiFile}
-                        onChange={handlePendingTuttiFileChange}
-                      />
-                    ) : null}
                     <SectionBuckets
                       configuration={roster}
                       selected={piece.sectionBuckets}
@@ -834,6 +801,28 @@ export function MusicCatalogView({
               </Tabs>
               <MusicDeleteControls
                 canAddMovement={!piece.parentId && editorTab !== "movements"}
+                leadingControl={
+                  !editingId && !parentEditorTitle && performances.length > 0 ? (
+                    <label className="music-piece-form__setlist-target">
+                      <span className="music-piece-form__setlist-label">Set list:</span>
+                      <select
+                        aria-label="Also add to set list (optional)"
+                        value={targetSetListEventId}
+                        onChange={(event) => {
+                          setTargetSetListEventId(event.target.value);
+                        }}
+                      >
+                        <option value="">Select after saving</option>
+                        {performances.map((performance) => (
+                          <option key={performance.id} value={performance.id}>
+                            {performanceDateLabel(performance.startsAt, timezone)} ·{" "}
+                            {performance.title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : undefined
+                }
                 saveLabel={
                   parentEditorTitle
                     ? "Save and return"

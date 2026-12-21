@@ -668,6 +668,21 @@ test("manages genre labels from library settings and aligns the practice save co
     const inputCenter = genreInputBox.y + genreInputBox.height / 2;
     const buttonCenter = genreButtonBox.y + genreButtonBox.height / 2;
     expect(Math.abs(inputCenter - buttonCenter)).toBeLessThanOrEqual(3);
+
+    const panelBox = await page.locator(".music-settings__panel").boundingBox();
+    expect(panelBox).not.toBeNull();
+    if (!panelBox) {
+      throw new Error("Music settings panel should have visible geometry");
+    }
+    expect(genreButtonBox.x + genreButtonBox.width).toBeLessThanOrEqual(
+      panelBox.x + panelBox.width,
+    );
+    const genreTableBox = await page.locator(".music-library-genre-table").boundingBox();
+    expect(genreTableBox).not.toBeNull();
+    if (!genreTableBox) {
+      throw new Error("Genres table should have visible geometry");
+    }
+    expect(genreTableBox.x + genreTableBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width);
   }
   const visibleGenreManager = page.locator(".data-table:visible, .data-table-cards:visible");
   const genreRow = (name: string) =>

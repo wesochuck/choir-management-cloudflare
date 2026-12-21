@@ -932,11 +932,14 @@
 
   .set-list-menu-trigger svg {
     flex: none;
+  }
+
+  .set-list-menu-trigger svg:last-child {
     color: var(--color-text-muted);
     transition: transform var(--transition-fast);
   }
 
-  .set-list-menu-trigger[data-state="open"] svg {
+  .set-list-menu-trigger[data-state="open"] svg:last-child {
     transform: rotate(180deg);
   }
 
@@ -1025,44 +1028,10 @@
     min-width: 0;
   }
 
-  .set-list-rail__top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-sm);
-    min-width: 0;
-  }
-
   .set-list-rail__top-text {
     display: grid;
     gap: var(--spacing-2xs);
-    flex: 1 1 auto;
     min-width: 0;
-  }
-
-  .set-list-donut {
-    flex: none;
-    transform: rotate(-90deg);
-  }
-
-  .set-list-donut__track {
-    stroke: var(--color-surface-raised);
-  }
-
-  .set-list-donut__seg--songs {
-    stroke: var(--color-primary);
-  }
-
-  .set-list-donut__seg--custom {
-    stroke: var(--color-accent);
-  }
-
-  .set-list-donut__seg--transitions {
-    stroke: var(--color-info);
-  }
-
-  .set-list-donut__seg--over {
-    stroke: var(--color-danger);
   }
 
   .set-list-rail__head {

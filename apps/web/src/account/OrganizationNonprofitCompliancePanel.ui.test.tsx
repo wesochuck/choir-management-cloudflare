@@ -117,11 +117,12 @@ beforeEach(() => {
   vi.mocked(api.completeComplianceTask).mockResolvedValue(settings);
 });
 
-it("explains that weekly reminders start four weeks before the due date", async () => {
+it("explains that weekly reminders start 4 weeks before the due date", async () => {
   await setup();
   expect(
-    screen.getByText(/starting four weeks before the stored due date until marked complete/),
+    screen.getByText(/weekly email reminders starting 4 weeks before each due date/),
   ).toBeInTheDocument();
+  expect(screen.getByRole("switch", { name: "Nonprofit filings" })).toBeChecked();
 });
 
 it.each(["Jordan Smith", null, undefined])(
@@ -137,7 +138,9 @@ it.each(["Jordan Smith", null, undefined])(
       })),
     });
     await setup();
-    expect(within(table()).getAllByText(`By ${name ?? "Name unavailable"}`)).toHaveLength(2);
+    expect(
+      within(table()).getAllByText(new RegExp(`Completed .+ by ${name ?? "Name unavailable"}`)),
+    ).toHaveLength(2);
   },
 );
 
@@ -280,20 +283,14 @@ it("uses a focus-trapped completion dialog with guarded dismissal and focus rest
 
 it("renders tasks in a sortable table with the expected columns", async () => {
   const { user } = await setup();
-  for (const header of [
-    "Requirement",
-    "Status",
-    "Next due",
-    "Recurrence",
-    "Responsible administrator",
-    "Last completed",
-    "Actions",
-  ]) {
+  for (const header of ["Requirement", "Status", "Due & cadence", "Owner", "Actions"]) {
     expect(
       within(table()).getByRole("columnheader", { name: new RegExp(`^${header}`) }),
     ).toBeInTheDocument();
   }
-  expect(within(table()).getByRole("button", { name: "Sort by Next due" })).toBeInTheDocument();
+  expect(
+    within(table()).getByRole("button", { name: "Sort by Due & cadence" }),
+  ).toBeInTheDocument();
   const bodyRows = () =>
     Array.from(table().querySelectorAll("tbody tr:not(.data-table__expanded-row)")).map(
       (row) => row.textContent,
@@ -383,7 +380,9 @@ it("renders all four built-ins including the Ohio suggested date and count", asy
     ],
   });
   await setup();
-  expect(screen.getByText("4 built-in · 0 custom · 0 archived")).toBeInTheDocument();
+  expect(screen.getByText("4 built-in · 0 custom")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /All\s*4/ })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: /Archived\s*0/ })).toBeInTheDocument();
   expect(
     within(table()).getByText("Ohio Annual Unclaimed Funds Report (including negative reports)"),
   ).toBeInTheDocument();
@@ -477,4 +476,55 @@ it("handles a stale or foreign task link without exposing another task", async (
   await setup();
   expect(screen.getByText(/This reminder is no longer available/)).toBeVisible();
   expect(api.completeComplianceTask).not.toHaveBeenCalled();
+});
+
+it("shows Set due date for unscheduled tasks, supports filter chips, and pauses built-ins", async () => {
+  const first = settings.tasks[0];
+  const second = settings.tasks[1];
+  if (!first || !second) throw new Error("Missing fixture tasks");
+  vi.mocked(api.getNonprofitComplianceSettings).mockResolvedValue({
+    ...settings,
+    tasks: [
+      { ...first, nextDueDate: null, lastCompletedDate: null },
+      {
+        ...second,
+        nextDueDate: futureDateString({ days: 60 }),
+        lastCompletedDate: pastDateString({ days: 1 }),
+      },
+    ],
+  });
+  vi.mocked(api.toggleNonprofitCompliance).mockResolvedValue({
+    ...settings,
+    enabled: false,
+    tasks: [
+      { ...first, nextDueDate: null, lastCompletedDate: null },
+      {
+        ...second,
+        nextDueDate: futureDateString({ days: 60 }),
+        lastCompletedDate: pastDateString({ days: 1 }),
+      },
+    ],
+  });
+
+  const { user } = await setup();
+
+  // Filter to Needs due date -> shows only unscheduled task with Set due date
+  await user.click(screen.getByRole("button", { name: /Needs due date\s*1/ }));
+  expect(within(table()).getByText("IRS annual return")).toBeInTheDocument();
+  expect(within(table()).queryByText("Ohio annual report")).not.toBeInTheDocument();
+  expect(within(table()).getByRole("button", { name: "Set due date" })).toBeInTheDocument();
+
+  // Filter to Completed -> shows only completed task with Mark completed
+  await user.click(screen.getByRole("button", { name: /Completed\s*1/ }));
+  expect(within(table()).getByText("Ohio annual report")).toBeInTheDocument();
+  expect(within(table()).queryByText("IRS annual return")).not.toBeInTheDocument();
+  expect(within(table()).getByRole("button", { name: "Mark completed" })).toBeInTheDocument();
+
+  // Toggle Nonprofit filings off -> shows paused banner and Paused status
+  await user.click(screen.getByRole("switch", { name: "Nonprofit filings" }));
+  await waitFor(() => {
+    expect(api.toggleNonprofitCompliance).toHaveBeenCalledWith(false);
+  });
+  expect(screen.getByText(/Nonprofit filings are paused/)).toBeInTheDocument();
+  expect(within(table()).getByLabelText("Status: Paused")).toBeInTheDocument();
 });

@@ -72,7 +72,8 @@ export function summarizeMusicCredits(
 
 export const maximumAudioBytes = 20 * 1024 * 1024;
 
-export type MusicEditorTab = "details" | "movements" | "performances" | "scores" | "tracks";
+export type MusicEditorTab =
+  "details" | "inventory" | "movements" | "performances" | "scores" | "tracks";
 
 export const emptyPiece: OrganizationMusicPieceRequest = {
   arranger: "",

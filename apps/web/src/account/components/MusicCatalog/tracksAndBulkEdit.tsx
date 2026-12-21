@@ -5,7 +5,14 @@ import type {
   OrganizationRosterConfiguration,
 } from "@choir/contracts";
 import { Dialog, DialogClose } from "@choir/ui";
-import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type ReactNode,
+} from "react";
 import { AuthApiError } from "../../../api/client";
 import { deletePrivateOrganizationFile, uploadPrivateOrganizationFile } from "../../../api/files";
 import { updateOrganizationMusicPiece } from "../../../api/music";
@@ -341,6 +348,11 @@ function MusicDeleteConfirmation({
   );
 }
 
+function LeadingFooterSlot({ content }: { readonly content: ReactNode }) {
+  if (!content) return null;
+  return <div className="music-piece-form__leading">{content}</div>;
+}
+
 export function MusicDeleteControls({
   canAddMovement = true,
   canAddToSetList = true,
@@ -349,6 +361,7 @@ export function MusicDeleteControls({
   childCount,
   deleteConfirm,
   editingId,
+  leadingControl,
   onAddMovement,
   onAddToSetList,
   onCancel,
@@ -364,6 +377,7 @@ export function MusicDeleteControls({
   readonly childCount: number;
   readonly deleteConfirm: boolean;
   readonly editingId: string | null;
+  readonly leadingControl?: ReactNode;
   readonly onAddMovement: () => void;
   readonly onAddToSetList?: (() => void) | undefined;
   readonly onCancel: () => void;
@@ -375,6 +389,7 @@ export function MusicDeleteControls({
   return (
     <>
       <div className="dialog__actions music-piece-form__actions">
+        <LeadingFooterSlot content={leadingControl} />
         {editingId && !deleteConfirm ? (
           <button className="text-button text-button--danger" type="button" onClick={onRequest}>
             Delete music piece

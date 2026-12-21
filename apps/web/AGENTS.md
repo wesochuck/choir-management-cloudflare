@@ -222,6 +222,12 @@ and check keyboard interaction and a narrow viewport.
     `.checkbox-row` groups, which are `display: inline-flex`) in an always-loaded stylesheet under
     `theme.css`—never in a lazy-loaded route stylesheet like `seating-editor-layout.css`—so spacing
     does not depend on route visit order.
+- Because `.data-table` sets a global `min-width: 42rem` and `.data-table-container` lacks
+  `min-width: 0`, embedding a `DataTable` inside a CSS Grid (especially inside an `overflow: hidden`
+  panel or narrow settings column) stretches an implicit `auto` track and silently clips sibling
+  controls. Always set `grid-template-columns: minmax(0, 1fr)` on the grid body and `min-width: 0`
+  on `.data-table-container` (or its wrapper); for compact tables that fit comfortably in the
+  column, also override `.data-table { min-width: 0; }` on a scoped wrapper.
 - Redefine tokens for dark mode instead of adding raw component-level dark-mode overrides.
 - Use the existing `--font-size-*`, `--line-height-*`, `--font-weight-*`, `--radius-*`, and
   `--shadow-*` scales. Adjust the nearest shared token when a scale step is genuinely wrong rather
@@ -271,3 +277,7 @@ and check keyboard interaction and a narrow viewport.
   `npm run check:release`, then push. Staging reuses matching evidence under ADR 0051; see
   `docs/runbooks/staging-deployment.md`. Do not repeat the full gate solely because deployment is
   the next step.
+- For layout fixes inside `overflow: hidden` containers, do not rely on Playwright `toBeVisible()`
+  alone (it passes when an element is partially clipped). Assert bounding-box containment against
+  the clipping container (for example,
+  `childBox.x + childBox.width <= panelBox.x + panelBox.width`).

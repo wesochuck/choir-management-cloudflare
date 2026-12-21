@@ -16,6 +16,8 @@ import {
   effectiveSetListItemDurationSeconds,
   effectiveSetListItemNotes,
   formatPracticePlayerExpiration,
+  formatTimingCompactDuration,
+  formatTimingHeroDuration,
   musicPiecesForSetListItem,
   resolveEventVenueName,
   resolveSetListPreferredPracticeTrack,
@@ -1247,5 +1249,29 @@ describe("Quick cues in setListDocumentText and print preview", () => {
       "3. Sunrise Mass ~ Ola Gjeilo\n   Soloist — Morgan Lee\n   The Spheres\n      Soloists — Taylor Kim, Jordan Patel",
     );
     expect(text).not.toContain("Group —");
+  });
+});
+
+describe("timing card duration formatters", () => {
+  it("formats hero durations with labeled units rounded to the nearest minute", () => {
+    expect(formatTimingHeroDuration(0)).toBe("0 min");
+    expect(formatTimingHeroDuration(45)).toBe("< 1 min");
+    expect(formatTimingHeroDuration(240)).toBe("4 min");
+    expect(formatTimingHeroDuration(810)).toBe("14 min");
+    expect(formatTimingHeroDuration(3_570)).toBe("1 hr");
+    expect(formatTimingHeroDuration(3_600)).toBe("1 hr");
+    expect(formatTimingHeroDuration(3_723)).toBe("1 hr 2 min");
+  });
+
+  it("formats compact durations with clear units for pills and legend rows", () => {
+    expect(formatTimingCompactDuration(0)).toBe("0m");
+    expect(formatTimingCompactDuration(45)).toBe("45s");
+    expect(formatTimingCompactDuration(240)).toBe("4m");
+    expect(formatTimingCompactDuration(810)).toBe("13m 30s");
+    expect(formatTimingCompactDuration(810, { roundToMinute: true })).toBe("14m");
+    expect(formatTimingCompactDuration(45, { roundToMinute: true })).toBe("45s");
+    expect(formatTimingCompactDuration(3_600)).toBe("1h");
+    expect(formatTimingCompactDuration(3_723)).toBe("1h 2m");
+    expect(formatTimingCompactDuration(3_570, { roundToMinute: true })).toBe("1h");
   });
 });

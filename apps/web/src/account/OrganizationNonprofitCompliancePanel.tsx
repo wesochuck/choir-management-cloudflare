@@ -360,8 +360,10 @@ export function OrganizationNonprofitCompliancePanel({
   const editorError = editor.error;
 
   return (
-    <fieldset className="surface-card organization-settings-panel">
-      <legend id="nonprofit-compliance-title">Compliance &amp; deadlines</legend>
+    <section
+      aria-labelledby="nonprofit-compliance-title"
+      className="surface-card organization-settings-panel compliance-panel"
+    >
       {loading ? <p role="status">Loading compliance settings…</p> : null}
       {(error ?? editorError) ? (
         <div className="notice notice--error" role="alert">
@@ -440,6 +442,6 @@ export function OrganizationNonprofitCompliancePanel({
         value={completionDate}
       />
       {confirmationDialog}
-    </fieldset>
+    </section>
   );
 }

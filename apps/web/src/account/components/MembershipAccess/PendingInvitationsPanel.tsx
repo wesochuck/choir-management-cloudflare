@@ -3,7 +3,7 @@ import type {
   OrganizationInvitationSummary,
 } from "@choir/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 
 import { AuthApiError } from "../../../api/client";
 import { cancelOrganizationInvitation } from "../../../api/organization";
@@ -222,19 +222,29 @@ export function PendingInvitationsPanel({
     },
   });
 
+  const headingId = useId();
   const busyInvitationId = cancelInvitationMutation.isPending
     ? cancelInvitationMutation.variables.id
     : null;
 
   return (
-    <fieldset className="surface-card organization-settings-panel organization-pending-invitations">
-      <legend>{legend}</legend>
-      {onInviteClick ? (
-        <div className="section-heading section-heading--compact section-heading--actions">
-          <p className="section-description">
-            Direct email invitations expire after 8 days. Recipients must sign in with the invited
-            email to accept.
-          </p>
+    <section
+      aria-labelledby={headingId}
+      className="surface-card organization-settings-panel organization-pending-invitations membership-panel"
+    >
+      <div className="membership-panel__header">
+        <div className="membership-panel__heading">
+          <h2 className="membership-panel__title" id={headingId}>
+            {legend}
+          </h2>
+          {onInviteClick ? (
+            <p className="membership-panel__subtitle">
+              Direct email invitations expire after 8 days. Recipients must sign in with the invited
+              email to accept.
+            </p>
+          ) : null}
+        </div>
+        {onInviteClick ? (
           <button
             className="button button--secondary button--control-height"
             disabled={!enabled}
@@ -243,8 +253,8 @@ export function PendingInvitationsPanel({
           >
             {inviteButtonLabel}
           </button>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
       {errorMessage ? (
         <p className="notice notice--error" role="alert">
           {errorMessage}
@@ -275,6 +285,6 @@ export function PendingInvitationsPanel({
           list.
         </p>
       ) : null}
-    </fieldset>
+    </section>
   );
 }

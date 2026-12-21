@@ -1,5 +1,6 @@
 import type { OrganizationEvent } from "@choir/contracts";
 import { DropdownMenu } from "@choir/ui";
+import { Headphones } from "lucide-react";
 import { useState } from "react";
 
 import { AppLink } from "../AuthenticatedShell/navigation";
@@ -260,7 +261,8 @@ export function SetListHeaderCard({
                   title={practicePlayerUnavailableReason}
                   type="button"
                 >
-                  Share
+                  <Headphones aria-hidden="true" size={14} strokeWidth={2} />
+                  Share Player
                   <MenuChevronIcon />
                 </button>
               }

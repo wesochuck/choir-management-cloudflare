@@ -1,103 +1,15 @@
 import type { OrganizationEvent } from "@choir/contracts";
-import { formatSetListDuration } from "@choir/domain";
 import { NumberInput } from "@choir/ui";
 
 import type { PublicPlayerLinkStatus } from "../../../api/player";
 import {
   formatPracticePlayerExpiration,
+  formatTimingCompactDuration,
+  formatTimingHeroDuration,
   printTimeOnly,
   type SetListLibraryCoverage,
   type setListRecordingCoverage,
 } from "./utils";
-
-function TimingMiniDonut({
-  defaultTransitionDuration,
-  estimatedRuntime,
-  intermissionsDuration,
-  scheduledSeconds,
-  songsDuration,
-}: {
-  readonly defaultTransitionDuration: number;
-  readonly estimatedRuntime: number;
-  readonly intermissionsDuration: number;
-  readonly scheduledSeconds: number;
-  readonly songsDuration: number;
-}) {
-  const radius = 22;
-  const circumference = 2 * Math.PI * radius;
-  const denom = Math.max(scheduledSeconds, estimatedRuntime, 0);
-  const overSeconds = scheduledSeconds > 0 ? Math.max(0, estimatedRuntime - scheduledSeconds) : 0;
-
-  const segments = [
-    {
-      className: "set-list-donut__seg--songs",
-      label: "Songs",
-      value: songsDuration,
-    },
-    {
-      className: "set-list-donut__seg--custom",
-      label: "Custom",
-      value: intermissionsDuration,
-    },
-    {
-      className: "set-list-donut__seg--transitions",
-      label: "Transitions",
-      value: defaultTransitionDuration,
-    },
-    {
-      className: "set-list-donut__seg--over",
-      label: "Over",
-      value: overSeconds,
-    },
-  ].filter((seg) => seg.value > 0);
-
-  const summary =
-    denom === 0
-      ? "No runtime scheduled yet"
-      : segments.map((s) => `${s.label} ${formatSetListDuration(s.value)}`).join(", ");
-
-  let offset = 0;
-  return (
-    <svg
-      aria-label={`Timing breakdown: ${summary}`}
-      className="set-list-donut"
-      height="56"
-      role="img"
-      viewBox="0 0 56 56"
-      width="56"
-    >
-      <title>{summary}</title>
-      <circle
-        className="set-list-donut__track"
-        cx="28"
-        cy="28"
-        fill="none"
-        r={radius}
-        strokeWidth="8"
-      />
-      {denom > 0
-        ? segments.map((seg) => {
-            const length = (seg.value / denom) * circumference;
-            const dashOffset = -offset;
-            offset += length;
-            return (
-              <circle
-                className={`set-list-donut__seg ${seg.className}`}
-                cx="28"
-                cy="28"
-                fill="none"
-                key={seg.label}
-                r={radius}
-                strokeDasharray={`${String(length)} ${String(circumference)}`}
-                strokeDashoffset={String(dashOffset)}
-                strokeWidth="8"
-              />
-            );
-          })
-        : null}
-    </svg>
-  );
-}
 
 function RuntimeBudgetBar({
   defaultTransitionDuration,
@@ -113,10 +25,12 @@ function RuntimeBudgetBar({
   readonly songsDuration: number;
 }) {
   const denom = Math.max(scheduledSeconds, estimatedRuntime, 1);
-  const overSeconds = Math.max(0, estimatedRuntime - scheduledSeconds);
+  const overSeconds = scheduledSeconds > 0 ? Math.max(0, estimatedRuntime - scheduledSeconds) : 0;
   return (
     <div
-      aria-label="Runtime breakdown against scheduled duration"
+      aria-label={
+        scheduledSeconds > 0 ? "Runtime breakdown against scheduled duration" : "Runtime breakdown"
+      }
       className="set-list-budget-bar"
       role="img"
     >
@@ -124,28 +38,28 @@ function RuntimeBudgetBar({
         <span
           className="set-list-budget-bar__seg set-list-budget-bar__seg--songs"
           style={{ width: `${String((songsDuration / denom) * 100)}%` }}
-          title={`Songs ${formatSetListDuration(songsDuration)}`}
+          title={`Songs ${formatTimingCompactDuration(songsDuration)}`}
         />
       ) : null}
       {intermissionsDuration > 0 ? (
         <span
           className="set-list-budget-bar__seg set-list-budget-bar__seg--custom"
           style={{ width: `${String((intermissionsDuration / denom) * 100)}%` }}
-          title={`Custom entries ${formatSetListDuration(intermissionsDuration)}`}
+          title={`Custom entries ${formatTimingCompactDuration(intermissionsDuration)}`}
         />
       ) : null}
       {defaultTransitionDuration > 0 ? (
         <span
           className="set-list-budget-bar__seg set-list-budget-bar__seg--transitions"
           style={{ width: `${String((defaultTransitionDuration / denom) * 100)}%` }}
-          title={`Between songs ${formatSetListDuration(defaultTransitionDuration)}`}
+          title={`Between songs ${formatTimingCompactDuration(defaultTransitionDuration)}`}
         />
       ) : null}
       {overSeconds > 0 ? (
         <span
           className="set-list-budget-bar__seg set-list-budget-bar__seg--over"
           style={{ width: `${String((overSeconds / denom) * 100)}%` }}
-          title={`Over by ${formatSetListDuration(overSeconds)}`}
+          title={`Over by ${formatTimingCompactDuration(overSeconds, { roundToMinute: true })}`}
         />
       ) : null}
     </div>
@@ -216,55 +130,45 @@ export function SetListSummaryPanel({
   return (
     <aside className="set-list-rail" aria-label="Set list timing and readiness">
       <section className="set-list-rail__card" aria-label="Set list timing">
-        <div className="set-list-rail__top">
-          <div className="set-list-rail__top-text">
-            <div className="set-list-rail__head">
-              <h3>Timing</h3>
+        <div className="set-list-rail__top-text">
+          <div className="set-list-rail__head">
+            <h3>Timing</h3>
+            {scheduledSeconds > 0 ? (
+              <span className={budgetPillClass}>
+                {isOver
+                  ? `Over by ${formatTimingCompactDuration(Math.abs(remainingSeconds), { roundToMinute: true })}`
+                  : `${formatTimingCompactDuration(remainingSeconds, { roundToMinute: true })} left`}
+              </span>
+            ) : null}
+          </div>
+
+          <div className="set-list-rail__hero">
+            <div className="set-list-rail__runtime-line">
+              <strong className="set-list-rail__runtime">
+                {formatTimingHeroDuration(estimatedRuntime)}
+              </strong>
               {scheduledSeconds > 0 ? (
-                <span className={budgetPillClass}>
-                  {isOver
-                    ? `Over by ${formatSetListDuration(Math.abs(remainingSeconds))}`
-                    : `${formatSetListDuration(remainingSeconds)} left`}
+                <span className="set-list-rail__scheduled">
+                  / {formatTimingCompactDuration(scheduledSeconds, { roundToMinute: true })}
                 </span>
               ) : null}
             </div>
-
-            <div className="set-list-rail__hero">
-              <div className="set-list-rail__runtime-line">
-                <strong className="set-list-rail__runtime">
-                  {formatSetListDuration(estimatedRuntime)}
-                </strong>
-                {scheduledSeconds > 0 ? (
-                  <span className="set-list-rail__scheduled">
-                    / {formatSetListDuration(scheduledSeconds)}
-                  </span>
-                ) : null}
-              </div>
-              {selectedEvent.startsAt && estimatedRuntime > 0 ? (
-                <p className="set-list-rail__range">
-                  {printTimeOnly(selectedEvent.startsAt, timezone)} →{" "}
-                  {printTimeOnly(
-                    new Date(
-                      new Date(selectedEvent.startsAt).getTime() + estimatedRuntime * 1000,
-                    ).toISOString(),
-                    timezone,
-                  )}{" "}
-                  est. end
-                </p>
-              ) : null}
-            </div>
+            {selectedEvent.startsAt && estimatedRuntime > 0 ? (
+              <p className="set-list-rail__range">
+                {printTimeOnly(selectedEvent.startsAt, timezone)} →{" "}
+                {printTimeOnly(
+                  new Date(
+                    new Date(selectedEvent.startsAt).getTime() + estimatedRuntime * 1000,
+                  ).toISOString(),
+                  timezone,
+                )}{" "}
+                est. end
+              </p>
+            ) : null}
           </div>
-
-          <TimingMiniDonut
-            defaultTransitionDuration={defaultTransitionDuration}
-            estimatedRuntime={estimatedRuntime}
-            intermissionsDuration={intermissionsDuration}
-            scheduledSeconds={scheduledSeconds}
-            songsDuration={songsDuration}
-          />
         </div>
 
-        {scheduledSeconds > 0 ? (
+        {scheduledSeconds > 0 || estimatedRuntime > 0 ? (
           <RuntimeBudgetBar
             defaultTransitionDuration={defaultTransitionDuration}
             estimatedRuntime={estimatedRuntime}
@@ -283,7 +187,7 @@ export function SetListSummaryPanel({
               />
               Songs
             </dt>
-            <dd>{formatSetListDuration(songsDuration)}</dd>
+            <dd>{formatTimingCompactDuration(songsDuration)}</dd>
           </div>
           <div>
             <dt>
@@ -293,7 +197,7 @@ export function SetListSummaryPanel({
               />
               Custom
             </dt>
-            <dd>{formatSetListDuration(intermissionsDuration)}</dd>
+            <dd>{formatTimingCompactDuration(intermissionsDuration)}</dd>
           </div>
           {defaultTransitionDuration > 0 || defaultTransitionSeconds > 0 ? (
             <div>
@@ -304,7 +208,7 @@ export function SetListSummaryPanel({
                 />
                 Transitions
               </dt>
-              <dd>{formatSetListDuration(defaultTransitionDuration)}</dd>
+              <dd>{formatTimingCompactDuration(defaultTransitionDuration)}</dd>
             </div>
           ) : null}
           {scheduledSeconds > 0 ? (
@@ -316,7 +220,9 @@ export function SetListSummaryPanel({
                 />
                 {isOver ? "Over" : "Buffer"}
               </dt>
-              <dd>{formatSetListDuration(Math.abs(remainingSeconds))}</dd>
+              <dd>
+                {formatTimingCompactDuration(Math.abs(remainingSeconds), { roundToMinute: true })}
+              </dd>
             </div>
           ) : null}
         </dl>

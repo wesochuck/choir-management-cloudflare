@@ -169,7 +169,7 @@ function TeamProfileCell({
       {selectedProfile ? (
         <button
           aria-label={`Link Profile for ${membership.name}`}
-          className="button button--primary button--small"
+          className="button button--primary button--control-height"
           disabled={busyMembershipId !== null}
           onClick={() => {
             onLink(membership);
@@ -181,7 +181,7 @@ function TeamProfileCell({
       ) : isUnlinkedAdmin ? (
         <button
           aria-label={`Create and link Profile for ${membership.name}`}
-          className="button button--secondary button--small"
+          className="button button--secondary button--control-height"
           disabled={busyMembershipId !== null}
           onClick={() => {
             onCreateAndLink(membership);
@@ -241,7 +241,6 @@ function buildTeamActionItems({
   currentUser,
   membership,
   onBoxOfficeAccess,
-  onCreateAndLink,
   onOpenResolveDuplicate,
   onOpenRoleChange,
   onWebsiteAccess,
@@ -252,7 +251,6 @@ function buildTeamActionItems({
   readonly currentUser: CurrentAuthSession | null;
   readonly membership: OrganizationMembershipSummary;
   readonly onBoxOfficeAccess: (membership: OrganizationMembershipSummary) => void;
-  readonly onCreateAndLink: (membership: OrganizationMembershipSummary) => void;
   readonly onOpenResolveDuplicate: (membership: OrganizationMembershipSummary) => void;
   readonly onOpenRoleChange: (membership: OrganizationMembershipSummary) => void;
   readonly onWebsiteAccess: (membership: OrganizationMembershipSummary) => void;
@@ -293,20 +291,6 @@ function buildTeamActionItems({
       },
     });
   }
-  if (
-    rosterModuleEnabled &&
-    !membership.profileId &&
-    (membership.role === "owner" || membership.role === "administrator")
-  ) {
-    items.push({
-      disabled,
-      id: "create-and-link",
-      label: "Create and link Profile",
-      onSelect: () => {
-        onCreateAndLink(membership);
-      },
-    });
-  }
   return items;
 }
 
@@ -319,25 +303,23 @@ function UnlinkedAdminsNotice({
   return (
     <aside
       aria-label="Administrators without a linked Profile"
-      className="notice notice--warning"
+      className="notice notice--warning membership-unlinked-notice"
       role="alert"
     >
-      <strong>Administrators without a linked Profile</strong>
-      <p>
-        The following administrators do not have a linked Organization Profile and cannot receive
-        administrative notifications:
+      <strong className="membership-unlinked-notice__title">
+        Administrators without a linked Profile
+      </strong>
+      <p className="membership-unlinked-notice__body">
+        Missing a linked Organization Profile (cannot receive administrative notifications). Choose
+        a Profile and select Save, or click Create and link:
       </p>
-      <ul>
+      <ul className="membership-unlinked-notice__list">
         {unlinkedAdmins.map((admin) => (
           <li key={admin.id}>
             {admin.name} ({admin.email}) — {membershipRoleLabel(admin.role)}
           </li>
         ))}
       </ul>
-      <p>
-        Select an existing Profile below and choose Save, or use Create and link to create a roster
-        Profile now.
-      </p>
     </aside>
   );
 }
@@ -810,9 +792,6 @@ export function TeamAccessPanel({
           onBoxOfficeAccess: (target) => {
             void handleBoxOfficeAccess(target);
           },
-          onCreateAndLink: (target) => {
-            void handleCreateAndLink(target);
-          },
           onOpenResolveDuplicate: setResolveDuplicateMembership,
           onOpenRoleChange: setRoleDialogMembership,
           onWebsiteAccess: (target) => {
@@ -854,13 +833,20 @@ export function TeamAccessPanel({
   return (
     <div className="settings-stack">
       {confirmationDialog}
-      <fieldset className="surface-card organization-settings-panel">
-        <legend>Team &amp; access</legend>
-        <div className="section-heading section-heading--compact section-heading--actions">
-          <p className="section-description">
-            Manage Organization Owners, Administrators, Website Editors, and Box Office access.
-            Switch the filter to view all portal accounts and promote existing members.
-          </p>
+      <section
+        aria-labelledby="team-access-title"
+        className="surface-card organization-settings-panel membership-panel"
+      >
+        <div className="membership-panel__header">
+          <div className="membership-panel__heading">
+            <h2 className="membership-panel__title" id="team-access-title">
+              Team &amp; access
+            </h2>
+            <p className="membership-panel__subtitle">
+              Manage Organization Owners, Administrators, Website Editors, and Box Office access.
+              Switch the filter to view all portal accounts and promote existing members.
+            </p>
+          </div>
           <button
             className="button button--primary button--control-height"
             disabled={!enabled}
@@ -904,7 +890,7 @@ export function TeamAccessPanel({
           truncated={truncated}
           unlinkedAdmins={unlinkedAdmins}
         />
-      </fieldset>
+      </section>
       <PendingInvitationsPanel
         actorRole={actorRole}
         emptyMessage={

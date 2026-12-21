@@ -581,8 +581,28 @@
     background: var(--color-surface);
     box-shadow: none;
   }
-  .dialog--music-editor .music-piece-form__actions > .text-button--danger {
+  .dialog--music-editor .music-piece-form__actions > .text-button--danger,
+  .dialog--music-editor .music-piece-form__leading {
     margin-right: auto;
+  }
+
+  .music-piece-form__setlist-target {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    min-width: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+  }
+
+  .music-piece-form__setlist-label {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .music-piece-form__setlist-target select {
+    max-width: 18rem;
+    min-width: 0;
   }
   .dialog--music-editor .dialog__title {
     font-size: var(--font-size-2xl);

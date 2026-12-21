@@ -50,9 +50,10 @@ function draftSnapshot(
   genres: string,
   copies: string,
 ) {
-  const { movementOrder, ...details } = piece;
+  const { catalogId, movementOrder, parentId, purchaseDate, sectionBuckets, ...details } = piece;
   return {
-    details: JSON.stringify({ piece: details, duration, genres, copies }),
+    details: JSON.stringify({ piece: details, duration, genres }),
+    inventory: JSON.stringify({ catalogId, copies, parentId, purchaseDate, sectionBuckets }),
     movements: JSON.stringify(movementOrder ?? []),
   };
 }
@@ -85,6 +86,7 @@ interface ParentEditorDraft {
 }
 export function useMusicEditor({
   busy,
+  onPieceCreated,
   pieces,
   roster,
   setBusy,
@@ -93,6 +95,7 @@ export function useMusicEditor({
   setPieces,
 }: {
   readonly busy: boolean;
+  readonly onPieceCreated?: ((saved: OrganizationMusicPiece) => Promise<void> | void) | undefined;
   readonly pieces: readonly OrganizationMusicPiece[];
   readonly roster: OrganizationRosterConfiguration | null;
   readonly setBusy: (value: boolean) => void;
@@ -124,6 +127,7 @@ export function useMusicEditor({
   const currentDraft = draftSnapshot(piece, durationInput, genresInput, copiesInput);
   const editorDirtySections: Readonly<Record<MusicEditorTab, boolean>> = {
     details: pendingTuttiFile !== null || currentDraft.details !== baseline.details,
+    inventory: currentDraft.inventory !== baseline.inventory,
     movements: currentDraft.movements !== baseline.movements,
     tracks: false,
     scores: false,
@@ -392,32 +396,57 @@ export function useMusicEditor({
     setPendingTuttiFile(null);
     resetDurationDetection();
   }
+  async function handleSaveFailure(
+    caught: unknown,
+    uploadedTuttiFileId: string | null,
+  ): Promise<void> {
+    let nextError =
+      caught instanceof AuthApiError ? caught.message : "The music piece could not be saved.";
+    if (uploadedTuttiFileId) {
+      try {
+        await deletePrivateOrganizationFile(uploadedTuttiFileId);
+      } catch {
+        nextError += " The temporary Tutti track could not be reclaimed automatically.";
+      }
+    }
+    setError(nextError);
+  }
+  function readValidatedSaveInputs(): {
+    readonly copies: number | null;
+    readonly durationSeconds: number | null;
+  } | null {
+    const durationSeconds = parseDuration(commitDurationInput(durationInput));
+    const copies = copiesInput.trim() ? Number(copiesInput) : null;
+    if (durationSeconds === undefined) {
+      setError("Duration must be a time such as 4:05 or a whole number of minutes such as 4.");
+      return null;
+    }
+    if (copies !== null && (!Number.isInteger(copies) || copies < 0 || copies > 1_000_000)) {
+      setError("Copies must be a whole number from 0 through 1,000,000.");
+      return null;
+    }
+    return { copies, durationSeconds };
+  }
   async function save(): Promise<void> {
     const currentRoster = roster;
     if (!currentRoster) {
       setError("Roster configuration is still loading.");
       return;
     }
-    const durationSeconds = parseDuration(commitDurationInput(durationInput));
-    const copies = copiesInput.trim() ? Number(copiesInput) : null;
-    if (durationSeconds === undefined) {
-      setError("Duration must be a time such as 4:05 or a whole number of minutes such as 4.");
-      return;
-    }
-    if (copies !== null && (!Number.isInteger(copies) || copies < 0 || copies > 1_000_000)) {
-      setError("Copies must be a whole number from 0 through 1,000,000.");
-      return;
-    }
+    const validated = readValidatedSaveInputs();
+    if (!validated) return;
     setBusy(true);
     setError(null);
     setMessage(null);
     let uploadedTuttiFileId: string | null = null;
+    let createdPiece: OrganizationMusicPiece | null = null;
+    const isNewTopLevel = !editingId && !parentDraft;
     try {
       const request: OrganizationMusicPieceRequest = {
         ...piece,
         movementOrder: movementOrderForSave(piece, pieces, editingId),
-        copies,
-        durationSeconds,
+        copies: validated.copies,
+        durationSeconds: validated.durationSeconds,
         genres: uniqueLabels(genresInput),
       };
       if (!editingId && pendingTuttiFile) {
@@ -431,20 +460,15 @@ export function useMusicEditor({
       const saved = editingId
         ? await updateOrganizationMusicPiece(editingId, request)
         : await createOrganizationMusicPiece(request);
+      if (isNewTopLevel) createdPiece = saved;
       finishSave(saved);
     } catch (caught: unknown) {
-      let nextError =
-        caught instanceof AuthApiError ? caught.message : "The music piece could not be saved.";
-      if (uploadedTuttiFileId) {
-        try {
-          await deletePrivateOrganizationFile(uploadedTuttiFileId);
-        } catch {
-          nextError += " The temporary Tutti track could not be reclaimed automatically.";
-        }
-      }
-      setError(nextError);
+      await handleSaveFailure(caught, uploadedTuttiFileId);
     } finally {
       setBusy(false);
+    }
+    if (createdPiece && onPieceCreated) {
+      await onPieceCreated(createdPiece);
     }
   }
   async function remove(): Promise<void> {

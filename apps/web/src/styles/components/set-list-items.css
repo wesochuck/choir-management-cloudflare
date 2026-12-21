@@ -587,11 +587,20 @@
     font-size: var(--font-size-sm);
   }
 
+  .set-list-item-dialog input:disabled,
   .set-list-item-dialog input[readonly] {
-    border-color: color-mix(in srgb, var(--color-border) 72%, var(--color-text-muted));
-    background: color-mix(in srgb, var(--color-surface) 70%, var(--color-surface-raised));
-    color: var(--color-text);
+    border-style: dashed;
+    border-color: color-mix(in srgb, var(--color-border) 80%, transparent);
+    background: color-mix(in srgb, var(--color-surface) 45%, transparent);
+    color: var(--color-text-muted);
     cursor: not-allowed;
+    opacity: 0.85;
+  }
+
+  .set-list-item-dialog input:disabled:focus,
+  .set-list-item-dialog input[readonly]:focus {
+    outline: none;
+    box-shadow: none;
   }
 
   .set-list-credits {

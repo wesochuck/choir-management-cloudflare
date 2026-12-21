@@ -61,7 +61,21 @@
 
   .music-settings__row-body {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--spacing-md);
+    min-width: 0;
+  }
+
+  .music-settings__row-body .data-table-container,
+  .music-settings__row-body .loudness-failures {
+    min-width: 0;
+  }
+
+  .music-library-genre-table {
+    min-width: 0;
+  }
+
+  .music-library-genre-table .data-table {
     min-width: 0;
   }
 
@@ -236,10 +250,58 @@
     white-space: nowrap;
   }
 
-  .music-catalog-toolbar > .music-catalog-toolbar__mobile-add,
-  .music-catalog-toolbar > .music-catalog-toolbar__mobile-tools,
-  .music-catalog-mobile-bulk {
+  .music-catalog-toolbar > .music-catalog-toolbar__add,
+  .music-catalog-toolbar > .music-catalog-toolbar__tools {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-2xs);
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .music-catalog-toolbar > .music-catalog-toolbar__tools {
+    margin-left: auto;
+  }
+
+  .music-catalog-toolbar__tools-chevron {
+    color: var(--color-text-muted);
+    transition: transform var(--transition-fast);
+  }
+
+  .music-catalog-toolbar__tools[data-state="open"] .music-catalog-toolbar__tools-chevron {
+    transform: rotate(180deg);
+  }
+
+  .music-catalog-toolbar__tools-dots,
+  .music-catalog-toolbar__add-mobile {
     display: none;
+  }
+
+  .music-catalog-selection-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+    margin-top: var(--spacing-sm);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border: 1px solid color-mix(in srgb, var(--color-primary) 45%, transparent);
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+  }
+
+  .music-catalog-selection-bar__header {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    font-size: var(--font-size-sm);
+    color: var(--color-text);
+  }
+
+  .music-catalog-selection-bar__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
   }
 
   @media (max-width: 40rem) {
@@ -291,55 +353,42 @@
       min-width: 0;
     }
 
-    .music-catalog-toolbar > .music-catalog-toolbar__desktop-action {
+    .music-catalog-toolbar__tools-label,
+    .music-catalog-toolbar__tools-chevron,
+    .music-catalog-toolbar__add-desktop {
       display: none;
     }
 
-    .music-catalog-toolbar > .music-catalog-toolbar__mobile-add {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--spacing-3xs);
-      width: auto;
-      flex: 0 0 auto;
-      white-space: nowrap;
+    .music-catalog-toolbar__tools-dots,
+    .music-catalog-toolbar__add-mobile {
+      display: inline;
     }
 
-    .music-catalog-toolbar > .music-catalog-toolbar__mobile-tools {
+    .music-catalog-toolbar > .music-catalog-toolbar__tools {
       display: inline-grid;
       place-items: center;
       width: var(--control-height);
       min-width: var(--control-height);
+      margin-left: 0;
       padding: 0;
-      flex: 0 0 auto;
     }
 
-    .music-catalog-mobile-bulk {
-      display: flex;
+    .music-catalog-selection-bar {
       flex-direction: column;
-      gap: var(--spacing-xs);
-      margin-top: var(--spacing-sm);
-      padding: var(--spacing-sm);
-      border: 1px solid var(--color-primary);
-      border-radius: var(--radius-lg);
-      background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
-    }
-
-    .music-catalog-mobile-bulk__header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--spacing-sm);
-      font-size: var(--font-size-sm);
-      color: var(--color-primary-strong);
-    }
-
-    .music-catalog-mobile-bulk__actions {
-      display: flex;
       align-items: stretch;
       gap: var(--spacing-xs);
+      padding: var(--spacing-sm);
     }
 
-    .music-catalog-mobile-bulk__actions .button {
+    .music-catalog-selection-bar__header {
+      justify-content: space-between;
+    }
+
+    .music-catalog-selection-bar__actions {
+      align-items: stretch;
+    }
+
+    .music-catalog-selection-bar__actions .button {
       flex: 1 1 0;
       width: auto;
       justify-content: center;

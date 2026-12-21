@@ -433,13 +433,15 @@ function MusicGenreSettingsSection({
               </div>
             </div>
           ) : null}
-          <DataTable
-            columns={columns}
-            emptyMessage="No genres yet. Add labels above to organize catalog pieces."
-            initialSort={{ columnId: "name", direction: "asc" }}
-            keySelector={(row) => row.id}
-            rows={rows}
-          />
+          <div className="music-library-genre-table">
+            <DataTable
+              columns={columns}
+              emptyMessage="No genres yet. Add labels above to organize catalog pieces."
+              initialSort={{ columnId: "name", direction: "asc" }}
+              keySelector={(row) => row.id}
+              rows={rows}
+            />
+          </div>
         </div>
       </div>
     </fieldset>
