@@ -95,7 +95,7 @@ async function openHelpFromHeader(page: Page): Promise<void> {
     return;
   }
   await accountMenuButton.click();
-  await page.getByRole("menuitem", { name: "Help Center" }).click();
+  await page.getByRole("menuitem", { name: "Help for this page" }).click();
 }
 
 test("finds the visual message editor instructions from Communications", async ({ page }) => {
@@ -109,7 +109,9 @@ test("finds the visual message editor instructions from Communications", async (
   await drawer.getByRole("link", { name: "Help Center", exact: true }).click();
   await page.getByRole("link", { name: /All guides/i }).click();
   await page.getByRole("searchbox").fill("visual editor");
-  await page.getByRole("link", { name: "Communications, Custom Email Domains & Polls" }).click();
+  await page
+    .getByRole("link", { name: "Communications, Custom Email Domains & Templates" })
+    .click();
   await page.getByRole("link", { name: "Compose Communication", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/communications\?tab=compose$/);
   await expect(page.getByRole("button", { name: "Show Markdown" })).toBeVisible();
@@ -128,8 +130,11 @@ test("finds audition warning instructions from the Auditions page and Help Cente
   await drawer.getByRole("link", { name: "Help Center", exact: true }).click();
   await page.getByRole("link", { name: /All guides/i }).click();
   await page.getByRole("searchbox").fill("audition notification warning");
-  await page.getByRole("link", { name: "Invitations, Team Access, Contacts & Auditions" }).click();
-  await page.getByRole("link", { name: "Open Roster", exact: true }).click();
+  await page.getByRole("link", { name: "Auditions & New Member Inquiries" }).click();
+  await page
+    .locator("#audition-notification-warnings")
+    .getByRole("link", { name: "Open Roster", exact: true })
+    .click();
   await expect(page).toHaveURL(/\/admin\/roster$/);
   await expect(page.getByRole("heading", { name: "Roster", exact: true })).toBeVisible();
 });
@@ -152,7 +157,7 @@ test("member help omits unavailable related guides and offers the center on unma
   ).toHaveCount(0);
   await page.goto("/help");
   await openHelpFromHeader(page);
-  await expect(drawer.getByText("Browse all available guides", { exact: false })).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Getting started for Members" })).toBeVisible();
   await expect(
     drawer.getByRole("heading", { name: /Getting started for Organization Administrators/ }),
   ).toHaveCount(0);
@@ -193,14 +198,12 @@ test("searches for the Help Center and gift workflow in the command palette", as
   await search.fill("Help Center");
   await expect(palette.getByText("Help Center", { exact: true })).toBeVisible();
   await search.fill("ticket gifting");
-  await palette
-    .getByText("Help: Payments, Ticketing, Donations & Season Dues", { exact: true })
-    .click();
+  await palette.getByText("Help: Giving & Claiming Gift Tickets", { exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Help a buyer give tickets and a recipient claim them" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Review donor names for a program" }),
+    page.getByRole("heading", { name: "Check in a gift order once at the door" }),
   ).toBeVisible();
 });
 

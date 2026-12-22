@@ -1,6 +1,7 @@
 import {
   calculateOnBreakInactiveAt,
   getAssignableVoiceParts,
+  lastNameSortKey,
   resolveVoicePartLabel,
 } from "@choir/domain";
 import {
@@ -179,7 +180,19 @@ export function listDirectoryProfiles(
        WHERE global_status != 'Inactive' AND show_in_directory = 1 AND hidden = 0
        ORDER BY display_name COLLATE NOCASE ASC, id ASC LIMIT 500`,
     )
-    .toArray();
+    .toArray()
+    .map((profile) => ({
+      lastName: lastNameSortKey(profile.displayName),
+      name: profile.displayName.toLowerCase(),
+      profile,
+    }))
+    .sort(
+      (left, right) =>
+        left.lastName.localeCompare(right.lastName) ||
+        left.name.localeCompare(right.name) ||
+        left.profile.id.localeCompare(right.profile.id),
+    )
+    .map(({ profile }) => profile);
   return Response.json({ profiles });
 }
 

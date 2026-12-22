@@ -1,7 +1,11 @@
 import "../../../styles/components/help-center.css";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { glossaryTerms, helpArticleBySlug } from "../../help/content";
-import { isArticleVisibleToViewer, searchHelpArticles } from "../../help/contextMatcher";
+import {
+  isArticleVisibleToViewer,
+  isGlossaryTermVisibleToViewer,
+  searchHelpMatches,
+} from "../../help/contextMatcher";
 import { helpArticleIndex, helpCategories } from "../../help/indexMeta";
 import { interpolateHelpText } from "../../help/terminology";
 import type { HelpCategory, HelpViewerContext } from "../../help/types";
@@ -15,20 +19,46 @@ export interface HelpCenterPageProps {
   readonly viewer: HelpViewerContext;
 }
 
+const START_HERE_PRIORITY: readonly string[] = [
+  "getting-started-admin",
+  "getting-started-member",
+  "box-office-check-in",
+  "public-website-editor",
+  "events-rsvp-attendance",
+  "member-schedule-rsvps",
+  "member-practice-player",
+  "roster-and-status-automation",
+  "account-and-sign-in",
+];
+
+function readHashId(): string | null {
+  if (typeof window === "undefined") return null;
+  const raw = window.location.hash.replace(/^#/, "");
+  return raw ? decodeURIComponent(raw) : null;
+}
+
+function subscribeHash(callback: () => void): () => void {
+  window.addEventListener("hashchange", callback);
+  return () => {
+    window.removeEventListener("hashchange", callback);
+  };
+}
+
 export function HelpCenterPage({ onNavigate, pathname, viewer }: HelpCenterPageProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<HelpCategory | "all">("all");
+  const hashId = useSyncExternalStore(subscribeHash, readHashId, () => null);
 
   const visibleArticles = useMemo(
     () => helpArticleIndex.filter((article) => isArticleVisibleToViewer(article, viewer)),
     [viewer],
   );
 
-  const filteredArticles = useMemo(() => {
-    const matched = searchHelpArticles(visibleArticles, searchQuery, viewer);
+  const searchMatches = useMemo(() => {
+    const matched = searchHelpMatches(visibleArticles, searchQuery, viewer, helpArticleBySlug);
     return selectedCategory === "all"
       ? matched
-      : matched.filter((article) => article.category === selectedCategory);
+      : matched.filter((entry) => entry.article.category === selectedCategory);
   }, [searchQuery, selectedCategory, viewer, visibleArticles]);
 
   const availableCategories = useMemo(() => {
@@ -36,12 +66,24 @@ export function HelpCenterPage({ onNavigate, pathname, viewer }: HelpCenterPageP
     return helpCategories.filter((cat) => present.has(cat.id));
   }, [visibleArticles]);
 
+  const activeCategoryMeta =
+    selectedCategory === "all"
+      ? null
+      : (availableCategories.find((cat) => cat.id === selectedCategory) ?? null);
+
+  const startHereArticles = useMemo(() => {
+    const bySlug = new Map(visibleArticles.map((article) => [article.slug, article]));
+    return START_HERE_PRIORITY.map((slug) => bySlug.get(slug))
+      .filter((entry): entry is (typeof visibleArticles)[number] => entry !== undefined)
+      .slice(0, 3);
+  }, [visibleArticles]);
+
   // /help/glossary
   if (pathname === "/help/glossary") {
     const queryLower = searchQuery.trim().toLowerCase();
     const visibleGlossary = glossaryTerms
       .filter((entry) => {
-        if (entry.audiences && !entry.audiences.some((a) => viewer.audiences.has(a))) {
+        if (!isGlossaryTermVisibleToViewer(entry, viewer)) {
           return false;
         }
         if (!queryLower) return true;
@@ -77,12 +119,20 @@ export function HelpCenterPage({ onNavigate, pathname, viewer }: HelpCenterPageP
           />
         </div>
 
+        <p className="help-center__intro">
+          Plain-English definitions of common terms you will see around the portal.
+        </p>
+
         {visibleGlossary.length === 0 ? (
           <p className="empty-state">No glossary terms matched “{searchQuery.trim()}”.</p>
         ) : (
           <div className="help-glossary-grid">
             {visibleGlossary.map((entry) => (
-              <section className="surface-card help-glossary-card" id={entry.id} key={entry.id}>
+              <section
+                className={`surface-card help-glossary-card${hashId === entry.id ? " help-section--highlighted" : ""}`}
+                id={entry.id}
+                key={entry.id}
+              >
                 <h2>{entry.term}</h2>
                 <p>{interpolateHelpText(entry.definition, viewer)}</p>
                 {entry.relatedLinks && entry.relatedLinks.length > 0 ? (
@@ -161,25 +211,35 @@ export function HelpCenterPage({ onNavigate, pathname, viewer }: HelpCenterPageP
 
         <div className="help-article-layout">
           <div className="surface-card help-article-layout__main">
-            <HelpArticleRenderer article={article} onNavigate={onNavigate} viewer={viewer} />
+            <HelpArticleRenderer
+              article={article}
+              highlightSectionId={hashId}
+              onNavigate={onNavigate}
+              viewer={viewer}
+            />
           </div>
 
           {article.sections.length > 1 ? (
             <aside aria-label="On this page" className="help-article-layout__toc">
-              <h3>On this page</h3>
-              <ul>
-                {article.sections.map((section) => (
-                  <li key={section.id}>
-                    <a href={`#${section.id}`}>{interpolateHelpText(section.heading, viewer)}</a>
-                  </li>
-                ))}
-              </ul>
+              <details className="help-toc-details" open>
+                <summary>On this page</summary>
+                <ul>
+                  {article.sections.map((section) => (
+                    <li key={section.id}>
+                      <a href={`#${section.id}`}>{interpolateHelpText(section.heading, viewer)}</a>
+                    </li>
+                  ))}
+                </ul>
+              </details>
             </aside>
           ) : null}
         </div>
       </div>
     );
   }
+
+  const showStartHere =
+    !searchQuery.trim() && selectedCategory === "all" && startHereArticles.length > 0;
 
   // /help landing
   return (
@@ -194,7 +254,7 @@ export function HelpCenterPage({ onNavigate, pathname, viewer }: HelpCenterPageP
           onChange={(event) => {
             setSearchQuery(event.target.value);
           }}
-          placeholder="Search guides, workflows, or keywords…"
+          placeholder="Search guides, tasks, or words like “check”, “refund”, or “calendar”…"
           type="search"
           value={searchQuery}
         />
@@ -206,6 +266,28 @@ export function HelpCenterPage({ onNavigate, pathname, viewer }: HelpCenterPageP
           Interactive Glossary
         </AppLink>
       </div>
+
+      {showStartHere ? (
+        <section aria-labelledby="help-start-here-heading" className="help-start-here">
+          <div className="help-start-here__header">
+            <h2 id="help-start-here-heading">Start here</h2>
+            <p>Quick paths based on your role.</p>
+          </div>
+          <div className="help-start-here__grid">
+            {startHereArticles.map((article) => (
+              <AppLink
+                className="help-start-card"
+                href={`/help/${encodeURIComponent(article.slug)}`}
+                key={`start-${article.slug}`}
+                onNavigate={onNavigate}
+              >
+                <strong>{interpolateHelpText(article.title, viewer)}</strong>
+                <span>{interpolateHelpText(article.summary, viewer)}</span>
+              </AppLink>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <div className="help-category-pills" role="group" aria-label="Filter by category">
         <button
@@ -226,6 +308,7 @@ export function HelpCenterPage({ onNavigate, pathname, viewer }: HelpCenterPageP
             onClick={() => {
               setSelectedCategory(cat.id);
             }}
+            title={cat.description}
             type="button"
           >
             {cat.label}
@@ -233,11 +316,15 @@ export function HelpCenterPage({ onNavigate, pathname, viewer }: HelpCenterPageP
         ))}
       </div>
 
-      {filteredArticles.length === 0 ? (
+      {activeCategoryMeta ? (
+        <p className="help-category-description">{activeCategoryMeta.description}</p>
+      ) : null}
+
+      {searchMatches.length === 0 ? (
         <p className="empty-state">No guides matched your filter. Try a different search term.</p>
       ) : (
         <div className="help-card-grid">
-          {filteredArticles.map((article) => (
+          {searchMatches.map(({ article, matchedSection }) => (
             <section className="surface-card help-guide-card" key={article.slug}>
               <AppLink
                 className="help-guide-card__title"
@@ -249,9 +336,21 @@ export function HelpCenterPage({ onNavigate, pathname, viewer }: HelpCenterPageP
               <p className="help-guide-card__summary">
                 {interpolateHelpText(article.summary, viewer)}
               </p>
+              {matchedSection ? (
+                <p className="help-search-hit">
+                  Jump to section:{" "}
+                  <AppLink
+                    className="help-inline-link"
+                    href={`/help/${encodeURIComponent(article.slug)}#${encodeURIComponent(matchedSection.id)}`}
+                    onNavigate={onNavigate}
+                  >
+                    {interpolateHelpText(matchedSection.heading, viewer)}
+                  </AppLink>
+                </p>
+              ) : null}
               {article.quickLinks.length > 0 ? (
                 <div className="help-action-row">
-                  {article.quickLinks.slice(0, 3).map((link) => (
+                  {article.quickLinks.map((link) => (
                     <HelpActionLink
                       item={link}
                       key={`${article.slug}-${link.label}`}

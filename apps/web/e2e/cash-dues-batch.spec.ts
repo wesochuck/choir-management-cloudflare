@@ -160,14 +160,17 @@ test("collects rehearsal cash from Attendance, retries only unresolved payments,
     await help.click();
   } else {
     await page.getByRole("button", { name: "Account and preferences" }).click();
-    await page.getByRole("menuitem", { name: "Help Center" }).click();
+    await page.getByRole("menuitem", { name: "Help for this page" }).click();
   }
   const drawer = page.locator(".sheet--help");
   await expect(drawer.getByText(/For cash dues, open/)).toBeVisible();
   await drawer.getByRole("link", { name: "Help Center", exact: true }).click();
   await page.getByRole("link", { name: /All guides/i }).click();
   await page.getByRole("searchbox").fill("record cash dues");
-  await page.getByRole("link", { name: "Payments, Ticketing, Donations & Season Dues" }).click();
-  await page.getByRole("link", { name: "Cash dues", exact: true }).click();
+  await page.getByRole("link", { name: "Seasons, Online Dues & Recording Cash Payments" }).click();
+  await page
+    .locator("#cash-dues-batch")
+    .getByRole("link", { name: "Cash dues", exact: true })
+    .click();
   await expect(panel.getByRole("heading", { name: "Record cash dues" })).toBeVisible();
 });

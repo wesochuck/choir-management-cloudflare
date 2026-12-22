@@ -85,6 +85,7 @@ export function renderAccountPage(
 }
 
 const ALLOWED_RETURN_PREFIXES = [
+  "/admin/auditions",
   "/admin/tickets",
   "/admin/ticketing",
   "/admin/setlists",

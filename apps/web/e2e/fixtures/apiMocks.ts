@@ -459,6 +459,23 @@ export async function installOrganizationApi(
       requestId,
     });
   });
+  await page.route("**/api/organization/audition-settings", async (route) => {
+    await fulfillJson(route, {
+      adminNotifyEnabled: false,
+      adminNotifyUsers: [],
+      confirmationMessage: "",
+      defaultPerformanceId: null,
+      enabled: false,
+      migrationReviews: [],
+      mode: "open_inquiry",
+      rehearsalNotes: "",
+      rehearsalSchedule: [],
+      requestId,
+      slots: [],
+      startDate: null,
+      venueId: null,
+    });
+  });
   await page.route("**/api/organization/calendar-settings", async (route) => {
     await fulfillJson(route, buildCalendarSettingsResponse());
   });

@@ -197,6 +197,17 @@ export function readPublicAuditionSettingsFromStore(
         .toArray()
         .at(0)
     : undefined;
+  const nextRehearsal = storage.sql
+    .exec<{ readonly startsAt: string }>(
+      `SELECT starts_at AS startsAt
+       FROM events
+       WHERE type = 'Rehearsal' AND is_archived = 0 AND is_canceled = 0 AND starts_at >= ?
+       ORDER BY starts_at ASC
+       LIMIT 1`,
+      now.toISOString(),
+    )
+    .toArray()
+    .at(0);
   const venueRows = storage.sql
     .exec<{ readonly address: string; readonly id: string; readonly name: string }>(
       "SELECT id, address, name FROM venues",
@@ -214,6 +225,7 @@ export function readPublicAuditionSettingsFromStore(
     defaultPerformanceId: settings.defaultPerformanceId,
     enabled: settings.enabled,
     mode: settings.mode,
+    nextRehearsalAt: nextRehearsal?.startsAt ?? null,
     performerLabel: rosterOptions.performerLabel,
     performance: performance ?? null,
     rehearsalNotes: settings.rehearsalNotes,

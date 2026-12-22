@@ -1,4 +1,5 @@
 import type {
+  DayOfWeek,
   OrganizationEvent,
   OrganizationEventRequest,
   OrganizationVenue,
@@ -7,6 +8,7 @@ import { utcToZonedLocalDateTime, zonedLocalDateTimeToUtc } from "@choir/domain"
 import { DropdownMenu, Tabs, TabsContent, TabsList, TabsTrigger } from "@choir/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { getOrganizationAuditionSettings } from "../../../api/auditions";
 import { queryKeys } from "../../../api/queryKeys";
 import { AuthApiError } from "../../../api/client";
 import {
@@ -29,6 +31,7 @@ import {
   emptyEvent,
   eventRequestFrom,
   eventReturnLinkLabel,
+  isAuditionsReturnTo,
   isRsvpReturnTo,
   isTicketingReturnTo,
   shouldShowPageError,
@@ -57,6 +60,48 @@ function buildEventReturnUrl(returnTo: string, eventId: string): string {
   searchParams.set("eventId", eventId);
   const queryString = searchParams.toString();
   return queryString ? `${pathname}?${queryString}` : pathname;
+}
+
+const REGULAR_DAY_INDEX: Readonly<Record<DayOfWeek, string>> = {
+  friday: "5",
+  monday: "1",
+  saturday: "6",
+  sunday: "0",
+  thursday: "4",
+  tuesday: "2",
+  wednesday: "3",
+};
+
+function resolveBulkRehearsalDefaults(
+  venues: readonly OrganizationVenue[],
+  auditionSettings:
+    | {
+        readonly rehearsalSchedule: readonly {
+          readonly dayOfWeek: DayOfWeek;
+          readonly startTime: string;
+          readonly venueId: string | null;
+        }[];
+        readonly startDate: string | null;
+      }
+    | undefined,
+) {
+  const tbd = venues.find((venue) => venue.name.trim().toLocaleLowerCase() === "tbd");
+  const defaultSession = auditionSettings?.rehearsalSchedule[0];
+  const defaultStartDate = auditionSettings?.startDate ?? "";
+  const sessionVenueId = defaultSession?.venueId ?? null;
+  const venueId =
+    sessionVenueId && venues.some((venue) => venue.id === sessionVenueId)
+      ? sessionVenueId
+      : (tbd?.id ?? "");
+  const startTime =
+    defaultSession && defaultSession.startTime.length > 0 ? defaultSession.startTime : "19:00";
+  return {
+    dayOfWeek: defaultSession ? REGULAR_DAY_INDEX[defaultSession.dayOfWeek] : "",
+    mode: defaultStartDate ? ("start-date" as const) : ("count" as const),
+    startDate: defaultStartDate,
+    startTime,
+    venueId,
+  };
 }
 
 // eslint-disable-next-line complexity -- the main events manager screen coordinates multiple modals, bulk actions, and filters.
@@ -134,6 +179,11 @@ export function EventsPage({
     ...organizationRosterConfigurationQueryOptions(),
     enabled,
   });
+  const auditionSettingsQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => getOrganizationAuditionSettings(signal),
+    queryKey: queryKeys.organization.auditionSettings,
+  });
 
   const state: EventsState = useMemo(() => {
     if (
@@ -188,7 +238,7 @@ export function EventsPage({
       } else if (
         initialSection === "rsvp"
           ? candidate.type !== "Performance" && candidate.type !== "Other"
-          : candidate.type !== "Performance"
+          : candidate.type !== "Performance" && candidate.type !== "Rehearsal"
       ) {
         setError(
           initialSection === "rsvp"
@@ -196,7 +246,13 @@ export function EventsPage({
             : "The requested event is not a performance.",
         );
       } else {
-        setEventTab(candidate.type === "Other" ? "other" : "performances");
+        setEventTab(
+          candidate.type === "Other"
+            ? "other"
+            : candidate.type === "Rehearsal"
+              ? "rehearsals"
+              : "performances",
+        );
         setEditingId(candidate.id);
         setEvent(eventRequestFrom(candidate));
         setEventStart(utcToZonedLocalDateTime(candidate.startsAt, state.timezone) ?? "");
@@ -245,9 +301,13 @@ export function EventsPage({
   }
 
   function openCreate() {
+    const defaultSession = auditionSettingsQuery.data?.rehearsalSchedule[0];
     setEditingId(null);
     setEditorInitialSection(null);
-    setEvent(emptyEvent);
+    setEvent({
+      ...emptyEvent,
+      venueId: defaultSession?.venueId ?? emptyEvent.venueId,
+    });
     setEventStart("");
     setGraphicFile(null);
     setError(null);
@@ -304,14 +364,14 @@ export function EventsPage({
       (candidate) => new Date(candidate.startsAt).getTime() >= currentTime,
     );
     const target = preselectedPerformance ?? upcomingTarget ?? bulkRehearsalPerformances[0];
-    const tbd = state.venues.find((venue) => venue.name.trim().toLocaleLowerCase() === "tbd");
+    const defaults = resolveBulkRehearsalDefaults(state.venues, auditionSettingsQuery.data);
     setBulkRehearsalPerformanceId(target?.id ?? "");
-    setBulkRehearsalVenueId(tbd?.id ?? "");
-    setBulkRehearsalDay("");
+    setBulkRehearsalVenueId(defaults.venueId);
+    setBulkRehearsalDay(defaults.dayOfWeek);
     setBulkRehearsalCount("8");
-    setBulkRehearsalMode("count");
-    setBulkRehearsalStartDate("");
-    setBulkRehearsalTime("19:00");
+    setBulkRehearsalMode(defaults.mode);
+    setBulkRehearsalStartDate(defaults.startDate);
+    setBulkRehearsalTime(defaults.startTime);
     setBulkRehearsalTitle(target ? `${target.title} rehearsal` : "");
     setError(null);
     setSuccess(null);
@@ -424,7 +484,10 @@ export function EventsPage({
       if (
         returnTo &&
         navigate &&
-        (!editingId || isTicketingReturnTo(returnTo) || isRsvpReturnTo(returnTo))
+        (!editingId ||
+          isTicketingReturnTo(returnTo) ||
+          isRsvpReturnTo(returnTo) ||
+          isAuditionsReturnTo(returnTo))
       ) {
         navigate(buildEventReturnUrl(returnTo, saved.id));
       }

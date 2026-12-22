@@ -313,10 +313,10 @@ describe("linked-member Profile and directory", () => {
       ).json(),
     );
     expect(visibleDirectory.profiles.map(({ displayName }) => displayName)).toEqual([
-      "Member Updated",
       "Public Singer",
+      "Member Updated",
     ]);
-    expect(visibleDirectory.profiles[0]?.email).toBe(USER_EMAIL);
+    expect(visibleDirectory.profiles[1]?.email).toBe(USER_EMAIL);
 
     expect(
       await exports.default.fetch(api("alpha.localhost", "/api/organization/profiles", cookie)),

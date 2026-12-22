@@ -7,6 +7,7 @@ import {
   contactListResponseSchema,
   contactListsResponseSchema,
   contactResponseSchema,
+  contactSignupSettingsResponseSchema,
   contactsResponseSchema,
   problemDetailsSchema,
 } from "@choir/contracts";
@@ -662,6 +663,60 @@ describe("Organization Contacts API", () => {
         apiRequest("alpha.localhost", `/api/organization/contacts/${id}`, cookie),
       );
       expect(check.status).toBe(404);
+    }
+  });
+
+  it("reads and updates public contact signup settings without matching :contactId", async () => {
+    const cookie = await signInManager();
+
+    const initialResponse = await exports.default.fetch(
+      apiRequest("alpha.localhost", "/api/organization/contacts/signup-settings", cookie),
+    );
+    expect(initialResponse.status).toBe(200);
+    const initial = contactSignupSettingsResponseSchema.parse(await initialResponse.json());
+    expect(initial.enabled).toBe(false);
+
+    const enableResponse = await jsonRequest(
+      "alpha.localhost",
+      "/api/organization/contacts/signup-settings",
+      cookie,
+      { enabled: true },
+      "PATCH",
+    );
+    expect(enableResponse.status).toBe(200);
+    expect(contactSignupSettingsResponseSchema.parse(await enableResponse.json()).enabled).toBe(
+      true,
+    );
+
+    const bravoCookie = await signInBravoAdmin();
+    const bravoResponse = await exports.default.fetch(
+      apiRequest("bravo.localhost", "/api/organization/contacts/signup-settings", bravoCookie),
+    );
+    expect(bravoResponse.status).toBe(200);
+    expect(contactSignupSettingsResponseSchema.parse(await bravoResponse.json()).enabled).toBe(
+      false,
+    );
+
+    const disableResponse = await jsonRequest(
+      "alpha.localhost",
+      "/api/organization/contacts/signup-settings",
+      cookie,
+      { enabled: false },
+      "PATCH",
+    );
+    expect(disableResponse.status).toBe(200);
+    expect(contactSignupSettingsResponseSchema.parse(await disableResponse.json()).enabled).toBe(
+      false,
+    );
+  });
+
+  it("serves the web shell for public contact signup routes on product and custom hosts", async () => {
+    for (const host of ["alpha.localhost", "custom.example.test"]) {
+      for (const path of ["/contacts/signup", "/contacts/signup/sample-token-123"]) {
+        const response = await exports.default.fetch(apiRequest(host, path));
+        expect(response.status, `${host}${path}`).toBe(200);
+        expect(response.headers.get("content-type") ?? "").toContain("text/html");
+      }
     }
   });
 

@@ -317,6 +317,51 @@ describe("MemberProfileDirectory part filter coverage and privacy (#197)", () =>
     expect(screen.getByText("Bob Alto")).toBeInTheDocument();
     expect(screen.queryByText("Charlie Tenor")).toBeNull();
   });
+
+  it("orders directory profiles by last name", async () => {
+    vi.mocked(profilesApi.listOrganizationDirectory).mockResolvedValue([
+      {
+        displayName: "Adam Henderly",
+        email: "",
+        id: "1",
+        phone: "555-0101",
+        photoFileId: null,
+        voicePart: "T1",
+      },
+      {
+        displayName: "Andrew White",
+        email: "",
+        id: "2",
+        phone: "555-0102",
+        photoFileId: null,
+        voicePart: "T1",
+      },
+      {
+        displayName: "Charlie Crist",
+        email: "",
+        id: "3",
+        phone: "555-0103",
+        photoFileId: null,
+        voicePart: "B1",
+      },
+      {
+        displayName: "Brian Foster",
+        email: "",
+        id: "4",
+        phone: "555-0104",
+        photoFileId: null,
+        voicePart: "T2",
+      },
+    ]);
+
+    render(<MemberProfileDirectory enabled view="directory" />);
+
+    const list = await screen.findByRole("list");
+    const names = within(list)
+      .getAllByRole("heading", { level: 3 })
+      .map((heading) => heading.textContent);
+    expect(names).toEqual(["Charlie Crist", "Brian Foster", "Adam Henderly", "Andrew White"]);
+  });
 });
 
 describe("MemberProfileDirectory email-change verification (#198)", () => {

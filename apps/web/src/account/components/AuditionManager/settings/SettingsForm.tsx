@@ -415,9 +415,17 @@ export function SettingsForm({
       ) : (
         <RegularRehearsalScheduleSection
           draft={draft}
+          events={performances}
           onAddSession={addRehearsalSession}
           onAddVenue={() => {
             openNewVenueDialog("rehearsal");
+          }}
+          onApplySuggestedPattern={(pattern) => {
+            setDraft((current) => ({
+              ...current,
+              rehearsalSchedule: [...pattern.sessions],
+              startDate: pattern.startDate ?? current.startDate,
+            }));
           }}
           onRemoveSession={(index) => {
             setDraft((current) => ({
@@ -440,6 +448,7 @@ export function SettingsForm({
           setRehearsalEnd={setRehearsalEnd}
           setRehearsalStart={setRehearsalStart}
           setRehearsalVenueId={setRehearsalVenueId}
+          timezone={timezone}
           venues={venues}
         />
       )}

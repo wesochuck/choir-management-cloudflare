@@ -63,13 +63,29 @@ export interface HelpStep {
   readonly title: string;
 }
 
+export interface HelpTable {
+  readonly caption?: string;
+  readonly headers: readonly string[];
+  readonly rows: readonly (readonly string[])[];
+}
+
+export interface HelpTroubleshootingItem {
+  readonly fix: string;
+  readonly issue: string;
+}
+
 export interface HelpSection {
   readonly actionLinks?: readonly HelpActionItem[];
-  readonly body: readonly string[];
+  readonly body?: readonly string[];
+  readonly bullets?: readonly string[];
   readonly callout?: HelpCallout;
+  readonly expectedResult?: string;
   readonly heading: string;
   readonly id: string;
+  readonly prerequisites?: readonly string[];
   readonly steps?: readonly HelpStep[];
+  readonly table?: HelpTable;
+  readonly troubleshooting?: readonly HelpTroubleshootingItem[];
 }
 
 export interface HelpRoutePattern {
@@ -86,6 +102,7 @@ export interface HelpArticleMeta {
   readonly quickLinks: readonly HelpActionItem[];
   readonly requiredModule?: ModuleId;
   readonly routePatterns: readonly HelpRoutePattern[];
+  readonly shortLabel?: string;
   readonly slug: string;
   readonly summary: string;
   readonly title: string;

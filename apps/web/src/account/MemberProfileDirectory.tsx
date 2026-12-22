@@ -1,4 +1,5 @@
 import type { MemberProfile, OrganizationDirectoryProfile } from "@choir/contracts";
+import { lastNameSortKey } from "@choir/domain";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 
@@ -462,16 +463,29 @@ function Directory({
   const profiles = useMemo(() => {
     if (state.status !== "ready") return [];
     const needle = search.trim().toLocaleLowerCase();
-    return state.profiles.filter((profile) => {
-      if (voicePart && profile.voicePart !== voicePart) return false;
-      return (
-        !needle ||
-        [profile.displayName, profile.email, profile.phone, profile.voicePart]
-          .join(" ")
-          .toLocaleLowerCase()
-          .includes(needle)
-      );
-    });
+    return state.profiles
+      .filter((profile) => {
+        if (voicePart && profile.voicePart !== voicePart) return false;
+        return (
+          !needle ||
+          [profile.displayName, profile.email, profile.phone, profile.voicePart]
+            .join(" ")
+            .toLocaleLowerCase()
+            .includes(needle)
+        );
+      })
+      .map((profile) => ({
+        lastName: lastNameSortKey(profile.displayName),
+        name: profile.displayName.toLocaleLowerCase(),
+        profile,
+      }))
+      .sort(
+        (left, right) =>
+          left.lastName.localeCompare(right.lastName) ||
+          left.name.localeCompare(right.name) ||
+          left.profile.id.localeCompare(right.profile.id),
+      )
+      .map(({ profile }) => profile);
   }, [search, state, voicePart]);
 
   return (

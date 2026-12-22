@@ -153,7 +153,7 @@ test("offers published practice and set-list actions before RSVP", async ({ page
   if (await help.isVisible()) await help.click();
   else {
     await page.getByRole("button", { name: "Account and preferences" }).click();
-    await page.getByRole("menuitem", { name: "Help Center" }).click();
+    await page.getByRole("menuitem", { name: "Help for this page" }).click();
   }
   const drawer = page.locator(".sheet--help");
   await expect(drawer.getByText(/Choose View details for the address/)).toBeVisible();

@@ -376,6 +376,78 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     }
   });
 
+  // Register static subpaths before `:contactId` so Hono does not match them as
+  // a contact UUID parameter.
+  router.get("/api/organization/contacts/signup-settings", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    try {
+      const stub = organizationStoreStub(context.env, authorization.organizationId);
+      const settings = await stub.getContactSignupSettings({
+        organizationId: authorization.organizationId,
+      });
+      return context.json(
+        contactSignupSettingsResponseSchema.parse({
+          ...settings,
+          requestId: context.get("requestId"),
+        }),
+      );
+    } catch (error: unknown) {
+      const result = contactProblem(
+        error,
+        context.get("requestId"),
+        "Signup settings could not be loaded.",
+      );
+      return context.json(result.problem, result.status);
+    }
+  });
+
+  router.patch("/api/organization/contacts/signup-settings", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    const parsed = contactSignupSettingsUpdateRequestSchema.safeParse(
+      await context.req.json<unknown>().catch(() => null),
+    );
+    if (!parsed.success) {
+      return context.json(
+        validationProblem("Valid signup settings are required.", context.get("requestId")),
+        400,
+      );
+    }
+    try {
+      const stub = organizationStoreStub(context.env, authorization.organizationId);
+      const settings = await stub.updateContactSignupSettings({
+        actorUserId: authorization.userId,
+        enabled: parsed.data.enabled,
+        organizationId: authorization.organizationId,
+        requestId: context.get("requestId"),
+      });
+      return context.json(
+        contactSignupSettingsResponseSchema.parse({
+          ...settings,
+          requestId: context.get("requestId"),
+        }),
+      );
+    } catch (error: unknown) {
+      const result = contactProblem(
+        error,
+        context.get("requestId"),
+        "Signup settings could not be updated.",
+      );
+      return context.json(result.problem, result.status);
+    }
+  });
+
   router.get("/api/organization/contacts/:contactId", async (context) => {
     const authorization = await authorizeCalendarRoute(context, true);
     if (!authorization.ok) {
@@ -868,76 +940,6 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         error,
         context.get("requestId"),
         "Contacts could not be removed from the list.",
-      );
-      return context.json(result.problem, result.status);
-    }
-  });
-
-  router.get("/api/organization/contacts/signup-settings", async (context) => {
-    const authorization = await authorizeCalendarRoute(context, true);
-    if (!authorization.ok) {
-      return context.json(
-        { ...authorization, requestId: context.get("requestId") },
-        authorization.status,
-      );
-    }
-    try {
-      const stub = organizationStoreStub(context.env, authorization.organizationId);
-      const settings = await stub.getContactSignupSettings({
-        organizationId: authorization.organizationId,
-      });
-      return context.json(
-        contactSignupSettingsResponseSchema.parse({
-          ...settings,
-          requestId: context.get("requestId"),
-        }),
-      );
-    } catch (error: unknown) {
-      const result = contactProblem(
-        error,
-        context.get("requestId"),
-        "Signup settings could not be loaded.",
-      );
-      return context.json(result.problem, result.status);
-    }
-  });
-
-  router.patch("/api/organization/contacts/signup-settings", async (context) => {
-    const authorization = await authorizeCalendarRoute(context, true);
-    if (!authorization.ok) {
-      return context.json(
-        { ...authorization, requestId: context.get("requestId") },
-        authorization.status,
-      );
-    }
-    const parsed = contactSignupSettingsUpdateRequestSchema.safeParse(
-      await context.req.json<unknown>().catch(() => null),
-    );
-    if (!parsed.success) {
-      return context.json(
-        validationProblem("Valid signup settings are required.", context.get("requestId")),
-        400,
-      );
-    }
-    try {
-      const stub = organizationStoreStub(context.env, authorization.organizationId);
-      const settings = await stub.updateContactSignupSettings({
-        actorUserId: authorization.userId,
-        enabled: parsed.data.enabled,
-        organizationId: authorization.organizationId,
-        requestId: context.get("requestId"),
-      });
-      return context.json(
-        contactSignupSettingsResponseSchema.parse({
-          ...settings,
-          requestId: context.get("requestId"),
-        }),
-      );
-    } catch (error: unknown) {
-      const result = contactProblem(
-        error,
-        context.get("requestId"),
-        "Signup settings could not be updated.",
       );
       return context.json(result.problem, result.status);
     }

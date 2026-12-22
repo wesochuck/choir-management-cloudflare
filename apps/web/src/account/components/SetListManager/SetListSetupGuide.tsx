@@ -74,6 +74,15 @@ export function SetListSetupGuide({
         >
           Manage Performances →
         </AppLink>
+        <AppLink
+          className="help-inline-link"
+          href="/help/music-library-setlists"
+          onNavigate={(href) => {
+            void handleNavigate(href);
+          }}
+        >
+          Read set list guide
+        </AppLink>
         {onDismiss ? (
           <button
             aria-label="Dismiss setup tip"

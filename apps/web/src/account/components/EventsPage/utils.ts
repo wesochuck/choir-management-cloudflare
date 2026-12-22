@@ -417,11 +417,16 @@ export function isRsvpReturnTo(returnTo: string): boolean {
   return matchesRoutePrefix(returnTo, "/admin/rsvp");
 }
 
+export function isAuditionsReturnTo(returnTo: string): boolean {
+  return matchesRoutePrefix(returnTo, "/admin/auditions");
+}
+
 export function eventReturnLinkLabel(returnTo: string): string {
   if (matchesRoutePrefix(returnTo, "/admin/setlists")) return "← Back to set lists";
   if (matchesRoutePrefix(returnTo, "/admin/seating")) return "← Back to seating";
   if (isTicketingReturnTo(returnTo)) return "← Back to Ticketing";
   if (isRsvpReturnTo(returnTo)) return "← Back to RSVPs";
+  if (isAuditionsReturnTo(returnTo)) return "← Back to Auditions";
   return "← Back";
 }
 
@@ -429,5 +434,6 @@ export function eventEditorReturnButtonLabel(returnTo: string | null | undefined
   if (!returnTo) return null;
   if (isTicketingReturnTo(returnTo)) return "Back to Ticketing";
   if (isRsvpReturnTo(returnTo)) return "Back to RSVPs";
+  if (isAuditionsReturnTo(returnTo)) return "Back to Auditions";
   return null;
 }

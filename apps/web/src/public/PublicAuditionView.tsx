@@ -38,6 +38,7 @@ const fallbackPublicAuditionSettings: PublicAuditionSettings = {
   defaultPerformanceId: null,
   enabled: true,
   mode: "audition",
+  nextRehearsalAt: null,
   performerLabel: "Performer",
   performance: null,
   rehearsalNotes: "",
@@ -237,17 +238,22 @@ function ScheduleRow({
 }
 
 function RehearsalScheduleCard({ settings }: { readonly settings: PublicAuditionSettings }) {
-  if (settings.rehearsalSchedule.length === 0 && !settings.rehearsalNotes && !settings.startDate) {
+  const hasLeadDate = Boolean(settings.nextRehearsalAt ?? settings.startDate);
+  if (settings.rehearsalSchedule.length === 0 && !settings.rehearsalNotes && !hasLeadDate) {
     return null;
   }
   return (
     <section aria-label="Regular rehearsal schedule" className="join-schedule">
       <dl>
-        {settings.startDate && (
+        {settings.nextRehearsalAt ? (
+          <ScheduleRow icon="events" label="Next rehearsal">
+            {formatAuditionDate(settings.nextRehearsalAt, settings.timezone)}
+          </ScheduleRow>
+        ) : settings.startDate ? (
           <ScheduleRow icon="events" label="First rehearsal">
             {formatStartDate(settings.startDate)}
           </ScheduleRow>
-        )}
+        ) : null}
         {settings.rehearsalSchedule.map((session, index) => {
           const location = session.venue?.name ?? session.locationName;
           return (

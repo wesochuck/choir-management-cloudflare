@@ -13,6 +13,7 @@ const mockAuditionSettings: PublicAuditionSettings = {
   defaultPerformanceId: null,
   enabled: true,
   mode: "audition",
+  nextRehearsalAt: null,
   performerLabel: "Singer",
   performance: null,
   rehearsalNotes: "Bring sheet music.",

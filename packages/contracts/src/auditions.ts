@@ -230,6 +230,7 @@ export const publicAuditionSettingsSchema = z.object({
   defaultPerformanceId: z.uuid().nullable(),
   enabled: z.boolean(),
   mode: intakeModeSchema,
+  nextRehearsalAt: z.iso.datetime().nullable().optional().default(null),
   performerLabel: z.string().trim().min(1).max(50).default("Performer"),
   performance: z
     .object({

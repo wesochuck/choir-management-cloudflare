@@ -45,6 +45,7 @@ const PUBLIC_HOST_ROOTS = new Set([
   "join",
   "rsvp",
   "poll",
+  "contacts",
   "unsubscribe",
   "player",
   "privacy",

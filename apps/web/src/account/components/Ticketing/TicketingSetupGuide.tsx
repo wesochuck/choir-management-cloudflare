@@ -74,6 +74,18 @@ export function TicketingSetupGuide({
         >
           Set Up Ticket Sales →
         </AppLink>
+        <AppLink
+          className="help-inline-link"
+          href="/help/ticketing-donations-dues"
+          onNavigate={
+            navigate ??
+            ((href) => {
+              window.location.assign(href);
+            })
+          }
+        >
+          Read ticketing guide
+        </AppLink>
       </div>
     </aside>
   );

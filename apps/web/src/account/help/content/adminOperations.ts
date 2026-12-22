@@ -10,12 +10,18 @@ function meta(slug: string): HelpArticleMeta {
 export const adminOperationsArticles: readonly HelpArticle[] = [
   {
     ...meta("roster-and-status-automation"),
-    relatedSlugs: ["invitations-contacts-auditions", "events-rsvp-attendance"],
+    relatedSlugs: [
+      "invitations-contacts-auditions",
+      "contacts-and-lists",
+      "events-rsvp-attendance",
+    ],
     glossaryTermIds: [
       "organization-profile",
+      "roster-vs-contacts",
       "on-break",
       "profile-status-automation",
       "on-break-timeout",
+      "manual-status-control",
       "member-impersonation",
     ],
     sections: [
@@ -23,7 +29,13 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
         id: "profiles-and-parts",
         heading: "Organization Profiles, Sections & {Parts}",
         body: [
-          "Each person on your roster has an [[Organization Profile]] with a Profile Status of **Active**, **On Break**, or **Inactive**. {Performer} eligibility is determined by having a {Part} assignment—administrator-only profiles without a {Part} are excluded from performer-only workflows and status automation.",
+          "Every person participating in your group gets an [[Organization Profile]] with a status of **Active**, **On Break**, or **Inactive**. Anyone with a {Part} assignment counts as a performing member for RSVPs, attendance, and status rules. Staff profiles without a {Part} are left out of performer workflows.",
+          "Not sure whether someone belongs on the Roster or in Contacts? See [[Roster vs. Contacts]].",
+        ],
+        bullets: [
+          "To add one person: open **Roster** and click **Add {performer}**.",
+          "To add many people at once: use CSV import inside **Roster** with a [[CSV File]] spreadsheet from Excel or Google Sheets.",
+          "The **Login account** column shows whether each person can sign in (**Member**, **Admin**, **Owner**, **Website**, **Box Office**, **Invited**, or **No account**).",
         ],
         actionLinks: [
           { label: "Open Roster", target: { kind: "feature", featureId: "roster" } },
@@ -35,103 +47,250 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
       },
       {
         id: "status-automation",
-        heading: "Profile Status Automation & On Break Timeout",
+        heading: "Automatic Active / On Break / Inactive rules",
         body: [
-          "[[Profile Status Automation]] can automatically move a {performer} to Inactive after consecutive missed Performances and restore them to Active on a future attending RSVP. Separately, [[On Break Timeout]] moves automatically managed [[On Break]] profiles to Inactive after a configured number of calendar days (default 365).",
-          "Both rules respect per-profile **manual status control**: enable manual control on an individual profile to exempt it from all automatic transitions.",
+          "[[Profile Status Automation]] saves you manual cleanup: it can mark a {performer} **Inactive** after consecutive missed performances (default: 3) and bring them back to **Active** when they RSVP **Yes** to a future concert.",
+          "Separately, [[On Break Timeout]] moves automatically managed [[On Break]] profiles to **Inactive** after a set number of calendar days (default: 365).",
         ],
+        callout: {
+          tone: "info",
+          title: "Preview before saving",
+          body: "Changing the miss threshold or On Break Timeout shows you every person who would change status before you save. Turn on [[Manual Status Control]] on any individual profile to exempt them from automatic changes.",
+        },
         actionLinks: [
           {
             label: "Configure Roster Automation",
             target: { kind: "feature", featureId: "roster", query: "section=settings" },
           },
         ],
-        callout: {
-          tone: "info",
-          body: "Changing the miss threshold or On Break Timeout previews every affected profile before you save.",
-        },
-      },
-      {
-        id: "roster-invitations-and-linking",
-        heading: "Inviting {Performers} & Linking Portal Accounts",
-        body: [
-          "The **Login account** column on the Roster shows each {performer}'s portal role (**Member**, **Admin**, **Owner**, **Website**, or **Box Office**), **Invited** when a direct invitation is pending, or **No account**. Use **Invite** in the Roster toolbar, or open a row's **⋯** menu (or **Edit profile**) to send a direct invitation, cancel a pending invite, change a role, grant Website Editor or Box Office access, or link an unlinked login.",
-          "Open **Roster → Invitations & links** to create reusable join links and downloadable QR codes, review pending invitations, or link any portal accounts that did not auto-match a Profile by verified email.",
-        ],
-        actionLinks: [
-          {
-            label: "Open Invitations & links",
-            target: { kind: "feature", featureId: "roster", query: "section=invitations" },
-          },
-          {
-            label: "Open Team & access",
-            target: { kind: "feature", featureId: "organization-settings", query: "tab=team" },
-          },
-        ],
       },
       {
         id: "member-impersonation",
-        heading: "Troubleshooting with Member Impersonation",
+        heading: "Preview what a member sees (View as member)",
         body: [
-          "Use [[Member Impersonation]] from a {performer}'s profile to view the Member Portal exactly as they see it. Impersonation is time-bounded, displays a persistent exit banner, and attributes any changes in audit history to both you and the member.",
+          "If a {performer} says something looks confusing or missing, open their profile in **Roster** and start [[Member Impersonation]]. A persistent banner stays at the top so you can exit anytime, and every change is clearly logged.",
+        ],
+        troubleshooting: [
+          {
+            issue: "A member's status changed back automatically after I edited it",
+            fix: "Open their profile and turn on [[Manual Status Control]] so automatic rules leave their status alone.",
+          },
+          {
+            issue: "A person signed up with a different email than the one on the roster",
+            fix: "Open **Roster → Invitations & links** to manually link their login to the right profile.",
+          },
         ],
       },
     ],
   },
   {
     ...meta("invitations-contacts-auditions"),
-    relatedSlugs: ["roster-and-status-automation", "communications-and-polls"],
-    glossaryTermIds: ["organization-invitation", "organization-profile"],
+    relatedSlugs: ["roster-and-status-automation", "box-office-check-in", "public-website-editor"],
+    glossaryTermIds: ["organization-invitation", "box-office"],
     sections: [
       {
-        id: "organization-invitations",
-        heading: "Granting portal access & managing Team & access",
+        id: "who-can-do-what",
+        heading: "Who can do what? (Team roles at a glance)",
         body: [
-          "Portal access is invitation-only. Send an [[Organization Invitation]] from **Roster** (per profile or via **Roster → Invitations & links** for direct emails and reusable QR join links) or from **Organization Settings → Team & access** for Owners, Administrators, Website Editors, and Box Office accounts. Recipients activate their own passkey or password—administrators never handle passwords.",
-          "Use **Organization Settings → Team & access** to audit everyone with elevated access (Owners, Administrators, Website Editors, and Box Office accounts, including roster members with delegated grants) or switch the filter to **All portal accounts** to promote an existing member.",
+          "The portal is invite-only. Nobody ever creates or shares a password for someone else—people activate their own sign-in through an [[Organization Invitation]].",
         ],
-        actionLinks: [
+        table: {
+          headers: ["Role", "What they can do"],
+          rows: [
+            [
+              "Organization Owner",
+              "Everything—including Stripe payments, ownership transfer, deleting the group, and managing Administrators.",
+            ],
+            [
+              "Organization Administrator",
+              "Full day-to-day management: roster, events, music, emails, tickets, donations, and settings.",
+            ],
+            [
+              "Member",
+              "Personal dashboard, schedule, RSVPs, practice tracks, calendar sync, directory, resources, and dues.",
+            ],
+            [
+              "Website Editor",
+              "Edit and publish the public website and public PDFs only. Can be added to a member or invited standalone.",
+            ],
+            [
+              "Box Office",
+              "Show-day ticket check-in, Will Call list, door CSV, and resending ticket emails. Cannot refund or change prices.",
+            ],
+          ],
+        },
+      },
+      {
+        id: "sending-invites",
+        heading: "How to invite members or helpers",
+        steps: [
           {
-            label: "Open Invitations & links",
-            target: { kind: "feature", featureId: "roster", query: "section=invitations" },
+            title: "Invite a single {performer} from the Roster",
+            detail:
+              "Use **Invite** in the Roster toolbar—or open a person's **⋯** menu (or **Edit profile**)—to email an invite, cancel a pending invite, change a role, or link an unlinked login.",
+            action: { label: "Open Roster", target: { kind: "feature", featureId: "roster" } },
           },
           {
-            label: "Open Team & access",
-            target: { kind: "feature", featureId: "organization-settings", query: "tab=team" },
+            title: "Create reusable join links or QR codes",
+            detail:
+              "Open **Roster → Invitations & links** to share a link or printable QR code at rehearsal, check pending invitations, or fix unlinked accounts.",
+            action: {
+              label: "Open Invitations & links",
+              target: { kind: "feature", featureId: "roster", query: "section=invitations" },
+            },
+          },
+          {
+            title: "Review elevated access in Team & access",
+            detail:
+              "Open **Organization Settings → Team & access** to see every Owner, Administrator, Website Editor, and [[Box Office]] helper in one place—or filter to **All portal accounts** to promote an existing member.",
+            action: {
+              label: "Open Team & access",
+              target: { kind: "feature", featureId: "organization-settings", query: "tab=team" },
+            },
+          },
+        ],
+        troubleshooting: [
+          {
+            issue: "A volunteer only needs to edit the website or scan tickets",
+            fix: "Invite them from **Team & access** as a standalone **Website Editor** or **Box Office** account so they don't clutter your performing roster.",
+          },
+          {
+            issue: "A member joined through a QR link, but their schedule looks empty",
+            fix: "Their login may not be linked to their roster profile yet. Link it under **Roster → Invitations & links**.",
           },
         ],
       },
+    ],
+  },
+  {
+    ...meta("contacts-and-lists"),
+    relatedSlugs: [
+      "communications-and-polls",
+      "donations-and-programs",
+      "invitations-contacts-auditions",
+    ],
+    glossaryTermIds: ["roster-vs-contacts", "csv-spreadsheet"],
+    sections: [
       {
-        id: "contacts-and-auditions",
-        heading: "Community Contacts & Auditions",
+        id: "roster-vs-contacts",
+        heading: "Keep community contacts separate from your roster",
         body: [
-          "Keep patrons, alumni, and newsletter subscribers in **Contacts** separately from your active performing roster. Use **Auditions & Inquiries** to publish audition slots, review submissions, and convert accepted candidates into roster profiles.",
-          "Under **Contacts → Lists**, paid ticket purchases automatically populate an **Auto-managed** list for each performance (`<Concert Title> — Ticket Purchasers`, including every concert in a Ticket Bundle) and an Organization-wide **All Ticket Purchasers** list. Paid donations automatically populate **All Donors** and, when linked to a publication, `<Publication Name> — Donors`. Ticket buyers and donors who opt into marketing emails are also added to the **Auto-managed** **Marketing Opt-In** list and automatically removed from it if they unsubscribe. Past concert and closed publication lists are hidden by default to keep lists focused; toggle **Show past & closed lists** (or **Show past concert lists** in Contacts) to view or message them.",
-          "In **Communications**, choose a single recipient type: **Members** (filtered by status, sections, and optional event RSVP with **Show past events**), **Contacts & Lists** (grouped into **Auto-managed lists** and **Custom lists**, with search, **Preview** to inspect members, and **Manage lists** / **Edit** links to Contacts), or **Ticket-holder notice** (Email-only urgent event updates for all paid ticket holders, with **Show past performances**). When you select a single auto-managed concert list under **Contacts & Lists**, event placeholders link to that concert automatically.",
-          "Organization Owners and Administrators can rename auto-managed lists, edit their descriptions, view or adjust members, and select **New message** to email them in **Communications**, while deletion is prevented so future purchases and donations continue to populate the same lists.",
-          "To collect signups at concerts or events, open **Contacts → Contact lists** and enable **Public email signup** to share the Organization-wide signup link (`/contacts/signup`) and downloadable QR code. For any custom contact list, choose **Signup link** to enable a list-specific link and QR code that you can disable or **Rotate link** anytime if a QR code is misused. Anyone who signs up is marked subscribed for email and added to **Marketing Opt-In** (plus the specific custom list when using a list link). Previously unsubscribed addresses are resubscribed, existing contact details are never overwritten, and hard-bounced or spam-complained addresses remain suppressed.",
+          "Use **Contacts** for audience members, donors, alumni, and newsletter subscribers so marketing emails never collide with member rehearsal notices.",
         ],
+        table: {
+          headers: ["Use Roster for…", "Use Contacts for…"],
+          rows: [
+            ["Current, on-break, or past {performers}", "Ticket buyers and audience members"],
+            ["Directors and staff with portal logins", "Donors, sponsors, and alumni"],
+            ["RSVPs, attendance, seating, and dues", "Concert announcements and newsletters"],
+          ],
+        },
         actionLinks: [
           { label: "Manage Contacts", target: { kind: "feature", featureId: "contacts" } },
-          { label: "Review Auditions", target: { kind: "feature", featureId: "auditions" } },
         ],
+      },
+      {
+        id: "auto-managed-lists",
+        heading: "Automatic (auto-managed) mailing lists",
+        body: [
+          "Under **Contacts → Lists**, the system builds and updates several lists for you automatically:",
+        ],
+        bullets: [
+          "**`<Concert Title> — Ticket Purchasers`:** Everyone who buys a ticket for that concert (including bundles).",
+          "**All Ticket Purchasers:** Everyone who has ever bought a ticket.",
+          "**All Donors** (and **`<Publication Name> — Donors`**): Everyone with a paid donation.",
+          "**Marketing Opt-In:** Ticket buyers and donors who agreed to marketing emails (removed automatically if they unsubscribe).",
+        ],
+        callout: {
+          tone: "info",
+          body: "Past concert and closed publication lists stay hidden to reduce clutter. Turn on **Show past & closed lists** (or **Show past concert lists**) to view or email them. You can rename or email auto-managed lists, and deletion is blocked so future purchases keep updating them.",
+        },
+      },
+      {
+        id: "public-signup-links",
+        heading: "Collect email signups at concerts (links & QR codes)",
+        steps: [
+          {
+            title: "Open Contacts → Contact lists",
+            detail:
+              "Enable **Public email signup** for your Organization-wide signup link (`/contacts/signup`) and printable QR code—or choose **Signup link** on any custom list for a list-specific QR code.",
+            action: {
+              label: "Manage Contacts",
+              target: { kind: "feature", featureId: "contacts" },
+            },
+          },
+          {
+            title: "Display or share the QR code",
+            detail:
+              "Put the QR code in your printed program or lobby table. Anyone who signs up is subscribed and added to **Marketing Opt-In** (plus the specific list if using a list link).",
+          },
+          {
+            title: "Rotate if a link is misused",
+            detail:
+              "You can disable a signup link or click **Rotate link** anytime to invalidate the old QR code immediately.",
+          },
+        ],
+        expectedResult:
+          "Existing contact info is never overwritten by a public signup, and addresses that previously bounced hard or reported spam stay safely blocked.",
+      },
+    ],
+  },
+  {
+    ...meta("auditions-and-inquiries"),
+    relatedSlugs: ["roster-and-status-automation", "contacts-and-lists"],
+    glossaryTermIds: ["organization-profile"],
+    sections: [
+      {
+        id: "running-auditions",
+        heading: "Set up slots, review submissions & add accepted members",
+        steps: [
+          {
+            title: "Configure audition slots & schedule",
+            detail:
+              "Open **Auditions & Inquiries → Settings** to add time slots, turn on notifications, and control what prospective members see.",
+            action: {
+              label: "Open Auditions & Inquiries",
+              target: { kind: "feature", featureId: "auditions" },
+            },
+          },
+          {
+            title: "Share the public audition form",
+            detail:
+              "Link directly to your audition page from your **Public Website** buttons or emails so new people can sign up without logging in.",
+          },
+          {
+            title: "Review & convert accepted candidates",
+            detail:
+              "Check incoming submissions in **Auditions & Inquiries**. Once someone is accepted, convert them into a roster profile so you can assign their {Part} and send an invitation.",
+          },
+        ],
+        expectedResult:
+          "Accepted candidates show up on your **Roster** ready to be invited when your season begins.",
       },
       {
         id: "audition-notification-warnings",
         heading: "Resolve migrated audition notification recipients",
         body: [
-          "In **Auditions & Inquiries → Settings → Audition notifications**, look for **Review migrated notification recipients**. An Organization Owner or Administrator can resolve each listed address.",
-          "Search for the address in **Contacts**. If the contact belongs to the intended recipient, open it, choose **Edit contact**, set **Linked Organization Profile**, and select **Save changes**. If there is no existing contact, enter the address in **Contact email** on the recipient's roster profile.",
-          "Open the active profile in **Roster → Email & notifications**. Enable **Audition notices**, verify **Do not email** is off, and choose **Save Profile**. Return to Audition settings to confirm the warning clears when the listed address is eligible for delivery.",
-          "If the address is obsolete or you configured notices at a different email, select **Dismiss warning** next to it. This saves immediately and leaves recipient preferences intact.",
+          "If your group migrated from an older system, **Auditions & Inquiries → Settings → Audition notifications** may show a **Review migrated notification recipients** warning. Clear each listed address below:",
         ],
-        actionLinks: [
+        steps: [
           {
-            label: "Open Auditions & Inquiries",
-            target: { kind: "feature", featureId: "auditions" },
+            title: "Match the email to the intended person",
+            detail:
+              "Search **Contacts** for the address. If found, choose **Edit contact**, set **Linked Organization Profile**, and select **Save changes**. If not found, add the address under **Contact email** on that person's roster profile.",
+            action: { label: "Open Contacts", target: { kind: "feature", featureId: "contacts" } },
           },
-          { label: "Open Contacts", target: { kind: "feature", featureId: "contacts" } },
-          { label: "Open Roster", target: { kind: "feature", featureId: "roster" } },
+          {
+            title: "Turn on Audition notices on their profile",
+            detail:
+              "Open their active profile in **Roster → Email & notifications**. Enable **Audition notices**, confirm **Do not email** is off, and click **Save Profile**.",
+            action: { label: "Open Roster", target: { kind: "feature", featureId: "roster" } },
+          },
+          {
+            title: "Confirm or dismiss",
+            detail:
+              "Return to Audition settings—the warning clears automatically once the address can receive mail. If the address is outdated, click **Dismiss warning** beside it.",
+          },
         ],
       },
     ],
@@ -139,20 +298,28 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
   {
     ...meta("events-rsvp-attendance"),
     relatedSlugs: [
+      "venues-and-locations",
       "seating-and-formations",
       "music-library-setlists",
-      "roster-and-status-automation",
+      "seasons-and-cash-dues",
     ],
-    glossaryTermIds: ["rsvp-deadline", "rsvp-expiry", "attendance-reconciliation"],
+    glossaryTermIds: [
+      "rsvp-deadline",
+      "rsvp-expiry",
+      "emergency-cancellation",
+      "attendance-reconciliation",
+    ],
     sections: [
       {
         id: "scheduling-events",
-        heading: "Scheduling Performances, Rehearsals & Venues",
+        heading: "Scheduling Performances, Rehearsals & Ticket Sales",
         body: [
-          "Create reusable Venues first, then schedule Performances and linked Rehearsals. Standard Performances require an explicit [[RSVP Deadline]] evaluated in your Organization Timezone.",
-          "To sell tickets, open the Performance in **Events → Ticket sales** and select **Enable ticket sales**. By default, sales start when you save. To open later, check **Schedule ticket sales**, enter **Sales open** in the displayed Organization timezone before the performance starts, then save. The public performance and ticket link are visible right away. Buyers see the opening time until checkout opens automatically. Passes containing multiple performances wait for the latest opening.",
-          "To open immediately, clear **Schedule ticket sales** and save. To stop sales and clear the schedule, turn off **Enable ticket sales** and save. This leaves the performance visible on the website.",
-          "For optional Performances, open **Basics → Processing exemptions** in the event editor to independently enable **Exempt from RSVP processing** (removes the RSVP deadline requirement, skips automated pending-RSVP follow-ups and Pending-to-No expiration, and prevents misses from affecting member status automation while still letting {performers} optionally RSVP until start) or **Exempt from donations processing** (skips automated pre-performance donor list reminders).",
+          "Create reusable **Venues** first, then add each **Performance** and its linked **Rehearsals**. Standard performances need an [[RSVP Deadline]] set in your group's timezone.",
+          "To sell tickets, open the Performance in **Events → Ticket sales** and select **Enable ticket sales**. By default, sales start when you save. To open later, check **Schedule ticket sales**, enter **Sales open** in the displayed Organization timezone before the performance starts, then save. Buyers see the opening time until checkout opens automatically. Passes containing multiple performances wait for the latest opening.",
+          "To open immediately, clear **Schedule ticket sales** and save. To stop sales and clear the schedule, turn off **Enable ticket sales** and save (the performance stays visible on your website).",
+        ],
+        bullets: [
+          "**Optional performances:** Open **Basics → Processing exemptions** to turn on **Exempt from RSVP processing** (no deadline, skips reminder emails and status penalties while still letting {performers} RSVP) or **Exempt from donations processing** (skips donor-list reminder emails).",
         ],
         actionLinks: [
           { label: "Manage Events", target: { kind: "feature", featureId: "events" } },
@@ -165,16 +332,71 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
       },
       {
         id: "rsvps-and-attendance",
-        heading: "RSVP Balance, Expiry & Attendance Reconciliation",
+        heading: "Monitoring RSVPs & Taking Attendance",
         body: [
-          "Use the RSVP Manager to monitor real-time RSVP Balance by {Part} and override responses after a deadline when needed. When **Emergency cancellations** is enabled in RSVP automation settings (on by default), {performers} who RSVP'd **Yes** can submit a one-way emergency cancellation with a required reason through the end of the performance day, which updates their RSVP to **No** and immediately sends an urgent email and inbox alert to Organization managers.",
-          "To collect seasonal dues at rehearsal, choose **Record cash dues** in **Attendance**. The shortcut opens **Seasons & Dues → Cash dues**. Choose the season, select the {performers} who paid, and review the cash total before recording. You can record dues for anyone on the roster, including {performers} who missed rehearsal.",
-          "In **Attendance**, tap a {performer}'s row to check them in as **Present**. To mark an expected {performer} **Absent** directly from the **Unmarked** filter without accidental taps, swipe their row left (or tap the **‹** button on the right edge) and tap **Absent**. Use **Undo** in the top bar to reverse an individual change, or use **Mark remaining…** (**✓+** on mobile) to bulk-mark remaining unmarked expected {performers} **Absent** or remaining non-present expected {performers} **Present**.",
-          "When you record a {performer} as **Present** in Attendance, [[Attendance Reconciliation]] automatically reconciles their RSVP for that event (and the parent Performance for a linked Rehearsal) to Yes.",
+          "Use **RSVP Manager** to check headcount by {Part} and override responses after a deadline. When **Emergency cancellations** is on (the default), a {performer} who said **Yes** can submit a one-way [[Emergency Cancellation]] with a reason through the end of performance day, alerting managers immediately.",
         ],
+        steps: [
+          {
+            title: "Check people in as Present",
+            detail:
+              "In **Attendance**, tap a {performer}'s row to mark them **Present**. [[Attendance Reconciliation]] automatically sets their RSVP (and parent performance RSVP for a linked rehearsal) to **Yes**.",
+            action: {
+              label: "Open Attendance",
+              target: { kind: "feature", featureId: "attendance" },
+            },
+          },
+          {
+            title: "Mark someone Absent safely",
+            detail:
+              "From the **Unmarked** filter, swipe a row left (or tap the **‹** button on the right edge) and tap **Absent** to avoid accidental taps.",
+          },
+          {
+            title: "Undo or bulk-mark the rest",
+            detail:
+              "Use **Undo** in the top bar to reverse a single tap, or use **Mark remaining…** (**✓+** on mobile) to finish the rest of the room quickly.",
+          },
+        ],
+        callout: {
+          tone: "tip",
+          title: "Collecting dues at rehearsal?",
+          body: "Tap **Record cash dues** inside **Attendance** to jump straight to **Seasons & Dues → Cash dues** and record payments for anyone on the roster.",
+        },
         actionLinks: [
           { label: "Open RSVP Manager", target: { kind: "feature", featureId: "rsvp" } },
-          { label: "Open Attendance", target: { kind: "feature", featureId: "attendance" } },
+        ],
+      },
+    ],
+  },
+  {
+    ...meta("venues-and-locations"),
+    relatedSlugs: ["events-rsvp-attendance"],
+    sections: [
+      {
+        id: "managing-venues",
+        heading: "Save locations once, reuse them on every event",
+        body: [
+          "Keeping rehearsal halls and concert venues in **Venues** prevents typos and gives members consistent addresses and map links across their Dashboard, Schedule, and phone calendar.",
+        ],
+        steps: [
+          {
+            title: "Add a venue",
+            detail:
+              "Open **Venues**, add the venue's name, street address, and optional seating capacity or arrival notes, then save.",
+            action: { label: "Manage Venues", target: { kind: "feature", featureId: "venues" } },
+          },
+          {
+            title: "Attach it to events",
+            detail:
+              "When creating or editing any rehearsal or performance in **Events**, pick the saved venue from the dropdown.",
+            action: { label: "Manage Events", target: { kind: "feature", featureId: "events" } },
+          },
+        ],
+        troubleshooting: [
+          {
+            issue: "A member says venue directions aren't working",
+            fix: "Make sure the venue has a full street address (street, city, state/province, and postal code) saved on it.",
+          },
         ],
       },
     ],
@@ -182,19 +404,50 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
   {
     ...meta("seating-and-formations"),
     relatedSlugs: ["events-rsvp-attendance", "roster-and-status-automation"],
-    glossaryTermIds: ["seating-formation"],
+    glossaryTermIds: ["seating-formation", "section-bucket"],
     sections: [
       {
         id: "formations-and-charts",
-        heading: "Reusable Formations & Auto-Painting Charts",
+        heading: "Administrators: build layouts & publish seating charts",
         body: [
-          "Define reusable [[Seating Formation]] templates (Columns or Rows, by Section Bucket or exact {Part}) and apply them to any event's seating chart. Published charts are displayed to {performers} from the director's perspective, back row first.",
+          "Instead of dragging every person one by one, save a reusable [[Seating Formation]] template arranged in columns or rows—color-coded by [[Section Bucket]] or exact {Part}.",
+        ],
+        steps: [
+          {
+            title: "Create a formation template",
+            detail:
+              "Open **Seating → Formations**, choose rows or columns, and define your riser layout once so you can reuse it every concert.",
+            action: {
+              label: "Manage Seating Formations",
+              target: { kind: "feature", featureId: "seating", query: "tab=formations" },
+            },
+          },
+          {
+            title: "Apply it to an event & publish",
+            detail:
+              "Select the performance in **Seating**, apply your formation to auto-fill spots, adjust anyone manually, and publish when ready.",
+            action: {
+              label: "Open Seating Manager",
+              target: { kind: "feature", featureId: "seating" },
+            },
+          },
+        ],
+      },
+      {
+        id: "member-find-seat",
+        heading: "Members: find your seat on stage",
+        body: [
+          "Once your director publishes a chart for a concert, open your event details from **Dashboard** or **My Schedule** to see your assigned row and spot. Charts are shown from the director's point of view, with the back row at the top.",
         ],
         actionLinks: [
-          { label: "Open Seating Manager", target: { kind: "feature", featureId: "seating" } },
           {
-            label: "Manage Seating Formations",
-            target: { kind: "feature", featureId: "seating", query: "tab=formations" },
+            label: "Open My Schedule",
+            target: {
+              kind: "route",
+              href: "/schedule",
+              requiredModule: "events",
+              audience: ["member"],
+            },
           },
         ],
       },
@@ -202,34 +455,56 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
   },
   {
     ...meta("email-in-group-aliases"),
-    relatedSlugs: ["communications-and-polls", "events-rsvp-attendance"],
+    relatedSlugs: ["communications-and-polls", "events-rsvp-attendance", "contacts-and-lists"],
     glossaryTermIds: ["email-in-group-alias"],
     sections: [
       {
         id: "create-email-in-address",
-        heading: "Creating an Email-In Address",
+        heading: "Create an Email-In address",
         body: [
-          "An [[Email-In Group Alias]] gives Organization Owners and Administrators a dedicated address they can email directly from Gmail, Outlook, Apple Mail, or any other email client—without logging into the portal.",
-          "Open **Communications → Email-In** and choose **New email-in address**, or click **Create email-in address** directly on an event in **RSVP Manager**. Choose an **Event RSVP list** (defaulting to Attending **Yes**, configurable to Pending, Declined, or All), a **Roster group** (filtered by roster status and optional {Parts}), or a **Contact list** (any auto-managed or custom list from **Contacts → Lists**).",
-          "Newly created and rotated addresses include your Organization slug prefix (`groups+<org-slug>-<label>-<code>@...`) so administrators who manage multiple Organizations can tell addresses apart at a glance. Existing addresses continue to work without changes.",
-          "Recipients are resolved live each time you send an email, respecting member and contact unsubscribes, bounce suppressions, do-not-email preferences, and the 500-recipient inbound limit.",
+          "An [[Email-In Group Alias]] lets you email a group straight from Gmail, Outlook, or Apple Mail—without signing in to the portal.",
         ],
-        actionLinks: [
+        steps: [
           {
-            label: "Open Email-In Addresses",
-            target: { kind: "feature", featureId: "communications", query: "tab=email-in" },
+            title: "Create the address",
+            detail:
+              "Open **Communications → Email-In** and choose **New email-in address** (or click **Create email-in address** directly on an event in **RSVP Manager**).",
+            action: {
+              label: "Open Email-In Addresses",
+              target: { kind: "feature", featureId: "communications", query: "tab=email-in" },
+            },
           },
-          { label: "Open RSVP Manager", target: { kind: "feature", featureId: "rsvp" } },
+          {
+            title: "Pick who receives emails sent to it",
+            detail:
+              "Choose an **Event RSVP list** (defaults to **Yes**, or change to Pending, Declined, or All), a **Roster group** (by status and {Parts}), or a **Contact list**.",
+          },
+          {
+            title: "Send from your normal inbox",
+            detail:
+              "Copy the generated address (`groups+<org-slug>-<label>-<code>@...`) into your email app's **To** field. Recipients update live each time you send, skipping unsubscribed and bounced addresses (up to 500 recipients per message).",
+          },
         ],
+        expectedResult:
+          "Member replies go straight back to you (never to the whole group), and you receive a quick confirmation email with the recipient count and a link to **Communications → Messages**.",
       },
       {
         id: "sending-security-attachments",
-        heading: "Who Can Send, Replies & Attachments",
-        body: [
-          "**Authorized senders only:** Only Organization Owners and Organization Administrators sending from their verified portal email address are accepted. Emails from unauthorized or unauthenticated senders are rejected automatically without bouncing to outsiders.",
-          "**Replies & receipts:** Outbound emails set **Reply-To** to the sending administrator so member replies come back to you—never back to the whole group. You also receive a confirmation receipt with the recipient count and a link to **Communications → Messages**.",
-          "**Safe attachments:** Up to 10 safe file attachments (PDF, Office documents, images, audio, text, CSV, or calendar files; up to 10 MB per file and 15 MB total) are forwarded automatically. Executables, scripts, HTML, SVG, and archive files are rejected with an explanation email back to you.",
-          "**Pause, rotate, or troubleshoot:** You can pause an address, rotate it to immediately invalidate an old address, or check **Recent email-in activity** under **Communications → Email-In** if a broadcast was not queued.",
+        heading: "Who can send, attachments & troubleshooting",
+        bullets: [
+          "**Approved senders only:** Only Organization Owners and Administrators sending from their verified portal email address can send to these addresses. Unauthorized messages are quietly blocked.",
+          "**Safe attachments allowed:** PDFs, Word/Excel/PowerPoint files, images, audio, text, CSV, and calendar files—up to **10 files**, **10 MB per file**, and **15 MB total**.",
+          "**Blocked for safety:** Programs/executables, scripts, HTML, SVG, and ZIP/archive files are rejected with an explanation email back to you.",
+          "**Pause or replace:** Pause an address anytime, or **Rotate** it to shut off the old address and issue a new one.",
+        ],
+        troubleshooting: [
+          {
+            issue: "My email wasn't delivered to the group",
+            fix: "Open **Communications → Email-In → Recent email-in activity** to see the reason. Most often it was sent from a different email address than your login, or included a blocked attachment.",
+          },
+        ],
+        actionLinks: [
+          { label: "Open RSVP Manager", target: { kind: "feature", featureId: "rsvp" } },
         ],
       },
     ],

@@ -30,6 +30,7 @@ export const reservedPublicWebsiteSlugs: ReadonlySet<string> = new Set([
   "tickets",
   "donate",
   "donations",
+  "contacts",
   "door",
   "auditions",
   "checkout",

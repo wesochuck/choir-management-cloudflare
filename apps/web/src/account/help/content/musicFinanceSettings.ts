@@ -10,8 +10,9 @@ function meta(slug: string): HelpArticleMeta {
 export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
   {
     ...meta("music-library-setlists"),
-    relatedSlugs: ["member-practice-player", "events-rsvp-attendance"],
+    relatedSlugs: ["member-practice-player", "events-rsvp-attendance", "reports-and-exports"],
     glossaryTermIds: [
+      "multi-work-piece",
       "digital-score",
       "event-score-bundle",
       "practice-player-link",
@@ -20,10 +21,10 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
     sections: [
       {
         id: "catalog-and-scores",
-        heading: "Cataloging Works, Digital Scores & Recordings",
+        heading: "Cataloging sheet music & practice recordings",
         body: [
-          "Store owned works and Multi-Work Pieces in the Music Library. Each piece can have a Primary [[Digital Score]], optional {Part}-specific or edition Supplementary Scores, and practice Reference Recordings.",
-          "Configure publisher catalog lookup URLs and Practice Player Link expiry durations in Music Library Settings.",
+          "Keep your group's repertoire—including single songs and [[Multi-Work Piece]] works—inside **Music Library**. Each piece can store a main [[Digital Score]], optional {Part}-specific or alternate-edition PDFs, and practice recordings.",
+          "Tip: use CSV import to bring in an existing spreadsheet catalog faster, and set link expiry durations or publisher search URLs in **Music Library Settings**.",
         ],
         actionLinks: [
           { label: "Open Music Library", target: { kind: "feature", featureId: "music-library" } },
@@ -40,16 +41,36 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
       },
       {
         id: "setlists-and-folders",
-        heading: "Set Lists, Featured Numbers & Folder Reports",
-        body: [
-          "Build an event's Set List, credit soloists or small groups on a [[Featured Number]], and approve the list to publish it to attending {performers}. Share a [[Practice Player Link]] for passwordless audio access, and track physical music folders in the Music Folder Report.",
-          "Songs added without a Music Library match show a **Not in library** badge (or **Missing from library** if a linked piece was deleted). Select **Show unlinked only** above the list to focus on them, and use **Link to library** (or **Set list details**) to either **Add to music library** as a new piece or **Link existing piece**. Pieces already on the set list cannot be linked twice; reordering is paused while the filter is active.",
-        ],
-        actionLinks: [
-          { label: "Manage Set Lists", target: { kind: "feature", featureId: "setlists" } },
+        heading: "Building Set Lists, Featured Numbers & Folders",
+        steps: [
           {
-            label: "Music Folder Report",
-            target: { kind: "feature", featureId: "reports", query: "tab=music-folders" },
+            title: "Build the running order",
+            detail:
+              "Select a **Performance** in **Set Lists**, add pieces from your library (or type new ones), and drag to put them in concert order. Credit soloists or small ensembles on any [[Featured Number]].",
+            action: {
+              label: "Manage Set Lists",
+              target: { kind: "feature", featureId: "setlists" },
+            },
+          },
+          {
+            title: "Fix any unlinked songs",
+            detail:
+              "Songs showing **Not in library** (or **Missing from library** if deleted) won't carry PDFs or tracks automatically. Toggle **Show unlinked only**, then click **Link to library** (or **Set list details**) to **Add to music library** or **Link existing piece**. Reordering pauses while that filter is on.",
+          },
+          {
+            title: "Approve & share",
+            detail:
+              "Approve the set list so attending {performers} see it on **My Schedule** and **Practice**. Share a [[Practice Player Link]] for passwordless listening, and track physical folders in **Music Folder Report**.",
+            action: {
+              label: "Music Folder Report",
+              target: { kind: "feature", featureId: "reports", query: "tab=music-folders" },
+            },
+          },
+        ],
+        troubleshooting: [
+          {
+            issue: "A concert doesn't show up in Set Lists",
+            fix: "Set Lists only attach to active **Performance** events. Create the Performance first in **Events**, then come back to **Set Lists**.",
           },
         ],
       },
@@ -57,34 +78,54 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
   },
   {
     ...meta("communications-and-polls"),
-    relatedSlugs: ["invitations-contacts-auditions", "settings-audit-export"],
-    glossaryTermIds: ["organization-invitation"],
+    relatedSlugs: ["contacts-and-lists", "email-in-group-aliases", "polls-and-surveys"],
+    glossaryTermIds: ["magic-link"],
     sections: [
       {
         id: "campaigns-and-magic-links",
-        heading: "Sending Campaigns & Personalized Magic Links",
+        heading: "Choosing recipients & writing your message",
         body: [
-          "Compose Email and SMS announcements targeted to roster segments, event RSVPs, or Contact Lists. Embed Personalized Magic Links so {performers} can RSVP, vote in an Engagement Poll, or open practice tracks in one tap.",
-          "While composing an email, format your message with the controls above **Message**. To add a link, select the words you want to link, choose **Link**, enter the website address, and choose **Apply link**. Place the cursor inside an existing link and choose **Link** to edit or remove it.",
-          "Choose **Show Markdown** to edit the formatting syntax, or **Visual editor** to return to formatted editing. Use **Insert placeholder** for personalized content and check the **Message preview** before sending. SMS messages use a plain-text field.",
+          "In **Communications**, pick **one** recipient type for each message so the right people hear from you:",
+        ],
+        bullets: [
+          "**Members:** Filter by roster status, sections, and optional event RSVP (turn on **Show past events** when following up after a concert).",
+          "**Contacts & Lists:** Grouped into **Auto-managed lists** and **Custom lists** with search, **Preview**, and links to edit lists in Contacts. Choosing one auto-managed concert list links event placeholders to that concert automatically.",
+          "**Ticket-holder notice:** Email-only urgent concert updates sent to every paid ticket holder (with **Show past performances** when needed).",
+        ],
+        steps: [
+          {
+            title: "Format text & add links",
+            detail:
+              "Use the formatting bar above **Message**. To add a link, highlight the words, click **Link**, paste the web address, and click **Apply link**. Click inside an existing link and choose **Link** to edit or remove it.",
+            action: {
+              label: "Compose Communication",
+              target: { kind: "feature", featureId: "communications", query: "tab=compose" },
+            },
+          },
+          {
+            title: "Switch editor views & preview",
+            detail:
+              "Choose Show Markdown to edit the formatting syntax, or **Visual editor** to switch back. Use **Insert placeholder** to add a personal [[Magic Link]] (for RSVPs, polls, or practice tracks), then check **Message preview** before sending. Text messages (SMS) use plain text.",
+          },
         ],
         actionLinks: [
           {
             label: "Open Communications",
             target: { kind: "feature", featureId: "communications" },
           },
-          {
-            label: "Compose Communication",
-            target: { kind: "feature", featureId: "communications", query: "tab=compose" },
-          },
-          { label: "Open Polls Dashboard", target: { kind: "feature", featureId: "polls" } },
         ],
       },
       {
         id: "email-domain-and-reply-to",
-        heading: "Custom Email Domain & Reply-To Address",
+        heading: "Reply-To email & custom sending domain",
         body: [
-          "Configure your Organization Reply-To Email and verify a dedicated custom sending subdomain (SPF, DKIM, DMARC) in Organization Settings so member replies reach your staff and deliverability stays high.",
+          "Set your **Reply-To Email** in Organization Settings so member replies land in your staff inbox. You can also verify your group's own sending domain (via DNS records provided on that screen) so emails look like they come straight from your domain and stay out of Spam folders.",
+        ],
+        troubleshooting: [
+          {
+            issue: "A member didn't receive a group email",
+            fix: "Check their delivery status inside **Communications → Messages** to see if their inbox bounced or unsubscribed, or if **Do not email** is turned on in their profile.",
+          },
         ],
         actionLinks: [
           {
@@ -100,20 +141,64 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
     ],
   },
   {
-    ...meta("ticketing-donations-dues"),
-    relatedSlugs: ["box-office-check-in", "settings-audit-export", "member-dues"],
-    glossaryTermIds: [
-      "connected-payment-account",
-      "payment-activation",
-      "payment-lifecycle",
-      "donation-recognition-publication",
+    ...meta("polls-and-surveys"),
+    relatedSlugs: ["communications-and-polls", "member-portal-guide"],
+    glossaryTermIds: ["magic-link"],
+    sections: [
+      {
+        id: "admin-create-poll",
+        heading: "Administrators: create & share a poll",
+        steps: [
+          {
+            title: "Create the poll",
+            detail:
+              "Open **Polls**, click to create a new poll, enter your question, answer choices, and optional closing date.",
+            action: { label: "Polls Dashboard", target: { kind: "feature", featureId: "polls" } },
+          },
+          {
+            title: "Send it to members",
+            detail:
+              "Open **Communications** and insert a personal poll [[Magic Link]] into an email or text message. Active polls also appear on the **Member Dashboard**.",
+          },
+          {
+            title: "Watch results & close",
+            detail:
+              "Return to the **Polls Dashboard** anytime to see live vote counts by choice and close voting when finished.",
+          },
+        ],
+      },
+      {
+        id: "member-vote-poll",
+        heading: "Members: how to vote",
+        body: [
+          "Click the poll link in your email or open it straight from your **Member Dashboard**. Pick your choice and submit—no separate login is needed when using your email link.",
+        ],
+        actionLinks: [
+          {
+            label: "Open Member Dashboard",
+            target: { kind: "route", href: "/dashboard", audience: ["member"] },
+          },
+        ],
+      },
     ],
+  },
+  {
+    ...meta("ticketing-donations-dues"),
+    relatedSlugs: [
+      "box-office-check-in",
+      "ticket-gifts",
+      "donations-and-programs",
+      "seasons-and-cash-dues",
+      "reports-and-exports",
+    ],
+    glossaryTermIds: ["connected-payment-account", "payment-activation", "payment-lifecycle"],
     sections: [
       {
         id: "connected-payments",
-        heading: "Connected Payment Account & Payment Activation",
+        heading: "1. Connect Stripe & turn on online payments",
         body: [
-          "All ticket, donation, and dues revenue settles directly to your Organization's [[Connected Payment Account]]. Onboarding your account is separate from [[Payment Activation]]—explicitly activate live online payments per module once readiness checks pass.",
+          "Money from tickets, donations, and dues goes straight to your group's own [[Connected Payment Account]] (Stripe)—never through a middleman.",
+          "Connecting your Stripe account and turning on live checkout are **two separate steps** called [[Payment Activation]]. After Stripe approves your account, switch on **Tickets**, **Donations**, or **Dues** individually.",
         ],
         actionLinks: [
           {
@@ -127,144 +212,288 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
         ],
       },
       {
-        id: "program-recognition",
-        heading: "Review donor names for a program",
-        body: [
-          "In Donations, open **Program recognition**. Paid or received gifts from eligible donors who opted in can appear under **Awaiting next program**. Opening a new publication moves waiting listings into **In review**.",
-          "In **In review**, choose the program and check the display names. Use **Combine selected** when multiple listings should print as one credit. Use **Export names** to prepare the program. Exporting leaves the listings in review.",
-          "Once the program is final, select the printed listings and choose **Mark as included**. With no selection this acts on every listing in the current review list. Check the program name and count before confirming. Check **Included** for the record. Those names will not roll into the next program.",
-        ],
-        actionLinks: [
-          { label: "Open Donations", target: { kind: "feature", featureId: "donations" } },
-        ],
-      },
-      {
-        id: "ticket-gifts",
-        heading: "Help a buyer give tickets and a recipient claim them",
-        body: [
-          "At public ticket checkout, select **Give as a gift**, enter the recipient’s name, and optionally add a message. Choose **Email it now** and enter the recipient’s email for delivery after payment clears. With **I’ll share it myself**, use **Copy gift link** after purchase to send the private link, or select **Open gift ticket** to preview or print a one-page admission ticket to hand over in person. The buyer receives a gift purchase receipt and the recipient sees their tickets without the price.",
-          "The recipient opens the gift link to view their admission ticket with QR code, print or save a PDF (**Print / Save as PDF**), or add it to Apple Wallet or Google Wallet when enabled. If the shared gift offers **Email for ticket recovery**, enter an email address, choose **Send verification email**, then open that email and choose **Confirm email**. The recipient can then use **Find my tickets** to receive a fresh private link.",
-        ],
-      },
-      {
-        id: "checkout-donations",
-        heading: "Offer an optional donation at ticket checkout",
-        body: [
-          "To invite ticket buyers to add a charitable gift during single-performance or bundle checkout, open **Donations → Page settings**, enable **Offer an optional donation during ticket checkout**, customize the heading, short description, and suggested dollar presets (1 to 6 amounts, minimum $1.00), and save.",
-          "Online Donations payments must be activated under [[Payment Activation]] for the prompt to appear to live ticket buyers. Buyers always start with **No thanks** selected, can pick a preset or enter a custom amount (even on free or 100%-discounted ticket orders), and can optionally opt into program recognition.",
-          "When payment completes, the buyer receives one combined confirmation email with both their tickets and itemized donation receipt. The gift is recorded automatically in Donations, Patrons, and (when opted in) Program recognition. Because tickets and the add-on gift share one Stripe charge, refund the full payment from the linked order in **Ticketing** rather than from Donations.",
-        ],
-        actionLinks: [
-          { label: "Open Donations", target: { kind: "feature", featureId: "donations" } },
-          { label: "Open Ticketing", target: { kind: "feature", featureId: "ticketing" } },
-        ],
-      },
-      {
-        id: "donation-thank-you-emails",
-        heading: "Send donation thank-you emails",
-        body: [
-          "To configure nonprofit tax acknowledgment wording (optional legal name, Tax ID / EIN, and 501(c)(3) statement), open **Donations → Page settings**, enable **Include nonprofit tax-deductible acknowledgment in thank-you emails**, enter your organization's details, and save. You can customize the reusable **Donation Thank-You** email template in **Communications → Templates** (separate from the automatic **Donation Payment Receipt** sent immediately after online payment).",
-          "From **Donations → Donation History**, select **Send email** on any paid donation with a donor email address to preview the email, optionally add a personal note or customize the full subject and message, and queue delivery. Select **Email pending** to batch-send thank-you emails to all filtered pending paid donations with an email address on file.",
-          "In **Donations → Donor levels**, see which publication is accepting ads and when artwork is due. Select **View publication** to open publication setup in **Page settings**. Program ad levels are offered only during the artwork window. Year-round levels and custom gifts stay available.",
-          "In the **Donations register**, select **Show expired** to view checkouts that expired before payment. **Export CSV** includes those records even when the register hides them.",
-          "When recording an offline check, cash, or bank transfer gift in **Record donation**, enter the donor's email address and select **Send a thank-you email now** to queue the thank-you immediately. For donors without an email address or when you send a physical card, use **Mark sent** to track manual acknowledgments.",
-          "Delivery status appears directly in the **Thank-you** column (**Email queued**, **Emailed**, **Delivered**, or an error badge if a delivery fails, bounces, or is suppressed). Use **Retry email** or **Resend** if you need to email again, or **Mark manual** / **Undo** to adjust the record.",
-        ],
-        actionLinks: [
-          { label: "Open Donations", target: { kind: "feature", featureId: "donations" } },
+        id: "selling-tickets",
+        heading: "2. Set up & manage concert ticket sales",
+        steps: [
           {
-            label: "Edit Thank-You Template",
-            target: {
-              kind: "feature",
-              featureId: "communications",
-              query: "tab=templates",
+            title: "Turn on sales for a performance",
+            detail:
+              "Open the concert in **Events → Ticket sales**, switch on **Enable ticket sales**, and add your ticket tiers and prices. To open on a future date instead of immediately, check **Schedule ticket sales** and enter the **Sales open** time.",
+            action: { label: "Manage Events", target: { kind: "feature", featureId: "events" } },
+          },
+          {
+            title: "Share the buying link or QR code",
+            detail:
+              "Open **Ticketing → Share & QR Codes** to grab buyer links or printable posters. Buyers receive QR admission tickets right after Stripe confirms payment (see [[Payment Lifecycle]]).",
+            action: {
+              label: "Open Ticketing",
+              target: { kind: "feature", featureId: "ticketing" },
             },
           },
-        ],
-      },
-      {
-        id: "tickets-donations-seasons",
-        heading: "Ticketing, Donations & Season Dues",
-        body: [
-          "For cash dues, open **Seasons & Dues → Cash dues**. Choose the season, search by name or {part}, and select each {performer} who paid. Choose **Review**, compare the cash total with the money collected, then choose **Record**. The receipt shows confirmed payments and any entries that need attention. **Retry unresolved entries** checks the original payment before retrying. If you leave with selected payments, choose **Cancel** to keep working or **Discard changes** to clear the selection.",
-          "Use **All members** to check a paid or pending record. For a mistaken batch entry, choose **Correct entry** on the receipt or beside the paid {performer} in **All members**. Enter a reason to return just that payment to unpaid. The original entry and correction are retained in the audit history.",
-          "Manage ticket tiers, discount codes, will-call lists, and door QR scanning in Ticketing. Record offline checks or cash as Manual Donations, send emailed thank-yous or track manual acknowledgments, and manage [[Donation Recognition Publication]] deadlines in Donations. Define your Active Season and dues obligations in Seasons & Dues.",
-        ],
-        actionLinks: [
-          { label: "Ticketing", target: { kind: "feature", featureId: "ticketing" } },
           {
-            label: "Ticket Scanner",
-            target: {
-              kind: "route",
-              href: "/admin/tickets/scan",
-              requiredModule: "ticketing",
-              audience: ["admin", "owner", "box-office"],
-            },
+            title: "Bundles, discount codes & refunds",
+            detail:
+              "Create season passes (bundles), promo codes, and issue full refunds right from **Ticketing**. Note: if a buyer added an optional donation during ticket checkout, refund the shared order in **Ticketing**.",
           },
-          { label: "Donations", target: { kind: "feature", featureId: "donations" } },
-          { label: "Seasons & Dues", target: { kind: "feature", featureId: "seasons-dues" } },
+        ],
+        troubleshooting: [
           {
-            label: "Cash dues",
-            target: { kind: "feature", featureId: "seasons-dues", query: "tab=cash-dues" },
+            issue: "Buyers see the concert page, but there's no checkout button",
+            fix: "Check two things: (1) **Tickets** is switched on under **Payment Settings**, and (2) **Sales open** isn't still set to a future date on the event.",
           },
         ],
       },
       {
-        id: "transaction-date-range",
-        heading: "Filter and export Financial Summary",
+        id: "related-finance-guides",
+        heading: "3. Next guides for gifts, donations, dues & reports",
         body: [
-          "Open **Reports → Financial Summary**. The report opens to **Last 90 days**, including today. Set **From** and **Through** to change the date range in your Organization Timezone. The summary, transaction list, and **Export CSV** use the same dates and **Show** selection.",
-          "Choose **All**, **Donations**, **Ticket sales**, or **Dues**. Dues appear by payment date, including cash and refunded payments. Each member has a separate row showing the season and payment method. A shared checkout counts the Stripe fee once, on the first member’s row. If a payment is missing, check the dates and its status in **Seasons & Dues**. Unpaid balances are excluded.",
-          "For concert closeout, select a **Concert or ticket bundle** and choose **Use first sale** to set **From** to the first completed ticket order's report date. Completed orders that were later refunded still qualify. You can enter an earlier date to include gifts received before ticket sales, and the date range can include dues and gifts unrelated to the concert or bundle.",
+          "To keep these guides short and easy to follow, related money workflows live in their own guides:",
         ],
         actionLinks: [
+          { label: "Gift tickets", target: { kind: "article", slug: "ticket-gifts" } },
           {
-            label: "Open Financial Summary",
-            target: { kind: "feature", featureId: "reports", query: "tab=donations-tickets" },
+            label: "Donations & programs",
+            target: { kind: "article", slug: "donations-and-programs" },
+          },
+          {
+            label: "Seasons & cash dues",
+            target: { kind: "article", slug: "seasons-and-cash-dues" },
+          },
+          {
+            label: "Show-day check-in",
+            target: { kind: "article", slug: "box-office-check-in" },
+          },
+          {
+            label: "Financial Summary report",
+            target: { kind: "article", slug: "reports-and-exports" },
           },
         ],
       },
     ],
   },
   {
+    ...meta("ticket-gifts"),
+    relatedSlugs: ["box-office-check-in", "ticketing-donations-dues"],
+    glossaryTermIds: ["will-call"],
+    sections: [
+      {
+        id: "ticket-gifts",
+        heading: "Help a buyer give tickets and a recipient claim them",
+        steps: [
+          {
+            title: "Buyer chooses Give as a gift",
+            detail:
+              "At public ticket checkout, select **Give as a gift**, enter the recipient's name, and add an optional note.",
+          },
+          {
+            title: "Buyer chooses how to deliver it",
+            detail:
+              "Pick **Email it now** to send the ticket automatically after payment clears—or **I'll share it myself** to get a **Copy gift link** button and **Open gift ticket** printable page. The buyer gets the receipt; the recipient sees tickets **without** the price.",
+          },
+          {
+            title: "Recipient views, prints, or adds to Wallet",
+            detail:
+              "Opening the gift link displays the QR admission ticket with **Print / Save as PDF** (and Apple Wallet / Google Wallet when enabled).",
+          },
+          {
+            title: "If the recipient loses their link",
+            detail:
+              "If **Email for ticket recovery** appears on the shared gift, they can enter their email, click **Send verification email**, and confirm it. Later they can use **Find my tickets** to get a fresh link.",
+          },
+        ],
+      },
+      {
+        id: "check-in-gift-at-door",
+        heading: "Check in a gift order once at the door",
+        body: [
+          "On the [[Will Call]] CSV door list, you can search either the buyer's or recipient's last name. If **Status** says **Gift for**, find the recipient's matching **Gift from** row with the same **Order #**. Mark off tickets **only** on the row that shows a quantity.",
+        ],
+        actionLinks: [
+          { label: "Open Concert Will Call", target: { kind: "feature", featureId: "ticketing" } },
+        ],
+      },
+    ],
+  },
+  {
+    ...meta("donations-and-programs"),
+    relatedSlugs: ["ticketing-donations-dues", "contacts-and-lists", "reports-and-exports"],
+    glossaryTermIds: [
+      "payment-activation",
+      "donation-recognition-publication",
+      "patron",
+      "payment-lifecycle",
+    ],
+    sections: [
+      {
+        id: "checkout-donations",
+        heading: "Offer an optional donation during ticket checkout",
+        steps: [
+          {
+            title: "Turn on the checkout prompt",
+            detail:
+              "Open **Donations → Page settings**, enable **Offer an optional donation during ticket checkout**, edit the heading, description, and 1–6 preset dollar amounts (at least $1.00), and save.",
+            action: {
+              label: "Open Donations",
+              target: { kind: "feature", featureId: "donations" },
+            },
+          },
+          {
+            title: "Check payment activation",
+            detail:
+              "Online **Donations** must be turned on under [[Payment Activation]] for the prompt to show to live ticket buyers. **No thanks** is always selected by default.",
+          },
+        ],
+        expectedResult:
+          "Buyers receive one combined confirmation email with both their tickets and itemized donation receipt. Because both share one Stripe charge, refund the full payment from the linked order in **Ticketing**—not from Donations.",
+      },
+      {
+        id: "donation-thank-you-emails",
+        heading: "Send thank-you emails & tax acknowledgments",
+        steps: [
+          {
+            title: "Set up nonprofit tax wording once",
+            detail:
+              "Open **Donations → Page settings**, turn on **Include nonprofit tax-deductible acknowledgment in thank-you emails**, add your legal name, Tax ID / EIN, and 501(c)(3) wording, and save. Customize the **Donation Thank-You** template under **Communications → Templates**.",
+            action: {
+              label: "Edit Thank-You Template",
+              target: { kind: "feature", featureId: "communications", query: "tab=templates" },
+            },
+          },
+          {
+            title: "Send one-off or batch thank-yous",
+            detail:
+              "In **Donations → Donation History**, click **Send email** on any paid gift (add a personal note if you like), or click **Email pending** to send to all filtered paid gifts waiting for a thank-you.",
+          },
+          {
+            title: "Record checks, cash, or bank transfers",
+            detail:
+              "Use **Record donation** for offline gifts. Enter an email and check **Send a thank-you email now** to queue it immediately—or click **Mark sent** if you mailed a paper card.",
+          },
+        ],
+        expectedResult:
+          "The **Thank-you** column tracks **Email queued**, **Emailed**, **Delivered**, or an error badge. Use **Retry email**, **Resend**, or **Mark manual** / **Undo** anytime.",
+      },
+      {
+        id: "program-recognition",
+        heading: "Review donor names & ads for a concert program",
+        body: [
+          "A [[Donation Recognition Publication]] groups donor names and program ad deadlines for one concert program or season booklet.",
+        ],
+        steps: [
+          {
+            title: "Check ad artwork windows",
+            detail:
+              "In **Donations → Donor levels**, see which publication is accepting ads and when artwork is due. Click **View publication** to adjust dates in **Page settings**. Ad levels only appear while that window is open.",
+          },
+          {
+            title: "Review & combine donor names",
+            detail:
+              "Open **Donations → Program recognition**. Eligible gifts appear under **Awaiting next program** and move into **In review** once a publication opens. Use **Combine selected** when two gifts should print as one credit, then **Export names** (exporting keeps them in review).",
+          },
+          {
+            title: "Lock in the printed list",
+            detail:
+              "Once the program goes to print, select the included listings and click **Mark as included** (leaving nothing selected marks all listings in the review list). Check the count and confirm so those names don't roll into the next program.",
+          },
+        ],
+        callout: {
+          tone: "info",
+          body: "Need to inspect abandoned checkouts? In the **Donations register**, toggle **Show expired**. **Export CSV** includes expired checkouts even when hidden.",
+        },
+        actionLinks: [
+          {
+            label: "Patrons Dashboard",
+            target: { kind: "feature", featureId: "patrons-dashboard" },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    ...meta("seasons-and-cash-dues"),
+    relatedSlugs: ["events-rsvp-attendance", "member-dues", "reports-and-exports"],
+    glossaryTermIds: ["connected-payment-account", "csv-spreadsheet"],
+    sections: [
+      {
+        id: "cash-dues-batch",
+        heading: "Record cash or check dues in a batch",
+        body: [
+          "For cash dues, open **Seasons & Dues → Cash dues** (or tap **Record cash dues** inside **Attendance** during rehearsal).",
+        ],
+        steps: [
+          {
+            title: "Pick the season & who paid",
+            detail:
+              "Choose the season, search by name or {part}, and check off each {performer} who paid—even if they missed rehearsal.",
+            action: {
+              label: "Cash dues",
+              target: { kind: "feature", featureId: "seasons-dues", query: "tab=cash-dues" },
+            },
+          },
+          {
+            title: "Count & record",
+            detail:
+              "Click **Review**, match the total against the cash/checks in your hand, and click **Record**.",
+          },
+          {
+            title: "Check the receipt",
+            detail:
+              "Confirmed payments appear on the receipt. If anything needs attention, click **Retry unresolved entries**—it checks the original entry first so nobody gets double-counted.",
+          },
+        ],
+        callout: {
+          tone: "info",
+          body: "If you leave the page with checkboxes selected, choose **Cancel** to stay or **Discard changes** to clear your selection.",
+        },
+      },
+      {
+        id: "correct-cash-entry",
+        heading: "Check payment history or fix a mistake",
+        body: [
+          "Open **All members** to see paid and pending records. If someone was marked paid by mistake, click **Correct entry** on the receipt or beside their name, enter a short reason, and confirm. That payment flips back to unpaid while both the original entry and correction stay in your audit history.",
+        ],
+        actionLinks: [
+          { label: "Seasons & Dues", target: { kind: "feature", featureId: "seasons-dues" } },
+        ],
+      },
+    ],
+  },
+  {
     ...meta("box-office-check-in"),
-    relatedSlugs: ["ticketing-donations-dues", "settings-audit-export"],
-    glossaryTermIds: ["box-office", "door-access-qr", "organization"],
+    relatedSlugs: ["ticket-gifts", "ticketing-donations-dues", "invitations-contacts-auditions"],
+    glossaryTermIds: ["box-office", "will-call", "door-access-qr"],
     sections: [
       {
         id: "box-office-will-call",
-        heading: "Monitoring live incoming tickets on Concert Will Call",
+        heading: "Monitor live ticket orders on Concert Will Call",
         body: [
-          "The **Concert Will Call** screen automatically selects today's or the next ticketed performance and refreshes incoming orders every 5 seconds while you are not typing a search query. Use **Refresh status** (or **Refresh** on mobile) to pull an immediate update, filter by **Single-concert** or **Bundles**, toggle **Show refunded and expired**, and search by buyer or gift recipient name or email.",
-          "In the desktop performance summary, each paid order counts once, even when it includes several tickets. **Gross charged** includes customer fees and the full charge for each matching bundle. **Net proceeds** deducts refunds and Stripe fees, including fees retained on refunded orders.",
-          "With [[Box Office]] access, you can review ticket counts, capacity, and performance revenue totals, download the **Download will-call CSV** door list, and select **Resend** on any paid order to resend a buyer's ticket confirmation email.",
+          "The **Concert Will Call** screen picks today's or the next ticketed concert automatically and refreshes every 5 seconds while you aren't typing in the search box. Use **Refresh status** (or **Refresh** on mobile), filter by **Single-concert** or **Bundles**, or toggle **Show refunded and expired**.",
+          "In the desktop summary, each paid order counts once even with multiple tickets. **Gross charged** includes buyer fees and the full charge for each matching bundle; **Net proceeds** subtracts refunds and Stripe fees (including fees Stripe keeps on refunded orders).",
         ],
         steps: [
           {
             title: "Select the performance",
-            detail:
-              "Confirm the performance in **Select performance** (it defaults to today's or the next upcoming ticketed concert).",
+            detail: "Confirm the concert in **Select performance**.",
           },
           {
-            title: "Verify incoming buyers",
-            detail:
-              "Watch the live will-call table for new paid orders, or search by buyer or gift recipient name to check ticket quantity and payment status.",
+            title: "Look up buyers or gift recipients",
+            detail: "Search by name or email to verify ticket count and paid status.",
           },
           {
-            title: "Export or resend if needed",
+            title: "Download or resend",
             detail:
-              "Choose **Download will-call CSV** for a printable door list, or click **Resend** on a paid order if a patron cannot find their confirmation email.",
+              "Click **Download will-call CSV** for a printable door list, or click **Resend** on any paid order if a guest lost their ticket email.",
           },
           {
             title: "Check in a gift order once",
             detail:
-              "Look up either name by last name in the CSV. If **Status** says **Gift for**, find the recipient’s **Gift from** row with the same **Order #**. Mark off tickets only on the row with a quantity. If names repeat, use the buyer email to confirm the order.",
+              "Search either name by last name. If **Status** says **Gift for**, find the recipient's **Gift from** row with the same **Order #** and check off tickets **only** on the row showing a quantity.",
           },
         ],
         callout: {
           tone: "info",
           title: "What stays Administrator-only",
-          body: "Refunding orders, creating or editing season bundles and discount codes, editing performance ticket settings, and changing confirmation wording require Organization Administrator or Owner access.",
+          body: "Refunding orders, editing bundles/discounts/prices, and changing confirmation email wording require Owner or Administrator access.",
         },
         actionLinks: [
           { label: "Open Concert Will Call", target: { kind: "feature", featureId: "ticketing" } },
@@ -274,9 +503,9 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
         id: "box-office-scanner",
         heading: "Scanning ticket QR codes at the door",
         body: [
-          "Select **Scan tickets** at the top of the Ticketing page to open the **Ticket scanner**. Choose the performance by date and time. Tap **Start camera**, allow camera access and center one QR code in the frame.",
-          "Scanning pauses while you review the result. **Admit** shows the number of guests and the Will Call name. For **Do not admit**, check the performance and payment with Will Call. A valid ticket can be scanned more than once. Check **Recent scans** for repeats on this device.",
-          "Tap **Scan next ticket** to resume or **Stop camera** to leave the scanner. If the camera is unavailable, choose **Manual entry**. Ask the guest to open the ticket from their confirmation email. Type or paste the 12 characters under **Ticket number** and choose **Validate ticket**. Capitalization does not matter. If the number cannot be verified, try the QR code or check Will Call.",
+          "Click **Scan tickets** at the top of **Ticketing** to open the **Ticket scanner**, pick the performance by date and time, tap **Start camera**, allow camera permission, and center one QR code in the frame.",
+          "Scanning pauses while you review each result: **Admit** shows the guest count and Will Call name; **Do not admit** means double-check payment and concert with Will Call. A valid ticket can be scanned again—check **Recent scans** for repeats on this device.",
+          "Tap **Scan next ticket** to keep scanning, or **Stop camera** when done. No camera? Tap **Manual entry**, type the 12 characters under **Ticket number** from the guest's email (caps don't matter), and click **Validate ticket**.",
         ],
         actionLinks: [
           {
@@ -291,11 +520,38 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
         ],
       },
       {
-        id: "granting-box-office-access",
-        heading: "Granting or removing Box Office access (Administrators & Owners)",
+        id: "door-access-qr",
+        heading: "Share a sign-in-free Door Access QR (Admins & Owners)",
         body: [
-          "Organization Owners and Administrators can grant **Box Office** access to an existing roster member from **Organization Settings → Team & access** or from **Roster** (row **⋯** menu or **Edit profile**), or invite a standalone **Box Office (ticket check-in only)** account for door volunteers who are not on the roster.",
-          "Removing Box Office access from a roster member preserves their normal Member account; removing it from a standalone Box Office account removes their box-office-only Membership.",
+          "Need extra volunteers at the door without creating accounts? Generate a [[Door Access QR]] locked to one concert. Volunteers can scan tickets, watch the live names-and-quantities list, and download a door CSV—without seeing buyer emails, dollar totals, refunds, or resend buttons.",
+        ],
+        steps: [
+          {
+            title: "Select the concert",
+            detail: "Open **Ticketing → Concert Will Call** and pick the performance.",
+          },
+          {
+            title: "Generate & share",
+            detail:
+              "Click **Door access QR → Generate door access QR**. Volunteers can scan off your screen, or use **Copy link** / **Download QR code**.",
+          },
+          {
+            title: "Rotate or revoke anytime",
+            detail:
+              "Reopen **Door access QR** to **Rotate QR code** (replaces the link) or **Revoke access** (disconnects volunteers right away). Links also expire automatically 24 hours after the concert starts.",
+          },
+        ],
+        callout: {
+          tone: "warning",
+          title: "Keep Door Access QR codes staff-only",
+          body: "Never post a Door Access QR publicly. For ticket-buyer links, use **Ticketing → Share & QR Codes**.",
+        },
+      },
+      {
+        id: "granting-box-office-access",
+        heading: "Give or remove Box Office access (Admins & Owners)",
+        body: [
+          "Add [[Box Office]] access to a roster member from **Organization Settings → Team & access** (or from **Roster**), or invite a standalone **Box Office (ticket check-in only)** account for non-member volunteers. Removing access from a roster member keeps their normal Member account intact.",
         ],
         actionLinks: [
           {
@@ -304,37 +560,47 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
           },
         ],
       },
+    ],
+  },
+  {
+    ...meta("reports-and-exports"),
+    relatedSlugs: [
+      "ticketing-donations-dues",
+      "seasons-and-cash-dues",
+      "music-library-setlists",
+      "events-rsvp-attendance",
+    ],
+    glossaryTermIds: ["csv-spreadsheet", "payment-lifecycle"],
+    sections: [
       {
-        id: "door-access-qr",
-        heading: "Sharing a sign-in-free Door Access QR (Administrators & Owners)",
+        id: "report-tabs",
+        heading: "Available reports at a glance",
+        bullets: [
+          "**Rehearsal Attendance:** Check attendance trends and edit records tied to linked performances.",
+          "**Music Folders:** Track who has physical sheet music folders assigned or returned.",
+          "**Financial Summary:** Combined view of ticket sales, donations, and dues payments with CSV export.",
+        ],
+        actionLinks: [{ label: "Open Reports", target: { kind: "feature", featureId: "reports" } }],
+      },
+      {
+        id: "transaction-date-range",
+        heading: "Filter and export Financial Summary",
         body: [
-          "When show-day door volunteers need quick access without creating an account, Organization Owners and Administrators can generate a [[Door Access QR]] for a single ticketed performance from **Ticketing → Concert Will Call**.",
-          "Scanning the QR opens a dedicated door view locked to that performance. Volunteers can validate tickets with the **Ticket scanner** (camera QR or 12-character **Manual entry**), watch the live-refreshing ticket sales list (buyer and gift recipient names, quantities, bundle badges, and status), and choose **Download will-call CSV** for a names-and-quantities door list. Buyer emails, dollar totals, refunds, and confirmation email resends are never shown or allowed.",
+          "Open **Reports → Financial Summary**. It defaults to **Last 90 days**, including today. Change **From** and **Through** in your group's timezone—the summary cards, transaction list, and **Export CSV** all follow the same dates and **Show** filter.",
+          "Pick **All**, **Donations**, **Ticket sales**, or **Dues**. Dues appear by payment date (including cash and refunded payments), one row per member. If several members were paid together online, the Stripe fee counts once on the first member's row. Unpaid balances are not listed.",
+          "For concert closeout, pick a **Concert or ticket bundle** and click **Use first sale** to set **From** to the first completed ticket order's date (even if later refunded). Move **From** earlier if you want to include gifts received before ticket sales opened.",
         ],
-        steps: [
+        troubleshooting: [
           {
-            title: "Select the performance",
-            detail:
-              "Open **Ticketing → Concert Will Call** and choose the specific performance in **Select performance**.",
-          },
-          {
-            title: "Generate and share the QR",
-            detail:
-              "Select **Door access QR** and click **Generate door access QR**. Volunteers can scan the QR directly off your screen, or you can **Copy link** or **Download QR code**.",
-          },
-          {
-            title: "Rotate or revoke immediately if needed",
-            detail:
-              "Reopen **Door access QR** at any time to **Rotate QR code** (issuing a fresh code and cutting off the old one) or **Revoke access** (disconnecting open volunteer devices on their next refresh or scan). Active links also expire automatically 24 hours after the performance starts.",
+            issue: "A payment I expected isn't listed",
+            fix: "Check the **From** / **Through** dates and confirm the payment shows **Paid** in **Seasons & Dues**, **Ticketing**, or **Donations**.",
           },
         ],
-        callout: {
-          tone: "warning",
-          title: "Keep Door Access QR codes staff-only",
-          body: "Do not post a Door Access QR code publicly. Use Ticketing → Share & QR Codes for public buyer links. Box Office accounts cannot generate, rotate, or revoke Door Access QR codes.",
-        },
         actionLinks: [
-          { label: "Open Concert Will Call", target: { kind: "feature", featureId: "ticketing" } },
+          {
+            label: "Open Financial Summary",
+            target: { kind: "feature", featureId: "reports", query: "tab=donations-tickets" },
+          },
         ],
       },
     ],
@@ -348,9 +614,12 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
         id: "editing-public-site",
         heading: "Editing directly on your public website",
         body: [
-          "Opening **Public Website** launches a dedicated visual editor showing your live website layout. Click any heading, paragraph, cover photo, or button directly on the canvas to edit it—no HTML or Markdown knowledge is required.",
-          "Formatting tools appear automatically above active text (headings, bold, italic, links, bulleted and numbered lists, inline photos, and clear formatting). Clicking a photo lets you replace it (from your computer, drag-and-drop, or clipboard paste), crop and reposition it for desktop and mobile screens without losing the original photo, update its alternative text, or remove it.",
-          "Clicking a button opens a dialog to change its text, style, and destination—including another website page, upcoming performances, a specific performance, ticket purchases, donations, audition inquiries, an uploaded document, an external website, or an email address.",
+          "Opening **Public Website** shows your live website layout. Click any heading, paragraph, photo, or button right on the page to edit it—no coding needed.",
+        ],
+        bullets: [
+          "**Text:** A formatting bar pops up automatically above active text (headings, bold, italic, links, lists, inline photos, clear formatting).",
+          "**Photos:** Replace from your computer, drag-and-drop, or paste from your clipboard. Crop separately for desktop and mobile without losing the original photo, and add a short image description for accessibility.",
+          "**Buttons:** Change the label, style, and destination—another page, upcoming performances, one concert, tickets, donations, auditions, an uploaded file, another website, or an email address.",
         ],
         actionLinks: [
           {
@@ -362,32 +631,80 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
       {
         id: "pages-and-sections",
         heading: "Managing pages and content sections",
-        body: [
-          "Use the **Pages** sidebar on the left to switch between **Home** and your custom pages, choose **+ Add page** to create a new page with its web address, or open the **⋯** menu beside any custom page to rename, duplicate, hide from or show in navigation, reorder, or delete it.",
-          "Click **+ Add section** between sections to insert predefined blocks such as a cover banner (with 6 visual layouts), rich text, photos, photo galleries, announcements, featured or upcoming performances, donation appeals, audition info, sponsors, contact details, downloadable documents, or dividers. Hover or click any section to change its layout or options, drag or move it up and down, duplicate, hide, or delete it.",
-          "Featured performance sections automatically load your published performances so you can spotlight the next upcoming performance, choose a specific concert, show all upcoming performances, or hide the section.",
+        bullets: [
+          "**Pages sidebar (left):** Switch between **Home** and custom pages, click **+ Add page**, or use the **⋯** menu beside any custom page to rename, duplicate, hide from navigation, reorder, or delete.",
+          "**+ Add section:** Insert cover banners (6 layouts), rich text, photos, galleries, announcements, featured/upcoming performances, donation appeals, audition info, sponsors, contact details, documents, or dividers.",
+          "**Featured performances:** Automatically pulls your published concerts so you can spotlight the next one, pick a specific concert, or list all upcoming shows.",
         ],
       },
       {
         id: "settings-preview-publish",
-        heading: "Website settings, autosave, preview, and publishing",
+        heading: "Settings, autosave, preview & publishing",
+        body: ["Open **Website settings** at the bottom of the left sidebar to adjust:"],
+        bullets: [
+          "**Appearance:** Logo, theme, accent color, default cover layout, and fonts.",
+          "**Navigation:** Choose **Hosted here** for a full website menu, or **Hosted elsewhere** if you already have a main website and only want standalone ticket/donation/audition pages with a return link.",
+          "**Footer:** Contact email, social links, footer text, and badges.",
+          "**Files & documents:** Upload PDFs and Word documents (available immediately).",
+          "**Advanced (Owners & Admins only):** Website status and optional Google Ads analytics.",
+        ],
+        expectedResult:
+          "Drafts save automatically in the background and stay private while you edit. Use **Undo** / **Redo** anytime, click **Preview** to check desktop and mobile views, then click **Publish changes** when ready for visitors.",
+      },
+    ],
+  },
+  {
+    ...meta("resources-library"),
+    relatedSlugs: ["member-portal-guide", "settings-audit-export"],
+    sections: [
+      {
+        id: "sharing-resources",
+        heading: "Share files & helpful links with members",
         body: [
-          "Open **Website settings** at the bottom of the left sidebar to manage **Appearance** (logo, website theme, accent color, default cover layout, and fonts), **Navigation** (choose **Hosted here** for a unified, reorderable **Header menu** with built-in pages, custom pages, and external links, or **Hosted elsewhere** for standalone performances, tickets, donations, and auditions pages with an optional return link to your main website, readiness badges, **Copy link**, **View page**, and direct setup links), **Footer** (contact email, social links, footer copy, and badges/widgets), **Files & documents** (uploaded PDFs and Word documents, which become available immediately), and **Advanced** (website status and Google Ads analytics—available to Organization Owners and Administrators only).",
-          "Draft changes save automatically in the background while staying private to your team, and **Undo** / **Redo** work across text, photos, layouts, buttons, and sections. Use **Preview** to test desktop and mobile views with all editing controls hidden, then select **Publish changes** when you are ready for visitors to see your updates.",
+          "**Resources** is your group's shared binder for things members need all season—handbooks, concert attire guides, parking maps, board bylaws, or trusted outside links.",
+        ],
+        steps: [
+          {
+            title: "Add a file or link (Admins & Owners)",
+            detail:
+              "Open **Resources** in the admin menu, upload a PDF/document or paste a web link, add a clear title, and save.",
+            action: {
+              label: "Manage Resources",
+              target: { kind: "feature", featureId: "resources" },
+            },
+          },
+          {
+            title: "Members open it anytime",
+            detail:
+              "Members find every shared item under **Resources** in their menu—no digging through old emails.",
+            action: {
+              label: "View Member Resources",
+              target: {
+                kind: "route",
+                href: "/member/resources",
+                requiredModule: "resources",
+                audience: ["member"],
+              },
+            },
+          },
         ],
       },
     ],
   },
   {
     ...meta("settings-audit-export"),
-    relatedSlugs: ["getting-started-admin", "ticketing-donations-dues"],
+    relatedSlugs: [
+      "getting-started-admin",
+      "invitations-contacts-auditions",
+      "ticketing-donations-dues",
+    ],
     glossaryTermIds: ["organization", "module", "organization-audit-history"],
     sections: [
       {
         id: "branding-compliance-security",
-        heading: "Branding, Nonprofit Compliance & Security",
+        heading: "Branding, timezone, Modules & two-step security",
         body: [
-          "Maintain your Organization Logo, timezone, physical postal address, and nonprofit tax/acknowledgment details in Organization Settings. Enable optional Organization MFA requirements in Organization Security.",
+          "Keep your logo, timezone, postal address (for email footers), and nonprofit details updated in **Organization Settings**. Switch optional features on or off in **Modules**, and require extra sign-in verification (two-factor / MFA) in **Organization Security**.",
         ],
         actionLinks: [
           {
@@ -402,23 +719,10 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
         ],
       },
       {
-        id: "team-and-access",
-        heading: "Team & Access (Owners, Administrators, Website Editors & Box Office)",
-        body: [
-          "Open **Organization Settings → Team & access** to review everyone who holds elevated permissions—Organization Owners, Organization Administrators, Website Editors, and Box Office accounts (both standalone scoped accounts and roster members granted Website Editor or Box Office access). You can invite team members, change roles, grant or remove Website Editor or Box Office access, and filter to **All portal accounts** to promote an existing member.",
-        ],
-        actionLinks: [
-          {
-            label: "Open Team & access",
-            target: { kind: "feature", featureId: "organization-settings", query: "tab=team" },
-          },
-        ],
-      },
-      {
         id: "audit-and-export",
-        heading: "Audit History & Portable Organization Export",
+        heading: "Change history (Audit) & full ZIP backup",
         body: [
-          "Review administrative changes (including Delegated Administration) in [[Organization Audit History]]. Organization Owners can generate a portable ZIP archive of all Organization records, CSVs, and uploaded files at any time.",
+          "Check [[Organization Audit History]] whenever you want to see who changed a setting or record and when. Organization Owners can also download a full **ZIP backup** of all group records, spreadsheets, and uploaded files anytime.",
         ],
         actionLinks: [
           {
@@ -429,28 +733,58 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
             label: "Export Organization Archive",
             target: { kind: "feature", featureId: "organization-settings", hash: "export" },
           },
-          { label: "Open Reports", target: { kind: "feature", featureId: "reports" } },
+          {
+            label: "Team & access",
+            target: { kind: "feature", featureId: "organization-settings", query: "tab=team" },
+          },
         ],
       },
     ],
   },
   {
     ...meta("account-and-sign-in"),
-    relatedSlugs: ["member-portal-guide", "getting-started-admin"],
-    glossaryTermIds: ["organization"],
+    relatedSlugs: ["getting-started-member", "getting-started-admin"],
+    glossaryTermIds: ["organization", "passkey"],
     sections: [
       {
         id: "passkeys-and-sessions",
-        heading: "Passkeys, Sign-In Methods & Active Sessions",
+        heading: "Sign-in methods, devices & switching groups",
         body: [
-          "A passkey is the fastest, most secure way to sign in. One-time email codes are always available as a fallback, and you can optionally set a conventional password. Review and revoke signed-in browsers anytime under Active Sessions.",
+          "A [[Passkey]] (Face ID, Touch ID, fingerprint, or device PIN) is the quickest and safest way to sign in. One-time email codes are always ready as a backup, and you can also add a traditional password if you prefer.",
         ],
-        actionLinks: [
-          { label: "Sign-in & security", target: { kind: "route", href: "/account/security" } },
-          { label: "Active sessions", target: { kind: "route", href: "/account/sessions" } },
+        steps: [
           {
-            label: "Your Organizations",
-            target: { kind: "route", href: "/account/organizations" },
+            title: "Add or update a passkey or password",
+            detail:
+              "Open **Sign-in & security** to add a passkey on your phone or laptop, or change your password.",
+            action: {
+              label: "Sign-in & security",
+              target: { kind: "route", href: "/account/security" },
+            },
+          },
+          {
+            title: "Sign out lost or shared devices",
+            detail:
+              "Open **Active sessions** to see every browser signed in to your account and sign out any device you no longer use.",
+            action: {
+              label: "Active sessions",
+              target: { kind: "route", href: "/account/sessions" },
+            },
+          },
+          {
+            title: "Switch performing groups",
+            detail:
+              "If you belong to more than one group, open **Your Organizations** to jump between them.",
+            action: {
+              label: "Your Organizations",
+              target: { kind: "route", href: "/account/organizations" },
+            },
+          },
+        ],
+        troubleshooting: [
+          {
+            issue: "I got a new phone and my passkey isn't on it",
+            fix: "Sign in with a one-time email code instead, then add a new passkey under **Sign-in & security**.",
           },
         ],
       },
@@ -463,9 +797,14 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
     sections: [
       {
         id: "delegated-admin-and-ops",
-        heading: "Delegated Administration & Platform Operations",
+        heading: "Delegated support access & system health",
         body: [
-          "Platform Administrators require MFA and operate on one Organization Scope at a time. Enter an Organization Scope to inspect its overview read-only, or request timed [[Delegated Administration]] elevation when operational edits are needed—every change is recorded in the Organization's Audit History.",
+          "Platform Administrators require MFA and work inside one Organization at a time. Open an Organization read-only to inspect issues, or request timed [[Delegated Administration]] access when edits are needed—every action is logged in the Organization's audit history.",
+        ],
+        bullets: [
+          "**Organizations:** Create new groups and check workspace health.",
+          "**Queue dead letters:** Inspect and retry background jobs that failed repeatedly.",
+          "**Email suppressions:** Review addresses blocked after bounces or spam complaints.",
         ],
         actionLinks: [
           {

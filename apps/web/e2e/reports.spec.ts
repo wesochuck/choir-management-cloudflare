@@ -745,13 +745,18 @@ test("links the Financial Summary report to its date filter help", async ({ page
   await expect(
     drawer.getByRole("heading", { name: "Filter and export Financial Summary" }),
   ).toBeVisible();
-  const link = drawer.getByRole("link", { name: "Open Financial Summary" });
+  const link = drawer
+    .locator("#transaction-date-range")
+    .getByRole("link", { name: "Open Financial Summary" });
   await expect(link).toHaveAttribute("href", "/admin/reports?tab=donations-tickets");
   await drawer.getByRole("link", { name: "Help Center", exact: true }).click();
   await page.getByRole("link", { name: /All guides/i }).click();
   await page.getByRole("searchbox").fill("financial summary");
-  await page.getByRole("link", { name: "Payments, Ticketing, Donations & Season Dues" }).click();
-  await page.getByRole("link", { name: "Open Financial Summary" }).click();
+  await page.getByRole("link", { name: "Reports & Financial Summary" }).click();
+  await page
+    .locator("#transaction-date-range")
+    .getByRole("link", { name: "Open Financial Summary" })
+    .click();
 
   await expect(page.getByRole("tabpanel", { name: "Financial Summary" })).toBeVisible();
 });

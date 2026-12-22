@@ -384,10 +384,17 @@ function AuthenticatedOrganizationShell({
               accessibleLabel="Account and preferences"
               items={[
                 {
+                  id: "help-page",
+                  label: "Help for this page",
+                  onSelect: () => {
+                    setHelpDrawerOpen((current) => !current);
+                  },
+                },
+                {
                   id: "help",
                   label: "Help Center",
                   onSelect: () => {
-                    setHelpDrawerOpen((current) => !current);
+                    void navigate("/help");
                   },
                 },
                 {

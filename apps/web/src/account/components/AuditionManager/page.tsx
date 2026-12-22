@@ -104,7 +104,12 @@ export function AuditionManager({ enabled }: Props) {
     venues,
   } = useAuditionResourceQueries(enabled);
 
-  const [activeTab, setActiveTab] = useState<AuditionTab>("inquiries");
+  const [activeTab, setActiveTab] = useState<AuditionTab>(() => {
+    if (typeof window === "undefined") return "inquiries";
+    return new URLSearchParams(window.location.search).get("tab") === "settings"
+      ? "settings"
+      : "inquiries";
+  });
   const [settingsDirty, setSettingsDirty] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<OrganizationAudition | null>(null);

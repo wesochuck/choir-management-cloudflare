@@ -79,7 +79,9 @@ for (const theme of ["light", "dark"] as const) {
       await expect(
         helpDrawer.getByRole("heading", { name: "Structured Public Website & Custom Domains" }),
       ).toBeVisible();
-      await expect(helpDrawer.getByText(/Editing directly on your public website/i)).toBeVisible();
+      await expect(
+        helpDrawer.getByRole("heading", { name: /Editing directly on your public website/i }),
+      ).toBeVisible();
       await expect(helpDrawer.getByText(/\+ Add section/i).first()).toBeVisible();
       await expect(helpDrawer.getByText(/Publish changes/i).first()).toBeVisible();
       await page.keyboard.press("Escape");
