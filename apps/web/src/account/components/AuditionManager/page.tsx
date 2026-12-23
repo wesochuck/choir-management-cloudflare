@@ -102,6 +102,10 @@ function signupShareDescription(
     : "This is the public audition signup link. Configure a venue and time slots, then enable requests before sharing it.";
 }
 
+function inquiriesPanelLegend(isOpenInquiry: boolean): string {
+  return isOpenInquiry ? "Inquiries" : "Audition inquiries";
+}
+
 function emptyInquiriesMessage(totalCount: number, isOpenInquiry: boolean): string {
   if (totalCount === 0) {
     return isOpenInquiry
@@ -435,13 +439,14 @@ export function AuditionManager({ enabled }: Props) {
               path="/auditions"
               title={isOpenInquiry ? "Public signup page" : "Public audition signup page"}
             />
-            <fieldset className="audition-inquiries__filters">
-              <legend className="audition-inquiries__legend">Filter inquiries</legend>
-              <div className="form-grid form-grid--compact">
+            <fieldset className="ticket-dashboard__will-call audition-inquiries__panel">
+              <legend>{inquiriesPanelLegend(isOpenInquiry)}</legend>
+              <div className="ticket-dashboard__filters">
                 <label className="field">
                   Search
                   <input
                     placeholder={`Name, email, ${partLabel.toLowerCase()}`}
+                    type="search"
                     value={search}
                     onChange={(event) => {
                       setSearch(event.target.value);
@@ -467,34 +472,34 @@ export function AuditionManager({ enabled }: Props) {
                   </select>
                 </label>
               </div>
+              {filteredAuditions.length === 0 ? (
+                <div className="empty-state">
+                  <p>{emptyInquiriesMessage(state.auditions.length, isOpenInquiry)}</p>
+                </div>
+              ) : (
+                <AuditionTable
+                  auditions={filteredAuditions}
+                  mode={settings.mode}
+                  onConvert={(audition) => {
+                    setConfirm({ action: "convert", audition });
+                  }}
+                  onDelete={(audition) => {
+                    setConfirm({ action: "delete", audition });
+                  }}
+                  onEdit={setEditing}
+                  onMessage={setMessageTarget}
+                  onSchedule={(audition) => {
+                    setSchedule(audition);
+                    const initialScheduleTime = audition.scheduledTimeSlot
+                      ? localScheduleInputValue(audition.scheduledTimeSlot, timezone)
+                      : "";
+                    setScheduleTime(initialScheduleTime);
+                    setCustomScheduleTime(initialScheduleTime);
+                  }}
+                  timezone={timezone}
+                />
+              )}
             </fieldset>
-            {filteredAuditions.length === 0 ? (
-              <div className="notice">
-                {emptyInquiriesMessage(state.auditions.length, isOpenInquiry)}
-              </div>
-            ) : (
-              <AuditionTable
-                auditions={filteredAuditions}
-                mode={settings.mode}
-                onConvert={(audition) => {
-                  setConfirm({ action: "convert", audition });
-                }}
-                onDelete={(audition) => {
-                  setConfirm({ action: "delete", audition });
-                }}
-                onEdit={setEditing}
-                onMessage={setMessageTarget}
-                onSchedule={(audition) => {
-                  setSchedule(audition);
-                  const initialScheduleTime = audition.scheduledTimeSlot
-                    ? localScheduleInputValue(audition.scheduledTimeSlot, timezone)
-                    : "";
-                  setScheduleTime(initialScheduleTime);
-                  setCustomScheduleTime(initialScheduleTime);
-                }}
-                timezone={timezone}
-              />
-            )}
           </TabsContent>
         </Tabs>
 

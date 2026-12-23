@@ -57,6 +57,18 @@ describe("AuditionTable", () => {
     expect(screen.getByRole("button", { name: "Sort by Preferred times" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sort by Status" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sort by Submitted" })).toBeInTheDocument();
+
+    // Verify status badges use shared status-pill styling
+    const pendingRow = screen.getByRole("row", { name: "Schedule audition for Alice Smith" });
+    expect(within(pendingRow).getByText("Pending Review")).toHaveClass(
+      "status-pill",
+      "status-pill--warning",
+    );
+    const scheduledRow = screen.getByRole("row", { name: /Bob Jones/ });
+    expect(within(scheduledRow).getAllByRole("cell")[2]?.firstElementChild).toHaveClass(
+      "status-pill",
+      "status-pill--info",
+    );
   });
 
   it("preserves mouse and keyboard scheduling behavior for pending rows only", async () => {

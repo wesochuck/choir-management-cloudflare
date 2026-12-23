@@ -22,6 +22,15 @@ import {
 
 import { EditAuditionForm, CreateAuditionForm } from "./shared";
 
+const STATUS_PILL_CLASSES: Record<AuditionStatus, string> = {
+  cancelled: "status-pill status-pill--neutral",
+  completed: "status-pill status-pill--success",
+  contacted: "status-pill status-pill--info",
+  no_show: "status-pill status-pill--failed",
+  pending: "status-pill status-pill--warning",
+  scheduled: "status-pill status-pill--info",
+};
+
 export function AuditionTable({
   auditions,
   mode = "audition",
@@ -113,7 +122,9 @@ export function AuditionTable({
       id: "status",
       mobileLabel: "Status",
       render: (audition) => (
-        <span className={`badge badge--${audition.status}`}>{STATUS_LABELS[audition.status]}</span>
+        <span className={STATUS_PILL_CLASSES[audition.status]}>
+          {STATUS_LABELS[audition.status]}
+        </span>
       ),
       sortValue: (audition) => STATUS_LABELS[audition.status],
     },
