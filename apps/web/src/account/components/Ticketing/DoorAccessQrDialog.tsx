@@ -12,6 +12,7 @@ import {
   revokeOrganizationTicketDoorAccess,
 } from "../../../api/ticketing";
 import { generateQRCodeDataUrl } from "../../../shared/qrCode";
+import { resolveShareBaseOrigin, useOrganizationPublicOrigin } from "../../publicOriginContext";
 import { useTicketingClock } from "./useTicketingClock";
 
 function safeFileName(title: string): string {
@@ -43,9 +44,12 @@ function isDoorWindowClosed(startsAt: string, nowMs: number): boolean {
   }
 }
 
-function buildAbsoluteShareUrl(status: TicketDoorAccessStatus | undefined): string | null {
+function buildAbsoluteShareUrl(
+  status: TicketDoorAccessStatus | undefined,
+  configuredPublicOrigin: string | null,
+): string | null {
   if (!status?.active || !status.sharePath) return null;
-  const origin = typeof window === "undefined" ? "http://localhost" : window.location.origin;
+  const origin = resolveShareBaseOrigin(undefined, configuredPublicOrigin);
   return new URL(status.sharePath, origin).toString();
 }
 
@@ -264,8 +268,9 @@ function DoorAccessQrDialogContent({
     };
   }, [eventId, queryClient]);
 
+  const configuredPublicOrigin = useOrganizationPublicOrigin();
   const status = statusQuery.data;
-  const absoluteUrl = buildAbsoluteShareUrl(status);
+  const absoluteUrl = buildAbsoluteShareUrl(status, configuredPublicOrigin);
   const { qrCodeUrl, qrGenerationError } = useDoorQrDataUrl(absoluteUrl);
 
   const ensureMutation = useMutation({

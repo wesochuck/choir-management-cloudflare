@@ -1,9 +1,11 @@
 import { timestampedExportFilename } from "@choir/domain";
 import { useEffect, useMemo, useState } from "react";
+import { resolveShareBaseOrigin, useOrganizationPublicOrigin } from "./publicOriginContext";
 
 interface QRCodeShareCardProps {
   readonly asFieldset?: boolean;
   readonly description: string;
+  readonly origin?: string | null;
   readonly path: string;
   readonly title: string;
 }
@@ -22,9 +24,11 @@ import { generateQRCodeDataUrl } from "../shared/qrCode";
 export function QRCodeShareCard({
   asFieldset = false,
   description,
+  origin,
   path,
   title,
 }: QRCodeShareCardProps) {
+  const configuredPublicOrigin = useOrganizationPublicOrigin();
   const [qrCode, setQrCode] = useState<
     | { readonly dataUrl: string; readonly path: string }
     | { readonly error: true; readonly path: string }
@@ -32,9 +36,9 @@ export function QRCodeShareCard({
   >(null);
   const [copied, setCopied] = useState(false);
   const absoluteUrl = useMemo(() => {
-    const origin = typeof window === "undefined" ? "http://localhost" : window.location.origin;
-    return new URL(path, origin).toString();
-  }, [path]);
+    const baseOrigin = resolveShareBaseOrigin(origin, configuredPublicOrigin);
+    return new URL(path, baseOrigin).toString();
+  }, [configuredPublicOrigin, origin, path]);
 
   useEffect(() => {
     let active = true;

@@ -4,7 +4,7 @@ import type { DeliveryJob } from "../contracts";
 import type { JobConsumerEnv } from "./shared";
 import {
   auditionNotificationJobSchema,
-  deliveryOrigin,
+  publicDeliveryOrigin,
   readOrganizationBrandingConfig,
   readOrganizationEmailSenderConfig,
   renderAuditionLink,
@@ -36,7 +36,7 @@ export async function deliverAuditionNotificationJob(
     readOrganizationEmailSenderConfig(env, job.organizationId),
     readOrganizationBrandingConfig(env, job.organizationId),
   ]);
-  const origin = await deliveryOrigin(env, job.organizationId, { unsubscribeUrl: null });
+  const origin = await publicDeliveryOrigin(env, job.organizationId, { unsubscribeUrl: null });
   const logoUrl = branding.logoFileId ? `${origin}/api/public/logo` : null;
   const result = await deliverOrganizationCommunication(env, {
     channel: "email",

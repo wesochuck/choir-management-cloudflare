@@ -43,3 +43,36 @@ export async function resolveOrganization(
 
   return success(route.data);
 }
+
+const VALID_PUBLIC_HOSTNAME_PATTERN =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+export async function resolveActiveCustomPublicOrigin(
+  controlDb: {
+    prepare(query: string): {
+      bind(...values: readonly unknown[]): {
+        first<T>(): Promise<T | null>;
+      };
+    };
+  },
+  organizationId: string,
+): Promise<string | null> {
+  const row = await controlDb
+    .prepare(
+      `SELECT hostname
+       FROM organization_domains
+       WHERE organization_id = ? AND kind = 'custom_public' AND status = 'active'
+       ORDER BY created_at ASC, id ASC
+       LIMIT 1`,
+    )
+    .bind(organizationId)
+    .first<{ readonly hostname: string }>();
+  if (!row?.hostname) {
+    return null;
+  }
+  const normalized = normalizeHostname(row.hostname);
+  if (!normalized || normalized.length > 253 || !VALID_PUBLIC_HOSTNAME_PATTERN.test(normalized)) {
+    return null;
+  }
+  return `https://${normalized}`;
+}

@@ -178,6 +178,7 @@ export const organizationAuthStatusResponseSchema = z.preprocess(
     organizationId: organizationIdSchema,
     platformMfaStatus: platformMfaStatusResponseSchema.optional(),
     profileLinked: z.boolean().default(true),
+    publicOrigin: z.url().nullable().optional(),
     requestId: requestIdSchema,
     role: z.enum(["owner", "administrator", "member"]),
     twoFactorEnabled: z.boolean(),

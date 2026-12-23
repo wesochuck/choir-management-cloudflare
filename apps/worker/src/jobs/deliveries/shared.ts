@@ -10,6 +10,7 @@ import { issuePlayerToken } from "../../organization/organizationPlayerLinks";
 import { readPollTokenExpiry } from "../../organization/organizationPollLinks";
 import { issueRsvpToken } from "../../organization/organizationRsvpLinks";
 import { issueSignedLink } from "../../security/signedLinks";
+import { resolveActiveCustomPublicOrigin } from "../../tenancy/resolveOrganization";
 import { mutateOrganizationStore, readOrganizationStore } from "../../organization/rpc/repository";
 import type { DeliveryJob } from "../contracts";
 export type JobConsumerEnv = Pick<
@@ -338,7 +339,7 @@ export async function renderAuditionLink(
     subjectId: auditionId,
     version: 1,
   });
-  const link = `${await deliveryOrigin(env, organizationId, { unsubscribeUrl: null })}/auditions?token=${encodeURIComponent(token)}`;
+  const link = `${await publicDeliveryOrigin(env, organizationId, { unsubscribeUrl: null })}/auditions?token=${encodeURIComponent(token)}`;
   const replacement = formatNoLoginActionLink("Review or update your audition", link);
   if (hasPlaceholder) {
     return replaceBoundedPattern(
@@ -437,6 +438,19 @@ export async function resolveCanonicalOrigin(
     .bind(organizationId)
     .first<{ readonly hostname: string }>();
   return row?.hostname ? `https://${row.hostname}` : null;
+}
+
+export async function publicDeliveryOrigin(
+  env: Pick<JobConsumerEnv, "PRODUCT_BASE_DOMAIN"> & Partial<Pick<JobConsumerEnv, "CONTROL_DB">>,
+  organizationId: string,
+  delivery: { readonly unsubscribeUrl: string | null },
+  canonicalOrigin?: string | null,
+): Promise<string> {
+  if (env.CONTROL_DB) {
+    const customOrigin = await resolveActiveCustomPublicOrigin(env.CONTROL_DB, organizationId);
+    if (customOrigin) return customOrigin;
+  }
+  return deliveryOrigin(env, organizationId, delivery, canonicalOrigin);
 }
 
 export async function deliveryOrigin(
@@ -597,7 +611,7 @@ export async function renderTicketLinks(
     resourceId: purchaseId,
     version: 1,
   });
-  const link = `${await deliveryOrigin(env, organizationId, { unsubscribeUrl: null }, canonicalOrigin)}/tickets/order/success?token=${encodeURIComponent(token)}`;
+  const link = `${await publicDeliveryOrigin(env, organizationId, { unsubscribeUrl: null }, canonicalOrigin)}/tickets/order/success?token=${encodeURIComponent(token)}`;
   return replaceBoundedPattern(
     content,
     ticketLinksPlaceholderReplacementPattern,

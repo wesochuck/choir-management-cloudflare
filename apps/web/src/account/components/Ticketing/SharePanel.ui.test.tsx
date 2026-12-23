@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { generateQRCodeDataUrl } from "../../../shared/qrCode";
+import { organizationPublicOriginContext } from "../../publicOriginContext";
 import { SharePanel } from "./SharePanel";
 
 vi.mock("../../../shared/qrCode", () => ({
@@ -95,6 +96,26 @@ describe("primary ticket sharing URLs", () => {
     expect(copy).toHaveBeenCalledWith(url);
     await waitFor(() => {
       expect(generateQRCodeDataUrl).toHaveBeenCalledWith(expect.objectContaining({ payload: url }));
+    });
+  });
+
+  it("uses the configured custom public origin for displayed, copied, and QR URLs", async () => {
+    const user = userEvent.setup();
+    const copy = vi.spyOn(navigator.clipboard, "writeText");
+    render(
+      <organizationPublicOriginContext.Provider value="https://www.examplechoir.org">
+        <SharePanel bundles={[bundle]} ticketEvents={[event]} />
+      </organizationPublicOriginContext.Provider>,
+    );
+    const card = within(screen.getByRole("group", { name: "All ticketing" }));
+    const expectedUrl = "https://www.examplechoir.org/tickets";
+    expect(card.getByRole("link", { name: expectedUrl })).toHaveAttribute("href", expectedUrl);
+    await user.click(card.getByRole("button", { name: "Copy link" }));
+    expect(copy).toHaveBeenCalledWith(expectedUrl);
+    await waitFor(() => {
+      expect(generateQRCodeDataUrl).toHaveBeenCalledWith(
+        expect.objectContaining({ payload: expectedUrl }),
+      );
     });
   });
 });

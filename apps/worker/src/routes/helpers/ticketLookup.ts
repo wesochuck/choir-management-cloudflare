@@ -19,7 +19,10 @@ import { organizationStoreStub } from "../../organization/rpc/client";
 import type { LookupTicketOrder } from "../../organization/ticketLookupStore";
 import { evaluateEdgeRateLimit } from "../../security/edgeRateLimit";
 import { issueSignedLink } from "../../security/signedLinks";
-import { resolveOrganization } from "../../tenancy/resolveOrganization";
+import {
+  resolveActiveCustomPublicOrigin,
+  resolveOrganization,
+} from "../../tenancy/resolveOrganization";
 import type { WorkerHonoEnvironment } from "../helpers";
 import { sha256Hex } from "./checkoutPreflight";
 
@@ -95,14 +98,17 @@ async function sendTicketLookupEmail(params: {
     if (error instanceof EmailRecipientSuppressedError) return;
     throw error;
   }
-  const emailContext = await loadOrganizationEmailContext(env, organizationId, {
-    fallbackOrigin: requestOrigin,
-  });
+  const [emailContext, customPublicOrigin] = await Promise.all([
+    loadOrganizationEmailContext(env, organizationId, {
+      fallbackOrigin: requestOrigin,
+    }),
+    resolveActiveCustomPublicOrigin(env.CONTROL_DB, organizationId),
+  ]);
   const contentMarkdown = await buildLookupEmailMarkdown({
     env,
     orders,
     organizationId,
-    origin: emailContext.origin,
+    origin: customPublicOrigin ?? emailContext.origin,
   });
   const displayOrg = emailContext.branding.organizationName || organizationName;
   const deliveryId = crypto.randomUUID();

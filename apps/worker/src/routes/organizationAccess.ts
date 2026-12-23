@@ -23,6 +23,7 @@ import {
 } from "../tenancy/authorizeOrganization";
 import { linkOrganizationProfile } from "../tenancy/linkOrganizationProfile";
 import { listPublicDomains } from "../tenancy/registerPublicDomain";
+import { resolveActiveCustomPublicOrigin } from "../tenancy/resolveOrganization";
 import { updateOrganizationMemberRole } from "../tenancy/updateOrganizationMemberRole";
 
 import type { Hono } from "hono";
@@ -40,6 +41,40 @@ import {
 } from "./helpers";
 
 type AuthStatusBootstrapMode = "admin-overview" | "shell";
+
+function formatAuthStatusPayload(params: {
+  readonly bootstrap: OrganizationAuthStatusResponse["bootstrap"];
+  readonly organizationId: string;
+  readonly publicOrigin: string | null;
+  readonly requestId: string;
+  readonly status: OrganizationAuthStatusDetail;
+}) {
+  const { authorization } = params.status;
+  return {
+    ...(params.bootstrap ? { bootstrap: params.bootstrap } : {}),
+    mfaRequired: params.status.mfaRequired,
+    mfaSatisfied: params.status.mfaSatisfied,
+    mfaSatisfiedBy: params.status.mfaSatisfiedBy,
+    mfaVerifiedUntil: params.status.mfaVerifiedUntil
+      ? new Date(params.status.mfaVerifiedUntil).toISOString()
+      : null,
+    organizationId: params.organizationId,
+    platformMfaStatus: {
+      ...params.status.platformMfaStatus,
+      requestId: params.requestId,
+    },
+    profileLinked: authorization.profileLinked,
+    ...(params.publicOrigin ? { publicOrigin: params.publicOrigin } : {}),
+    requestId: params.requestId,
+    role: authorization.role,
+    twoFactorEnabled: params.status.twoFactorEnabled,
+    twoFactorVerified: params.status.twoFactorVerified,
+    ...(authorization.boxOffice ? { boxOffice: true } : {}),
+    ...(authorization.boxOfficeOnly ? { boxOfficeOnly: true } : {}),
+    ...(authorization.websiteEditor ? { websiteEditor: true } : {}),
+    ...(authorization.websiteOnly ? { websiteOnly: true } : {}),
+  };
+}
 
 function parseAuthStatusBootstrapMode(value: string | undefined): AuthStatusBootstrapMode | null {
   const normalized = value?.trim().toLowerCase();
@@ -261,9 +296,9 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
 
     const requestId = context.get("requestId");
     const bootstrapMode = parseAuthStatusBootstrapMode(context.req.header("x-choir-bootstrap"));
-    const bootstrap =
+    const [bootstrap, publicOrigin] = await Promise.all([
       bootstrapMode && status.value.mfaSatisfied
-        ? await timer.measure("do", () =>
+        ? timer.measure("do", () =>
             loadAuthStatusBootstrap({
               cookieHeader: context.req.raw.headers.get("cookie") ?? undefined,
               detail: status.value,
@@ -274,33 +309,21 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
               sessionId: session.session.id,
             }),
           )
-        : undefined;
+        : Promise.resolve(undefined),
+      timer.measure("public_origin", () =>
+        resolveActiveCustomPublicOrigin(context.env.CONTROL_DB, organizationId),
+      ),
+    ]);
 
-    const { authorization } = status.value;
-    context.header("server-timing", timer.headerValue());
-    return context.json({
-      ...(bootstrap ? { bootstrap } : {}),
-      mfaRequired: status.value.mfaRequired,
-      mfaSatisfied: status.value.mfaSatisfied,
-      mfaSatisfiedBy: status.value.mfaSatisfiedBy,
-      mfaVerifiedUntil: status.value.mfaVerifiedUntil
-        ? new Date(status.value.mfaVerifiedUntil).toISOString()
-        : null,
+    const payload = formatAuthStatusPayload({
+      bootstrap,
       organizationId,
-      platformMfaStatus: {
-        ...status.value.platformMfaStatus,
-        requestId,
-      },
-      profileLinked: authorization.profileLinked,
+      publicOrigin,
       requestId,
-      role: authorization.role,
-      twoFactorEnabled: status.value.twoFactorEnabled,
-      twoFactorVerified: status.value.twoFactorVerified,
-      ...(authorization.boxOffice ? { boxOffice: true } : {}),
-      ...(authorization.boxOfficeOnly ? { boxOfficeOnly: true } : {}),
-      ...(authorization.websiteEditor ? { websiteEditor: true } : {}),
-      ...(authorization.websiteOnly ? { websiteOnly: true } : {}),
+      status: status.value,
     });
+    context.header("server-timing", timer.headerValue());
+    return context.json(payload);
   });
 
   router.patch("/api/organization/auth-policy", async (context) => {

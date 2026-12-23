@@ -45,6 +45,7 @@ import {
 } from "../../hooks/organizationQueries";
 import { copyPlainTextUrl } from "../../../shared/clipboard";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
+import { resolveShareBaseOrigin, useOrganizationPublicOrigin } from "../../publicOriginContext";
 
 function resolveSetListInitialTarget(
   events: readonly OrganizationEvent[],
@@ -248,6 +249,7 @@ export function useSetListManagerController({
 }) {
   const queryClient = useQueryClient();
   const { performerLabelPlural } = useOrganizationTerminology();
+  const configuredPublicOrigin = useOrganizationPublicOrigin();
   const {
     allResourcesReady,
     calendarTimezone,
@@ -767,7 +769,8 @@ export function useSetListManagerController({
     try {
       const link = await ensureActiveLink();
       if (!link) return;
-      const absoluteUrl = new URL(link.shareUrl ?? link.url, window.location.origin).toString();
+      const baseOrigin = resolveShareBaseOrigin(undefined, configuredPublicOrigin);
+      const absoluteUrl = new URL(link.shareUrl ?? link.url, baseOrigin).toString();
       await copyPlainTextUrl(absoluteUrl);
       setMessage("Practice player link copied.");
     } catch (caught: unknown) {
@@ -792,7 +795,8 @@ export function useSetListManagerController({
     try {
       const link = await ensureActiveLink();
       if (!link) return;
-      const absoluteUrl = new URL(link.shareUrl ?? link.url, window.location.origin).toString();
+      const baseOrigin = resolveShareBaseOrigin(undefined, configuredPublicOrigin);
+      const absoluteUrl = new URL(link.shareUrl ?? link.url, baseOrigin).toString();
       setQrUrl(absoluteUrl);
       setQrDialogOpen(true);
     } catch (caught: unknown) {

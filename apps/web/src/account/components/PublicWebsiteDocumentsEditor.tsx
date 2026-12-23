@@ -10,6 +10,7 @@ import {
   listOrganizationPublicDocuments,
   updateOrganizationPublicDocument,
 } from "../../api/publicDocuments";
+import { resolveShareBaseOrigin, useOrganizationPublicOrigin } from "../publicOriginContext";
 
 const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -48,6 +49,7 @@ function validateDocumentFile(file: File | null, isEditing: boolean): string | n
 }
 
 export function PublicWebsiteDocumentsEditor() {
+  const configuredPublicOrigin = useOrganizationPublicOrigin();
   const [documents, setDocuments] = useState<readonly PublicWebsiteDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -115,7 +117,8 @@ export function PublicWebsiteDocumentsEditor() {
 
   async function handleCopyLink(doc: PublicWebsiteDocument): Promise<void> {
     try {
-      const fullUrl = `${window.location.origin}${doc.downloadPath}`;
+      const baseOrigin = resolveShareBaseOrigin(undefined, configuredPublicOrigin);
+      const fullUrl = new URL(doc.downloadPath, baseOrigin).toString();
       await navigator.clipboard.writeText(fullUrl);
       setCopiedId(doc.id);
       setSuccess(`Copied public link for ${doc.title}.`);

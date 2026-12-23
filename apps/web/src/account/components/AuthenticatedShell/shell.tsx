@@ -13,6 +13,7 @@ import { requestGlobalLeave, SaveBar, SaveCoordinatorProvider } from "../../../p
 import { deriveHelpAudiences } from "../../help/contextMatcher";
 import { prefetchOrganizationRoute } from "../../hooks/prefetchOrganizationRoute";
 import { OrganizationTerminologyProvider } from "../../organizationTerminology";
+import { organizationPublicOriginContext } from "../../publicOriginContext";
 import {
   pageDescription,
   pageTitle,
@@ -616,31 +617,35 @@ function AuthenticatedOrganizationShell({
               </p>
             ) : null}
             <organizationModuleContext.Provider value={moduleController}>
-              <OrganizationTerminologyProvider
-                onLabelChange={setOrganizationPerformerLabel}
-                onStructureChange={setRosterStructure}
-                rosterStructure={rosterStructure}
-                organizationName={organizationName}
-                performerLabel={organizationPerformerLabel}
+              <organizationPublicOriginContext.Provider
+                value={access.status === "ready" ? (access.context.publicOrigin ?? null) : null}
               >
-                <Suspense fallback={<WorkspacePageLoading />}>
-                  <WorkspacePage
-                    access={effectiveAccess}
-                    currentSession={currentSession}
-                    memberEnabled={memberEnabled}
-                    navigate={handleVoidNavigate}
-                    onOpenCommandPalette={openPaletteFromHeader}
-                    onSignedOut={onSignedOut}
-                    platformAvailable={platformAvailable}
-                    platformMfaStatus={platformMfaStatus}
-                    platformStatus={platformStatus}
-                    refreshPlatformStatus={refreshPlatformStatus}
-                    route={route}
-                    workspace={workspace}
-                  />
-                </Suspense>
-                <SaveBar />
-              </OrganizationTerminologyProvider>
+                <OrganizationTerminologyProvider
+                  onLabelChange={setOrganizationPerformerLabel}
+                  onStructureChange={setRosterStructure}
+                  rosterStructure={rosterStructure}
+                  organizationName={organizationName}
+                  performerLabel={organizationPerformerLabel}
+                >
+                  <Suspense fallback={<WorkspacePageLoading />}>
+                    <WorkspacePage
+                      access={effectiveAccess}
+                      currentSession={currentSession}
+                      memberEnabled={memberEnabled}
+                      navigate={handleVoidNavigate}
+                      onOpenCommandPalette={openPaletteFromHeader}
+                      onSignedOut={onSignedOut}
+                      platformAvailable={platformAvailable}
+                      platformMfaStatus={platformMfaStatus}
+                      platformStatus={platformStatus}
+                      refreshPlatformStatus={refreshPlatformStatus}
+                      route={route}
+                      workspace={workspace}
+                    />
+                  </Suspense>
+                  <SaveBar />
+                </OrganizationTerminologyProvider>
+              </organizationPublicOriginContext.Provider>
             </organizationModuleContext.Provider>
           </main>
         </div>

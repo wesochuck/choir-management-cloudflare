@@ -4,7 +4,7 @@ import { issueSignedLink } from "../../security/signedLinks";
 import type { DeliveryJob } from "../contracts";
 import type { JobConsumerEnv } from "./shared";
 import {
-  deliveryOrigin,
+  publicDeliveryOrigin,
   paymentNotificationJobSchema,
   readOrganizationBrandingConfig,
   readOrganizationEmailSenderConfig,
@@ -60,7 +60,7 @@ export async function deliverPaymentNotificationJob(
     readOrganizationEmailSenderConfig(env, job.organizationId),
     readOrganizationBrandingConfig(env, job.organizationId),
   ]);
-  const origin = await deliveryOrigin(env, job.organizationId, { unsubscribeUrl: null });
+  const origin = await publicDeliveryOrigin(env, job.organizationId, { unsubscribeUrl: null });
   const contentMarkdown = await renderPaymentNotificationContent(
     env,
     job.organizationId,

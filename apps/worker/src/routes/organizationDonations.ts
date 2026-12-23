@@ -19,6 +19,7 @@ import {
   type ProblemDetails,
 } from "@choir/contracts";
 import { z } from "zod";
+import { resolveActiveCustomPublicOrigin } from "../tenancy/resolveOrganization";
 import {
   attachOrganizationDonationArtwork,
   DonationError,
@@ -625,7 +626,11 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       version: 1,
     });
     const requestUrl = new URL(context.req.url);
-    const link = `${requestUrl.origin}/donate/sponsor?token=${encodeURIComponent(token)}`;
+    const publicOrigin = await resolveActiveCustomPublicOrigin(
+      context.env.CONTROL_DB,
+      authorization.organizationId,
+    );
+    const link = `${publicOrigin ?? requestUrl.origin}/donate/sponsor?token=${encodeURIComponent(token)}`;
     return context.json({
       link,
       requestId: context.get("requestId"),

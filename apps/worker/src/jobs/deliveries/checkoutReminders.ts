@@ -10,7 +10,7 @@ import { organizationStoreStub } from "../../organization/rpc/client";
 import { issueSignedLink } from "../../security/signedLinks";
 import type { DeliveryJob } from "../contracts";
 import {
-  deliveryOrigin,
+  publicDeliveryOrigin,
   readOrganizationBrandingConfig,
   readOrganizationEmailSenderConfig,
   type JobConsumerEnv,
@@ -33,7 +33,7 @@ export async function deliverCheckoutReminder(env: JobConsumerEnv, job: Delivery
     throw new Error("Checkout reminder profile lookup exceeded its bound.");
 
   const [origin, branding, sender] = await Promise.all([
-    deliveryOrigin(env, job.organizationId, { unsubscribeUrl: null }),
+    publicDeliveryOrigin(env, job.organizationId, { unsubscribeUrl: null }),
     readOrganizationBrandingConfig(env, job.organizationId),
     readOrganizationEmailSenderConfig(env, job.organizationId),
   ]);

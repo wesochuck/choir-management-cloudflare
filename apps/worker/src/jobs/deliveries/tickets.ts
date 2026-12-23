@@ -14,7 +14,7 @@ import type { JobConsumerEnv } from "./shared";
 import { formatTicketBundleEventList } from "./ticketEventList";
 import {
   addTicketWalletHint,
-  deliveryOrigin,
+  publicDeliveryOrigin,
   readOrganizationBrandingConfig,
   readOrganizationEmailSenderConfig,
   renderSafeTicketSnapshotContent,
@@ -307,7 +307,7 @@ export async function deliverTicketNotificationJob(
     readOrganizationEmailSenderConfig(env, job.organizationId),
     readOrganizationBrandingConfig(env, job.organizationId),
   ]);
-  const origin = await deliveryOrigin(env, job.organizationId, { unsubscribeUrl: null });
+  const origin = await publicDeliveryOrigin(env, job.organizationId, { unsubscribeUrl: null });
   const logoUrl = branding.logoFileId ? `${origin}/api/public/logo` : null;
   const safeBody =
     renderSafeTicketSnapshotContent(
