@@ -92,6 +92,78 @@ export interface DispatchOrganizationEmailInput {
   readonly unsubscribeUrl?: string | null | undefined;
 }
 
+function optionalProviderFields(input: DispatchOrganizationEmailInput) {
+  return {
+    ...(input.attachments?.length ? { attachments: [...input.attachments] } : {}),
+    ...(input.headers ? { headers: { ...input.headers } } : {}),
+    ...(input.preRenderedBodyHtml !== undefined
+      ? { preRenderedBodyHtml: input.preRenderedBodyHtml }
+      : {}),
+    ...(input.replyToName ? { replyToName: input.replyToName } : {}),
+    ...(input.senderAttribution ? { senderAttribution: input.senderAttribution } : {}),
+  };
+}
+
+function buildProviderPayload(
+  input: DispatchOrganizationEmailInput,
+  emailContext: OrganizationEmailContext,
+) {
+  const deliveryId = input.deliveryId ?? crypto.randomUUID();
+  const messageId = input.messageId ?? deliveryId;
+  const organizationName = input.organizationName ?? emailContext.orgName;
+  const organizationLogoUrl =
+    input.organizationLogoUrl !== undefined ? input.organizationLogoUrl : emailContext.logoUrl;
+
+  return {
+    ...optionalProviderFields(input),
+    channel: "email" as const,
+    contentMarkdown: input.contentMarkdown,
+    deliveryId,
+    destination: input.destination,
+    fromName: emailContext.senderConfig.fromName ?? undefined,
+    messageId,
+    organizationId: input.organizationId,
+    organizationLogoUrl,
+    organizationName: organizationName || undefined,
+    physicalAddress: emailContext.branding.physicalAddress,
+    recipientName: input.recipientName,
+    replyTo: input.replyTo ?? emailContext.senderConfig.replyTo ?? undefined,
+    sendingDomain: emailContext.senderConfig.sendingDomain ?? undefined,
+    sourceId: input.sourceId,
+    sourceKind: input.sourceKind,
+    subject: input.subject,
+    ticketServiceNotice: input.ticketServiceNotice ?? false,
+    unsubscribeUrl: input.unsubscribeUrl ?? null,
+  };
+}
+
+async function recordDispatchedActivity(
+  env: OrganizationEmailDispatchEnv,
+  input: DispatchOrganizationEmailInput,
+  result: CommunicationProviderResult,
+): Promise<void> {
+  const automatic = input.automatic ?? true;
+  await organizationStoreStub(env, input.organizationId).recordEmailActivity({
+    actorId: input.actorId ?? "",
+    actorType: input.actorType ?? (automatic ? "system" : "administrator"),
+    automatic,
+    category: input.category,
+    contactId: input.contactId ?? null,
+    failureDetail: result.failureDetail,
+    href: input.href ?? "",
+    occurredAt: new Date().toISOString(),
+    organizationId: input.organizationId,
+    profileId: input.profileId ?? null,
+    providerMessageId: result.providerMessageId,
+    recipientEmail: input.destination,
+    recipientName: input.recipientName,
+    sourceId: input.sourceId,
+    sourceKind: input.sourceKind,
+    status: result.status,
+    subject: input.subject,
+  });
+}
+
 /**
  * Single Organization email dispatch boundary (ADR 0089).
  *
@@ -106,64 +178,12 @@ export async function dispatchOrganizationEmail(
 ): Promise<CommunicationProviderResult> {
   const emailContext =
     input.context ?? (await loadOrganizationEmailContext(env, input.organizationId));
-  const deliveryId = input.deliveryId ?? crypto.randomUUID();
-  const messageId = input.messageId ?? deliveryId;
-  const organizationName = input.organizationName ?? emailContext.orgName;
-  const organizationLogoUrl =
-    input.organizationLogoUrl !== undefined ? input.organizationLogoUrl : emailContext.logoUrl;
-
-  const result = await deliverOrganizationCommunication(env, {
-    ...(input.attachments && input.attachments.length > 0
-      ? { attachments: [...input.attachments] }
-      : {}),
-    channel: "email",
-    contentMarkdown: input.contentMarkdown,
-    deliveryId,
-    destination: input.destination,
-    fromName: emailContext.senderConfig.fromName ?? undefined,
-    ...(input.headers ? { headers: { ...input.headers } } : {}),
-    messageId,
-    organizationId: input.organizationId,
-    organizationLogoUrl,
-    organizationName: organizationName || undefined,
-    physicalAddress: emailContext.branding.physicalAddress,
-    ...(input.preRenderedBodyHtml !== undefined
-      ? { preRenderedBodyHtml: input.preRenderedBodyHtml }
-      : {}),
-    recipientName: input.recipientName,
-    replyTo: input.replyTo ?? emailContext.senderConfig.replyTo ?? undefined,
-    ...(input.replyToName ? { replyToName: input.replyToName } : {}),
-    ...(input.senderAttribution ? { senderAttribution: input.senderAttribution } : {}),
-    sendingDomain: emailContext.senderConfig.sendingDomain ?? undefined,
-    sourceId: input.sourceId,
-    sourceKind: input.sourceKind,
-    subject: input.subject,
-    ticketServiceNotice: input.ticketServiceNotice ?? false,
-    unsubscribeUrl: input.unsubscribeUrl ?? null,
-  });
-
+  const result = await deliverOrganizationCommunication(
+    env,
+    buildProviderPayload(input, emailContext),
+  );
   if (input.recordActivity === "rpc") {
-    const automatic = input.automatic ?? true;
-    await organizationStoreStub(env, input.organizationId).recordEmailActivity({
-      actorId: input.actorId ?? "",
-      actorType: input.actorType ?? (automatic ? "system" : "administrator"),
-      automatic,
-      category: input.category,
-      contactId: input.contactId ?? null,
-      failureDetail: result.failureDetail,
-      href: input.href ?? "",
-      occurredAt: new Date().toISOString(),
-      organizationId: input.organizationId,
-      profileId: input.profileId ?? null,
-      providerMessageId: result.providerMessageId,
-      recipientEmail: input.destination,
-      recipientName: input.recipientName,
-      sourceId: input.sourceId,
-      sourceKind: input.sourceKind,
-      status: result.status,
-      subject: input.subject,
-    });
+    await recordDispatchedActivity(env, input, result);
   }
-
   return result;
 }

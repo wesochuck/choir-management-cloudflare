@@ -45,6 +45,40 @@ async function stablePlatformSourceId(message: PlatformEmailMessage): Promise<st
   return `platform:${message.kind}:${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 }
 
+function resolvePlatformSourceKind(kind: PlatformEmailKind) {
+  if (kind === "communication-test") return "test_email" as const;
+  if (kind === "organization-invitation") return "organization_invitation" as const;
+  return "platform_auth" as const;
+}
+
+async function maybeRecordInvitationActivity(
+  env: Partial<Pick<Env, "ORGANIZATION_STORE">>,
+  message: PlatformEmailMessage,
+  input: {
+    readonly failureDetail: string;
+    readonly providerMessageId: string | null;
+    readonly sourceId: string;
+    readonly status: "failed" | "sent" | "suppressed";
+  },
+): Promise<void> {
+  if (
+    message.kind !== "organization-invitation" ||
+    !message.organizationId ||
+    !env.ORGANIZATION_STORE
+  ) {
+    return;
+  }
+  await recordInvitationEmailActivity(env.ORGANIZATION_STORE, {
+    failureDetail: input.failureDetail,
+    organizationId: message.organizationId,
+    providerMessageId: input.providerMessageId,
+    recipientEmail: message.recipient,
+    sourceId: input.sourceId,
+    status: input.status,
+    subject: message.subject,
+  });
+}
+
 export async function sendPlatformEmail(
   env: Pick<
     Env,
@@ -56,44 +90,27 @@ export async function sendPlatformEmail(
     Partial<Pick<Env, "CONTROL_DB" | "ORGANIZATION_STORE">>,
   message: PlatformEmailMessage,
 ): Promise<void> {
-  if (env.PLATFORM_EMAIL_MODE === "disabled") {
-    return Promise.resolve();
-  }
+  if (env.PLATFORM_EMAIL_MODE === "disabled") return;
+
   if (env.PLATFORM_EMAIL_MODE === "capture") {
     captureMessage(message);
-    if (
-      message.kind === "organization-invitation" &&
-      message.organizationId &&
-      env.ORGANIZATION_STORE
-    ) {
-      const sourceId = message.sourceId ?? (await stablePlatformSourceId(message));
-      await recordInvitationEmailActivity(env.ORGANIZATION_STORE, {
-        failureDetail: "",
-        organizationId: message.organizationId,
-        providerMessageId: null,
-        recipientEmail: message.recipient,
-        sourceId,
-        status: "sent",
-        subject: message.subject,
-      });
-    }
-    return Promise.resolve();
+    const sourceId = message.sourceId ?? (await stablePlatformSourceId(message));
+    await maybeRecordInvitationActivity(env, message, {
+      failureDetail: "",
+      providerMessageId: null,
+      sourceId,
+      status: "sent",
+    });
+    return;
   }
 
-  const controlDatabase = env.CONTROL_DB;
-  const sourceId =
-    message.sourceId ?? (controlDatabase ? await stablePlatformSourceId(message) : undefined);
-  const sourceKind =
-    message.kind === "communication-test"
-      ? ("test_email" as const)
-      : message.kind === "organization-invitation"
-        ? ("organization_invitation" as const)
-        : ("platform_auth" as const);
+  const computedSourceId =
+    message.sourceId ?? (env.CONTROL_DB ? await stablePlatformSourceId(message) : undefined);
+  const sourceId = computedSourceId ?? crypto.randomUUID();
   const senderEmail = message.sendingDomain
     ? `announcements@${message.sendingDomain}`
     : env.PLATFORM_EMAIL_FROM;
   const senderName = message.fromName ?? "Choir Management";
-  const replyTo = message.replyTo ? { email: message.replyTo, name: senderName } : undefined;
 
   const result = await sendViaCloudflareEmail(
     env,
@@ -101,9 +118,9 @@ export async function sendPlatformEmail(
       from: { email: senderEmail, name: senderName },
       html: message.html,
       organizationId: message.organizationId ?? null,
-      replyTo,
-      sourceId: sourceId ?? crypto.randomUUID(),
-      sourceKind,
+      replyTo: message.replyTo ? { email: message.replyTo, name: senderName } : undefined,
+      sourceId,
+      sourceKind: resolvePlatformSourceKind(message.kind),
       subject: message.subject,
       text: message.text,
       to: message.recipient,
@@ -115,22 +132,12 @@ export async function sendPlatformEmail(
     },
   );
 
-  if (
-    message.kind === "organization-invitation" &&
-    message.organizationId &&
-    env.ORGANIZATION_STORE
-  ) {
-    await recordInvitationEmailActivity(env.ORGANIZATION_STORE, {
-      failureDetail: result.failureDetail,
-      organizationId: message.organizationId,
-      providerMessageId: result.providerMessageId,
-      recipientEmail: message.recipient,
-      sourceId: sourceId ?? crypto.randomUUID(),
-      status: result.status,
-      subject: message.subject,
-    });
-  }
-  return undefined;
+  await maybeRecordInvitationActivity(env, message, {
+    failureDetail: result.failureDetail,
+    providerMessageId: result.providerMessageId,
+    sourceId,
+    status: result.status,
+  });
 }
 
 async function recordInvitationEmailActivity(

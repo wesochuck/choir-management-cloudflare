@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 
+import { createContactTestAdapter } from "./contactTestkit";
 import { organizationSchemaMigrations } from "./schema/migrations";
 import {
   linkEmailActivityForContact,
@@ -18,47 +19,16 @@ function createMigratedDatabase(): {
   readonly storage: EmailActivitySqlStorage;
 } {
   const db = new DatabaseSync(":memory:");
-  const makeCursor = <T>(rows: T[]) => ({
-    toArray: () => rows,
-    [Symbol.iterator]: () => rows[Symbol.iterator](),
-  });
+  const adapter = createContactTestAdapter(db);
   for (const migration of organizationSchemaMigrations) {
     for (const statement of migration.statements) {
       db.exec(statement);
     }
     if ("apply" in migration && typeof migration.apply === "function") {
-      migration.apply({
-        exec(query: string, ...bindings: unknown[]) {
-          const stmt = db.prepare(query);
-          const trimmed = query.trim().toUpperCase();
-          if (trimmed.startsWith("SELECT") || trimmed.startsWith("PRAGMA")) {
-            const rows = stmt.all(...(bindings as never[])) as Record<string, SqlStorageValue>[];
-            return makeCursor(rows);
-          }
-          stmt.run(...(bindings as never[]));
-          return makeCursor([]);
-        },
-      } as unknown as SqlStorage);
+      migration.apply(adapter.storage.sql);
     }
   }
-  const storage: EmailActivitySqlStorage = {
-    sql: {
-      exec<T extends Record<string, SqlStorageValue> = Record<string, SqlStorageValue>>(
-        query: string,
-        ...bindings: readonly unknown[]
-      ) {
-        const stmt = db.prepare(query);
-        const trimmed = query.trim().toUpperCase();
-        if (trimmed.startsWith("SELECT") || trimmed.startsWith("PRAGMA")) {
-          const rows = stmt.all(...(bindings as never[])) as T[];
-          return { toArray: () => rows };
-        }
-        stmt.run(...(bindings as never[]));
-        return { toArray: () => [] as T[] };
-      },
-    },
-  };
-  return { db, storage };
+  return { db, storage: adapter.storage };
 }
 
 describe("emailActivityStore", () => {

@@ -25,6 +25,10 @@ const CATEGORY_OPTIONS: readonly {
   { label: "Test", value: "test" },
 ];
 
+function isCategoryFilter(value: string): value is "all" | EmailActivityCategory {
+  return CATEGORY_OPTIONS.some((option) => option.value === value);
+}
+
 function formatDateTime(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
@@ -159,7 +163,10 @@ export function EmailActivityList({ entityId, entityKind, idPrefix }: EmailActiv
           className="w-auto min-w-[10rem]"
           id={`${idPrefix}-email-category`}
           onChange={(event) => {
-            setCategoryFilter(event.target.value as "all" | EmailActivityCategory);
+            const nextValue = event.target.value;
+            if (isCategoryFilter(nextValue)) {
+              setCategoryFilter(nextValue);
+            }
           }}
           value={categoryFilter}
         >

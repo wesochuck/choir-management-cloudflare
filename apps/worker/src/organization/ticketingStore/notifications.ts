@@ -257,10 +257,9 @@ export function recordTicketNotificationResult(
         sourceKind: "ticket_notification",
         status: operation.status,
         subject: (
-          operation.renderedSubject?.trim() ||
-          meta.renderedSubject?.trim() ||
-          meta.subject.trim() ||
-          "(no subject)"
+          [operation.renderedSubject, meta.renderedSubject, meta.subject]
+            .map((value) => value?.trim())
+            .find((value): value is string => Boolean(value)) ?? "(no subject)"
         ).slice(0, 500),
       });
     }

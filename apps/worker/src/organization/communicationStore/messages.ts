@@ -467,6 +467,77 @@ function parseDeliveryRecipientIdentity(
   return { contactId: null, profileId: carrier };
 }
 
+function pickNonEmptySubject(candidates: readonly (string | null | undefined)[]): string {
+  for (const candidate of candidates) {
+    const trimmed = candidate?.trim();
+    if (trimmed) return trimmed.slice(0, 500);
+  }
+  return "(no subject)";
+}
+
+function recordCommunicationEmailActivity(
+  storage: DurableObjectStorage,
+  messageId: string,
+  result: z.infer<typeof deliveryResultOperationSchema>["results"][number],
+  now: string,
+): void {
+  const deliveryMeta = storage.sql
+    .exec<{
+      readonly [column: string]: SqlStorageValue;
+      readonly channel: string;
+      readonly createdBy: string | null;
+      readonly destination: string;
+      readonly isAutomatic: number;
+      readonly profileId: string;
+      readonly recipientName: string;
+      readonly recipientSubjectJson: string | null;
+      readonly renderedSubject: string | null;
+      readonly subject: string | null;
+    }>(
+      `SELECT d.channel, d.profile_id AS profileId, d.destination,
+         d.recipient_name AS recipientName,
+         d.recipient_subject_json AS recipientSubjectJson,
+         d.rendered_subject AS renderedSubject,
+         m.subject, m.created_by AS createdBy,
+         CASE WHEN m.automation_json IS NOT NULL OR m.created_by = 'system:scheduler' THEN 1 ELSE 0 END AS isAutomatic
+       FROM communication_deliveries d
+       LEFT JOIN communication_messages m ON m.id = d.message_id
+       WHERE d.id = ? LIMIT 1`,
+      result.deliveryId,
+    )
+    .toArray()
+    .at(0);
+  if (deliveryMeta?.channel !== "email") return;
+  const subjectIdentity = parseDeliveryRecipientIdentity(
+    storage,
+    deliveryMeta.profileId,
+    deliveryMeta.recipientSubjectJson,
+  );
+  const automatic = deliveryMeta.isAutomatic === 1;
+  upsertEmailActivityInStore(storage, {
+    actorId: deliveryMeta.createdBy ?? "",
+    actorType: automatic ? "system" : "administrator",
+    automatic,
+    category: automatic ? "reminder" : "campaign",
+    contactId: subjectIdentity.contactId,
+    failureDetail: result.failureDetail,
+    href: `/admin/communications?tab=messages&messageId=${encodeURIComponent(messageId)}`,
+    occurredAt: now,
+    profileId: subjectIdentity.profileId,
+    providerMessageId: result.providerMessageId,
+    recipientEmail: deliveryMeta.destination,
+    recipientName: deliveryMeta.recipientName,
+    sourceId: result.deliveryId,
+    sourceKind: "communication_delivery",
+    status: result.status,
+    subject: pickNonEmptySubject([
+      result.renderedSubject,
+      deliveryMeta.renderedSubject,
+      deliveryMeta.subject,
+    ]),
+  });
+}
+
 export function recordDeliveryResults(
   storage: DurableObjectStorage,
   operation: z.infer<typeof deliveryResultOperationSchema>,
@@ -511,63 +582,7 @@ export function recordDeliveryResults(
       if (result.status === "sent") {
         markDeliveredContactEmailPreference(storage, result.deliveryId, now);
       }
-      const deliveryMeta = storage.sql
-        .exec<{
-          readonly [column: string]: SqlStorageValue;
-          readonly channel: string;
-          readonly createdBy: string | null;
-          readonly destination: string;
-          readonly isAutomatic: number;
-          readonly profileId: string;
-          readonly recipientName: string;
-          readonly recipientSubjectJson: string | null;
-          readonly renderedSubject: string | null;
-          readonly subject: string | null;
-        }>(
-          `SELECT d.channel, d.profile_id AS profileId, d.destination,
-             d.recipient_name AS recipientName,
-             d.recipient_subject_json AS recipientSubjectJson,
-             d.rendered_subject AS renderedSubject,
-             m.subject, m.created_by AS createdBy,
-             CASE WHEN m.automation_json IS NOT NULL OR m.created_by = 'system:scheduler' THEN 1 ELSE 0 END AS isAutomatic
-           FROM communication_deliveries d
-           LEFT JOIN communication_messages m ON m.id = d.message_id
-           WHERE d.id = ? LIMIT 1`,
-          result.deliveryId,
-        )
-        .toArray()
-        .at(0);
-      if (deliveryMeta && deliveryMeta.channel === "email") {
-        const subjectIdentity = parseDeliveryRecipientIdentity(
-          storage,
-          deliveryMeta.profileId,
-          deliveryMeta.recipientSubjectJson,
-        );
-        const automatic = deliveryMeta.isAutomatic === 1;
-        upsertEmailActivityInStore(storage, {
-          actorId: deliveryMeta.createdBy ?? "",
-          actorType: automatic ? "system" : "administrator",
-          automatic,
-          category: automatic ? "reminder" : "campaign",
-          contactId: subjectIdentity.contactId,
-          failureDetail: result.failureDetail,
-          href: `/admin/communications?tab=messages&messageId=${encodeURIComponent(messageId)}`,
-          occurredAt: now,
-          profileId: subjectIdentity.profileId,
-          providerMessageId: result.providerMessageId,
-          recipientEmail: deliveryMeta.destination,
-          recipientName: deliveryMeta.recipientName,
-          sourceId: result.deliveryId,
-          sourceKind: "communication_delivery",
-          status: result.status,
-          subject: (
-            result.renderedSubject?.trim() ||
-            deliveryMeta.renderedSubject?.trim() ||
-            deliveryMeta.subject?.trim() ||
-            "(no subject)"
-          ).slice(0, 500),
-        });
-      }
+      recordCommunicationEmailActivity(storage, messageId, result, now);
     }
     const hasStatus = (statuses: readonly string[]) =>
       storage.sql

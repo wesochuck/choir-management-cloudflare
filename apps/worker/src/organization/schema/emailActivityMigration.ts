@@ -155,10 +155,15 @@ function backfillCommunicationDeliveries(sql: SqlStorage): void {
       emailNormalized,
       profileId: identity.profileId,
     });
-    const subject = (row.renderedSubject?.trim() || row.subject?.trim() || "(no subject)").slice(
-      0,
-      500,
-    );
+    const trimmedRendered = row.renderedSubject?.trim();
+    const trimmedSubject = row.subject?.trim();
+    const subject = (
+      trimmedRendered && trimmedRendered.length > 0
+        ? trimmedRendered
+        : trimmedSubject && trimmedSubject.length > 0
+          ? trimmedSubject
+          : "(no subject)"
+    ).slice(0, 500);
     const automatic = row.isAutomatic === 1;
     sql.exec(
       `INSERT OR IGNORE INTO email_activity
@@ -344,7 +349,12 @@ function backfillTicketNotifications(sql: SqlStorage): void {
       row.destination,
       emailNormalized,
       row.buyerName ?? "",
-      (row.renderedSubject?.trim() || row.subject.trim() || "(no subject)").slice(0, 500),
+      (() => {
+        const rendered = row.renderedSubject?.trim();
+        if (rendered) return rendered.slice(0, 500);
+        const fallback = row.subject.trim();
+        return (fallback || "(no subject)").slice(0, 500);
+      })(),
       row.status,
       href,
       row.failureDetail,

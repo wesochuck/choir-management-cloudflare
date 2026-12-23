@@ -56,28 +56,49 @@ function parseAllowlist(value: string | undefined): ReadonlySet<string> {
   );
 }
 
-/**
- * Single Cloudflare Email Sending transport primitive (ADR 0089).
- *
- * This is the ONLY production module permitted to call `PLATFORM_EMAIL.send(...)`
- * (enforced by `scripts/check-email-transport-boundaries.mjs`). It centralizes
- * sandbox allowlisting, global D1 suppression checks, and D1 `email_provider_routes`
- * reservation/attachment/unknown-state tracking.
- */
-export async function sendViaCloudflareEmail(
-  config: CloudflareEmailTransportConfig,
+interface SendTransportOptions {
+  readonly allowlistBehavior?: "reject" | "suppress";
+  readonly missingTransportMessage?: string;
+  readonly suppressedBehavior?: "silent" | "suppress";
+}
+
+function buildRouteInput(
+  controlDatabase: D1Database | undefined,
+  recipient: string,
   input: CloudflareEmailSendInput,
-  options?: {
-    readonly allowlistBehavior?: "reject" | "suppress";
-    readonly missingTransportMessage?: string;
-    readonly suppressedBehavior?: "silent" | "suppress";
-  },
-): Promise<CloudflareEmailSendResult> {
+) {
+  if (!controlDatabase || !input.sourceKind || !input.sourceId) return null;
+  return {
+    destination: recipient,
+    organizationId: input.organizationId ?? null,
+    sourceId: input.sourceId,
+    sourceKind: input.sourceKind,
+  };
+}
+
+function buildEmailMessage(recipient: string, input: CloudflareEmailSendInput) {
+  return {
+    from: input.from,
+    ...(input.headers ? { headers: { ...input.headers } } : {}),
+    ...(input.html !== undefined ? { html: input.html } : {}),
+    ...(input.replyTo ? { replyTo: input.replyTo } : {}),
+    subject: input.subject,
+    text: input.text,
+    to: recipient,
+    ...(input.attachments && input.attachments.length > 0
+      ? { attachments: [...input.attachments] }
+      : {}),
+  };
+}
+
+async function checkSuppressionAndAllowlist(
+  config: CloudflareEmailTransportConfig,
+  recipient: string,
+  options?: SendTransportOptions,
+): Promise<CloudflareEmailSendResult | null> {
   if (config.PLATFORM_EMAIL_MODE === "disabled") {
     return { failureDetail: "", providerMessageId: null, status: "suppressed" };
   }
-
-  const recipient = input.to.trim().toLowerCase();
   const allowedRecipients = parseAllowlist(config.PLATFORM_EMAIL_ALLOWED_RECIPIENTS);
   if (allowedRecipients.size > 0 && !allowedRecipients.has(recipient)) {
     if (options?.allowlistBehavior === "reject") {
@@ -89,9 +110,7 @@ export async function sendViaCloudflareEmail(
       status: "suppressed",
     };
   }
-
-  const controlDatabase = config.CONTROL_DB;
-  if (controlDatabase && (await isEmailProviderSuppressed(controlDatabase, recipient))) {
+  if (config.CONTROL_DB && (await isEmailProviderSuppressed(config.CONTROL_DB, recipient))) {
     return {
       failureDetail:
         options?.suppressedBehavior === "silent"
@@ -101,49 +120,46 @@ export async function sendViaCloudflareEmail(
       status: "suppressed",
     };
   }
+  return null;
+}
 
-  if (!config.PLATFORM_EMAIL) {
+/**
+ * Single Cloudflare Email Sending transport primitive (ADR 0089).
+ *
+ * This is the ONLY production module permitted to call `PLATFORM_EMAIL.send(...)`
+ * (enforced by `scripts/check-email-transport-boundaries.mjs`). It centralizes
+ * sandbox allowlisting, global D1 suppression checks, and D1 `email_provider_routes`
+ * reservation/attachment/unknown-state tracking.
+ */
+export async function sendViaCloudflareEmail(
+  config: CloudflareEmailTransportConfig,
+  input: CloudflareEmailSendInput,
+  options?: SendTransportOptions,
+): Promise<CloudflareEmailSendResult> {
+  const recipient = input.to.trim().toLowerCase();
+  const blocked = await checkSuppressionAndAllowlist(config, recipient, options);
+  if (blocked) return blocked;
+
+  const transport = config.PLATFORM_EMAIL;
+  if (!transport) {
     throw new Error(
       options?.missingTransportMessage ?? "The Cloudflare email binding is not configured.",
     );
   }
 
-  const routeInput =
-    controlDatabase && input.sourceKind && input.sourceId
-      ? {
-          destination: recipient,
-          organizationId: input.organizationId ?? null,
-          sourceId: input.sourceId,
-          sourceKind: input.sourceKind,
-        }
-      : null;
-
+  const controlDatabase = config.CONTROL_DB;
+  const routeInput = buildRouteInput(controlDatabase, recipient, input);
   const route =
     routeInput && controlDatabase
       ? await prepareEmailProviderRoute(controlDatabase, routeInput)
       : null;
   if (route?.alreadyAccepted && route.providerMessageId) {
-    return {
-      failureDetail: "",
-      providerMessageId: route.providerMessageId,
-      status: "sent",
-    };
+    return { failureDetail: "", providerMessageId: route.providerMessageId, status: "sent" };
   }
 
   let result: Awaited<ReturnType<SendEmail["send"]>>;
   try {
-    result = await config.PLATFORM_EMAIL.send({
-      from: input.from,
-      ...(input.headers ? { headers: { ...input.headers } } : {}),
-      ...(input.html !== undefined ? { html: input.html } : {}),
-      ...(input.replyTo ? { replyTo: input.replyTo } : {}),
-      subject: input.subject,
-      text: input.text,
-      to: recipient,
-      ...(input.attachments && input.attachments.length > 0
-        ? { attachments: [...input.attachments] }
-        : {}),
-    });
+    result = await transport.send(buildEmailMessage(recipient, input));
   } catch (error: unknown) {
     if (routeInput && controlDatabase) {
       await markEmailProviderRouteUnknown(controlDatabase, routeInput).catch(() => undefined);
@@ -154,10 +170,5 @@ export async function sendViaCloudflareEmail(
   if (routeInput && controlDatabase) {
     await attachProviderRouteResult(controlDatabase, routeInput, result.messageId);
   }
-
-  return {
-    failureDetail: "",
-    providerMessageId: result.messageId,
-    status: "sent",
-  };
+  return { failureDetail: "", providerMessageId: result.messageId, status: "sent" };
 }
