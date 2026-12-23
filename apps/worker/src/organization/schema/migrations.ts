@@ -3117,7 +3117,6 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
   },
   {
     version: 177,
-    apply: backfillEmailActivityInMigration,
     statements: [
       // Canonical per-recipient Organization email activity ledger (ADR 0089).
       // transactional_email_logs is retained during this expand migration for rollback safety.
@@ -3192,6 +3191,12 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
        WHERE (status = 'failed' OR provider_status IN ('bounced', 'failed', 'rejected', 'complained'))
          AND source_kind <> 'test_email'`,
     ],
+  },
+  {
+    // Backfill runs after v177 because applyOrganizationMigration executes apply() before statements.
+    version: 178,
+    apply: backfillEmailActivityInMigration,
+    statements: [],
   },
 ] as const;
 

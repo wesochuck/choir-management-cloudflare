@@ -156,7 +156,7 @@ const playerSystemCommunicationTemplates = [
 
 export const auditionSystemCommunicationTemplateIds = {
   confirmation: "5f0ca4a5-7e4c-4e1a-9a1c-000000000010",
-  openInquirySubmission: "5f0ca4a5-7e4c-4e1a-9a1c-000000000013",
+  openInquirySubmission: "5f0ca4a5-7e4c-4e1a-9a1c-000000000022",
   reminder: "5f0ca4a5-7e4c-4e1a-9a1c-000000000012",
   submission: "5f0ca4a5-7e4c-4e1a-9a1c-000000000011",
 } as const;

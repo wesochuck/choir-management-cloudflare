@@ -1150,6 +1150,128 @@ const populatedUpgrades = [
       ).toEqual([{ enabled: 1, listId, token: "spring-updates-token-123456" }]);
     },
   },
+  {
+    version: 176,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      const now = "2026-06-01T12:00:00.000Z";
+      const auditionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+      sql.exec(
+        `INSERT INTO auditions (id, name, email, status, created_at, updated_at)
+         VALUES (?, 'Alex Singer', 'alex@example.com', 'pending', ?, ?)`,
+        auditionId,
+        now,
+        now,
+      );
+      upgrade();
+      sql.exec(
+        `UPDATE auditions SET status = 'contacted', last_contacted_at = ? WHERE id = ?`,
+        now,
+        auditionId,
+      );
+      sql.exec(
+        `INSERT INTO audition_notifications
+          (id, audition_id, dedupe_key, kind, destination, recipient_name, subject,
+           content_markdown, status, scheduled_for, created_at, updated_at)
+         VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', ?, 'direct:1', 'direct_message',
+           'alex@example.com', 'Alex Singer', 'Hello', 'Welcome!', 'sent', ?, ?, ?)`,
+        auditionId,
+        now,
+        now,
+        now,
+      );
+      expect(
+        sql
+          .exec<{ readonly lastContactedAt: string | null; readonly status: string }>(
+            "SELECT status, last_contacted_at AS lastContactedAt FROM auditions WHERE id = ?",
+            auditionId,
+          )
+          .toArray(),
+      ).toEqual([{ lastContactedAt: now, status: "contacted" }]);
+      expect(
+        sql
+          .exec<{ readonly title: string }>(
+            "SELECT title FROM communication_templates WHERE id = '5f0ca4a5-7e4c-4e1a-9a1c-000000000013'",
+          )
+          .toArray(),
+      ).toEqual([{ title: "Donation Payment Receipt" }]);
+      expect(
+        sql
+          .exec<{ readonly title: string }>(
+            "SELECT title FROM communication_templates WHERE id = '5f0ca4a5-7e4c-4e1a-9a1c-000000000022'",
+          )
+          .toArray(),
+      ).toEqual([{ title: "Open Inquiry Thanks" }]);
+    },
+  },
+  {
+    version: 177,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      upgrade();
+      expect(
+        sql
+          .exec<{ readonly name: string }>(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'email_activity'",
+          )
+          .toArray(),
+      ).toEqual([{ name: "email_activity" }]);
+    },
+  },
+  {
+    version: 178,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      const now = "2026-06-02T12:00:00.000Z";
+      const profileId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+      const messageId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+      const deliveryId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+      sql.exec(
+        `INSERT INTO profiles (id, display_name, created_at, updated_at)
+         VALUES (?, 'Sam Alto', ?, ?)`,
+        profileId,
+        now,
+        now,
+      );
+      sql.exec(
+        `INSERT INTO communication_messages
+          (id, channel, status, subject, content_markdown, audience_json, reach_json, created_by, created_at, updated_at)
+         VALUES (?, 'Email', 'Sent', 'Tonight at 7pm', 'See you soon', '{}', '{}', 'admin-1', ?, ?)`,
+        messageId,
+        now,
+        now,
+      );
+      sql.exec(
+        `INSERT INTO communication_deliveries
+          (id, message_id, profile_id, recipient_name, channel, destination, status, created_at, updated_at)
+         VALUES (?, ?, ?, 'Sam Alto', 'email', 'sam@example.com', 'sent', ?, ?)`,
+        deliveryId,
+        messageId,
+        profileId,
+        now,
+        now,
+      );
+      upgrade();
+      expect(
+        sql
+          .exec<{
+            readonly profileId: string | null;
+            readonly sourceId: string;
+            readonly sourceKind: string;
+            readonly subject: string;
+          }>(
+            `SELECT source_kind AS sourceKind, source_id AS sourceId, profile_id AS profileId, subject
+             FROM email_activity WHERE source_id = ?`,
+            deliveryId,
+          )
+          .toArray(),
+      ).toEqual([
+        {
+          profileId,
+          sourceId: deliveryId,
+          sourceKind: "communication_delivery",
+          subject: "Tonight at 7pm",
+        },
+      ]);
+    },
+  },
 ];
 
 afterEach(async () => {
