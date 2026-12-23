@@ -314,6 +314,9 @@ function createTestEmailDeliveryEnv(
   },
 ): Env {
   const stub = {
+    recordEmailActivity() {
+      return Promise.resolve({ id: "test-activity", recorded: true });
+    },
     calendarRpc(call: { readonly path: string }) {
       if (call.path === "/internal/calendar/events") {
         return Promise.resolve({

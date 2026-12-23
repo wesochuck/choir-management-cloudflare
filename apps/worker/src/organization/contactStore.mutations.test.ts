@@ -556,6 +556,17 @@ describe("unified contact detail with real SQLite", () => {
       createdAt,
       createdAt,
     );
+    if (channel === "email") {
+      const deliveryId = uuidFor(9_000 + deliveryIndex);
+      db.prepare(
+        `INSERT INTO email_activity
+          (id, source_kind, source_id, category, contact_id, recipient_email,
+           recipient_email_normalized, recipient_name, subject, status, occurred_at,
+           created_at, updated_at)
+         VALUES (?, 'communication_delivery', ?, 'campaign', ?, 'buyer@example.com',
+           'buyer@example.com', 'Detail Recipient', 'Test campaign', ?, ?, ?, ?)`,
+      ).run(deliveryId, deliveryId, contactId, status, createdAt, createdAt, createdAt);
+    }
   }
 
   it("projects lists, linked profile, commerce counts, and last sent email", () => {

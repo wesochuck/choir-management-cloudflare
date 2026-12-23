@@ -126,7 +126,7 @@ describe("ContactDetailContent", () => {
     expect(html).toContain("Not linked to a roster profile.");
     expect(html).toContain("No lists");
     expect(html).toContain("No ticket purchases linked to this contact.");
-    expect(html).toContain("No marketing email sent yet");
+    expect(html).toContain("No email sent yet");
     expect(html).toContain("Unknown");
   });
 });
