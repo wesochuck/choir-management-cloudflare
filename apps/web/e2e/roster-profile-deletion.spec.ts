@@ -129,7 +129,7 @@ test("keeps inactive and off-roster badges separated", async ({ page }, testInfo
     });
   });
   await page.goto("/admin/roster");
-  await page.getByRole("checkbox", { name: "Include off-roster profiles" }).check();
+  await page.getByRole("checkbox", { name: "Include archived & hidden profiles" }).check();
   for (const theme of ["light", "dark"] as const) {
     await page.evaluate((nextTheme) => {
       document.querySelector(".signed-in-shell")?.setAttribute("data-theme", nextTheme);

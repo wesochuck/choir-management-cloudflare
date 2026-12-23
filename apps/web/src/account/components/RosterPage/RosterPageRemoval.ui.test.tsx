@@ -218,8 +218,8 @@ describe("RosterPage Safe Profile Removal (#169)", () => {
 
     render(<RosterPage enabled />);
 
-    // Include off-roster profiles checkbox
-    const showHiddenCheckbox = await screen.findByLabelText("Include off-roster profiles");
+    // Include archived & hidden profiles checkbox
+    const showHiddenCheckbox = await screen.findByLabelText("Include archived & hidden profiles");
     await user.click(showHiddenCheckbox);
 
     const [menuTrigger] = await screen.findAllByRole("button", {

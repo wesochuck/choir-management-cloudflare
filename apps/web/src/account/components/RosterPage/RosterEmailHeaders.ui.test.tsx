@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQueryClient as render } from "../../../shared/queryTestUtils";
@@ -135,18 +135,21 @@ describe("RosterPage Email & Delivery Status table headers (#175)", () => {
   it("renders Allowed as plain text and uses pills for other delivery statuses", async () => {
     render(<RosterPage enabled />);
 
-    const allowedElements = await screen.findAllByText("Allowed");
+    const table = await screen.findByRole("table");
+    const tableQueries = within(table);
+
+    const allowedElements = tableQueries.getAllByText("Allowed");
     for (const allowed of allowedElements) {
       expect(allowed.closest(".status-pill")).toBeNull();
     }
 
-    const alwaysCopiedElements = screen.getAllByText("Always copied");
+    const alwaysCopiedElements = tableQueries.getAllByText("Always copied");
     expect(alwaysCopiedElements[0]).toHaveClass("status-pill--info");
 
-    const blockedElements = screen.getAllByText("Blocked");
+    const blockedElements = tableQueries.getAllByText("Blocked");
     expect(blockedElements[0]).toHaveClass("status-pill--warning");
 
-    const suppressedElements = screen.getAllByText("Suppressed");
+    const suppressedElements = tableQueries.getAllByText("Suppressed");
     expect(suppressedElements[0]).toHaveClass("status-pill--suppressed");
   });
 });

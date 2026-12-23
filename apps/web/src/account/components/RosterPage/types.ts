@@ -28,6 +28,24 @@ export type RosterStatusFilter = "all" | OrganizationProfile["globalStatus"];
 export type RosterAccessFilter =
   "all" | "linked" | "invited" | "unlinked" | "admins" | "websiteEditors" | "boxOffice";
 
+export type RosterEmailNotificationFilterId =
+  | "allowed"
+  | "alwaysCopied"
+  | "blocked"
+  | "suppressed"
+  | "admin"
+  | "audition"
+  | "rsvpDecline"
+  | "financial"
+  | "remRehearsal"
+  | "remPerformance"
+  | "remOther"
+  | "anyRemOff";
+
+export type RosterEmailNotificationFilterMode = "and" | "or";
+
+export type RosterEmailNotificationGroup = "delivery" | "alerts" | "reminders";
+
 export type ProfileTab =
   "activity" | "dues" | "email" | "folders" | "info" | "messages" | "performance";
 

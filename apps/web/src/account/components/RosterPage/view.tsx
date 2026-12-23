@@ -11,6 +11,10 @@ import { VoicePartBalance } from "./shared";
 import { parseRosterStatusFilter } from "./utils";
 import { RosterBulkActionsBar } from "./RosterBulkActionsBar";
 import { buildRosterTableColumns } from "./RosterColumns";
+import {
+  RosterEmailNotificationActiveChips,
+  RosterEmailNotificationFilter,
+} from "./RosterEmailNotificationFilter";
 import { ProfileEditorDialog } from "../ProfileEditor";
 import { ProfilePhotoViewerDialog } from "../ProfilePhotoViewerDialog";
 import { RosterImportDialog } from "./RosterImportDialog";
@@ -110,11 +114,16 @@ export function RosterPageView({
     busy,
     bulkBusy,
     bulkUpdateProfiles,
+    clearEmailNotificationFilters,
     clearRosterFilters,
     closeDialog,
     dialogOpen,
     editingId,
     editingProfileRecord,
+    emailDeliverableOnly,
+    emailNotificationCounts,
+    emailNotificationFilters,
+    emailNotificationMode,
     enabled,
     error,
     filteredProfiles,
@@ -139,11 +148,14 @@ export function RosterPageView({
     resetFeedback,
     resettingProfileId,
     roster,
+    rosterTotalProfilesCount,
     saveProfile,
     selectedProfileIds,
     selectedVoiceFilters,
     sendPasswordReset,
     setAccessFilter,
+    setEmailDeliverableOnly,
+    setEmailNotificationMode,
     setError,
     setImportDialogOpen,
     setPerformanceHistory,
@@ -163,6 +175,7 @@ export function RosterPageView({
     showHidden,
     statusFilter,
     success,
+    toggleEmailNotificationFilter,
     toggleProfileSelection,
     toggleVisibleProfileSelection,
     toggleVoiceFilter,
@@ -299,6 +312,9 @@ export function RosterPageView({
     setRosterPage(1);
   }, [
     accessFilter,
+    emailDeliverableOnly,
+    emailNotificationFilters,
+    emailNotificationMode,
     filteredProfiles.length,
     query,
     selectedVoiceFilters,
@@ -559,7 +575,22 @@ export function RosterPageView({
                     <option value="boxOffice">Box Office</option>
                   </select>
                 </label>
-                <label className="checkbox-row roster-filter-row__hidden">
+                <RosterEmailNotificationFilter
+                  counts={emailNotificationCounts}
+                  deliverableOnly={emailDeliverableOnly}
+                  mode={emailNotificationMode}
+                  selected={emailNotificationFilters}
+                  shownCount={filteredProfiles.length}
+                  totalCount={rosterTotalProfilesCount}
+                  onClear={clearEmailNotificationFilters}
+                  onDeliverableOnlyChange={setEmailDeliverableOnly}
+                  onModeChange={setEmailNotificationMode}
+                  onToggle={toggleEmailNotificationFilter}
+                />
+                <label
+                  className="checkbox-row roster-filter-row__hidden"
+                  title="Show archived profiles and profiles manually excluded from the roster."
+                >
                   <input
                     checked={showHidden}
                     onChange={(event) => {
@@ -567,12 +598,14 @@ export function RosterPageView({
                     }}
                     type="checkbox"
                   />
-                  Include off-roster profiles
+                  Include archived &amp; hidden profiles
                 </label>
                 {query ||
                 selectedVoiceFilters.length > 0 ||
                 statusFilter !== "all" ||
                 accessFilter !== "all" ||
+                emailNotificationFilters.length > 0 ||
+                emailDeliverableOnly ||
                 showHidden ? (
                   <button
                     className="button button--secondary button--control-height"
@@ -583,6 +616,15 @@ export function RosterPageView({
                   </button>
                 ) : null}
               </div>
+              <RosterEmailNotificationActiveChips
+                deliverableOnly={emailDeliverableOnly}
+                mode={emailNotificationMode}
+                selected={emailNotificationFilters}
+                onRemove={toggleEmailNotificationFilter}
+                onRemoveDeliverableOnly={() => {
+                  setEmailDeliverableOnly(false);
+                }}
+              />
               <div className="table-heading">
                 <h2>Profiles</h2>
                 <span>{filteredProfiles.length} shown</span>

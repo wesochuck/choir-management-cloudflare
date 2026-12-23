@@ -173,8 +173,8 @@ describe("Roster Directory Clarification and Compact Photos (#240)", () => {
 
     render(<RosterPage enabled />);
 
-    // Check "Include off-roster profiles"
-    const offRosterCheckbox = await screen.findByLabelText("Include off-roster profiles");
+    // Check "Include archived & hidden profiles"
+    const offRosterCheckbox = await screen.findByLabelText("Include archived & hidden profiles");
     await user.click(offRosterCheckbox);
 
     // Charlie should be visible with "Off roster" badge

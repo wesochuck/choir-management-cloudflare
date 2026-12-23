@@ -42,9 +42,16 @@ import type {
   ProfileStatusHistoryState,
   ProfileTab,
   RosterAccessFilter,
+  RosterEmailNotificationFilterId,
+  RosterEmailNotificationFilterMode,
   RosterState,
   RosterStatusFilter,
 } from "./types";
+import {
+  computeEmailNotificationCounts,
+  isProfileEmailDeliverable,
+  profileMatchesEmailNotificationFilters,
+} from "./emailNotificationFilters";
 import { useRosterCsvImport } from "./useRosterCsvImport";
 import {
   emptyProfile,
@@ -205,6 +212,12 @@ export function useRosterPageController({
   const [showHidden, setShowHidden] = useState(false);
   const [statusFilter, setStatusFilter] = useState<RosterStatusFilter>("all");
   const [accessFilter, setAccessFilter] = useState<RosterAccessFilter>("all");
+  const [emailNotificationFilters, setEmailNotificationFilters] = useState<
+    readonly RosterEmailNotificationFilterId[]
+  >([]);
+  const [emailNotificationMode, setEmailNotificationMode] =
+    useState<RosterEmailNotificationFilterMode>("or");
+  const [emailDeliverableOnly, setEmailDeliverableOnly] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const membershipByProfileId = useMemo(() => {
     if (roster.status !== "ready")
@@ -376,11 +389,12 @@ export function useRosterPageController({
     };
   }, [dialogOpen, editingId, profileTab]);
 
-  const filteredProfiles = useMemo(() => {
+  const baseFilteredProfiles = useMemo(() => {
     if (roster.status !== "ready") return [];
     const normalized = query.trim().toLocaleLowerCase();
     return roster.profiles.filter((candidate) => {
       if (!showHidden && candidate.hidden) return false;
+      if (emailDeliverableOnly && !isProfileEmailDeliverable(candidate)) return false;
       const matchesQuery =
         !normalized ||
         [
@@ -410,6 +424,7 @@ export function useRosterPageController({
   }, [
     accessFilter,
     emailByProfileId,
+    emailDeliverableOnly,
     membershipByProfileId,
     pendingInvitationByEmail,
     query,
@@ -418,6 +433,38 @@ export function useRosterPageController({
     showHidden,
     statusFilter,
   ]);
+
+  const emailNotificationCounts = useMemo(
+    () => computeEmailNotificationCounts(baseFilteredProfiles),
+    [baseFilteredProfiles],
+  );
+
+  const filteredProfiles = useMemo(() => {
+    if (emailNotificationFilters.length === 0) return baseFilteredProfiles;
+    return baseFilteredProfiles.filter((candidate) =>
+      profileMatchesEmailNotificationFilters(
+        candidate,
+        emailNotificationFilters,
+        emailNotificationMode,
+      ),
+    );
+  }, [baseFilteredProfiles, emailNotificationFilters, emailNotificationMode]);
+
+  const rosterTotalProfilesCount = useMemo(() => {
+    if (roster.status !== "ready") return 0;
+    return showHidden ? roster.profiles.length : roster.profiles.filter((p) => !p.hidden).length;
+  }, [roster, showHidden]);
+
+  function toggleEmailNotificationFilter(id: RosterEmailNotificationFilterId): void {
+    setEmailNotificationFilters((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    );
+  }
+
+  function clearEmailNotificationFilters(): void {
+    setEmailNotificationFilters([]);
+    setEmailDeliverableOnly(false);
+  }
 
   function toggleVoiceFilter(filter: string): void {
     if (filter === "all") {
@@ -437,6 +484,8 @@ export function useRosterPageController({
     setShowHidden(false);
     setStatusFilter("all");
     setAccessFilter("all");
+    setEmailNotificationFilters([]);
+    setEmailDeliverableOnly(false);
   }
 
   function toggleProfileSelection(profileId: string, selected: boolean): void {
@@ -879,6 +928,7 @@ export function useRosterPageController({
     busy,
     bulkBusy,
     bulkUpdateProfiles,
+    clearEmailNotificationFilters,
     clearRosterFilters,
     closeDialog,
     ...csvImport,
@@ -886,6 +936,10 @@ export function useRosterPageController({
     dialogOpen,
     editingId,
     editingProfileRecord,
+    emailDeliverableOnly,
+    emailNotificationCounts,
+    emailNotificationFilters,
+    emailNotificationMode,
     enabled,
     error,
     filteredProfiles,
@@ -914,11 +968,14 @@ export function useRosterPageController({
     restoreProfile,
     returnProfileToRoster,
     roster,
+    rosterTotalProfilesCount,
     saveProfile,
     selectedProfileIds,
     selectedVoiceFilters,
     sendPasswordReset,
     setAccessFilter,
+    setEmailDeliverableOnly,
+    setEmailNotificationMode,
     setError,
     setPerformanceHistory,
     setProfile,
@@ -937,6 +994,7 @@ export function useRosterPageController({
     showHidden,
     statusFilter,
     success,
+    toggleEmailNotificationFilter,
     toggleProfileSelection,
     toggleVisibleProfileSelection,
     toggleVoiceFilter,

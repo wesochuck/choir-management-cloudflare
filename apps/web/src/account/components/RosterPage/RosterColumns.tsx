@@ -20,6 +20,7 @@ import {
   roleSortKey,
 } from "../MembershipAccess";
 import { ProfileAvatarButton } from "../ProfileAvatarButton";
+import { getProfileNotificationBadges } from "./emailNotificationFilters";
 import { RosterCardDetails, RosterCardMetadata, RosterDeliveryStatus } from "./RosterCardDetails";
 import { statusLabel } from "./utils";
 
@@ -317,37 +318,64 @@ export function buildRosterTableColumns({
       id: "delivery",
       className: "roster-table__secondary",
       render: (candidate) => {
-        if (candidate.providerEmailSuppressed) {
-          return (
-            <span
-              className="status-pill status-pill--suppressed"
-              title="Provider suppression is active. Contact a Platform Administrator to release local provider suppression after the address issue is resolved."
-            >
-              Suppressed
-            </span>
-          );
+        const { alertLabels, overrideMuted, overrideNote, reminderOffLabel } =
+          getProfileNotificationBadges(candidate);
+        const deliveryNode = candidate.providerEmailSuppressed ? (
+          <span
+            className="status-pill status-pill--suppressed"
+            title="Provider suppression is active. Contact a Platform Administrator to release local provider suppression after the address issue is resolved."
+          >
+            Suppressed
+          </span>
+        ) : candidate.doNotEmail ? (
+          <span
+            className="status-pill status-pill--warning"
+            title={`Email delivery disabled${candidate.bounceReason ? `: ${candidate.bounceReason}` : ""}`}
+          >
+            Blocked
+          </span>
+        ) : candidate.receiveAllCommunications ? (
+          <span
+            className="status-pill status-pill--info"
+            title="Always copied on organization emails and automatic event reminders (even without a singing part or RSVP)."
+          >
+            Always copied
+          </span>
+        ) : (
+          "Allowed"
+        );
+
+        if (alertLabels.length === 0 && !reminderOffLabel && !overrideNote) {
+          return deliveryNode;
         }
-        if (candidate.doNotEmail) {
-          return (
-            <span
-              className="status-pill status-pill--warning"
-              title={`Email delivery disabled${candidate.bounceReason ? `: ${candidate.bounceReason}` : ""}`}
-            >
-              Blocked
-            </span>
-          );
-        }
-        if (candidate.receiveAllCommunications) {
-          return (
-            <span
-              className="status-pill status-pill--info"
-              title="Always copied on organization emails and automatic event reminders (even without a singing part or RSVP)."
-            >
-              Always copied
-            </span>
-          );
-        }
-        return "Allowed";
+
+        return (
+          <div className="roster-delivery-cell">
+            <div className="roster-delivery-badges">
+              {deliveryNode}
+              {alertLabels.map((label) => (
+                <span
+                  className={`roster-notif-badge${overrideMuted ? " roster-notif-badge--muted" : ""}`}
+                  key={label}
+                >
+                  {label}
+                </span>
+              ))}
+              {reminderOffLabel ? (
+                <span className="roster-notif-badge roster-notif-badge--reminder-off">
+                  {reminderOffLabel}
+                </span>
+              ) : null}
+            </div>
+            {overrideNote ? (
+              <div
+                className={`roster-delivery-override-note${candidate.providerEmailSuppressed ? " is-suppressed" : ""}`}
+              >
+                {overrideNote}
+              </div>
+            ) : null}
+          </div>
+        );
       },
       sortValue: (candidate) =>
         candidate.providerEmailSuppressed

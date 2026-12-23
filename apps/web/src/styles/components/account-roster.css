@@ -688,5 +688,366 @@
     .roster-filter-row__hidden {
       flex-basis: 100%;
     }
+
+    .roster-email-filter {
+      flex: 1 1 12rem;
+    }
+
+    .roster-email-filter__panel {
+      left: 0;
+      right: auto;
+    }
+  }
+
+  /* Roster email notification filter popover */
+
+  .roster-email-filter {
+    position: relative;
+    flex: 0 0 auto;
+  }
+
+  .roster-email-filter__summary {
+    display: inline-flex;
+    height: var(--control-height);
+    min-height: var(--control-height);
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-xs);
+    padding: 0 var(--spacing-sm);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    color: var(--color-text);
+    cursor: pointer;
+    font-size: var(--font-size-md);
+    font-weight: var(--font-weight-semibold);
+    list-style: none;
+    white-space: nowrap;
+  }
+
+  .roster-email-filter.is-active .roster-email-filter__summary {
+    border-color: var(--color-primary);
+  }
+
+  .roster-email-filter__summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .roster-email-filter__summary::after {
+    display: inline-block;
+    content: "⌃";
+    color: var(--color-text-muted);
+    line-height: var(--line-height-none);
+    transform: rotate(180deg);
+    transition: transform 120ms ease;
+  }
+
+  .roster-email-filter[open] .roster-email-filter__summary::after {
+    transform: rotate(0deg);
+  }
+
+  .roster-email-filter__badge {
+    padding: 0.1rem 0.5rem;
+    border-radius: var(--radius-pill, 999px);
+    background: var(--color-surface-muted, color-mix(in srgb, var(--color-text) 8%, transparent));
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .roster-email-filter__badge.is-active {
+    background: var(--color-primary);
+    color: var(--color-primary-contrast, #fff);
+  }
+
+  .roster-email-filter__panel {
+    position: absolute;
+    z-index: 30;
+    top: calc(100% + 0.45rem);
+    right: 0;
+    display: grid;
+    width: min(24.5rem, calc(100vw - 2rem));
+    max-height: min(36rem, calc(100dvh - 1.5rem));
+    gap: var(--spacing-sm);
+    overflow-y: auto;
+    padding: var(--spacing-sm);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-xl);
+  }
+
+  .roster-email-filter__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+    padding-bottom: var(--spacing-xs);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .roster-email-filter__header strong {
+    font-size: var(--font-size-md);
+  }
+
+  .roster-email-filter__mode {
+    display: inline-flex;
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+  }
+
+  .roster-email-filter__mode button {
+    padding: var(--spacing-2xs) var(--spacing-xs);
+    border: 0;
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-bold, 700);
+  }
+
+  .roster-email-filter__mode button + button {
+    border-left: 1px solid var(--color-border);
+  }
+
+  .roster-email-filter__mode button.is-active {
+    background: var(--color-primary);
+    color: var(--color-primary-contrast, #fff);
+  }
+
+  .roster-email-filter__groups {
+    display: grid;
+    gap: var(--spacing-sm);
+  }
+
+  .roster-email-filter__group {
+    display: grid;
+    gap: 0.35rem;
+  }
+
+  .roster-email-filter__group-label {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .roster-email-filter__options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .roster-email-filter__pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.65rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-pill, 999px);
+    background: var(--color-surface);
+    color: var(--color-text);
+    cursor: pointer;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    line-height: 1.3;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease;
+  }
+
+  .roster-email-filter__pill:hover {
+    background: var(
+      --color-surface-muted,
+      color-mix(in srgb, var(--color-text) 6%, var(--color-surface))
+    );
+  }
+
+  .roster-email-filter__pill-count {
+    font-variant-numeric: tabular-nums;
+    opacity: 0.75;
+  }
+
+  .roster-email-filter__pill.is-selected {
+    border-color: var(--color-primary);
+    background: var(--color-primary);
+    color: var(--color-primary-contrast, #fff);
+  }
+
+  .roster-email-filter__pill--warning.is-selected {
+    border-color: var(--color-warning, #b45309);
+    background: var(--color-warning, #b45309);
+    color: #fff;
+  }
+
+  .roster-email-filter__pill--error.is-selected {
+    border-color: var(--color-danger, #b91c1c);
+    background: var(--color-danger, #b91c1c);
+    color: #fff;
+  }
+
+  .roster-email-filter__pill--success.is-selected {
+    border-color: var(--color-success);
+    background: var(--color-success);
+    color: #fff;
+  }
+
+  .roster-email-filter__deliverable {
+    padding-top: var(--spacing-xs);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .roster-email-filter__deliverable-label {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+    cursor: pointer;
+  }
+
+  .roster-email-filter__deliverable-copy {
+    display: grid;
+    gap: 0.1rem;
+    font-size: var(--font-size-sm);
+  }
+
+  .roster-email-filter__deliverable-copy > span {
+    color: var(--color-text-muted);
+  }
+
+  .roster-email-filter__deliverable-label input[type="checkbox"] {
+    flex-shrink: 0;
+    margin-top: 0.15rem;
+    accent-color: var(--color-primary);
+  }
+
+  .roster-email-filter__footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-xs);
+    padding-top: var(--spacing-xs);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .roster-email-filter__count-note {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .roster-email-filter__footer-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+  }
+
+  .roster-email-filter__footer .button {
+    min-height: 2.1rem;
+    padding: 0.25rem 0.65rem;
+    font-size: var(--font-size-sm);
+  }
+
+  /* Active email filter chips strip */
+
+  .roster-email-active-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin-top: var(--spacing-xs);
+    margin-bottom: var(--spacing-xs);
+    font-size: var(--font-size-sm);
+  }
+
+  .roster-email-active-chips__label {
+    color: var(--color-text-muted);
+    margin-right: 0.15rem;
+  }
+
+  .roster-email-active-chips__mode {
+    padding: 0.15rem 0.45rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .roster-email-active-chips__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.15rem 0.6rem;
+    border: 1px solid var(--color-primary);
+    border-radius: var(--radius-pill, 999px);
+    background: var(--color-surface);
+    color: var(--color-text);
+    cursor: pointer;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .roster-email-active-chips__chip:hover {
+    background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+  }
+
+  .roster-email-active-chips__chip--deliverable {
+    border-color: var(--color-success);
+    color: var(--color-success);
+  }
+
+  /* Email delivery notification badges in table cell */
+
+  .roster-delivery-cell {
+    display: grid;
+    gap: 0.25rem;
+  }
+
+  .roster-delivery-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  .roster-notif-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.5rem;
+    border: 1px solid var(--color-primary);
+    border-radius: var(--radius-pill, 999px);
+    background: var(--color-surface);
+    color: var(--color-primary);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+
+  .roster-notif-badge--muted {
+    border-color: var(--color-border);
+    color: var(--color-text-muted);
+    text-decoration: line-through;
+  }
+
+  .roster-notif-badge--reminder-off {
+    border-color: var(--color-border);
+    color: var(--color-text-muted);
+  }
+
+  .roster-delivery-override-note {
+    color: var(--color-warning, #b45309);
+    font-size: var(--font-size-sm);
+    line-height: 1.3;
+  }
+
+  .roster-delivery-override-note.is-suppressed {
+    color: var(--color-danger, #b91c1c);
   }
 }
