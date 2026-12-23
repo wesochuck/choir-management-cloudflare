@@ -748,7 +748,7 @@
   }
 
   .roster-email-filter__badge {
-    padding: 0.1rem 0.5rem;
+    padding: var(--spacing-3xs) var(--spacing-xs);
     border-radius: var(--radius-pill, 999px);
     background: var(--color-surface-muted, color-mix(in srgb, var(--color-text) 8%, transparent));
     color: var(--color-text-muted);
@@ -826,7 +826,7 @@
 
   .roster-email-filter__group {
     display: grid;
-    gap: 0.35rem;
+    gap: var(--spacing-2xs);
   }
 
   .roster-email-filter__group-label {
@@ -838,14 +838,14 @@
   .roster-email-filter__options {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem;
+    gap: var(--spacing-2xs);
   }
 
   .roster-email-filter__pill {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.25rem 0.65rem;
+    gap: var(--spacing-2xs);
+    padding: var(--spacing-2xs) var(--spacing-sm);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-pill, 999px);
     background: var(--color-surface);
@@ -911,7 +911,7 @@
 
   .roster-email-filter__deliverable-copy {
     display: grid;
-    gap: 0.1rem;
+    gap: var(--spacing-3xs);
     font-size: var(--font-size-sm);
   }
 
@@ -921,7 +921,7 @@
 
   .roster-email-filter__deliverable-label input[type="checkbox"] {
     flex-shrink: 0;
-    margin-top: 0.15rem;
+    margin-top: var(--spacing-3xs);
     accent-color: var(--color-primary);
   }
 
@@ -949,7 +949,7 @@
 
   .roster-email-filter__footer .button {
     min-height: 2.1rem;
-    padding: 0.25rem 0.65rem;
+    padding: var(--spacing-2xs) var(--spacing-sm);
     font-size: var(--font-size-sm);
   }
 
@@ -959,7 +959,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.35rem;
+    gap: var(--spacing-2xs);
     margin-top: var(--spacing-xs);
     margin-bottom: var(--spacing-xs);
     font-size: var(--font-size-sm);
@@ -967,11 +967,11 @@
 
   .roster-email-active-chips__label {
     color: var(--color-text-muted);
-    margin-right: 0.15rem;
+    margin-right: var(--spacing-3xs);
   }
 
   .roster-email-active-chips__mode {
-    padding: 0.15rem 0.45rem;
+    padding: var(--spacing-3xs) var(--spacing-xs);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-control);
     background: var(--color-surface);
@@ -982,8 +982,8 @@
   .roster-email-active-chips__chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.15rem 0.6rem;
+    gap: var(--spacing-2xs);
+    padding: var(--spacing-3xs) var(--spacing-sm);
     border: 1px solid var(--color-primary);
     border-radius: var(--radius-pill, 999px);
     background: var(--color-surface);
@@ -1006,20 +1006,20 @@
 
   .roster-delivery-cell {
     display: grid;
-    gap: 0.25rem;
+    gap: var(--spacing-2xs);
   }
 
   .roster-delivery-badges {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.3rem;
+    gap: var(--spacing-2xs);
   }
 
   .roster-notif-badge {
     display: inline-flex;
     align-items: center;
-    padding: 0.1rem 0.5rem;
+    padding: var(--spacing-3xs) var(--spacing-xs);
     border: 1px solid var(--color-primary);
     border-radius: var(--radius-pill, 999px);
     background: var(--color-surface);
