@@ -1,8 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 
-import { createContactTestAdapter } from "./contactTestkit";
-import { organizationSchemaMigrations } from "./schema/migrations";
+import { createContactTestAdapter, runMigrations } from "./contactTestkit";
 import {
   linkEmailActivityForContact,
   listContactEmailActivity,
@@ -20,14 +19,7 @@ function createMigratedDatabase(): {
 } {
   const db = new DatabaseSync(":memory:");
   const adapter = createContactTestAdapter(db);
-  for (const migration of organizationSchemaMigrations) {
-    for (const statement of migration.statements) {
-      db.exec(statement);
-    }
-    if ("apply" in migration && typeof migration.apply === "function") {
-      migration.apply(adapter.storage.sql);
-    }
-  }
+  runMigrations(db);
   return { db, storage: adapter.storage };
 }
 
