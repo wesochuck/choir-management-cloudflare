@@ -4,6 +4,7 @@ import { auditionSystemCommunicationTemplateIds } from "../schema";
 import type {
   AuditionActor,
   AuditionCreateInput,
+  AuditionMessageInput,
   AuditionRow,
   AuditionUpdateInput,
 } from "./contracts";
@@ -38,6 +39,7 @@ function readAuditionRow(
     .exec<AuditionRow>(
       `SELECT id, name, email, phone, voice_part AS voicePart, experience,
               availability_notes AS availabilityNotes, admin_notes AS adminNotes,
+              last_contacted_at AS lastContactedAt,
               performance_id AS performanceId, requested_slots_json AS requestedSlotsJson,
               scheduled_time_slot AS scheduledTimeSlot, status,
               created_at AS createdAt, updated_at AS updatedAt
@@ -56,6 +58,7 @@ function responseForRow(storage: DurableObjectStorage, row: AuditionRow): Respon
     email: row.email,
     experience: row.experience || undefined,
     id: row.id,
+    lastContactedAt: row.lastContactedAt,
     name: row.name,
     performanceId: row.performanceId,
     phone: row.phone || undefined,
@@ -191,6 +194,7 @@ export function listAuditionsFromStore(storage: DurableObjectStorage): Response 
     .exec<AuditionRow>(
       `SELECT id, name, email, phone, voice_part AS voicePart, experience,
               availability_notes AS availabilityNotes, admin_notes AS adminNotes,
+              last_contacted_at AS lastContactedAt,
               performance_id AS performanceId, requested_slots_json AS requestedSlotsJson,
               scheduled_time_slot AS scheduledTimeSlot, status,
               created_at AS createdAt, updated_at AS updatedAt
@@ -204,6 +208,7 @@ export function listAuditionsFromStore(storage: DurableObjectStorage): Response 
     email: row.email,
     experience: row.experience || undefined,
     id: row.id,
+    lastContactedAt: row.lastContactedAt,
     name: row.name,
     performanceId: row.performanceId,
     phone: row.phone || undefined,
@@ -282,6 +287,88 @@ function updateAuditionResponseInStore(
       ? publicResponseForRow(storage, row)
       : responseForRow(storage, row)
     : Response.json({ code: "audition_not_found" }, { status: 404 });
+}
+
+export function sendAuditionMessageInStore(
+  storage: DurableObjectStorage,
+  auditionId: string,
+  input: AuditionMessageInput,
+  actor: AuditionActor,
+): Response {
+  const previous = readAuditionRow(storage, auditionId);
+  if (!previous) {
+    return Response.json({ code: "audition_not_found" }, { status: 404 });
+  }
+  const now = new Date().toISOString();
+  const notificationId = storage.transactionSync(() => {
+    const queuedId = queueAuditionNotification(storage, {
+      auditionId,
+      contentMarkdown: input.contentMarkdown,
+      dedupeKey: `audition-direct-message:${auditionId}:${actor.requestId}`,
+      destination: previous.email,
+      kind: "direct_message",
+      recipientName: previous.name,
+      scheduledFor: now,
+      subject: input.subject,
+    });
+    if (!queuedId) return null;
+    const nextStatus =
+      input.markContacted && previous.status === "pending" ? "contacted" : previous.status;
+    storage.sql.exec(
+      `UPDATE auditions
+       SET last_contacted_at = ?, status = ?, updated_at = ?
+       WHERE id = ?`,
+      now,
+      nextStatus,
+      now,
+      auditionId,
+    );
+    insertAudit(
+      storage,
+      actor,
+      "audition.message_sent",
+      auditionId,
+      {
+        markContacted: input.markContacted,
+        notificationId: queuedId,
+        previousStatus: previous.status,
+        status: nextStatus,
+      },
+      now,
+    );
+    return queuedId;
+  });
+  if (!notificationId) {
+    return Response.json({ code: "invalid_recipient_email" }, { status: 400 });
+  }
+  const row = readAuditionRow(storage, auditionId);
+  if (!row) {
+    return Response.json({ code: "audition_not_found" }, { status: 404 });
+  }
+  return Response.json(
+    {
+      audition: {
+        adminNotes: row.adminNotes || undefined,
+        availabilityNotes: row.availabilityNotes || undefined,
+        createdAt: row.createdAt,
+        email: row.email,
+        experience: row.experience || undefined,
+        id: row.id,
+        lastContactedAt: row.lastContactedAt,
+        name: row.name,
+        performanceId: row.performanceId,
+        phone: row.phone || undefined,
+        requestedSlots: parseRequestedSlots(row.requestedSlotsJson),
+        scheduledTimeSlot: row.scheduledTimeSlot,
+        slots: readSlotsForAudition(storage, row.id),
+        status: row.status,
+        updatedAt: row.updatedAt,
+        voicePart: row.voicePart || undefined,
+      },
+      notificationId,
+    },
+    { status: 201 },
+  );
 }
 
 export function deleteAuditionInStore(

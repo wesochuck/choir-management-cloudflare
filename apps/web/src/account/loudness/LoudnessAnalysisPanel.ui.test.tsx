@@ -101,7 +101,7 @@ describe("LoudnessAnalysisPanel failure reporting", () => {
     render(<LoudnessAnalysisPanel />);
 
     await waitFor(() => {
-      expect(screen.getByText(/1 failed · 6 ready/)).toBeInTheDocument();
+      expect(screen.getByText(/1 failed · 6 analyzed/)).toBeInTheDocument();
     });
 
     expect(
@@ -134,7 +134,7 @@ describe("LoudnessAnalysisPanel failure reporting", () => {
     render(<LoudnessAnalysisPanel />);
 
     await waitFor(() => {
-      expect(screen.getByText(/7 ready/)).toBeInTheDocument();
+      expect(screen.getByText(/7 analyzed/)).toBeInTheDocument();
     });
 
     expect(

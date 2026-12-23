@@ -40,6 +40,7 @@ export type PublicRehearsalSession = z.infer<typeof publicRehearsalSessionSchema
 
 export const auditionStatusSchema = z.enum([
   "pending",
+  "contacted",
   "scheduled",
   "completed",
   "cancelled",
@@ -133,6 +134,7 @@ export const organizationAuditionSchema = z.object({
   experience: z.string().optional(),
   availabilityNotes: z.string().optional(),
   adminNotes: z.string().optional(),
+  lastContactedAt: z.iso.datetime().nullable().optional(),
   performanceId: z.uuid().nullable().optional(),
   requestedSlots: z.array(z.iso.datetime()).max(20).default([]),
   scheduledTimeSlot: z.iso.datetime().nullable().optional(),
@@ -301,4 +303,24 @@ export const organizationAuditionUpdateRequestSchema = z.object({
 
 export type OrganizationAuditionUpdateRequest = z.infer<
   typeof organizationAuditionUpdateRequestSchema
+>;
+
+export const organizationAuditionMessageRequestSchema = z.object({
+  contentMarkdown: z.string().trim().min(1).max(10_000),
+  markContacted: z.boolean().default(true),
+  subject: z.string().trim().min(1).max(300),
+});
+
+export type OrganizationAuditionMessageRequest = z.infer<
+  typeof organizationAuditionMessageRequestSchema
+>;
+
+export const organizationAuditionMessageResponseSchema = z.object({
+  audition: organizationAuditionSchema,
+  notificationId: z.uuid(),
+  requestId: requestIdSchema,
+});
+
+export type OrganizationAuditionMessageResponse = z.infer<
+  typeof organizationAuditionMessageResponseSchema
 >;

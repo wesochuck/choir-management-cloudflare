@@ -209,3 +209,59 @@ export function auditionSlotsAreConfigured(
   const allowed = new Set(storedAuditionSettings(storage).slots.map(({ startsAt }) => startsAt));
   return requestedSlots.every((slot) => allowed.has(slot));
 }
+
+function formatRehearsalTime12h(timeStr: string): string {
+  if (!timeStr) return "";
+  const [hoursStr, minutesStr] = timeStr.split(":");
+  const hours = parseInt(hoursStr ?? "0", 10);
+  const minutes = parseInt(minutesStr ?? "0", 10);
+  if (Number.isNaN(hours)) return timeStr;
+  const period = hours >= 12 ? "PM" : "AM";
+  const formattedHours = String(hours % 12 === 0 ? 12 : hours % 12);
+  const formattedMinutes = minutes < 10 ? `0${String(minutes)}` : String(minutes);
+  return `${formattedHours}:${formattedMinutes} ${period}`;
+}
+
+export function openInquiryRehearsalDetailsSummary(storage: DurableObjectStorage): string {
+  const settings = storedAuditionSettings(storage);
+  if (settings.rehearsalSchedule.length === 0 && !settings.rehearsalNotes.trim()) {
+    return "";
+  }
+  const venueIds = [
+    ...new Set(
+      settings.rehearsalSchedule
+        .map((session) => session.venueId)
+        .filter((id): id is string => typeof id === "string" && id.length > 0),
+    ),
+  ];
+  const venueById = new Map<string, { readonly address: string; readonly name: string }>();
+  for (const venueId of venueIds) {
+    const venue = storage.sql
+      .exec<{ readonly address: string; readonly name: string }>(
+        "SELECT address, name FROM venues WHERE id = ? LIMIT 1",
+        venueId,
+      )
+      .toArray()
+      .at(0);
+    if (venue) venueById.set(venueId, venue);
+  }
+  const lines: string[] = [];
+  if (settings.rehearsalSchedule.length > 0) {
+    lines.push("### Regular rehearsals");
+    for (const session of settings.rehearsalSchedule) {
+      const day = session.dayOfWeek.charAt(0).toUpperCase() + session.dayOfWeek.slice(1);
+      const venue = session.venueId ? venueById.get(session.venueId) : undefined;
+      const location = venue
+        ? [venue.name, venue.address].filter((part) => part.trim().length > 0).join(", ")
+        : session.locationName.trim();
+      const timeRange = `${formatRehearsalTime12h(session.startTime)}–${formatRehearsalTime12h(session.endTime)}`;
+      lines.push(
+        location ? `- **${day}s**, ${timeRange} (${location})` : `- **${day}s**, ${timeRange}`,
+      );
+    }
+  }
+  if (settings.rehearsalNotes.trim()) {
+    lines.push("", settings.rehearsalNotes.trim());
+  }
+  return lines.join("\n");
+}

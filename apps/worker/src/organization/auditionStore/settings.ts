@@ -5,6 +5,7 @@ import {
   type OrganizationAuditionSettings,
 } from "@choir/contracts";
 import { areAuditionDatesPassed } from "@choir/domain";
+import { upsertEmailActivityInStore } from "../emailActivityStore";
 import { z } from "zod";
 import { primaryRosterContactSql } from "../organizationStore/rosterContact";
 
@@ -423,22 +424,58 @@ export function recordAuditionNotificationResult(
     return Response.json({ code: "audition_notification_not_found" }, { status: 404 });
   }
   const now = new Date().toISOString();
-  storage.sql.exec(
-    `UPDATE audition_notifications SET status = ?, attempts = attempts + 1,
-      provider_message_id = ?,
-      provider_status = CASE WHEN ? = 'sent' AND ? IS NOT NULL AND provider_status IS NULL THEN 'accepted' ELSE provider_status END,
-      failure_detail = ?, updated_at = ?,
-      sent_at = CASE WHEN ? IN ('sent', 'suppressed') THEN ? ELSE sent_at END
-     WHERE id = ?`,
-    result.status,
-    result.providerMessageId,
-    result.status,
-    result.providerMessageId,
-    result.failureDetail,
-    now,
-    result.status,
-    now,
-    notificationId,
-  );
+  storage.transactionSync(() => {
+    storage.sql.exec(
+      `UPDATE audition_notifications SET status = ?, attempts = attempts + 1,
+        provider_message_id = ?,
+        provider_status = CASE WHEN ? = 'sent' AND ? IS NOT NULL AND provider_status IS NULL THEN 'accepted' ELSE provider_status END,
+        failure_detail = ?, updated_at = ?,
+        sent_at = CASE WHEN ? IN ('sent', 'suppressed') THEN ? ELSE sent_at END
+       WHERE id = ?`,
+      result.status,
+      result.providerMessageId,
+      result.status,
+      result.providerMessageId,
+      result.failureDetail,
+      now,
+      result.status,
+      now,
+      notificationId,
+    );
+    const meta = storage.sql
+      .exec<{
+        readonly [column: string]: SqlStorageValue;
+        readonly destination: string;
+        readonly kind: string;
+        readonly profileId: string | null;
+        readonly recipientName: string;
+        readonly subject: string;
+      }>(
+        `SELECT kind, destination, recipient_name AS recipientName, subject, profile_id AS profileId
+         FROM audition_notifications WHERE id = ? LIMIT 1`,
+        notificationId,
+      )
+      .toArray()
+      .at(0);
+    if (meta) {
+      const automatic = meta.kind !== "direct_message";
+      upsertEmailActivityInStore(storage, {
+        actorType: automatic ? "system" : "administrator",
+        automatic,
+        category: "audition",
+        failureDetail: result.failureDetail,
+        href: "/admin/auditions",
+        occurredAt: now,
+        profileId: meta.profileId,
+        providerMessageId: result.providerMessageId,
+        recipientEmail: meta.destination,
+        recipientName: meta.recipientName,
+        sourceId: notificationId,
+        sourceKind: "audition_notification",
+        status: result.status,
+        subject: meta.subject,
+      });
+    }
+  });
   return Response.json({ recorded: true });
 }

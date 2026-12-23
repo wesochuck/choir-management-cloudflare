@@ -465,44 +465,47 @@ describe("communications overview RPC and routes", () => {
       return undefined;
     });
 
-    // Rejects cross-tenant transactional email writes.
+    // Rejects cross-tenant email activity writes.
     expect(
-      await stub.recordTransactionalEmailLog({
+      await stub.recordEmailActivity({
         automatic: true,
+        category: "commerce",
         href: "/admin/tickets",
-        id: giftId,
-        kind: "ticket_gift",
+        occurredAt: t3,
         organizationId: "organization-bravo",
-        recipientCount: 1,
-        sentAt: t3,
+        recipientEmail: "friend@example.test",
+        sourceId: giftId,
+        sourceKind: "ticket_gift",
         status: "sent",
         subject: "Wrong org gift",
       }),
     ).toEqual({ recorded: false });
 
-    // Records valid sent and failed transactional emails idempotently.
+    // Records valid sent and failed emails idempotently in email_activity.
     expect(
-      await stub.recordTransactionalEmailLog({
+      await stub.recordEmailActivity({
         automatic: true,
+        category: "commerce",
         href: "/admin/tickets",
-        id: giftId,
-        kind: "ticket_gift",
+        occurredAt: t3,
         organizationId: "organization-alpha",
-        recipientCount: 1,
-        sentAt: t3,
+        recipientEmail: "friend@example.test",
+        sourceId: giftId,
+        sourceKind: "ticket_gift",
         status: "sent",
         subject: "Alex sent you concert tickets",
       }),
     ).toEqual({ recorded: true });
     expect(
-      await stub.recordTransactionalEmailLog({
+      await stub.recordEmailActivity({
         automatic: true,
+        category: "alert",
         href: "/admin/settings?tab=compliance&task=task-1",
-        id: failedComplianceId,
-        kind: "compliance_reminder",
+        occurredAt: t5,
         organizationId: "organization-alpha",
-        recipientCount: 2,
-        sentAt: t5,
+        recipientEmail: "admin@example.test",
+        sourceId: failedComplianceId,
+        sourceKind: "compliance_reminder",
         status: "failed",
         subject: "Action required: Form 990 is due",
       }),
@@ -511,11 +514,11 @@ describe("communications overview RPC and routes", () => {
     const overview = await stub.readCommunicationOverview({
       organizationId: "organization-alpha",
     });
-    expect(overview?.recent.map((item) => item.id)).toEqual([
-      thankYouId,
-      giftId,
-      receiptId,
-      duesId,
+    expect(overview?.recent.map((item) => item.subject)).toEqual([
+      "Thank you for your donation",
+      "Alex sent you concert tickets",
+      "Donation receipt",
+      "Dues payment received",
     ]);
     expect(overview?.recent[0]).toMatchObject({
       automatic: false,
@@ -531,7 +534,6 @@ describe("communications overview RPC and routes", () => {
       automatic: true,
       channel: "Email",
       href: "/admin/tickets",
-      id: giftId,
       recipientCount: 1,
       source: "transactional",
       status: "Sent",
@@ -561,10 +563,10 @@ describe("communications overview RPC and routes", () => {
         }),
         expect.objectContaining({
           href: "/admin/settings?tab=compliance&task=task-1",
-          id: failedComplianceId,
-          recipientCount: 2,
+          recipientCount: 1,
           source: "transactional",
           status: "Failed",
+          subject: "Action required: Form 990 is due",
         }),
       ]),
     );

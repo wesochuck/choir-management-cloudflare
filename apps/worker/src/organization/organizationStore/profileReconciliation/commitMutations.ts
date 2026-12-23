@@ -1,6 +1,7 @@
 import type { SqlStorageValue } from "@cloudflare/workers-types";
 import type { ProfileReconciliationFieldChoices } from "@choir/contracts";
 
+import { mergeProfileEmailActivity } from "../../emailActivityStore";
 import { previewProfileReconciliationInStore } from "./conflictChecks";
 import {
   checkOrganizationId,
@@ -491,6 +492,7 @@ export function executeReconciliationTransaction(
     storage.sql.exec("DELETE FROM dues WHERE profile_id = ?", source.id);
 
     transferDeliveries(storage, source.id, target.id);
+    mergeProfileEmailActivity(storage, source.id, target.id, now);
     storage.sql.exec(
       "UPDATE contacts SET profile_id = ?, updated_at = ? WHERE profile_id = ?",
       target.id,

@@ -1,13 +1,7 @@
 import { z } from "zod";
 
-import {
-  attachProviderRouteResult,
-  emailProviderSourceKindSchema,
-  isEmailProviderSuppressed,
-  markEmailProviderRouteUnknown,
-  prepareEmailProviderRoute,
-  type EmailProviderSourceKind,
-} from "./emailFeedback";
+import { sendViaCloudflareEmail } from "./cloudflareTransport";
+import { emailProviderSourceKindSchema } from "./emailFeedback";
 import {
   escapeEmailHtml,
   renderEmailAction,
@@ -34,6 +28,7 @@ const deliverySchema = z
     destination: z.string().min(1).max(320),
     attachments: z.array(emailAttachmentSchema).max(32).optional(),
     fromName: z.string().max(100).optional(),
+    headers: z.record(z.string().min(1).max(100), z.string().max(500)).optional(),
     messageId: z.uuid(),
     organizationId: z.string().min(1).max(128).optional(),
     organizationLogoUrl: z.string().max(4_096).nullable().optional(),
@@ -447,58 +442,10 @@ async function brevoRequest(
   };
 }
 
-// eslint-disable-next-line complexity -- coordinates sandbox gates, suppression, route reservation, and provider acceptance.
 async function deliverOrganizationEmail(
   config: CommunicationProviderConfig,
   delivery: z.infer<typeof deliverySchema>,
 ): Promise<CommunicationProviderResult> {
-  if (config.PLATFORM_EMAIL_MODE === "disabled") {
-    return Promise.resolve({ failureDetail: "", providerMessageId: null, status: "suppressed" });
-  }
-  const recipient = delivery.destination.trim().toLowerCase();
-  const allowedRecipients = new Set(
-    (config.PLATFORM_EMAIL_ALLOWED_RECIPIENTS ?? "")
-      .split(",")
-      .map((value) => value.trim().toLowerCase())
-      .filter(Boolean),
-  );
-  // The allowlist is a staging sandbox safety: when configured, only those
-  // recipients send. An empty allowlist means unrestricted delivery.
-  if (allowedRecipients.size > 0 && !allowedRecipients.has(recipient)) {
-    return Promise.resolve({
-      failureDetail: "sandbox recipient is not allowlisted",
-      providerMessageId: null,
-      status: "suppressed",
-    });
-  }
-  if (!config.PLATFORM_EMAIL) {
-    throw new Error("The Cloudflare email binding is not configured.");
-  }
-  if (config.CONTROL_DB && (await isEmailProviderSuppressed(config.CONTROL_DB, recipient))) {
-    return {
-      failureDetail: "recipient is suppressed by provider feedback",
-      providerMessageId: null,
-      status: "suppressed",
-    };
-  }
-  const sourceKind: EmailProviderSourceKind | undefined = delivery.sourceKind;
-  const controlDatabase = config.CONTROL_DB;
-  const routeInput =
-    controlDatabase && sourceKind && delivery.sourceId
-      ? {
-          destination: recipient,
-          organizationId: delivery.organizationId ?? null,
-          sourceId: delivery.sourceId,
-          sourceKind,
-        }
-      : null;
-  const route =
-    routeInput && controlDatabase
-      ? await prepareEmailProviderRoute(controlDatabase, routeInput)
-      : null;
-  if (route?.alreadyAccepted && route.providerMessageId) {
-    return { failureDetail: "", providerMessageId: route.providerMessageId, status: "sent" };
-  }
   const sender = configuredPlatformEmailSender(config);
   const senderEmail = delivery.sendingDomain
     ? `announcements@${delivery.sendingDomain}`
@@ -524,34 +471,30 @@ async function deliverOrganizationEmail(
       senderAttribution: delivery.senderAttribution ?? undefined,
     },
   );
-  let result: Awaited<ReturnType<SendEmail["send"]>>;
-  try {
-    result = await config.PLATFORM_EMAIL.send({
+  return sendViaCloudflareEmail(
+    config,
+    {
+      attachments: delivery.attachments,
       from: { email: senderEmail, name: senderName },
       headers: {
+        ...delivery.headers,
         "X-Entity-Ref-ID": delivery.deliveryId,
       },
       html: contents.htmlContent,
-      ...(replyTo ? { replyTo } : {}),
+      organizationId: delivery.organizationId,
+      replyTo,
+      sourceId: delivery.sourceId,
+      sourceKind: delivery.sourceKind,
       subject: delivery.subject,
       text: contents.textContent,
-      to: recipient,
-      ...(delivery.attachments ? { attachments: delivery.attachments } : {}),
-    });
-  } catch (error: unknown) {
-    if (routeInput && controlDatabase) {
-      await markEmailProviderRouteUnknown(controlDatabase, routeInput).catch(() => undefined);
-    }
-    throw error;
-  }
-  if (routeInput && controlDatabase) {
-    await attachProviderRouteResult(controlDatabase, routeInput, result.messageId);
-  }
-  return {
-    failureDetail: "",
-    providerMessageId: result.messageId,
-    status: "sent",
-  };
+      to: delivery.destination,
+    },
+    {
+      allowlistBehavior: "suppress",
+      missingTransportMessage: "The Cloudflare email binding is not configured.",
+      suppressedBehavior: "suppress",
+    },
+  );
 }
 
 export function deliverOrganizationCommunication(

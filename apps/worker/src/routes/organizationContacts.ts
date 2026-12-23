@@ -12,6 +12,8 @@ import {
   contactSignupSettingsResponseSchema,
   contactSignupSettingsUpdateRequestSchema,
   contactUpdateRequestSchema,
+  emailActivityCategorySchema,
+  emailActivityPageResponseSchema,
   removeContactsFromListRequestSchema,
   type ContactCommunicationStatus,
   type ProblemDetails,
@@ -1026,6 +1028,74 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         error,
         context.get("requestId"),
         "The list signup link could not be updated.",
+      );
+      return context.json(result.problem, result.status);
+    }
+  });
+
+  router.get("/api/organization/contacts/:contactId/emails", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    const contactId = z.uuid().safeParse(context.req.param("contactId"));
+    if (!contactId.success) {
+      return context.json(
+        validationProblem("A valid contact ID is required.", context.get("requestId")),
+        400,
+      );
+    }
+    const rawCategory = context.req.query("category");
+    const parsedCategory = rawCategory ? emailActivityCategorySchema.safeParse(rawCategory) : null;
+    if (parsedCategory && !parsedCategory.success) {
+      return context.json(
+        validationProblem("Invalid email activity category.", context.get("requestId")),
+        400,
+      );
+    }
+    const includeSuppressed = context.req.query("includeSuppressed") === "true";
+    const cursor = context.req.query("cursor") ?? null;
+    const rawLimit = context.req.query("limit");
+    const parsedLimit = rawLimit ? Number.parseInt(rawLimit, 10) : 25;
+    const limit = Number.isInteger(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 25;
+    try {
+      const page = await organizationStoreStub(
+        context.env,
+        authorization.organizationId,
+      ).listContactEmailActivity({
+        contactId: contactId.data,
+        options: {
+          category: parsedCategory?.data,
+          cursor,
+          includeSuppressed,
+          limit,
+        },
+        organizationId: authorization.organizationId,
+      });
+      if (!page) {
+        return context.json(
+          {
+            code: "not_found",
+            message: "The contact was not found in this organization.",
+            requestId: context.get("requestId"),
+          } satisfies ProblemDetails,
+          404,
+        );
+      }
+      return context.json(
+        emailActivityPageResponseSchema.parse({
+          ...page,
+          requestId: context.get("requestId"),
+        }),
+      );
+    } catch (error: unknown) {
+      const result = contactProblem(
+        error,
+        context.get("requestId"),
+        "Contact email history could not be loaded.",
       );
       return context.json(result.problem, result.status);
     }

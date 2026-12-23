@@ -22,6 +22,7 @@ import {
   targetEventPurchaseExists,
   updateReviewedDraftForSend,
 } from "./drafts";
+import { upsertEmailActivityInStore } from "../emailActivityStore";
 import { audit, readMessage } from "./shared";
 import { wakeOrganizationAlarm } from "../scheduler";
 import { insertNotificationReceipt } from "../notificationInboxStore";
@@ -437,6 +438,35 @@ function markDeliveredContactEmailPreference(
   );
 }
 
+function parseDeliveryRecipientIdentity(
+  storage: DurableObjectStorage,
+  carrier: string,
+  subjectJson: string | null,
+): { readonly contactId: string | null; readonly profileId: string | null } {
+  if (subjectJson) {
+    try {
+      const parsed = communicationRecipientSubjectSchema.safeParse(JSON.parse(subjectJson));
+      if (parsed.success) {
+        if (parsed.data.kind === "contact") {
+          return { contactId: parsed.data.contactId, profileId: null };
+        }
+        if (parsed.data.kind === "profile") {
+          return { contactId: null, profileId: parsed.data.profileId };
+        }
+        return { contactId: null, profileId: null };
+      }
+    } catch {
+      // Fall through to legacy carrier lookup.
+    }
+  }
+  const contact = storage.sql
+    .exec<{ readonly id: string }>("SELECT id FROM contacts WHERE id = ? LIMIT 1", carrier)
+    .toArray()
+    .at(0);
+  if (contact) return { contactId: contact.id, profileId: null };
+  return { contactId: null, profileId: carrier };
+}
+
 export function recordDeliveryResults(
   storage: DurableObjectStorage,
   operation: z.infer<typeof deliveryResultOperationSchema>,
@@ -480,6 +510,63 @@ export function recordDeliveryResults(
       );
       if (result.status === "sent") {
         markDeliveredContactEmailPreference(storage, result.deliveryId, now);
+      }
+      const deliveryMeta = storage.sql
+        .exec<{
+          readonly [column: string]: SqlStorageValue;
+          readonly channel: string;
+          readonly createdBy: string | null;
+          readonly destination: string;
+          readonly isAutomatic: number;
+          readonly profileId: string;
+          readonly recipientName: string;
+          readonly recipientSubjectJson: string | null;
+          readonly renderedSubject: string | null;
+          readonly subject: string | null;
+        }>(
+          `SELECT d.channel, d.profile_id AS profileId, d.destination,
+             d.recipient_name AS recipientName,
+             d.recipient_subject_json AS recipientSubjectJson,
+             d.rendered_subject AS renderedSubject,
+             m.subject, m.created_by AS createdBy,
+             CASE WHEN m.automation_json IS NOT NULL OR m.created_by = 'system:scheduler' THEN 1 ELSE 0 END AS isAutomatic
+           FROM communication_deliveries d
+           LEFT JOIN communication_messages m ON m.id = d.message_id
+           WHERE d.id = ? LIMIT 1`,
+          result.deliveryId,
+        )
+        .toArray()
+        .at(0);
+      if (deliveryMeta && deliveryMeta.channel === "email") {
+        const subjectIdentity = parseDeliveryRecipientIdentity(
+          storage,
+          deliveryMeta.profileId,
+          deliveryMeta.recipientSubjectJson,
+        );
+        const automatic = deliveryMeta.isAutomatic === 1;
+        upsertEmailActivityInStore(storage, {
+          actorId: deliveryMeta.createdBy ?? "",
+          actorType: automatic ? "system" : "administrator",
+          automatic,
+          category: automatic ? "reminder" : "campaign",
+          contactId: subjectIdentity.contactId,
+          failureDetail: result.failureDetail,
+          href: `/admin/communications?tab=messages&messageId=${encodeURIComponent(messageId)}`,
+          occurredAt: now,
+          profileId: subjectIdentity.profileId,
+          providerMessageId: result.providerMessageId,
+          recipientEmail: deliveryMeta.destination,
+          recipientName: deliveryMeta.recipientName,
+          sourceId: result.deliveryId,
+          sourceKind: "communication_delivery",
+          status: result.status,
+          subject: (
+            result.renderedSubject?.trim() ||
+            deliveryMeta.renderedSubject?.trim() ||
+            deliveryMeta.subject?.trim() ||
+            "(no subject)"
+          ).slice(0, 500),
+        });
       }
     }
     const hasStatus = (statuses: readonly string[]) =>

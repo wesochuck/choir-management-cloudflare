@@ -10,13 +10,11 @@ import {
   assertEmailProviderRecipientAvailable,
   EmailRecipientSuppressedError,
 } from "../../communications/emailFeedback";
-import { deliverOrganizationCommunication } from "../../communications/provider";
-import { validateStartupConfig } from "../../env";
 import {
-  deliveryOrigin,
-  readOrganizationBrandingConfig,
-  readOrganizationEmailSenderConfig,
-} from "../../jobs/deliveries/shared";
+  dispatchOrganizationEmail,
+  loadOrganizationEmailContext,
+} from "../../communications/organizationEmailDispatch";
+import { validateStartupConfig } from "../../env";
 import { organizationStoreStub } from "../../organization/rpc/client";
 import type { LookupTicketOrder } from "../../organization/ticketLookupStore";
 import { evaluateEdgeRateLimit } from "../../security/edgeRateLimit";
@@ -97,50 +95,35 @@ async function sendTicketLookupEmail(params: {
     if (error instanceof EmailRecipientSuppressedError) return;
     throw error;
   }
-  const [senderConfig, branding] = await Promise.all([
-    readOrganizationEmailSenderConfig(env, organizationId),
-    readOrganizationBrandingConfig(env, organizationId),
-  ]);
-  const origin = await deliveryOrigin(env, organizationId, { unsubscribeUrl: null }, requestOrigin);
-  const logoUrl = branding.logoFileId ? `${origin}/api/public/logo` : null;
+  const emailContext = await loadOrganizationEmailContext(env, organizationId, {
+    fallbackOrigin: requestOrigin,
+  });
   const contentMarkdown = await buildLookupEmailMarkdown({
     env,
     orders,
     organizationId,
-    origin,
+    origin: emailContext.origin,
   });
-  const displayOrg = branding.organizationName || organizationName;
+  const displayOrg = emailContext.branding.organizationName || organizationName;
   const deliveryId = crypto.randomUUID();
   const subject = `Your tickets for ${displayOrg}`;
-  const result = await deliverOrganizationCommunication(env, {
-    channel: "email",
+  await dispatchOrganizationEmail(env, {
+    automatic: true,
+    category: "commerce",
     contentMarkdown,
+    context: emailContext,
     deliveryId,
     destination: buyerEmail,
-    fromName: senderConfig.fromName ?? undefined,
+    href: "/admin/tickets",
     messageId: deliveryId,
     organizationId,
-    organizationLogoUrl: logoUrl,
     organizationName: displayOrg || undefined,
-    physicalAddress: branding.physicalAddress,
     recipientName: orders[0]?.buyerName ?? buyerEmail,
-    replyTo: senderConfig.replyTo ?? undefined,
-    sendingDomain: senderConfig.sendingDomain ?? undefined,
+    recordActivity: "rpc",
+    sourceId: deliveryId,
+    sourceKind: "ticket_lookup",
     subject,
-    unsubscribeUrl: null,
   });
-  if (result.status === "sent" || result.status === "failed") {
-    await organizationStoreStub(env, organizationId).recordTransactionalEmailLog({
-      automatic: true,
-      href: "/admin/tickets",
-      id: deliveryId,
-      kind: "ticket_lookup",
-      organizationId,
-      recipientCount: 1,
-      status: result.status,
-      subject,
-    });
-  }
 }
 
 export async function ticketLookup(context: Context<WorkerHonoEnvironment>) {

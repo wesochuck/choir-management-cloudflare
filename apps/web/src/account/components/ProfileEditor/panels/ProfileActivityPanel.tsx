@@ -6,7 +6,11 @@ import type {
   OrganizationProfileEmailHealth,
   OrganizationProfilePortalActivity,
 } from "@choir/contracts";
+import { useState } from "react";
+import { EmailActivityList } from "../../EmailActivityList";
 import type { ProfileActivityState } from "../types";
+
+type ActivityViewMode = "all" | "participation" | "emails";
 
 export interface ProfileActivityPanelProps {
   readonly state: ProfileActivityState;
@@ -297,6 +301,8 @@ function TimelineList({
 }
 
 export function ProfileActivityPanel({ state }: ProfileActivityPanelProps) {
+  const [viewMode, setViewMode] = useState<ActivityViewMode>("all");
+
   if (state.status === "loading") {
     return (
       <p className="notice notice--info" role="status">
@@ -315,6 +321,10 @@ export function ProfileActivityPanel({ state }: ProfileActivityPanelProps) {
 
   const { data } = state;
   const { portal, timeline } = data;
+  const filteredTimeline =
+    viewMode === "participation"
+      ? timeline.filter((event) => event.kind !== "email_delivery")
+      : timeline;
 
   return (
     <div className="profile-editor-panel profile-editor-panel--activity">
@@ -323,8 +333,8 @@ export function ProfileActivityPanel({ state }: ProfileActivityPanelProps) {
           <h3 className="profile-editor-panel__title">Activity</h3>
         </div>
         <p className="profile-editor-panel__description">
-          Organization-scoped portal access, rehearsal attendance, and recent participation for this
-          Profile.
+          Organization-scoped portal access, rehearsal attendance, email delivery history, and
+          recent participation for this Profile.
         </p>
       </div>
 
@@ -335,15 +345,52 @@ export function ProfileActivityPanel({ state }: ProfileActivityPanelProps) {
 
       <section aria-labelledby="profile-activity-timeline-heading" className="profile-editor-card">
         <div className="profile-editor-card__header">
-          <h4 className="profile-editor-card__title" id="profile-activity-timeline-heading">
-            Recent activity
-          </h4>
-          <span className="profile-editor-card__meta">
-            {timeline.length} {timeline.length === 1 ? "event" : "events"}
-          </span>
+          <div className="flex items-center gap-2">
+            <h4 className="profile-editor-card__title" id="profile-activity-timeline-heading">
+              {viewMode === "emails" ? "Email history" : "Recent activity"}
+            </h4>
+            {viewMode !== "emails" ? (
+              <span className="profile-editor-card__meta">
+                {filteredTimeline.length} {filteredTimeline.length === 1 ? "event" : "events"}
+              </span>
+            ) : null}
+          </div>
+          <div aria-label="Activity view filter" className="flex items-center gap-2" role="group">
+            {(
+              [
+                ["all", "All"],
+                ["participation", "Participation"],
+                ["emails", "Emails"],
+              ] as const
+            ).map(([mode, label]) => (
+              <button
+                aria-pressed={viewMode === mode}
+                className={
+                  viewMode === mode
+                    ? "button button--primary button--control-height"
+                    : "button button--secondary button--control-height"
+                }
+                key={mode}
+                onClick={() => {
+                  setViewMode(mode);
+                }}
+                type="button"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="profile-editor-card__body">
-          <TimelineList events={timeline} />
+          {viewMode === "emails" ? (
+            <EmailActivityList
+              entityId={data.profileId}
+              entityKind="profile"
+              idPrefix="profile-activity"
+            />
+          ) : (
+            <TimelineList events={filteredTimeline} />
+          )}
         </div>
       </section>
     </div>

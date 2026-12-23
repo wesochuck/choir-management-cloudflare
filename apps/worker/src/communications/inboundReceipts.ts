@@ -1,10 +1,5 @@
 import type { Env } from "../env";
-import {
-  attachProviderRouteResult,
-  isEmailProviderSuppressed,
-  markEmailProviderRouteUnknown,
-  prepareEmailProviderRoute,
-} from "./emailFeedback";
+import { sendViaCloudflareEmail } from "./cloudflareTransport";
 import {
   escapeEmailHtml,
   renderEmailAction,
@@ -107,48 +102,66 @@ export async function sendInboundRelayReceipt(
     | "PLATFORM_EMAIL_ALLOWED_RECIPIENTS"
     | "PLATFORM_EMAIL_FROM"
     | "PLATFORM_EMAIL_MODE"
-  >,
+  > &
+    Partial<Pick<Env, "ORGANIZATION_STORE">>,
   input: InboundReceiptInput,
 ): Promise<void> {
-  if (!isReceiptSendingEnabled(env) || !env.PLATFORM_EMAIL) return;
-
-  const recipient = input.senderEmail.trim().toLowerCase();
-  const allowedRecipients = new Set(
-    (env.PLATFORM_EMAIL_ALLOWED_RECIPIENTS ?? "")
-      .split(",")
-      .map((value) => value.trim().toLowerCase())
-      .filter(Boolean),
-  );
-  if (allowedRecipients.size > 0 && !allowedRecipients.has(recipient)) return;
-  if (await isEmailProviderSuppressed(env.CONTROL_DB, recipient)) return;
-
-  const routeInput = {
-    destination: recipient,
-    organizationId: input.organizationId,
-    sourceId: input.receiptId,
-    sourceKind: "inbound_relay_receipt" as const,
-  };
-  const route = await prepareEmailProviderRoute(env.CONTROL_DB, routeInput);
-  if (route.alreadyAccepted) return;
+  if (!isReceiptSendingEnabled(env)) return;
 
   const sender = configuredPlatformEmailSender(env);
   if (!sender.fromEmail) return;
 
   const content = buildReceiptContent(input);
   try {
-    const result = await env.PLATFORM_EMAIL.send({
-      from: { email: sender.fromEmail, name: input.organizationName },
-      headers: {
-        "Auto-Submitted": "auto-generated",
-        "X-Entity-Ref-ID": input.receiptId,
+    const result = await sendViaCloudflareEmail(
+      env,
+      {
+        from: { email: sender.fromEmail, name: input.organizationName },
+        headers: {
+          "Auto-Submitted": "auto-generated",
+          "X-Entity-Ref-ID": input.receiptId,
+        },
+        html: content.html,
+        organizationId: input.organizationId,
+        sourceId: input.receiptId,
+        sourceKind: "inbound_relay_receipt",
+        subject: content.subject,
+        text: content.text,
+        to: input.senderEmail,
       },
-      html: content.html,
-      subject: content.subject,
-      text: content.text,
-      to: recipient,
-    });
-    await attachProviderRouteResult(env.CONTROL_DB, routeInput, result.messageId);
+      {
+        allowlistBehavior: "suppress",
+        suppressedBehavior: "silent",
+      },
+    );
+    if (env.ORGANIZATION_STORE) {
+      const { organizationStoreStub } = await import("../organization/rpc/client");
+      await organizationStoreStub(
+        { ORGANIZATION_STORE: env.ORGANIZATION_STORE },
+        input.organizationId,
+      ).recordEmailActivity({
+        actorId: "",
+        actorType: "system",
+        automatic: true,
+        category: "system",
+        contactId: null,
+        failureDetail: result.failureDetail,
+        href: input.messageId
+          ? `/admin/communications?section=messages&message=${encodeURIComponent(input.messageId)}`
+          : "/admin/communications?section=email-in",
+        occurredAt: new Date().toISOString(),
+        organizationId: input.organizationId,
+        profileId: null,
+        providerMessageId: result.providerMessageId,
+        recipientEmail: input.senderEmail,
+        recipientName: "",
+        sourceId: input.receiptId,
+        sourceKind: "inbound_relay_receipt",
+        status: result.status,
+        subject: content.subject,
+      });
+    }
   } catch {
-    await markEmailProviderRouteUnknown(env.CONTROL_DB, routeInput).catch(() => undefined);
+    // Best-effort receipt: never fail inbound email intake because the receipt could not send.
   }
 }

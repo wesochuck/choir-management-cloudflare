@@ -59,6 +59,40 @@ export const queryKeys = {
     inboundEmailAliasesAll: ["organization", "communications", "inbound-aliases"] as const,
     inboundEmailEvents: ["organization", "communications", "inbound-aliases", "events"] as const,
     contactDetail: (contactId: string) => ["organization", "contacts", contactId] as const,
+    contactEmails: (
+      contactId: string,
+      params: {
+        readonly category?: string | undefined;
+        readonly includeSuppressed?: boolean | undefined;
+      },
+    ) =>
+      [
+        "organization",
+        "contacts",
+        contactId,
+        "emails",
+        {
+          category: params.category ?? "all",
+          includeSuppressed: params.includeSuppressed ?? false,
+        },
+      ] as const,
+    profileEmails: (
+      profileId: string,
+      params: {
+        readonly category?: string | undefined;
+        readonly includeSuppressed?: boolean | undefined;
+      },
+    ) =>
+      [
+        "organization",
+        "profiles",
+        profileId,
+        "emails",
+        {
+          category: params.category ?? "all",
+          includeSuppressed: params.includeSuppressed ?? false,
+        },
+      ] as const,
     contactLists: ["organization", "contact-lists"] as const,
     contactProfiles: ["organization", "contacts", "profiles"] as const,
     contacts: (filters: {

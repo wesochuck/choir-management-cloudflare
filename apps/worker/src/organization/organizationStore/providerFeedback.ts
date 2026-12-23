@@ -12,9 +12,16 @@ const providerStatusSchema = z.enum([
 ]);
 const sourceKindSchema = z.enum([
   "communication_delivery",
+  "compliance_reminder",
+  "checkout_reminder",
+  "inbound_relay_receipt",
   "ticket_notification",
+  "ticket_gift",
+  "ticket_lookup",
   "audition_notification",
   "payment_notification",
+  "organization_invitation",
+  "test_email",
 ]);
 
 const providerFeedbackSchema = z.object({
@@ -143,7 +150,28 @@ function shouldReplaceProviderStatus(
   return providerStatusRank(incoming) >= providerStatusRank(current);
 }
 
-function sourceRecordQuery(sourceKind: z.infer<typeof sourceKindSchema>): string {
+function isLegacyFeedbackTableKind(
+  sourceKind: z.infer<typeof sourceKindSchema>,
+): sourceKind is
+  | "communication_delivery"
+  | "ticket_notification"
+  | "audition_notification"
+  | "payment_notification" {
+  return (
+    sourceKind === "communication_delivery" ||
+    sourceKind === "ticket_notification" ||
+    sourceKind === "audition_notification" ||
+    sourceKind === "payment_notification"
+  );
+}
+
+function sourceRecordQuery(
+  sourceKind:
+    | "communication_delivery"
+    | "ticket_notification"
+    | "audition_notification"
+    | "payment_notification",
+): string {
   switch (sourceKind) {
     case "communication_delivery":
       return `SELECT profile_id AS profileId, provider_status AS providerStatus,
@@ -210,11 +238,68 @@ function resolveRecipientIdentity(
   return { contactId: null, profileId: carrier };
 }
 
+function updateEmailActivityProviderStatus(
+  storage: DurableObjectStorage,
+  input: z.infer<typeof providerFeedbackSchema>,
+  status: ProviderStatus,
+): SourceRecord | null {
+  const row = storage.sql
+    .exec<{
+      readonly [column: string]: SqlStorageValue;
+      readonly contactId: string | null;
+      readonly id: string;
+      readonly profileId: string | null;
+      readonly providerStatus: ProviderStatus | null;
+    }>(
+      `SELECT id, profile_id AS profileId, contact_id AS contactId,
+         provider_status AS providerStatus
+       FROM email_activity
+       WHERE ((source_kind = ? AND source_id = ?) OR provider_message_id = ?)
+         AND recipient_email_normalized = lower(?)
+       LIMIT 1`,
+      input.sourceKind,
+      input.sourceId,
+      input.providerMessageId,
+      input.recipient,
+    )
+    .toArray()
+    .at(0);
+  if (!row) return null;
+  if (shouldReplaceProviderStatus(row.providerStatus, status)) {
+    storage.sql.exec(
+      `UPDATE email_activity
+       SET provider_message_id = ?, provider_status = ?, provider_event_id = ?,
+         provider_event_at = ?, provider_reason = ?,
+         provider_smtp_status_code = ?, provider_smtp_enhanced_status_code = ?,
+         updated_at = ?
+       WHERE id = ?`,
+      input.providerMessageId,
+      status,
+      input.eventId,
+      input.eventTimestamp,
+      input.providerReason,
+      input.providerSmtpStatusCode,
+      input.providerSmtpEnhancedStatusCode,
+      input.eventTimestamp,
+      row.id,
+    );
+  }
+  return {
+    contactId: row.contactId,
+    profileId: row.profileId,
+    providerStatus: row.providerStatus,
+  };
+}
+
 function updateSourceRecord(
   storage: DurableObjectStorage,
   input: z.infer<typeof providerFeedbackSchema>,
   status: ProviderStatus,
 ): SourceRecord | null {
+  const activityRecord = updateEmailActivityProviderStatus(storage, input, status);
+  if (!isLegacyFeedbackTableKind(input.sourceKind)) {
+    return activityRecord;
+  }
   const raw = storage.sql
     .exec<RawSourceRecord>(
       sourceRecordQuery(input.sourceKind),
@@ -224,11 +309,11 @@ function updateSourceRecord(
     )
     .toArray()
     .at(0);
-  if (!raw) return null;
+  if (!raw) return activityRecord;
   const identity = resolveRecipientIdentity(storage, raw);
   const record: SourceRecord = {
-    contactId: identity.contactId,
-    profileId: identity.profileId,
+    contactId: activityRecord?.contactId ?? identity.contactId,
+    profileId: activityRecord?.profileId ?? identity.profileId,
     providerStatus: raw.providerStatus,
   };
   const table =

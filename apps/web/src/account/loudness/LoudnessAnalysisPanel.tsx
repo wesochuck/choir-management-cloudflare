@@ -42,6 +42,10 @@ function formatLoudnessReason(
   }
 }
 
+function formatLoudnessStatusLabel(status: string): string {
+  return status === "ready" ? "analyzed" : status;
+}
+
 function formatLoudnessSummary(
   isError: boolean,
   statuses: readonly { readonly count: number; readonly status: string }[] | undefined,
@@ -49,8 +53,9 @@ function formatLoudnessSummary(
   if (isError) return "Audio analysis status is unavailable.";
   if (!statuses) return "";
   return (
-    statuses.map((row) => `${String(row.count)} ${row.status}`).join(" · ") ||
-    "No recordings analyzed yet."
+    statuses
+      .map((row) => `${String(row.count)} ${formatLoudnessStatusLabel(row.status)}`)
+      .join(" · ") || "No recordings analyzed yet."
   );
 }
 

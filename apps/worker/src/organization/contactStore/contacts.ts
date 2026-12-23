@@ -8,6 +8,7 @@ import {
 import { hasAcceptableContactIdentity, mergeContactCommunicationStatus } from "@choir/domain";
 
 import { removeContactFromMarketingOptInList } from "../commerceContactLists";
+import { linkEmailActivityForContact } from "../emailActivityStore";
 import {
   ContactStoreError,
   type ContactStoreStorage,
@@ -174,6 +175,11 @@ export function createContactInStore(
           now,
         );
       }
+      linkEmailActivityForContact(storage, {
+        contactId: input.contactId,
+        normalizedEmail,
+        profileId,
+      });
       writeAudit(storage, {
         action: "contact.created",
         actorUserId: input.actorUserId,
@@ -394,6 +400,11 @@ function persistContactUpdate(
     now,
     input.contactId,
   );
+  linkEmailActivityForContact(storage, {
+    contactId: input.contactId,
+    normalizedEmail: next.nextNormalizedEmail,
+    profileId: next.nextProfileId,
+  });
   persistPreferenceUpdate(
     storage,
     input,

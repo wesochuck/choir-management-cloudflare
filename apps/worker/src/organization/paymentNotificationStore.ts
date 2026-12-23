@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { upsertEmailActivityInStore } from "./emailActivityStore";
 
 const queueSchema = z.object({
   action: z.literal("queue_payment_notification"),
@@ -163,21 +164,66 @@ export function recordPaymentNotificationResultInStore(
   if (identity(storage) !== result.data.organizationId) {
     return Response.json({ code: "organization_identity_conflict" }, { status: 409 });
   }
-  const sentAt = result.data.status === "sent" ? new Date().toISOString() : null;
-  storage.sql.exec(
-    `UPDATE payment_notifications
-     SET status = ?, failure_detail = ?, provider_message_id = ?,
-       provider_status = CASE WHEN ? = 'sent' AND ? IS NOT NULL AND provider_status IS NULL THEN 'accepted' ELSE provider_status END,
-       sent_at = ?, updated_at = ?
-     WHERE id = ?`,
-    result.data.status,
-    result.data.failureDetail,
-    result.data.providerMessageId,
-    result.data.status,
-    result.data.providerMessageId,
-    sentAt,
-    new Date().toISOString(),
-    result.data.jobId,
-  );
+  const now = new Date().toISOString();
+  const sentAt = result.data.status === "sent" ? now : null;
+  storage.transactionSync(() => {
+    storage.sql.exec(
+      `UPDATE payment_notifications
+       SET status = ?, failure_detail = ?, provider_message_id = ?,
+         provider_status = CASE WHEN ? = 'sent' AND ? IS NOT NULL AND provider_status IS NULL THEN 'accepted' ELSE provider_status END,
+         sent_at = ?, updated_at = ?
+       WHERE id = ?`,
+      result.data.status,
+      result.data.failureDetail,
+      result.data.providerMessageId,
+      result.data.status,
+      result.data.providerMessageId,
+      sentAt,
+      now,
+      result.data.jobId,
+    );
+    const meta = storage.sql
+      .exec<{
+        readonly [column: string]: SqlStorageValue;
+        readonly contactId: string | null;
+        readonly dedupeKey: string;
+        readonly destination: string;
+        readonly paymentType: "donation" | "dues";
+        readonly profileId: string | null;
+        readonly recipientName: string;
+        readonly subject: string;
+      }>(
+        `SELECT n.payment_type AS paymentType, n.dedupe_key AS dedupeKey,
+           n.destination, n.recipient_name AS recipientName, n.subject,
+           don.contact_id AS contactId, du.profile_id AS profileId
+         FROM payment_notifications n
+         LEFT JOIN donations don ON n.payment_type = 'donation' AND don.id = n.resource_id
+         LEFT JOIN dues du ON n.payment_type = 'dues' AND du.id = n.resource_id
+         WHERE n.id = ? LIMIT 1`,
+        result.data.jobId,
+      )
+      .toArray()
+      .at(0);
+    if (meta) {
+      const automatic = !meta.dedupeKey.startsWith("donation-thank-you");
+      upsertEmailActivityInStore(storage, {
+        actorType: automatic ? "system" : "administrator",
+        automatic,
+        category: "commerce",
+        contactId: meta.contactId,
+        failureDetail: result.data.failureDetail,
+        href: meta.paymentType === "dues" ? "/admin/seasons" : "/admin/donations",
+        occurredAt: now,
+        profileId: meta.profileId,
+        providerMessageId: result.data.providerMessageId,
+        recipientEmail: meta.destination,
+        recipientName: meta.recipientName,
+        sourceId: result.data.jobId,
+        sourceKind: "payment_notification",
+        status: result.data.status,
+        subject: meta.subject,
+      });
+    }
+  });
   return Response.json({ recorded: true });
 }

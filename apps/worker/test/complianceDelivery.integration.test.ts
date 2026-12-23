@@ -11,6 +11,7 @@ import { formatCommunicationCalendarDate } from "@choir/domain";
 import { provisionOrganization, seedAuthUser, pastDateString, relativeDate } from "@choir/testkit";
 import { afterEach, beforeEach, expect, inject, it, vi } from "vitest";
 import { processEmailProviderQueue } from "../src/communications/emailFeedback";
+import { deliverCommunicationJob } from "../src/jobs/deliveries/communication";
 import { deliverComplianceReminderJob } from "../src/jobs/deliveries/compliance";
 import type { JobConsumerEnv } from "../src/jobs/deliveries/shared";
 import type { DeliveryJob } from "../src/jobs/contracts";
@@ -25,6 +26,37 @@ const organizationId = "compliance-delivery";
 const actor = { actorUserId: "owner", organizationId, requestId: crypto.randomUUID() };
 const dueDate = pastDateString({ days: 30 });
 let taskId = "";
+
+const ownerProfileId = "11111111-1111-4111-8111-111111111101";
+const adminProfileId = "11111111-1111-4111-8111-111111111102";
+
+async function drainQueuedCommunications(deliveryEnv: JobConsumerEnv): Promise<void> {
+  const stub = stores.getByName(organizationId);
+  const queued = await runInDurableObject(stub, (_instance, state) =>
+    state.storage.sql
+      .exec<{ readonly job_id: string; readonly idempotency_key: string }>(
+        "SELECT job_id, idempotency_key FROM scheduled_job_outbox WHERE kind = 'communication_delivery' AND enqueued_at IS NULL ORDER BY created_at, job_id",
+      )
+      .toArray(),
+  );
+  for (const row of queued) {
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.sql.exec(
+        "UPDATE scheduled_job_outbox SET enqueued_at = ? WHERE job_id = ?",
+        new Date().toISOString(),
+        row.job_id,
+      );
+    });
+    await deliverCommunicationJob(deliveryEnv, {
+      attempt: 1,
+      idempotencyKey: row.idempotency_key,
+      jobId: row.job_id,
+      kind: "communication_delivery",
+      organizationId,
+      version: 1,
+    });
+  }
+}
 
 beforeEach(async () => {
   await applyD1Migrations(database, [...inject("controlMigrations")]);
@@ -52,6 +84,27 @@ beforeEach(async () => {
       .run();
   }
   const stub = stores.getByName(organizationId);
+  await runInDurableObject(stub, (_instance, state) => {
+    const now = new Date().toISOString();
+    state.storage.sql.exec(
+      `INSERT INTO profiles (id, display_name, global_status, created_at, updated_at)
+       VALUES (?, 'Owner', 'Active', ?, ?), (?, 'Admin', 'Active', ?, ?)`,
+      ownerProfileId,
+      now,
+      now,
+      adminProfileId,
+      now,
+      now,
+    );
+  });
+  await database
+    .prepare("UPDATE member SET profileId = ? WHERE organizationId = ? AND userId = 'owner'")
+    .bind(ownerProfileId, organizationId)
+    .run();
+  await database
+    .prepare("UPDATE member SET profileId = ? WHERE organizationId = ? AND userId = 'admin'")
+    .bind(adminProfileId, organizationId)
+    .run();
   const settings = await stub.setNonprofitEnabled({ ...actor, enabled: true });
   const task = settings.tasks.find(({ kind }) => kind === "irs_annual_return");
   if (!task) throw new Error("Missing seeded task");
@@ -90,6 +143,7 @@ it("sends to each administrator once per occurrence, with replay and tenant isol
   };
   const first = job(dueDate);
   await deliverComplianceReminderJob(deliveryEnv, first);
+  await drainQueuedCommunications(deliveryEnv);
   expect(send).toHaveBeenCalledTimes(2);
   expect(send.mock.calls.map(([message]) => message.to).sort()).toEqual([
     "admin@example.test",
@@ -115,15 +169,17 @@ it("sends to each administrator once per occurrence, with replay and tenant isol
     attempt: 2,
     jobId: crypto.randomUUID(),
   });
+  await drainQueuedCommunications(deliveryEnv);
   expect(send).toHaveBeenCalledTimes(2);
   await deliverComplianceReminderJob(
     deliveryEnv,
     job(relativeDate({ days: -23 }).toISOString().slice(0, 10)),
   );
+  await drainQueuedCommunications(deliveryEnv);
   expect(send).toHaveBeenCalledTimes(4);
   const routes = await database
     .prepare(
-      "SELECT source_id, organization_id FROM email_provider_routes WHERE source_kind = 'compliance_reminder'",
+      "SELECT source_id, organization_id FROM email_provider_routes WHERE source_kind = 'communication_delivery'",
     )
     .all<{ source_id: string; organization_id: string }>();
   expect(new Set(routes.results.map((route) => route.source_id)).size).toBe(4);
@@ -133,6 +189,7 @@ it("sends to each administrator once per occurrence, with replay and tenant isol
     deliveryEnv,
     job(relativeDate({ days: -16 }).toISOString().slice(0, 10)),
   );
+  await drainQueuedCommunications(deliveryEnv);
   expect(send).toHaveBeenCalledTimes(4);
 });
 
@@ -149,6 +206,7 @@ it("delivers legacy kind-keyed jobs until old queue entries drain", async () => 
     PLATFORM_EMAIL: { send },
   };
   await deliverComplianceReminderJob(deliveryEnv, job(dueDate, "irs_annual_return"));
+  await drainQueuedCommunications(deliveryEnv);
   expect(send).toHaveBeenCalledTimes(2);
 });
 
@@ -172,6 +230,7 @@ it("keeps all-admin fanout when a responsible administrator is assigned", async 
     PLATFORM_EMAIL: { send },
   };
   await deliverComplianceReminderJob(deliveryEnv, job(dueDate));
+  await drainQueuedCommunications(deliveryEnv);
   // Assignee receives one copy like every other admin; ordinary members receive none.
   expect(send).toHaveBeenCalledTimes(2);
   expect(send.mock.calls.map(([message]) => message.to).sort()).toEqual([
@@ -209,9 +268,11 @@ it("delivers custom reminders while nonprofit tracking is disabled", async () =>
     idempotencyKey: `nonprofit-compliance:${organizationId}:${created.task.id}:${dueDate}:${dueDate}`,
   };
   await deliverComplianceReminderJob(deliveryEnv, customJob);
+  await drainQueuedCommunications(deliveryEnv);
   expect(send).toHaveBeenCalledTimes(2);
   // Builtin stops while disabled.
   await deliverComplianceReminderJob(deliveryEnv, job(dueDate));
+  await drainQueuedCommunications(deliveryEnv);
   expect(send).toHaveBeenCalledTimes(2);
 });
 
@@ -260,6 +321,7 @@ it("processes compliance bounces through the global suppression ledger", async (
     PLATFORM_EMAIL: { send },
   };
   await deliverComplianceReminderJob(deliveryEnv, job(dueDate));
+  await drainQueuedCommunications(deliveryEnv);
   const route = await database
     .prepare(
       "SELECT provider_message_id FROM email_provider_routes WHERE destination = 'owner@example.test'",
@@ -306,6 +368,7 @@ it("processes compliance bounces through the global suppression ledger", async (
     deliveryEnv,
     job(relativeDate({ days: -23 }).toISOString().slice(0, 10)),
   );
+  await drainQueuedCommunications(deliveryEnv);
   expect(send).toHaveBeenCalledTimes(3);
   expect(send.mock.lastCall?.[0].to).toBe("admin@example.test");
 });

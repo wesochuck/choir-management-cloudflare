@@ -79,6 +79,11 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
             issue: "A person signed up with a different email than the one on the roster",
             fix: "Open **Roster → Invitations & links** to manually link their login to the right profile.",
           },
+          {
+            issue:
+              "I want to see every email sent to a member (including receipts, invitations, and reminders)",
+            fix: "Open the member's profile → **Activity**, then switch the view filter to **Emails**. Turn on **Show suppressed / skipped** to inspect blocked attempts. Global sign-in codes and password resets remain separate for multi-Organization privacy.",
+          },
         ],
       },
     ],
@@ -233,6 +238,14 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
         expectedResult:
           "Existing contact info is never overwritten by a public signup, and addresses that previously bounced hard or reported spam stay safely blocked.",
       },
+      {
+        id: "contact-email-history",
+        heading: "Review email history for a contact",
+        body: [
+          "Open any contact to view the **Emails** tab, which lists every Organization email sent to that contact—including campaigns, ticket confirmations, gifts, ticket lookups, donation receipts and thank-you emails, checkout reminders, and audition notices. If the contact is linked to a roster profile, profile-targeted emails appear here as well.",
+          "Use the category filter to narrow results, or turn on **Show suppressed / skipped** to see attempts blocked by unsubscribes or provider suppressions.",
+        ],
+      },
     ],
   },
   {
@@ -245,23 +258,23 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
         heading: "Set up slots, review submissions & add accepted members",
         steps: [
           {
-            title: "Configure audition slots & schedule",
+            title: "Configure audition slots or open-inquiry mode",
             detail:
-              "Open **Auditions & Inquiries → Settings** to add time slots, turn on notifications, and control what prospective members see.",
+              "Open **Auditions & Inquiries → Settings** to choose **Auditions Required** (with specific time slots) or **Open Interest / No Audition** (with your regular rehearsal schedule), turn on notifications, and control what prospective members see.",
             action: {
               label: "Open Auditions & Inquiries",
               target: { kind: "feature", featureId: "auditions" },
             },
           },
           {
-            title: "Share the public audition form",
+            title: "Share the public signup form",
             detail:
-              "Link directly to your audition page from your **Public Website** buttons or emails so new people can sign up without logging in.",
+              "Link directly to your audition or join page from your **Public Website** buttons or emails so new people can sign up without logging in.",
           },
           {
-            title: "Review & convert accepted candidates",
+            title: "Message, track outreach & convert members",
             detail:
-              "Check incoming submissions in **Auditions & Inquiries**. Once someone is accepted, convert them into a roster profile so you can assign their {Part} and send an invitation.",
+              "Use **Message** (or **Send message** in the row menu) to email a prospective singer using your organization's email sender and automatically mark them **Contacted**. In **Open Interest / No Audition** mode, **Convert to Profile** appears directly on contacted rows; in **Auditions Required** mode, you can still schedule a timed slot before converting.",
           },
         ],
         expectedResult:

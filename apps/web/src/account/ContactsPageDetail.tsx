@@ -8,8 +8,9 @@ import { Dialog, DialogClose, Tabs, TabsContent, TabsList, TabsTrigger } from "@
 import { useState } from "react";
 
 import type { ContactDetail } from "../api/contacts";
+import { EmailActivityList } from "./components/EmailActivityList";
 
-type ContactDetailTab = "overview" | "activity" | "lists";
+type ContactDetailTab = "overview" | "activity" | "emails" | "lists";
 
 function formatShortDate(iso: string): string {
   const date = new Date(iso);
@@ -191,7 +192,7 @@ function originSummarySentence(detail: ContactDetail): string {
 }
 
 function lastEmailLabel(lastEmailAt: string | null): string {
-  if (!lastEmailAt) return "No marketing email sent yet";
+  if (!lastEmailAt) return "No email sent yet";
   return formatDateTime(lastEmailAt);
 }
 
@@ -563,6 +564,14 @@ export function ContactDetailContent({
                 <span className="contact-detail__rail-count">{String(totalActivity)}</span>
               </TabsTrigger>
               <TabsTrigger
+                aria-controls="contact-detail-emails-panel"
+                className="contact-detail__rail-trigger"
+                id="contact-detail-emails-tab"
+                value="emails"
+              >
+                <span className="contact-detail__rail-trigger-main">Emails</span>
+              </TabsTrigger>
+              <TabsTrigger
                 aria-controls="contact-detail-lists-panel"
                 className="contact-detail__rail-trigger"
                 id="contact-detail-lists-tab"
@@ -597,6 +606,36 @@ export function ContactDetailContent({
             value="activity"
           >
             <ContactDetailActivityPanel detail={detail} />
+          </TabsContent>
+          <TabsContent
+            aria-labelledby="contact-detail-emails-tab"
+            className="contact-detail__panel"
+            id="contact-detail-emails-panel"
+            value="emails"
+          >
+            <div className="contact-detail__panel">
+              <section
+                aria-labelledby="contact-detail-emails-heading"
+                className="contact-detail-card"
+              >
+                <div className="contact-detail-card__header">
+                  <div>
+                    <h3 className="contact-detail-card__title" id="contact-detail-emails-heading">
+                      Emails
+                    </h3>
+                    <p className="contact-detail-card__description">
+                      All Organization emails sent to this contact, including campaigns, ticket
+                      confirmations, gifts, donations, reminders, and audition notices.
+                    </p>
+                  </div>
+                </div>
+                <EmailActivityList
+                  entityId={detail.contact.id}
+                  entityKind="contact"
+                  idPrefix="contact-detail"
+                />
+              </section>
+            </div>
           </TabsContent>
           <TabsContent
             aria-labelledby="contact-detail-lists-tab"

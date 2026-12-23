@@ -4,9 +4,13 @@ import {
   organizationAuditionSettingsSchema,
   organizationAuditionSettingsResponseSchema,
   organizationAuditionCreateRequestSchema,
+  organizationAuditionMessageRequestSchema,
+  organizationAuditionMessageResponseSchema,
   organizationAuditionResponseSchema,
   organizationAuditionUpdateRequestSchema,
   type OrganizationAuditionCreateRequest,
+  type OrganizationAuditionMessageRequest,
+  type OrganizationAuditionMessageResponse,
   type OrganizationAuditionSettings,
   type OrganizationAudition,
   type AuditionStatus,
@@ -87,6 +91,21 @@ export async function deleteOrganizationAudition(auditionId: string): Promise<vo
   await request(`/api/organization/auditions/${encodeURIComponent(auditionId)}`, {
     method: "DELETE",
   });
+}
+
+export async function sendOrganizationAuditionMessage(
+  auditionId: string,
+  payload: OrganizationAuditionMessageRequest,
+): Promise<OrganizationAuditionMessageResponse> {
+  const parsed = organizationAuditionMessageRequestSchema.parse(payload);
+  const response = await request(
+    `/api/organization/auditions/${encodeURIComponent(auditionId)}/message`,
+    {
+      body: JSON.stringify(parsed),
+      method: "POST",
+    },
+  );
+  return organizationAuditionMessageResponseSchema.parse(await response.json());
 }
 
 export async function convertOrganizationAudition(

@@ -170,6 +170,11 @@ export function EditAuditionForm({
             </option>
           ))}
         </select>
+        {audition.lastContactedAt ? (
+          <span className="field-help">
+            Last messaged {new Date(audition.lastContactedAt).toLocaleString()}
+          </span>
+        ) : null}
       </label>
       <label className="field">
         Admin notes

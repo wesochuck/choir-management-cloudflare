@@ -1,10 +1,6 @@
 import type { Env } from "../env";
-import {
-  attachProviderRouteResult,
-  isEmailProviderSuppressed,
-  markEmailProviderRouteUnknown,
-  prepareEmailProviderRoute,
-} from "../communications/emailFeedback";
+import { sendViaCloudflareEmail } from "../communications/cloudflareTransport";
+import { organizationStoreStub } from "../organization/rpc/client";
 
 type PlatformEmailKind =
   | "communication-test"
@@ -49,7 +45,6 @@ async function stablePlatformSourceId(message: PlatformEmailMessage): Promise<st
   return `platform:${message.kind}:${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 }
 
-// eslint-disable-next-line complexity -- coordinates capture, suppression, route reservation, and provider acceptance.
 export async function sendPlatformEmail(
   env: Pick<
     Env,
@@ -58,7 +53,7 @@ export async function sendPlatformEmail(
     | "PLATFORM_EMAIL_FROM"
     | "PLATFORM_EMAIL_MODE"
   > &
-    Partial<Pick<Env, "CONTROL_DB">>,
+    Partial<Pick<Env, "CONTROL_DB" | "ORGANIZATION_STORE">>,
   message: PlatformEmailMessage,
 ): Promise<void> {
   if (env.PLATFORM_EMAIL_MODE === "disabled") {
@@ -66,69 +61,122 @@ export async function sendPlatformEmail(
   }
   if (env.PLATFORM_EMAIL_MODE === "capture") {
     captureMessage(message);
+    if (
+      message.kind === "organization-invitation" &&
+      message.organizationId &&
+      env.ORGANIZATION_STORE
+    ) {
+      const sourceId = message.sourceId ?? (await stablePlatformSourceId(message));
+      await recordInvitationEmailActivity(env.ORGANIZATION_STORE, {
+        failureDetail: "",
+        organizationId: message.organizationId,
+        providerMessageId: null,
+        recipientEmail: message.recipient,
+        sourceId,
+        status: "sent",
+        subject: message.subject,
+      });
+    }
     return Promise.resolve();
   }
 
-  const recipient = message.recipient.trim().toLowerCase();
-  const allowedRecipients = new Set(
-    (env.PLATFORM_EMAIL_ALLOWED_RECIPIENTS ?? "")
-      .split(",")
-      .map((value) => value.trim().toLowerCase())
-      .filter(Boolean),
-  );
-  if (allowedRecipients.size > 0 && !allowedRecipients.has(recipient)) {
-    return Promise.reject(new Error("The platform email recipient is not allowlisted."));
-  }
-  if (env.CONTROL_DB && (await isEmailProviderSuppressed(env.CONTROL_DB, recipient))) {
-    return Promise.resolve();
-  }
-  if (!env.PLATFORM_EMAIL) {
-    return Promise.reject(new Error("The platform email sandbox transport is not configured."));
-  }
   const controlDatabase = env.CONTROL_DB;
   const sourceId =
     message.sourceId ?? (controlDatabase ? await stablePlatformSourceId(message) : undefined);
-  const routeInput = controlDatabase
-    ? {
-        destination: recipient,
-        organizationId: message.organizationId ?? null,
-        sourceId: sourceId ?? crypto.randomUUID(),
-        sourceKind:
-          message.kind === "communication-test"
-            ? ("test_email" as const)
-            : ("platform_auth" as const),
-      }
-    : null;
-  const route =
-    routeInput && controlDatabase
-      ? await prepareEmailProviderRoute(controlDatabase, routeInput)
-      : null;
-  if (route?.alreadyAccepted) return Promise.resolve();
-  let result: Awaited<ReturnType<SendEmail["send"]>>;
+  const sourceKind =
+    message.kind === "communication-test"
+      ? ("test_email" as const)
+      : message.kind === "organization-invitation"
+        ? ("organization_invitation" as const)
+        : ("platform_auth" as const);
   const senderEmail = message.sendingDomain
     ? `announcements@${message.sendingDomain}`
     : env.PLATFORM_EMAIL_FROM;
   const senderName = message.fromName ?? "Choir Management";
   const replyTo = message.replyTo ? { email: message.replyTo, name: senderName } : undefined;
-  try {
-    result = await env.PLATFORM_EMAIL.send({
+
+  const result = await sendViaCloudflareEmail(
+    env,
+    {
       from: { email: senderEmail, name: senderName },
-      ...(message.html ? { html: message.html } : {}),
-      ...(replyTo ? { replyTo } : {}),
+      html: message.html,
+      organizationId: message.organizationId ?? null,
+      replyTo,
+      sourceId: sourceId ?? crypto.randomUUID(),
+      sourceKind,
       subject: message.subject,
       text: message.text,
-      to: recipient,
+      to: message.recipient,
+    },
+    {
+      allowlistBehavior: "reject",
+      missingTransportMessage: "The platform email sandbox transport is not configured.",
+      suppressedBehavior: "silent",
+    },
+  );
+
+  if (
+    message.kind === "organization-invitation" &&
+    message.organizationId &&
+    env.ORGANIZATION_STORE
+  ) {
+    await recordInvitationEmailActivity(env.ORGANIZATION_STORE, {
+      failureDetail: result.failureDetail,
+      organizationId: message.organizationId,
+      providerMessageId: result.providerMessageId,
+      recipientEmail: message.recipient,
+      sourceId: sourceId ?? crypto.randomUUID(),
+      status: result.status,
+      subject: message.subject,
     });
-  } catch (error: unknown) {
-    if (routeInput && controlDatabase) {
-      await markEmailProviderRouteUnknown(controlDatabase, routeInput).catch(() => undefined);
-    }
-    throw error;
-  }
-  if (routeInput && controlDatabase) {
-    await attachProviderRouteResult(controlDatabase, routeInput, result.messageId);
   }
   return undefined;
+}
+
+async function recordInvitationEmailActivity(
+  organizationStore: Env["ORGANIZATION_STORE"],
+  input: {
+    readonly failureDetail: string;
+    readonly organizationId: string;
+    readonly providerMessageId: string | null;
+    readonly recipientEmail: string;
+    readonly sourceId: string;
+    readonly status: "failed" | "sent" | "suppressed";
+    readonly subject: string;
+  },
+): Promise<void> {
+  try {
+    await organizationStoreStub(
+      { ORGANIZATION_STORE: organizationStore },
+      input.organizationId,
+    ).recordEmailActivity({
+      actorId: "",
+      actorType: "administrator",
+      automatic: false,
+      category: "portal",
+      contactId: null,
+      failureDetail: input.failureDetail,
+      href: "/admin/settings?tab=invitations",
+      occurredAt: new Date().toISOString(),
+      organizationId: input.organizationId,
+      profileId: null,
+      providerMessageId: input.providerMessageId,
+      recipientEmail: input.recipientEmail,
+      recipientName: "",
+      sourceId: input.sourceId,
+      sourceKind: "organization_invitation",
+      status: input.status,
+      subject: input.subject,
+    });
+  } catch (error: unknown) {
+    console.warn(
+      JSON.stringify({
+        errorType: error instanceof Error ? error.name : "UnknownError",
+        event: "organization_invitation_activity_record_failed",
+        organizationId: input.organizationId,
+      }),
+    );
+  }
 }
 
 export function clearCapturedPlatformEmailsForTest(): void {

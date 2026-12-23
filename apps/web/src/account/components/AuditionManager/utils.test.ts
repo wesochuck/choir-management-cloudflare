@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildDefaultInquiryMessage,
+  fallbackSettings,
   formatDate,
   localScheduleInputValue,
   requestedScheduleValue,
@@ -54,5 +56,49 @@ describe("audition scheduling timezone helpers", () => {
     expect(
       requestedSlotState(["2026-08-16T18:00:00.000Z"], Date.parse("2026-08-17T12:00:00.000Z")),
     ).toEqual({ passedCount: 1, remainingCount: 0 });
+  });
+
+  it("builds rehearsal-aware default messages for open inquiries", () => {
+    const draft = buildDefaultInquiryMessage(
+      {
+        createdAt: "2026-12-22T11:00:00Z",
+        email: "carter@example.com",
+        id: "inq-1",
+        name: "Carter Mitchell",
+        requestedSlots: [],
+        slots: [],
+        status: "pending",
+        updatedAt: "2026-12-22T11:00:00Z",
+      },
+      {
+        ...fallbackSettings,
+        mode: "open_inquiry",
+        rehearsalNotes: "Arrive 10 minutes early for sheet music.",
+        rehearsalSchedule: [
+          {
+            dayOfWeek: "tuesday",
+            endTime: "21:00",
+            locationName: "Fellowship Hall",
+            startTime: "19:00",
+            venueId: "venue-1",
+          },
+        ],
+      },
+      [
+        {
+          address: "123 Main St",
+          createdAt: "2026-01-01T00:00:00Z",
+          id: "venue-1",
+          name: "Community Church",
+          updatedAt: "2026-01-01T00:00:00Z",
+        },
+      ],
+    );
+
+    expect(draft.subject).toContain("Rehearsal details");
+    expect(draft.contentMarkdown).toContain("Hi Carter,");
+    expect(draft.contentMarkdown).toContain("**Tuesdays**, 7:00 PM–9:00 PM");
+    expect(draft.contentMarkdown).toContain("Community Church, 123 Main St");
+    expect(draft.contentMarkdown).toContain("Arrive 10 minutes early for sheet music.");
   });
 });

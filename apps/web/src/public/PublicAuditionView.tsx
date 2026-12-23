@@ -499,6 +499,7 @@ export function AuditionForm({
 const AUDITION_STATUS_LABEL: Readonly<Record<string, string>> = {
   cancelled: "Cancelled",
   completed: "Completed",
+  contacted: "Contacted",
   no_show: "No Show",
   pending: "Pending Review",
   scheduled: "Scheduled",

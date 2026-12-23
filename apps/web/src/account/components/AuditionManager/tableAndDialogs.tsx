@@ -1,10 +1,15 @@
+import { useState } from "react";
 import { UnusualTimeInput } from "../../../shared/UnusualTimeInput";
 import type {
   AuditionStatus,
+  CommunicationTemplate,
+  IntakeMode,
   OrganizationAudition,
   OrganizationAuditionCreateRequest,
+  OrganizationAuditionMessageRequest,
   OrganizationRosterConfiguration,
 } from "@choir/contracts";
+import { renderCommunicationTemplate } from "@choir/domain";
 import { DataTable, Dialog, DialogClose, DropdownMenu, type DataTableColumn } from "@choir/ui";
 
 import {
@@ -19,19 +24,24 @@ import { EditAuditionForm, CreateAuditionForm } from "./shared";
 
 export function AuditionTable({
   auditions,
+  mode = "audition",
   onConvert,
   onDelete,
   onEdit,
+  onMessage,
   onSchedule,
   timezone,
 }: {
   readonly auditions: readonly OrganizationAudition[];
+  readonly mode?: IntakeMode;
   readonly onConvert: (audition: OrganizationAudition) => void;
   readonly onDelete: (audition: OrganizationAudition) => void;
   readonly onEdit: (audition: OrganizationAudition) => void;
+  readonly onMessage: (audition: OrganizationAudition) => void;
   readonly onSchedule: (audition: OrganizationAudition) => void;
   readonly timezone?: string | undefined;
 }) {
+  const isOpenInquiry = mode === "open_inquiry";
   const columns: readonly DataTableColumn<OrganizationAudition>[] = [
     {
       header: "Name / contact",
@@ -49,39 +59,55 @@ export function AuditionTable({
       ),
       sortValue: (audition) => audition.name.toLowerCase(),
     },
-    {
-      header: "Preferred times",
-      id: "preferredTimes",
-      mobileLabel: "Preferred times",
-      render: (audition) =>
-        audition.scheduledTimeSlot ? (
-          <>
-            <span>{formatDate(audition.scheduledTimeSlot, timezone)}</span>
-            <small className="table-secondary">Scheduled</small>
-          </>
-        ) : audition.requestedSlots.length > 0 ? (
-          (() => {
-            const requestedState = requestedSlotState(audition.requestedSlots);
-            return (
+    isOpenInquiry
+      ? {
+          header: "Outreach",
+          id: "outreach",
+          mobileLabel: "Outreach",
+          render: (audition) =>
+            audition.lastContactedAt ? (
               <>
-                <span>{String(audition.requestedSlots.length)} requested</span>
-                {requestedState.passedCount === audition.requestedSlots.length ? (
-                  <small className="table-secondary audition-time-status audition-time-status--past">
-                    All requested times passed
-                  </small>
-                ) : requestedState.passedCount > 0 ? (
-                  <small className="table-secondary audition-time-status audition-time-status--past">
-                    {String(requestedState.passedCount)} passed
-                  </small>
-                ) : null}
+                <span>{formatDate(audition.lastContactedAt, timezone)}</span>
+                <small className="table-secondary">Last messaged</small>
               </>
-            );
-          })()
-        ) : (
-          "Any time"
-        ),
-      sortValue: (audition) => audition.scheduledTimeSlot ?? audition.requestedSlots[0] ?? "",
-    },
+            ) : (
+              <span className="table-secondary">Not contacted yet</span>
+            ),
+          sortValue: (audition) => audition.lastContactedAt ?? "",
+        }
+      : {
+          header: "Preferred times",
+          id: "preferredTimes",
+          mobileLabel: "Preferred times",
+          render: (audition) =>
+            audition.scheduledTimeSlot ? (
+              <>
+                <span>{formatDate(audition.scheduledTimeSlot, timezone)}</span>
+                <small className="table-secondary">Scheduled</small>
+              </>
+            ) : audition.requestedSlots.length > 0 ? (
+              (() => {
+                const requestedState = requestedSlotState(audition.requestedSlots);
+                return (
+                  <>
+                    <span>{String(audition.requestedSlots.length)} requested</span>
+                    {requestedState.passedCount === audition.requestedSlots.length ? (
+                      <small className="table-secondary audition-time-status audition-time-status--past">
+                        All requested times passed
+                      </small>
+                    ) : requestedState.passedCount > 0 ? (
+                      <small className="table-secondary audition-time-status audition-time-status--past">
+                        {String(requestedState.passedCount)} passed
+                      </small>
+                    ) : null}
+                  </>
+                );
+              })()
+            ) : (
+              "Any time"
+            ),
+          sortValue: (audition) => audition.scheduledTimeSlot ?? audition.requestedSlots[0] ?? "",
+        },
     {
       header: "Status",
       id: "status",
@@ -113,7 +139,18 @@ export function AuditionTable({
           >
             Edit
           </button>
-          {audition.status === "scheduled" ? (
+          {audition.status === "pending" && isOpenInquiry ? (
+            <button
+              className="button button--secondary button--small"
+              onClick={() => {
+                onMessage(audition);
+              }}
+              type="button"
+            >
+              Message
+            </button>
+          ) : null}
+          {audition.status === "scheduled" || (isOpenInquiry && audition.status === "contacted") ? (
             <button
               className="button button--secondary button--small"
               onClick={() => {
@@ -124,7 +161,7 @@ export function AuditionTable({
               Convert to Profile
             </button>
           ) : null}
-          {audition.status === "pending" ? (
+          {!isOpenInquiry && (audition.status === "pending" || audition.status === "contacted") ? (
             <button
               className="button button--secondary button--small"
               onClick={() => {
@@ -142,6 +179,12 @@ export function AuditionTable({
                 label: "Edit",
                 onSelect: () => {
                   onEdit(audition);
+                },
+              },
+              {
+                label: "Send message",
+                onSelect: () => {
+                  onMessage(audition);
                 },
               },
               {
@@ -188,20 +231,219 @@ export function AuditionTable({
   return (
     <DataTable
       columns={columns}
-      emptyMessage="No auditions match the current filters."
+      emptyMessage={
+        isOpenInquiry
+          ? "No inquiries match the current filters."
+          : "No auditions match the current filters."
+      }
       getRowProps={() => ({
         className: "audition-table__row",
       })}
       isRowInteractive={(audition) => audition.status === "pending"}
       keySelector={(audition) => audition.id}
       onRowClick={(audition) => {
-        onSchedule(audition);
+        if (isOpenInquiry) {
+          onEdit(audition);
+        } else {
+          onSchedule(audition);
+        }
       }}
       rowLabel={(audition) =>
-        audition.status === "pending" ? `Schedule audition for ${audition.name}` : undefined
+        audition.status === "pending"
+          ? isOpenInquiry
+            ? `Review inquiry from ${audition.name}`
+            : `Schedule audition for ${audition.name}`
+          : undefined
       }
       rows={auditions}
     />
+  );
+}
+
+function SendAuditionMessageForm({
+  audition,
+  initialContentMarkdown,
+  initialSubject,
+  onCancel,
+  onSend,
+  templates,
+}: {
+  readonly audition: OrganizationAudition;
+  readonly initialContentMarkdown: string;
+  readonly initialSubject: string;
+  readonly onCancel: () => void;
+  readonly onSend: (payload: OrganizationAuditionMessageRequest) => Promise<void>;
+  readonly templates: readonly CommunicationTemplate[];
+}) {
+  const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [subject, setSubject] = useState(initialSubject);
+  const [contentMarkdown, setContentMarkdown] = useState(initialContentMarkdown);
+  const [markContacted, setMarkContacted] = useState(audition.status === "pending");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function applyTemplate(templateId: string) {
+    setSelectedTemplateId(templateId);
+    if (!templateId) {
+      setSubject(initialSubject);
+      setContentMarkdown(initialContentMarkdown);
+      return;
+    }
+    const template = templates.find(({ id }) => id === templateId);
+    if (!template) return;
+    setSubject(renderCommunicationTemplate(template.subject, audition.name));
+    setContentMarkdown(renderCommunicationTemplate(template.contentMarkdown, audition.name));
+  }
+
+  return (
+    <form
+      className="form-stack"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setBusy(true);
+        setError(null);
+        onSend({
+          contentMarkdown,
+          markContacted,
+          subject,
+        })
+          .catch(() => {
+            setError("The message could not be sent. Verify the recipient address and try again.");
+          })
+          .finally(() => {
+            setBusy(false);
+          });
+      }}
+    >
+      {error ? (
+        <p className="notice notice--error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <p className="field-help">
+        Sends an email to <strong>{audition.email}</strong> using your organization&apos;s
+        configured email sender.
+      </p>
+      {templates.length > 0 ? (
+        <label className="field">
+          Template (optional)
+          <select
+            onChange={(event) => {
+              applyTemplate(event.target.value);
+            }}
+            value={selectedTemplateId}
+          >
+            <option value="">Default follow-up draft</option>
+            {templates.map((template) => (
+              <option key={template.id} value={template.id}>
+                {template.title}
+                {template.isSystem ? " (System)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      <label className="field">
+        Subject
+        <input
+          maxLength={300}
+          onChange={(event) => {
+            setSubject(event.target.value);
+          }}
+          required
+          type="text"
+          value={subject}
+        />
+      </label>
+      <label className="field">
+        Message
+        <textarea
+          maxLength={10_000}
+          onChange={(event) => {
+            setContentMarkdown(event.target.value);
+          }}
+          required
+          rows={9}
+          value={contentMarkdown}
+        />
+      </label>
+      {audition.status === "pending" ? (
+        <label className="choice-field">
+          <input
+            checked={markContacted}
+            onChange={(event) => {
+              setMarkContacted(event.target.checked);
+            }}
+            type="checkbox"
+          />
+          <span className="choice-field__content">Mark status as Contacted after sending</span>
+        </label>
+      ) : null}
+      <div className="dialog__actions">
+        <DialogClose asChild>
+          <button
+            className="button button--secondary"
+            disabled={busy}
+            onClick={onCancel}
+            type="button"
+          >
+            Cancel
+          </button>
+        </DialogClose>
+        <button aria-busy={busy} className="button button--primary" disabled={busy} type="submit">
+          {busy ? "Sending…" : "Send email"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function auditionDialogCopy(isOpenInquiry: boolean) {
+  return {
+    createDescription: isOpenInquiry
+      ? "Create an internal prospective singer inquiry."
+      : "Create an internal audition request.",
+    createTitle: isOpenInquiry ? "New inquiry" : "New audition",
+    editTitle: isOpenInquiry ? "Edit inquiry" : "Edit audition",
+  };
+}
+
+function SendMessageDialog({
+  message,
+  messageDefaults,
+  onCancel,
+  onSend,
+  templates,
+}: {
+  readonly message: OrganizationAudition | null;
+  readonly messageDefaults: { readonly contentMarkdown: string; readonly subject: string } | null;
+  readonly onCancel: () => void;
+  readonly onSend: (payload: OrganizationAuditionMessageRequest) => Promise<void>;
+  readonly templates?: readonly CommunicationTemplate[] | undefined;
+}) {
+  return (
+    <Dialog
+      description={
+        message
+          ? `Email ${message.name} through the organization email sender.`
+          : "Send a follow-up email."
+      }
+      onClose={onCancel}
+      open={message !== null}
+      title="Send message"
+    >
+      {message && messageDefaults ? (
+        <SendAuditionMessageForm
+          audition={message}
+          initialContentMarkdown={messageDefaults.contentMarkdown}
+          initialSubject={messageDefaults.subject}
+          key={message.id}
+          onCancel={onCancel}
+          onSend={onSend}
+          templates={templates ?? []}
+        />
+      ) : null}
+    </Dialog>
   );
 }
 
@@ -212,9 +454,13 @@ export function AuditionDialogs({
   createOpen,
   editing,
   executeConfirm,
+  message,
+  messageDefaults,
+  mode = "audition",
   onCancelConfirm,
   onCancelCreate,
   onCancelEdit,
+  onCancelMessage,
   onCancelSchedule,
   onCustomScheduleTimeChange,
   onScheduleTimeChange,
@@ -224,6 +470,8 @@ export function AuditionDialogs({
   scheduleAudition,
   scheduleOpen,
   scheduleTime,
+  sendMessage,
+  templates,
   timezone,
 }: {
   readonly confirm: {
@@ -234,9 +482,13 @@ export function AuditionDialogs({
   readonly createOpen: boolean;
   readonly editing: OrganizationAudition | null;
   readonly executeConfirm: () => Promise<void>;
+  readonly message: OrganizationAudition | null;
+  readonly messageDefaults: { readonly contentMarkdown: string; readonly subject: string } | null;
+  readonly mode?: IntakeMode;
   readonly onCancelConfirm: () => void;
   readonly onCancelCreate: () => void;
   readonly onCancelEdit: () => void;
+  readonly onCancelMessage: () => void;
   readonly onCancelSchedule: () => void;
   readonly onCustomScheduleTimeChange: (value: string) => void;
   readonly onScheduleTimeChange: (value: string) => void;
@@ -256,25 +508,28 @@ export function AuditionDialogs({
   readonly scheduleOpen: boolean;
   readonly scheduleTime: string;
   readonly customScheduleTime: string;
+  readonly sendMessage: (payload: OrganizationAuditionMessageRequest) => Promise<void>;
+  readonly templates?: readonly CommunicationTemplate[];
   readonly timezone: string;
 }) {
+  const copy = auditionDialogCopy(mode === "open_inquiry");
   return (
     <>
       <Dialog
         description="Update contact details, status, and internal notes."
         onClose={onCancelEdit}
         open={editing !== null}
-        title="Edit audition"
+        title={copy.editTitle}
       >
         {editing ? (
           <EditAuditionForm audition={editing} onCancel={onCancelEdit} onSave={saveEdit} />
         ) : null}
       </Dialog>
       <Dialog
-        description="Create an internal audition request."
+        description={copy.createDescription}
         onClose={onCancelCreate}
         open={createOpen}
-        title="New audition"
+        title={copy.createTitle}
       >
         {createOpen ? (
           <CreateAuditionForm
@@ -284,6 +539,13 @@ export function AuditionDialogs({
           />
         ) : null}
       </Dialog>
+      <SendMessageDialog
+        message={message}
+        messageDefaults={messageDefaults}
+        onCancel={onCancelMessage}
+        onSend={sendMessage}
+        templates={templates}
+      />
       <Dialog
         description="Choose a confirmed time and send the applicant a scheduling update."
         onClose={onCancelSchedule}

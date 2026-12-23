@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   organizationAuditionCreateRequestSchema,
+  organizationAuditionMessageRequestSchema,
   organizationAuditionSettingsSchema,
   organizationAuditionUpdateRequestSchema,
 } from "@choir/contracts";
@@ -16,6 +17,7 @@ import {
   deleteAuditionInStore,
   readAuditionFromStore,
   listAuditionsFromStore,
+  sendAuditionMessageInStore,
   updateAuditionInStore,
   updatePublicAuditionInStore,
   updateAuditionSettingsInStore,
@@ -430,6 +432,32 @@ async function auditionDeleteHandler(
   });
 }
 
+async function auditionMessageHandler(
+  storage: DurableObjectStorage,
+  request: Request,
+): Promise<Response> {
+  const url = new URL(request.url);
+  const auditionId = url.searchParams.get("auditionId") ?? "";
+  const raw: unknown = await request.json().catch(() => null);
+  const body = organizationAuditionMessageRequestSchema
+    .extend({
+      actorUserId: z.string().min(1),
+      requestId: z.string().min(1),
+    })
+    .safeParse(raw);
+  if (!body.success) return Response.json({ code: "validation_failed" }, { status: 400 });
+  return sendAuditionMessageInStore(
+    storage,
+    auditionId,
+    {
+      contentMarkdown: body.data.contentMarkdown,
+      markContacted: body.data.markContacted,
+      subject: body.data.subject,
+    },
+    { actorUserId: body.data.actorUserId, requestId: body.data.requestId },
+  );
+}
+
 async function auditionNotificationResultHandler(
   storage: DurableObjectStorage,
   request: Request,
@@ -455,6 +483,8 @@ async function dispatchAuditionPostRequest(
   switch (pathname) {
     case "/internal/audition/update":
       return auditionUpdateHandler(storage, request);
+    case "/internal/audition/message":
+      return auditionMessageHandler(storage, request);
     case "/internal/audition/public-update":
       return auditionPublicUpdateHandler(storage, request);
     case "/internal/audition/create":

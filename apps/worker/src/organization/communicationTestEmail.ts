@@ -24,7 +24,7 @@ import {
   readOrganizationCalendarSettings,
 } from "../calendar/organizationCalendar";
 import { assertEmailProviderRecipientAvailable } from "../communications/emailFeedback";
-import { deliverOrganizationCommunication } from "../communications/provider";
+import { dispatchOrganizationEmail } from "../communications/organizationEmailDispatch";
 import type { Env } from "../env";
 import {
   readOrganizationBrandingConfig,
@@ -240,7 +240,7 @@ export async function handleTestEmailDelivery(
 
   const { event: selectedEvent, parentPerformance } = loadedEvent;
   const { address: venueAddress, name: venueName } = resolveTestEmailVenue(selectedEvent, venues);
-  const { fromName, organizationLogoUrl, organizationName, templatedContent, templatedSubject } =
+  const { organizationLogoUrl, organizationName, templatedContent, templatedSubject } =
     renderTestEmailPayload({
       baseDomain: env.PRODUCT_BASE_DOMAIN || "localhost",
       branding,
@@ -265,24 +265,29 @@ export async function handleTestEmailDelivery(
 
   assertTestEmailPlaceholdersResolved(templatedSubject, contentWithUpcomingPerformances);
 
-  const delivery = await deliverOrganizationCommunication(env, {
-    channel: "email",
+  const delivery = await dispatchOrganizationEmail(env, {
+    actorType: "administrator",
+    automatic: false,
+    category: "test",
     contentMarkdown: contentWithUpcomingPerformances,
-    deliveryId: crypto.randomUUID(),
+    context: {
+      branding,
+      canonicalOrigin,
+      logoUrl: organizationLogoUrl,
+      orgName: organizationName,
+      origin: canonicalOrigin,
+      senderConfig,
+    },
     destination: data.email,
-    fromName,
-    messageId: crypto.randomUUID(),
+    href: "/admin/communications",
     organizationId,
     organizationLogoUrl,
     organizationName,
-    physicalAddress: branding.physicalAddress,
     recipientName: "Test recipient",
-    replyTo: senderConfig.replyTo ?? undefined,
-    sendingDomain: senderConfig.sendingDomain ?? undefined,
+    recordActivity: "rpc",
     sourceId: idempotencyKey ?? crypto.randomUUID(),
     sourceKind: "test_email",
     subject: `Test: ${templatedSubject}`,
-    unsubscribeUrl: null,
   });
   if (delivery.status === "suppressed") {
     throw new Error(delivery.failureDetail || "Organization email delivery is disabled.");

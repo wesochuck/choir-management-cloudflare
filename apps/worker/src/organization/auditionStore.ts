@@ -6,6 +6,7 @@ export {
   listAuditionsFromStore,
   readAuditionFromStore,
   readPublicAuditionFromStore,
+  sendAuditionMessageInStore,
   updateAuditionInStore,
   updatePublicAuditionInStore,
 } from "./auditionStore/records";

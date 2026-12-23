@@ -1,6 +1,7 @@
 import type { CheckoutRecoveryChoices, CheckoutReminderSettings } from "@choir/contracts";
 import { checkoutReminderTemplates } from "@choir/domain";
 import { checkoutRecoveryChoicesSchema } from "@choir/contracts";
+import { upsertEmailActivityInStore } from "./emailActivityStore";
 import {
   CHECKOUT_REMINDER_COOLDOWN_MS,
   CHECKOUT_REMINDER_RETENTION_MS,
@@ -255,6 +256,36 @@ export function recordCheckoutReminderResult(
 
     finishReminder(storage, input.id, input.state, input.reason, now, input.providerMessageId);
     releaseCheckoutReminderClaim(storage, input.id);
+    const meta = storage.sql
+      .exec<{
+        readonly [column: string]: SqlStorageValue;
+        readonly email: string;
+      }>(
+        `SELECT p.email
+         FROM checkout_reminders r
+         JOIN checkout_reminder_recipients p ON p.id = r.recipient_id
+         WHERE r.id = ? LIMIT 1`,
+        input.id,
+      )
+      .toArray()
+      .at(0);
+    if (meta) {
+      upsertEmailActivityInStore(storage, {
+        actorType: "system",
+        automatic: true,
+        category: "commerce",
+        failureDetail: input.reason ?? "",
+        href: "/admin/settings?tab=payments",
+        occurredAt: now,
+        providerMessageId: input.providerMessageId,
+        recipientEmail: meta.email,
+        recipientName: "",
+        sourceId: input.id,
+        sourceKind: "checkout_reminder",
+        status: input.state === "skipped" ? "suppressed" : input.state,
+        subject: "Incomplete checkout reminder",
+      });
+    }
   });
 }
 

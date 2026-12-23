@@ -14,6 +14,7 @@ export const EXPORT_TABLES = [
   "communication_deliveries",
   "communication_templates",
   "communication_suppressions",
+  "email_activity",
   "public_website_settings",
   "ticket_purchases",
   "discount_codes",

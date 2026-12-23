@@ -170,6 +170,15 @@ describe("readProfileActivityFromStore", () => {
         profileId,
         profileId,
       );
+      storage.sql.exec(
+        `INSERT INTO email_activity
+          (id, source_kind, source_id, category, profile_id, contact_id, recipient_email, recipient_email_normalized, recipient_name, subject, status, automatic, actor_type, provider_status, provider_event_at, occurred_at, created_at, updated_at)
+         VALUES
+           ('act-1', 'communication_delivery', 'del-1', 'campaign', ?, NULL, 'john@example.test', 'john@example.test', 'John Long', 'Weekly Rehearsal Update', 'sent', 0, 'administrator', 'delivered', '2026-06-11T15:00:00.000Z', '2026-06-11T14:59:00.000Z', '2026-06-11T14:59:00.000Z', '2026-06-11T15:00:00.000Z'),
+           ('act-2', 'communication_delivery', 'del-2', 'reminder', ?, NULL, 'john@example.test', 'john@example.test', 'John Long', 'Reminder: Spring Concert', 'sent', 1, 'system', 'accepted', NULL, '2026-06-11T16:01:00.000Z', '2026-06-11T16:00:00.000Z', '2026-06-11T16:01:00.000Z')`,
+        profileId,
+        profileId,
+      );
 
       const result = readProfileActivityFromStore(storage, {
         nowIso: "2026-06-12T12:00:00.000Z",
@@ -216,23 +225,23 @@ describe("readProfileActivityFromStore", () => {
       const emailEntries = result.data.timeline.filter((item) => item.kind === "email_delivery");
       expect(emailEntries).toEqual([
         {
-          actorId: "system:scheduler",
+          actorId: "",
           actorType: "system",
           automatic: true,
           detail: "Sent to john@example.test",
-          id: "email:del-2",
+          id: "email:act-2",
           kind: "email_delivery",
           occurredAt: "2026-06-11T16:01:00.000Z",
           title: "Reminder: Spring Concert",
         },
         {
-          actorId: "user-admin",
+          actorId: "",
           actorType: "administrator",
           automatic: false,
           detail: "Delivered to john@example.test",
-          id: "email:del-1",
+          id: "email:act-1",
           kind: "email_delivery",
-          occurredAt: "2026-06-11T15:00:00.000Z",
+          occurredAt: "2026-06-11T14:59:00.000Z",
           title: "Weekly Rehearsal Update",
         },
       ]);
@@ -270,6 +279,95 @@ describe("readProfileActivityFromStore", () => {
       expect(planDetails.some((detail) => detail.includes("idx_poll_responses_profile"))).toBe(
         true,
       );
+    } finally {
+      db.close();
+    }
+  });
+
+  it("includes copied audition admin alerts in profile email activity and lastDeliveredAt", () => {
+    const { adapter, db } = createMigratedStore();
+    try {
+      const storage = adapter.storage;
+      const adminProfileId = "99999999-9999-4999-8999-999999999991";
+      const auditionId = "99999999-9999-4999-8999-999999999992";
+      const notificationId = "99999999-9999-4999-8999-999999999993";
+
+      storage.sql.exec(
+        `INSERT INTO profiles (id, display_name, global_status, receive_audition_notifications, created_at, updated_at)
+         VALUES (?, 'Wes Osborn', 'Active', 1, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+        adminProfileId,
+      );
+      storage.sql.exec(
+        `INSERT INTO contacts (id, profile_id, first_name, last_name, display_name, email, normalized_email, created_at, updated_at)
+         VALUES ('c-admin', ?, 'Wes', 'Osborn', 'Wes Osborn', 'wes@example.test', 'wes@example.test', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+        adminProfileId,
+      );
+      storage.sql.exec(
+        `INSERT INTO auditions (id, name, email, status, created_at, updated_at)
+         VALUES (?, 'Carter Mitchell', 'carter@example.test', 'pending', '2026-12-22T11:00:00.000Z', '2026-12-22T11:00:00.000Z')`,
+        auditionId,
+      );
+      storage.sql.exec(
+        `INSERT INTO audition_notifications
+          (id, audition_id, dedupe_key, kind, destination, recipient_name, subject, content_markdown,
+           status, scheduled_for, created_at, updated_at, sent_at, provider_status, provider_event_at, profile_id)
+         VALUES
+          (?, ?, 'alert-1', 'admin_alert', 'wes@example.test', 'Wes Osborn', 'New inquiry: Carter Mitchell',
+           'Review in Auditions & Inquiries', 'sent', '2026-12-22T11:00:00.000Z', '2026-12-22T11:00:00.000Z',
+           '2026-12-22T11:00:05.000Z', '2026-12-22T11:00:05.000Z', 'delivered', '2026-12-22T11:00:06.000Z', ?)`,
+        notificationId,
+        auditionId,
+        adminProfileId,
+      );
+      storage.sql.exec(
+        `INSERT INTO email_activity
+          (id, source_kind, source_id, category, profile_id, recipient_email, recipient_email_normalized, recipient_name, subject,
+           status, automatic, actor_type, provider_status, provider_event_at, occurred_at, created_at, updated_at)
+         VALUES
+          (?, 'audition_notification', ?, 'audition', ?, 'wes@example.test', 'wes@example.test', 'Wes Osborn', 'New inquiry: Carter Mitchell',
+           'sent', 1, 'system', 'delivered', '2026-12-22T11:00:06.000Z', '2026-12-22T11:00:06.000Z', '2026-12-22T11:00:00.000Z', '2026-12-22T11:00:06.000Z')`,
+        notificationId,
+        notificationId,
+        adminProfileId,
+      );
+
+      const result = readProfileActivityFromStore(storage, {
+        organizationId: DEFAULT_CONTACT_TEST_ORG_ID,
+        profileId: adminProfileId,
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+
+      expect(result.data.emailHealth.lastDeliveredAt).toBe("2026-12-22T11:00:06.000Z");
+      const entry = result.data.timeline.find((item) => item.id === `email:${notificationId}`);
+      expect(entry).toEqual({
+        actorId: "",
+        actorType: "system",
+        automatic: true,
+        detail: "Delivered to wes@example.test",
+        id: `email:${notificationId}`,
+        kind: "email_delivery",
+        occurredAt: "2026-12-22T11:00:06.000Z",
+        title: "New inquiry: Carter Mitchell",
+      });
+
+      const auditionEmailPlan = readExplainPlanDetails(
+        db,
+        `EXPLAIN QUERY PLAN
+         SELECT id, status, destination, subject, kind, failure_detail, provider_status, provider_reason,
+                COALESCE(provider_event_at, sent_at, updated_at) AS occurredAt
+         FROM audition_notifications
+         WHERE profile_id = ?
+           AND status IN ('sent', 'failed')
+         ORDER BY COALESCE(provider_event_at, sent_at, updated_at) DESC, id DESC
+         LIMIT 20`,
+        adminProfileId,
+      );
+      expect(
+        auditionEmailPlan.some((detail) =>
+          detail.includes("idx_audition_notifications_profile_activity"),
+        ),
+      ).toBe(true);
     } finally {
       db.close();
     }
@@ -324,6 +422,18 @@ describe("readProfileActivityFromStore", () => {
          VALUES
            ('del-rendered', 'msg-rendered', ?, 'Debbie Henderly', 'email', 'debbie@example.test', 'sent', 1, 'delivered', '2026-12-06T22:27:00.000Z', '2026-12-06T22:26:00.000Z', 'Performance details for: Advent Window Lighting', '2026-12-06T22:26:00.000Z', '2026-12-06T22:27:00.000Z'),
            ('del-legacy', 'msg-legacy', ?, 'Debbie Henderly', 'email', 'debbie@example.test', 'sent', 1, 'delivered', '2026-12-04T22:48:00.000Z', '2026-12-04T22:47:00.000Z', NULL, '2026-12-04T22:47:00.000Z', '2026-12-04T22:48:00.000Z')`,
+        profileId,
+        profileId,
+      );
+      storage.sql.exec(
+        `INSERT INTO email_activity
+          (id, source_kind, source_id, category, profile_id, recipient_email, recipient_email_normalized, recipient_name, subject,
+           status, automatic, actor_type, provider_status, provider_event_at, occurred_at, created_at, updated_at)
+         VALUES
+           ('del-rendered', 'communication_delivery', 'del-rendered', 'campaign', ?, 'debbie@example.test', 'debbie@example.test', 'Debbie Henderly', 'Performance details for: Advent Window Lighting',
+            'sent', 0, 'administrator', 'delivered', '2026-12-06T22:27:00.000Z', '2026-12-06T22:27:00.000Z', '2026-12-06T22:26:00.000Z', '2026-12-06T22:27:00.000Z'),
+           ('del-legacy', 'communication_delivery', 'del-legacy', 'campaign', ?, 'debbie@example.test', 'debbie@example.test', 'Debbie Henderly', 'Performance details for: Winterfest Tree Lighting (Lancaster Men''s Chorus) - Debbie Henderly',
+            'sent', 0, 'administrator', 'delivered', '2026-12-04T22:48:00.000Z', '2026-12-04T22:48:00.000Z', '2026-12-04T22:47:00.000Z', '2026-12-04T22:48:00.000Z')`,
         profileId,
         profileId,
       );

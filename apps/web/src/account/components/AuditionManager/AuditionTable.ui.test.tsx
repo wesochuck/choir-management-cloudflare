@@ -2,8 +2,8 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import { describe, expect, it, vi } from "vitest";
-import type { OrganizationAudition } from "@choir/contracts";
-import { AuditionTable } from "./tableAndDialogs";
+import type { CommunicationTemplate, OrganizationAudition } from "@choir/contracts";
+import { AuditionDialogs, AuditionTable } from "./tableAndDialogs";
 
 const SAMPLE_AUDITIONS: readonly OrganizationAudition[] = [
   {
@@ -42,6 +42,7 @@ describe("AuditionTable", () => {
         onConvert={vi.fn()}
         onDelete={vi.fn()}
         onEdit={vi.fn()}
+        onMessage={vi.fn()}
         onSchedule={vi.fn()}
       />,
     );
@@ -68,6 +69,7 @@ describe("AuditionTable", () => {
         onConvert={vi.fn()}
         onDelete={vi.fn()}
         onEdit={vi.fn()}
+        onMessage={vi.fn()}
         onSchedule={onSchedule}
       />,
     );
@@ -111,6 +113,7 @@ describe("AuditionTable", () => {
         onConvert={vi.fn()}
         onDelete={vi.fn()}
         onEdit={onEdit}
+        onMessage={vi.fn()}
         onSchedule={onSchedule}
       />,
     );
@@ -131,5 +134,141 @@ describe("AuditionTable", () => {
     });
     await user.click(overflowButton);
     expect(onSchedule).not.toHaveBeenCalled();
+  });
+
+  it("adapts columns, row clicks, and primary actions for open_inquiry mode", async () => {
+    const user = userEvent.setup();
+    const onEdit = vi.fn();
+    const onMessage = vi.fn();
+    const onConvert = vi.fn();
+    const onSchedule = vi.fn();
+    const inquiries: readonly OrganizationAudition[] = [
+      {
+        createdAt: "2026-12-22T11:00:00Z",
+        email: "carter@example.com",
+        id: "inq-1",
+        lastContactedAt: null,
+        name: "Carter Mitchell",
+        requestedSlots: [],
+        scheduledTimeSlot: null,
+        slots: [],
+        status: "pending",
+        updatedAt: "2026-12-22T11:00:00Z",
+        voicePart: "Tenors",
+      },
+      {
+        createdAt: "2026-12-20T11:00:00Z",
+        email: "dana@example.com",
+        id: "inq-2",
+        lastContactedAt: "2026-12-21T15:00:00Z",
+        name: "Dana Lee",
+        requestedSlots: [],
+        scheduledTimeSlot: null,
+        slots: [],
+        status: "contacted",
+        updatedAt: "2026-12-21T15:00:00Z",
+        voicePart: "Altos",
+      },
+    ];
+
+    render(
+      <AuditionTable
+        auditions={inquiries}
+        mode="open_inquiry"
+        onConvert={onConvert}
+        onDelete={vi.fn()}
+        onEdit={onEdit}
+        onMessage={onMessage}
+        onSchedule={onSchedule}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Sort by Outreach" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Sort by Preferred times" }),
+    ).not.toBeInTheDocument();
+
+    const pendingRow = screen.getByRole("row", { name: "Review inquiry from Carter Mitchell" });
+    expect(within(pendingRow).getByText("Not contacted yet")).toBeInTheDocument();
+    await user.click(within(pendingRow).getByRole("button", { name: "Message" }));
+    expect(onMessage).toHaveBeenCalledWith(inquiries[0]);
+    expect(onSchedule).not.toHaveBeenCalled();
+
+    await user.click(within(pendingRow).getByText("Carter Mitchell"));
+    expect(onEdit).toHaveBeenCalledWith(inquiries[0]);
+    expect(onSchedule).not.toHaveBeenCalled();
+
+    const contactedRow = screen.getByRole("row", { name: /Dana Lee/ });
+    expect(within(contactedRow).getByText("Contacted")).toBeInTheDocument();
+    expect(within(contactedRow).getByText("Last messaged")).toBeInTheDocument();
+    await user.click(within(contactedRow).getByRole("button", { name: "Convert to Profile" }));
+    expect(onConvert).toHaveBeenCalledWith(inquiries[1]);
+  });
+
+  it("populates the Send message dialog when selecting a communication template", async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn().mockResolvedValue(undefined);
+    const inquiry = SAMPLE_AUDITIONS[0];
+    if (!inquiry) throw new Error("Expected a sample audition.");
+    const templates: readonly CommunicationTemplate[] = [
+      {
+        channel: "Email",
+        contentMarkdown: "Hi {recipientName},\n\nCome join us on Tuesday nights!",
+        createdAt: "2026-09-01T10:00:00Z",
+        id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000099",
+        isSystem: false,
+        subject: "Welcome {recipientName}",
+        title: "Open Rehearsal Invite",
+        updatedAt: "2026-09-01T10:00:00Z",
+      },
+    ];
+
+    render(
+      <AuditionDialogs
+        confirm={null}
+        createAudition={vi.fn()}
+        createOpen={false}
+        customScheduleTime=""
+        editing={null}
+        executeConfirm={vi.fn()}
+        message={inquiry}
+        messageDefaults={{
+          contentMarkdown: "Default body",
+          subject: "Default subject",
+        }}
+        mode="open_inquiry"
+        onCancelConfirm={vi.fn()}
+        onCancelCreate={vi.fn()}
+        onCancelEdit={vi.fn()}
+        onCancelMessage={vi.fn()}
+        onCancelSchedule={vi.fn()}
+        onCustomScheduleTimeChange={vi.fn()}
+        onScheduleTimeChange={vi.fn()}
+        rosterConfiguration={null}
+        saveEdit={vi.fn()}
+        schedule={null}
+        scheduleAudition={vi.fn()}
+        scheduleOpen={false}
+        scheduleTime=""
+        sendMessage={onSend}
+        templates={templates}
+        timezone="America/New_York"
+      />,
+    );
+
+    const templateSelect = screen.getByRole("combobox", { name: "Template (optional)" });
+    await user.selectOptions(templateSelect, "5f0ca4a5-7e4c-4e1a-9a1c-000000000099");
+
+    expect(screen.getByRole("textbox", { name: "Subject" })).toHaveValue("Welcome Alice Smith");
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue(
+      "Hi Alice Smith,\n\nCome join us on Tuesday nights!",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Send email" }));
+    expect(onSend).toHaveBeenCalledWith({
+      contentMarkdown: "Hi Alice Smith,\n\nCome join us on Tuesday nights!",
+      markContacted: true,
+      subject: "Welcome Alice Smith",
+    });
   });
 });

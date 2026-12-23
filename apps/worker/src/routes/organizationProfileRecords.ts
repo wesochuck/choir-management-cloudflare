@@ -1,5 +1,7 @@
 import { readOrganizationCalendarSettings } from "../calendar/organizationCalendar";
 import {
+  emailActivityCategorySchema,
+  emailActivityPageResponseSchema,
   organizationProfileFolderNumberUpdateSchema,
   organizationProfilePerformanceHistoryResponseSchema,
   organizationProfileStatusHistoryResponseSchema,
@@ -24,6 +26,7 @@ import {
 } from "../organization/profiles";
 import { readOrganizationProfileActivity } from "../organization/profileActivity";
 import { authorizeOrganizationMember } from "../tenancy/authorizeOrganization";
+import { organizationStoreStub } from "../organization/rpc/client";
 import { resolveOrganization } from "../tenancy/resolveOrganization";
 
 import type { Hono } from "hono";
@@ -343,6 +346,84 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         {
           code: "service_unavailable",
           message: "Profile activity is temporarily unavailable.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        503,
+      );
+    }
+  });
+
+  router.get("/api/organization/profiles/:profileId/emails", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    const profileId = z.uuid().safeParse(context.req.param("profileId"));
+    if (!profileId.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "A valid Profile ID is required.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    const rawCategory = context.req.query("category");
+    const parsedCategory = rawCategory ? emailActivityCategorySchema.safeParse(rawCategory) : null;
+    if (parsedCategory && !parsedCategory.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "Invalid email activity category.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    const includeSuppressed = context.req.query("includeSuppressed") === "true";
+    const cursor = context.req.query("cursor") ?? null;
+    const rawLimit = context.req.query("limit");
+    const parsedLimit = rawLimit ? Number.parseInt(rawLimit, 10) : 25;
+    const limit = Number.isInteger(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 25;
+    try {
+      const page = await organizationStoreStub(
+        context.env,
+        authorization.organizationId,
+      ).listProfileEmailActivity({
+        options: {
+          category: parsedCategory?.data,
+          cursor,
+          includeSuppressed,
+          limit,
+        },
+        organizationId: authorization.organizationId,
+        profileId: profileId.data,
+      });
+      if (!page) {
+        return context.json(
+          {
+            code: "not_found",
+            message: "The Organization Profile was not found.",
+            requestId: context.get("requestId"),
+          } satisfies ProblemDetails,
+          404,
+        );
+      }
+      return context.json(
+        emailActivityPageResponseSchema.parse({
+          ...page,
+          requestId: context.get("requestId"),
+        }),
+      );
+    } catch {
+      return context.json(
+        {
+          code: "service_unavailable",
+          message: "Profile email history is temporarily unavailable.",
           requestId: context.get("requestId"),
         } satisfies ProblemDetails,
         503,

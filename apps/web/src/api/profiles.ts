@@ -1,4 +1,5 @@
 import {
+  emailActivityPageResponseSchema,
   memberEmailChangeConfirmationResponseSchema,
   memberEmailChangeResponseSchema,
   memberProfileResponseSchema,
@@ -37,6 +38,8 @@ import {
   type OrganizationProfileFolderNumber,
   type OrganizationProfileFolderNumberUpdate,
   type OrganizationProfileRequest,
+  type EmailActivityCategory,
+  type EmailActivityPageResponse,
   type OrganizationProfileActivityResponse,
   type OrganizationProfilePerformanceHistoryResponse,
   type OrganizationProfileStatusHistoryResponse,
@@ -308,4 +311,29 @@ export async function executeProfileReconciliation(
     method: "POST",
   });
   return profileReconciliationResponseSchema.parse(await response.json());
+}
+
+export interface EmailActivityQueryOptions {
+  readonly category?: EmailActivityCategory | undefined;
+  readonly cursor?: string | null | undefined;
+  readonly includeSuppressed?: boolean | undefined;
+  readonly limit?: number | undefined;
+}
+
+export async function listOrganizationProfileEmails(
+  profileId: string,
+  options: EmailActivityQueryOptions = {},
+  signal?: AbortSignal,
+): Promise<EmailActivityPageResponse> {
+  const params = new URLSearchParams();
+  if (options.category) params.set("category", options.category);
+  if (options.includeSuppressed) params.set("includeSuppressed", "true");
+  if (options.cursor) params.set("cursor", options.cursor);
+  if (options.limit) params.set("limit", String(options.limit));
+  const query = params.toString();
+  const response = await request(
+    `/api/organization/profiles/${encodeURIComponent(profileId)}/emails${query ? `?${query}` : ""}`,
+    { signal: signal ?? null },
+  );
+  return emailActivityPageResponseSchema.parse(await response.json());
 }

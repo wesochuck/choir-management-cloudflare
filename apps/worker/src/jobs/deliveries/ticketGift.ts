@@ -1,13 +1,11 @@
 import { formatCommunicationEventDate } from "@choir/domain";
 import { organizationStoreStub } from "../../organization/rpc/client";
-import { deliverOrganizationCommunication } from "../../communications/provider";
-import { ticketGiftLink } from "../../security/ticketGiftLinks";
 import {
-  deliveryOrigin,
-  readOrganizationBrandingConfig,
-  readOrganizationEmailSenderConfig,
-  type JobConsumerEnv,
-} from "./shared";
+  dispatchOrganizationEmail,
+  loadOrganizationEmailContext,
+} from "../../communications/organizationEmailDispatch";
+import { ticketGiftLink } from "../../security/ticketGiftLinks";
+import type { JobConsumerEnv } from "./shared";
 import type { DeliveryJob } from "../contracts";
 
 import { escapeMarkdown } from "../../organization/ticketSaleAlerts";
@@ -44,14 +42,10 @@ export async function deliverTicketGift(env: JobConsumerEnv, job: DeliveryJob) {
   const verifying = kind === "gift-claim";
   const destination = destinationForGift(gift, verifying, nonce);
   if (!destination) return;
-  const [origin, branding, sender] = await Promise.all([
-    deliveryOrigin(env, job.organizationId, { unsubscribeUrl: null }),
-    readOrganizationBrandingConfig(env, job.organizationId),
-    readOrganizationEmailSenderConfig(env, job.organizationId),
-  ]);
+  const emailContext = await loadOrganizationEmailContext(env, job.organizationId);
   const url = await ticketGiftLink(
     env.SIGNED_LINK_SECRET,
-    origin,
+    emailContext.origin,
     job.organizationId,
     purchaseId,
     gift.startsAt,
@@ -61,36 +55,21 @@ export async function deliverTicketGift(env: JobConsumerEnv, job: DeliveryJob) {
   const subject = verifying
     ? "Verify your gift ticket email"
     : `${gift.sender.replace(/[\r\n]/g, " ")} sent you concert tickets`;
-  const result = await deliverOrganizationCommunication(env, {
-    channel: "email",
+  const result = await dispatchOrganizationEmail(env, {
+    automatic: true,
+    category: "commerce",
     contentMarkdown,
+    context: emailContext,
     deliveryId: job.jobId,
     destination,
-    fromName: sender.fromName ?? undefined,
+    href: "/admin/tickets",
     messageId: job.jobId,
     organizationId: job.organizationId,
-    organizationLogoUrl: branding.logoFileId ? `${origin}/api/public/logo` : null,
-    organizationName: branding.organizationName || undefined,
-    physicalAddress: branding.physicalAddress,
     recipientName: gift.recipientName,
-    replyTo: sender.replyTo ?? undefined,
-    sendingDomain: sender.sendingDomain ?? undefined,
-    sourceId: `gift:${job.jobId}`,
-    sourceKind: "ticket_notification",
+    recordActivity: "rpc",
+    sourceId: job.jobId,
+    sourceKind: "ticket_gift",
     subject,
-    unsubscribeUrl: null,
   });
-  if (result.status === "sent" || result.status === "failed") {
-    await organizationStoreStub(env, job.organizationId).recordTransactionalEmailLog({
-      automatic: true,
-      href: "/admin/tickets",
-      id: job.jobId,
-      kind: "ticket_gift",
-      organizationId: job.organizationId,
-      recipientCount: 1,
-      status: result.status,
-      subject,
-    });
-  }
   if (result.status === "failed") throw new Error("Ticket gift delivery failed");
 }

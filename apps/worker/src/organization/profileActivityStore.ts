@@ -1,8 +1,5 @@
 import { z } from "zod";
-import {
-  COMMUNICATION_MESSAGE_EVENT_ID_SQL,
-  createDeliverySubjectResolver,
-} from "./communicationStore/renderedSubject";
+import { listProfileEmailActivity, readProfileLastDeliveredAt } from "./emailActivityStore";
 import { primaryRosterContactSql } from "./organizationStore/rosterContact";
 
 const RECENT_REHEARSALS_WINDOW_DAYS = 180;
@@ -449,78 +446,29 @@ function readEmailDeliveryTimeline(
   storage: ProfileActivitySqlStorage,
   profileId: string,
 ): readonly ProfileActivityStoreTimelineEntry[] {
-  const rows = storage.sql
-    .exec<{
-      readonly [column: string]: SqlStorageValue;
-      readonly createdBy: string | null;
-      readonly destination: string;
-      readonly eventId: string | null;
-      readonly failureDetail: string;
-      readonly id: string;
-      readonly isAutomatic: number;
-      readonly occurredAt: string;
-      readonly providerReason: string;
-      readonly providerStatus: string | null;
-      readonly recipientName: string;
-      readonly renderedSubject: string | null;
-      readonly status: string;
-      readonly subject: string | null;
-    }>(
-      `SELECT d.id,
-        d.status,
-        d.destination,
-        d.recipient_name AS recipientName,
-        d.rendered_subject AS renderedSubject,
-        d.failure_detail AS failureDetail,
-        d.provider_status AS providerStatus,
-        d.provider_reason AS providerReason,
-        COALESCE(d.provider_event_at, d.last_attempt_at, d.updated_at) AS occurredAt,
-        m.subject,
-        ${COMMUNICATION_MESSAGE_EVENT_ID_SQL} AS eventId,
-        m.created_by AS createdBy,
-        CASE
-          WHEN m.automation_json IS NOT NULL OR m.created_by = 'system:scheduler' THEN 1
-          ELSE 0
-        END AS isAutomatic
-       FROM communication_deliveries d
-       LEFT JOIN communication_messages m ON m.id = d.message_id
-       WHERE d.profile_id = ?
-         AND d.channel = 'email'
-         AND d.status IN ('sent', 'failed')
-       ORDER BY COALESCE(d.provider_event_at, d.last_attempt_at, d.updated_at) DESC, d.id DESC
-       LIMIT 20`,
-      profileId,
-    )
-    .toArray();
-
-  const resolveSubject = createDeliverySubjectResolver(storage);
-
-  return rows.flatMap((row) => {
-    const occurredAt = normalizeIsoTimestamp(row.occurredAt);
-    if (!occurredAt) return [];
-    const { label, reason } = formatEmailDeliveryStatus(row);
-    const resolvedSubject = resolveSubject({
-      eventId: row.eventId,
-      recipientName: row.recipientName,
-      renderedSubject: row.renderedSubject,
-      subject: row.subject,
+  const page = listProfileEmailActivity(storage, profileId, {
+    includeSuppressed: false,
+    limit: 20,
+  });
+  return page.items.map((item) => {
+    const { label, reason } = formatEmailDeliveryStatus({
+      failureDetail: item.failureDetail,
+      providerReason: item.providerReason,
+      providerStatus: item.providerStatus,
+      status: item.status,
     });
-    const title = (resolvedSubject.length > 0 ? resolvedSubject : "(no subject)").slice(0, 500);
-    const baseDetail = row.destination ? `${label} to ${row.destination}` : label;
+    const baseDetail = item.recipientEmail ? `${label} to ${item.recipientEmail}` : label;
     const detail = (reason ? `${baseDetail} · ${reason}` : baseDetail).slice(0, 1_000);
-    const automatic = row.isAutomatic === 1;
-    return [
-      {
-        actorId: row.createdBy ?? "",
-        actorType: automatic ? "system" : "administrator",
-        automatic,
-        detail,
-        id: `email:${row.id}`,
-        kind: "email_delivery" as const,
-        occurredAt,
-        title,
-      },
-    ];
+    return {
+      actorId: "",
+      actorType: item.actorType ?? (item.automatic ? "system" : "administrator"),
+      automatic: item.automatic,
+      detail,
+      id: `email:${item.id}`,
+      kind: "email_delivery" as const,
+      occurredAt: item.occurredAt,
+      title: (item.subject.length > 0 ? item.subject : "(no subject)").slice(0, 500),
+    };
   });
 }
 
@@ -576,23 +524,7 @@ export function readProfileActivityFromStore(
     safeNow.getTime() - RECENT_REHEARSALS_WINDOW_DAYS * MS_PER_DAY,
   ).toISOString();
 
-  const lastDeliveryRow = storage.sql
-    .exec<{
-      readonly [column: string]: SqlStorageValue;
-      readonly deliveredAt: string | null;
-    }>(
-      `SELECT COALESCE(provider_event_at, last_attempt_at, updated_at) AS deliveredAt
-       FROM communication_deliveries
-       WHERE profile_id = ?
-         AND channel = 'email'
-         AND status = 'sent'
-         AND (provider_status IS NULL OR provider_status IN ('accepted', 'delivered'))
-       ORDER BY COALESCE(provider_event_at, last_attempt_at, updated_at) DESC, id DESC
-       LIMIT 1`,
-      profileId,
-    )
-    .toArray()
-    .at(0);
+  const lastDeliveredAt = readProfileLastDeliveredAt(storage, profileId);
 
   const attendance = readAttendanceSummary(storage, profileId, recentWindowStartIso, nowIso);
   const rsvpTimeline = readRsvpTimeline(storage, profileId);
@@ -605,7 +537,7 @@ export function readProfileActivityFromStore(
         bounceReason: profileRow.bounceReason,
         doNotEmail: profileRow.doNotEmail === 1,
         lastBounceAt: normalizeIsoTimestamp(profileRow.lastBounceAt),
-        lastDeliveredAt: normalizeIsoTimestamp(lastDeliveryRow?.deliveredAt),
+        lastDeliveredAt,
         providerEmailSuppressed: profileRow.providerEmailSuppressed === 1,
       },
       lastPollResponseAt: pollTimeline.lastPollResponseAt,

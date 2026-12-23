@@ -11,6 +11,7 @@ import {
 import { z } from "zod";
 
 import { backfillMissingBuiltinTasks } from "../complianceStore";
+import { backfillEmailActivityInMigration } from "./emailActivityMigration";
 import {
   backfillCommerceContactListsInMigration,
   backfillDonorContactListsInMigration,
@@ -3020,6 +3021,176 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       ) STRICT`,
+    ],
+  },
+  {
+    version: 176,
+    apply: seedAuditionSystemCommunicationTemplates,
+    statements: [
+      "DROP INDEX IF EXISTS idx_auditions_email",
+      "DROP INDEX IF EXISTS idx_auditions_status",
+      "DROP INDEX IF EXISTS idx_auditions_performance",
+      "ALTER TABLE auditions RENAME TO auditions_before_contacted_status",
+      `CREATE TABLE auditions (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL,
+        phone TEXT NOT NULL DEFAULT '',
+        voice_part TEXT NOT NULL DEFAULT '',
+        experience TEXT NOT NULL DEFAULT '',
+        availability_notes TEXT NOT NULL DEFAULT '',
+        admin_notes TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'contacted', 'scheduled', 'completed', 'cancelled', 'no_show')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        performance_id TEXT,
+        scheduled_time_slot TEXT,
+        requested_slots_json TEXT NOT NULL DEFAULT '[]',
+        last_contacted_at TEXT
+      ) STRICT`,
+      `INSERT INTO auditions
+        (id, name, email, phone, voice_part, experience, availability_notes, admin_notes,
+         status, created_at, updated_at, performance_id, scheduled_time_slot,
+         requested_slots_json, last_contacted_at)
+       SELECT id, name, email, phone, voice_part, experience, availability_notes, admin_notes,
+         status, created_at, updated_at, performance_id, scheduled_time_slot,
+         requested_slots_json, NULL
+       FROM auditions_before_contacted_status`,
+      "DROP TABLE auditions_before_contacted_status",
+      "CREATE INDEX idx_auditions_email ON auditions(email)",
+      "CREATE INDEX idx_auditions_status ON auditions(status)",
+      "CREATE INDEX idx_auditions_performance ON auditions(performance_id, status, created_at)",
+      "DROP INDEX IF EXISTS idx_audition_notifications_status",
+      "DROP INDEX IF EXISTS idx_audition_notifications_audition",
+      "DROP INDEX IF EXISTS idx_audition_notifications_provider_message",
+      "DROP INDEX IF EXISTS audition_overview_issues",
+      "DROP INDEX IF EXISTS audition_overview_sent",
+      "ALTER TABLE audition_notifications RENAME TO audition_notifications_before_direct_message",
+      `CREATE TABLE audition_notifications (
+        id TEXT PRIMARY KEY,
+        audition_id TEXT NOT NULL REFERENCES auditions(id) ON DELETE CASCADE,
+        dedupe_key TEXT NOT NULL UNIQUE,
+        kind TEXT NOT NULL CHECK (kind IN ('inquiry_confirmation', 'scheduled_confirmation', 'audition_reminder', 'admin_alert', 'direct_message')),
+        destination TEXT NOT NULL,
+        recipient_name TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        content_markdown TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('queued', 'processing', 'sent', 'failed', 'suppressed')),
+        attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        provider_message_id TEXT,
+        failure_detail TEXT NOT NULL DEFAULT '',
+        scheduled_for TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        sent_at TEXT,
+        provider_status TEXT CHECK (provider_status IS NULL OR provider_status IN ('accepted', 'delivered', 'deferred', 'bounced', 'failed', 'rejected', 'complained')),
+        provider_event_id TEXT,
+        provider_event_at TEXT,
+        provider_reason TEXT NOT NULL DEFAULT '',
+        provider_smtp_status_code TEXT,
+        provider_smtp_enhanced_status_code TEXT,
+        profile_id TEXT REFERENCES profiles(id) ON DELETE SET NULL
+      ) STRICT`,
+      `INSERT INTO audition_notifications
+        (id, audition_id, dedupe_key, kind, destination, recipient_name, subject,
+         content_markdown, status, attempts, provider_message_id, failure_detail,
+         scheduled_for, created_at, updated_at, sent_at, provider_status,
+         provider_event_id, provider_event_at, provider_reason,
+         provider_smtp_status_code, provider_smtp_enhanced_status_code, profile_id)
+       SELECT id, audition_id, dedupe_key, kind, destination, recipient_name, subject,
+         content_markdown, status, attempts, provider_message_id, failure_detail,
+         scheduled_for, created_at, updated_at, sent_at, provider_status,
+         provider_event_id, provider_event_at, provider_reason,
+         provider_smtp_status_code, provider_smtp_enhanced_status_code, profile_id
+       FROM audition_notifications_before_direct_message`,
+      "DROP TABLE audition_notifications_before_direct_message",
+      `CREATE INDEX idx_audition_notifications_status
+       ON audition_notifications(status, scheduled_for, id)`,
+      `CREATE INDEX idx_audition_notifications_audition
+       ON audition_notifications(audition_id, kind, destination)`,
+      "CREATE INDEX idx_audition_notifications_provider_message ON audition_notifications(provider_message_id) WHERE provider_message_id IS NOT NULL",
+      `CREATE INDEX audition_overview_issues ON audition_notifications(COALESCE(provider_event_at,updated_at) DESC,id DESC) WHERE status='sent' AND provider_status IN ('bounced','failed','rejected','complained')`,
+      `CREATE INDEX audition_overview_sent ON audition_notifications(COALESCE(sent_at,scheduled_for) DESC,id DESC) WHERE status='sent'`,
+      // Supports profile activity email delivery timeline and last-delivered lookups for copied admins.
+      `CREATE INDEX idx_audition_notifications_profile_activity ON audition_notifications(profile_id, COALESCE(provider_event_at, sent_at, updated_at) DESC, id DESC) WHERE profile_id IS NOT NULL AND status IN ('sent', 'failed')`,
+    ],
+  },
+  {
+    version: 177,
+    apply: backfillEmailActivityInMigration,
+    statements: [
+      // Canonical per-recipient Organization email activity ledger (ADR 0089).
+      // transactional_email_logs is retained during this expand migration for rollback safety.
+      `CREATE TABLE email_activity (
+        id TEXT PRIMARY KEY,
+        source_kind TEXT NOT NULL CHECK (source_kind IN (
+          'communication_delivery',
+          'ticket_notification',
+          'ticket_gift',
+          'ticket_lookup',
+          'payment_notification',
+          'audition_notification',
+          'checkout_reminder',
+          'compliance_reminder',
+          'inbound_relay_receipt',
+          'organization_invitation',
+          'test_email'
+        )),
+        source_id TEXT NOT NULL,
+        category TEXT NOT NULL CHECK (category IN (
+          'campaign', 'reminder', 'commerce', 'audition', 'alert', 'portal', 'system', 'test'
+        )),
+        profile_id TEXT REFERENCES profiles(id) ON DELETE SET NULL,
+        contact_id TEXT REFERENCES contacts(id) ON DELETE SET NULL,
+        recipient_email TEXT NOT NULL,
+        recipient_email_normalized TEXT NOT NULL,
+        recipient_name TEXT NOT NULL DEFAULT '',
+        subject TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('sent', 'failed', 'suppressed')),
+        automatic INTEGER NOT NULL DEFAULT 1 CHECK (automatic IN (0, 1)),
+        actor_type TEXT NOT NULL DEFAULT 'system',
+        actor_id TEXT NOT NULL DEFAULT '',
+        href TEXT NOT NULL DEFAULT '',
+        failure_detail TEXT NOT NULL DEFAULT '',
+        provider_message_id TEXT,
+        provider_status TEXT CHECK (provider_status IS NULL OR provider_status IN (
+          'accepted', 'delivered', 'deferred', 'bounced', 'failed', 'rejected', 'complained'
+        )),
+        provider_event_id TEXT,
+        provider_event_at TEXT,
+        provider_reason TEXT NOT NULL DEFAULT '',
+        provider_smtp_status_code TEXT,
+        provider_smtp_enhanced_status_code TEXT,
+        occurred_at TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE (source_kind, source_id)
+      ) STRICT`,
+      // 1. Roster Profile email history & email health (lastDeliveredAt).
+      `CREATE INDEX idx_email_activity_profile
+       ON email_activity(profile_id, occurred_at DESC, id DESC)
+       WHERE profile_id IS NOT NULL`,
+      // 2. Contact Detail email history & lastEmailAt.
+      `CREATE INDEX idx_email_activity_contact
+       ON email_activity(contact_id, occurred_at DESC, id DESC)
+       WHERE contact_id IS NOT NULL`,
+      // 3. Provider feedback webhook point lookup.
+      `CREATE INDEX idx_email_activity_provider_message
+       ON email_activity(provider_message_id)
+       WHERE provider_message_id IS NOT NULL`,
+      // 4. Late-linking when a Contact is created/linked to a Profile.
+      `CREATE INDEX idx_email_activity_email
+       ON email_activity(recipient_email_normalized, occurred_at DESC)
+       WHERE profile_id IS NULL OR contact_id IS NULL`,
+      // 5. Communications Overview: recent non-campaign transactional sends.
+      `CREATE INDEX idx_email_activity_overview_recent
+       ON email_activity(occurred_at DESC, id DESC)
+       WHERE status = 'sent' AND source_kind NOT IN ('communication_delivery', 'test_email')`,
+      // 6. Communications Overview: failed sends & provider delivery issues.
+      `CREATE INDEX idx_email_activity_overview_issues
+       ON email_activity(COALESCE(provider_event_at, updated_at) DESC, id DESC)
+       WHERE (status = 'failed' OR provider_status IN ('bounced', 'failed', 'rejected', 'complained'))
+         AND source_kind <> 'test_email'`,
     ],
   },
 ] as const;

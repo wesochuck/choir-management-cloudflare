@@ -238,7 +238,11 @@ interface ScheduledAuditionMessageRow {
   readonly auditionName: string;
   readonly id: string;
   readonly kind:
-    "admin_alert" | "audition_reminder" | "inquiry_confirmation" | "scheduled_confirmation";
+    | "admin_alert"
+    | "audition_reminder"
+    | "direct_message"
+    | "inquiry_confirmation"
+    | "scheduled_confirmation";
   readonly scheduledAt: string;
   readonly enqueuedAt: string | null;
   readonly status: "failed" | "processing" | "queued" | "sent" | "suppressed";

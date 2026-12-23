@@ -22,8 +22,11 @@ export const emailProviderSourceKindSchema = z.enum([
   "checkout_reminder",
   "inbound_relay_receipt",
   "ticket_notification",
+  "ticket_gift",
+  "ticket_lookup",
   "audition_notification",
   "payment_notification",
+  "organization_invitation",
   "platform_auth",
   "test_email",
 ]);
@@ -31,13 +34,20 @@ export const emailProviderSourceKindSchema = z.enum([
 export type EmailProviderSourceKind = z.infer<typeof emailProviderSourceKindSchema>;
 type EmailProviderStatus = z.infer<typeof emailProviderStatusSchema>;
 
-// Compliance reminders have no per-recipient Organization delivery row. Their feedback
-// and recipient suppression are tracked by the control-plane provider route ledger.
+// All Organization-scoped source kinds forward provider feedback to the Organization DO's
+// email_activity ledger and update Profile/Contact email health consistently (ADR 0089).
 export const organizationEmailProviderSourceKindSchema = z.enum([
   "communication_delivery",
+  "compliance_reminder",
+  "checkout_reminder",
+  "inbound_relay_receipt",
   "ticket_notification",
+  "ticket_gift",
+  "ticket_lookup",
   "audition_notification",
   "payment_notification",
+  "organization_invitation",
+  "test_email",
 ]);
 
 export const cloudflareEventTypeSchema = z.enum([

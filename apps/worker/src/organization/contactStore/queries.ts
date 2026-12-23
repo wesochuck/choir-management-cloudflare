@@ -7,6 +7,7 @@ import {
 import type { SqlStorageValue } from "@cloudflare/workers-types";
 import { z } from "zod";
 
+import { readContactLastEmailAt } from "../emailActivityStore";
 import {
   ContactStoreError,
   type ContactDetailActivity,
@@ -129,15 +130,7 @@ function readContactActivity(
 }
 
 function readLastEmailAt(storage: ContactStoreStorage, contactId: string): string | null {
-  const value = storage.sql
-    .exec<{ readonly [column: string]: SqlStorageValue; readonly lastEmailAt: string | null }>(
-      `SELECT MAX(created_at) AS lastEmailAt FROM communication_deliveries
-       WHERE profile_id = ? AND channel = 'email' AND status = 'sent'`,
-      contactId,
-    )
-    .toArray()
-    .at(0)?.lastEmailAt;
-  return typeof value === "string" && value !== "" ? value : null;
+  return readContactLastEmailAt(storage, contactId);
 }
 
 export function getContactFromStore(

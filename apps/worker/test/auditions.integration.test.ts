@@ -1,10 +1,12 @@
 import {
   organizationAuditionListResponseSchema,
+  organizationAuditionMessageResponseSchema,
   organizationAuditionResponseSchema,
   organizationAuditionSettingsResponseSchema,
   organizationAuditionSettingsSchema,
   organizationEventSchema,
   organizationVenueSchema,
+  publicAuditionInquiryResponseSchema,
   publicAuditionSettingsSchema,
 } from "@choir/contracts";
 import { env, exports } from "cloudflare:workers";
@@ -510,5 +512,152 @@ describe("Auditions integration", () => {
       }),
     );
     expect(crossTenant.status).toBe(404);
+  });
+
+  it("queues direct messages via the org sender, marks contacted, and uses open-inquiry confirmation copy", async () => {
+    const cookie = await signIn();
+    const venueResponse = await post("alpha.localhost", "/api/organization/venues", cookie, {
+      address: "123 Main St",
+      name: "Community Hall",
+    });
+    expect(venueResponse.status).toBe(201);
+    const venue = organizationVenueSchema.parse(await venueResponse.json());
+
+    const settingsResponse = await exports.default.fetch(
+      api("alpha.localhost", "/api/organization/audition-settings", cookie, {
+        body: JSON.stringify(
+          organizationAuditionSettingsSchema.parse({
+            confirmationMessage: "Thanks! See you at rehearsal.",
+            defaultPerformanceId: null,
+            enabled: true,
+            mode: "open_inquiry",
+            rehearsalNotes: "Bring a pencil.",
+            rehearsalSchedule: [
+              {
+                dayOfWeek: "tuesday",
+                endTime: "21:00",
+                locationName: "",
+                startTime: "19:00",
+                venueId: venue.id,
+              },
+            ],
+            slots: [],
+            startDate: null,
+            venueId: null,
+          }),
+        ),
+        headers: { "content-type": "application/json" },
+        method: "PUT",
+      }),
+    );
+    expect(settingsResponse.status).toBe(200);
+
+    const inquiryResponse = await post("alpha.localhost", "/api/public/audition-inquiry", "", {
+      availabilityNotes: "Free Tuesdays",
+      email: "carter.open@example.test",
+      experience: "Community choir",
+      name: "Carter Mitchell",
+      requestedSlots: [],
+      voicePart: "Tenor",
+    });
+    expect(inquiryResponse.status).toBe(201);
+    const inquiryBody = publicAuditionInquiryResponseSchema.parse(await inquiryResponse.json());
+    const auditionId = inquiryBody.id;
+
+    const stub = stores.getByName("organization-alpha");
+    await runInDurableObject(stub, (_instance, { storage }) => {
+      const confirmation = storage.sql
+        .exec<{ readonly contentMarkdown: string; readonly subject: string }>(
+          `SELECT subject, content_markdown AS contentMarkdown
+           FROM audition_notifications
+           WHERE audition_id = ? AND kind = 'inquiry_confirmation'
+           LIMIT 1`,
+          auditionId,
+        )
+        .toArray()
+        .at(0);
+      expect(confirmation?.subject).toBe("Thanks for your interest in singing with us");
+      expect(confirmation?.contentMarkdown).toContain("Tuesdays");
+      expect(confirmation?.contentMarkdown).toContain("Community Hall, 123 Main St");
+      expect(confirmation?.contentMarkdown).toContain("Bring a pencil.");
+    });
+
+    const messagePath = `/api/organization/auditions/${auditionId}/message`;
+    const payload = {
+      contentMarkdown: "Hi Carter,\n\nWe would love to see you Tuesday at 7 PM!",
+      markContacted: true,
+      subject: "Welcome to Organization Alpha",
+    };
+
+    expect((await post("alpha.localhost", messagePath, "", payload)).status).toBe(401);
+    expect((await post("bravo.localhost", messagePath, cookie, payload)).status).toBe(404);
+    expect(
+      (await post("alpha.localhost", messagePath, cookie, { contentMarkdown: "", subject: "" }))
+        .status,
+    ).toBe(400);
+
+    await database
+      .prepare("UPDATE member SET role = 'member' WHERE userId = ?")
+      .bind("calendar-manager")
+      .run();
+    expect((await post("alpha.localhost", messagePath, cookie, payload)).status).toBe(403);
+    await database
+      .prepare("UPDATE member SET role = 'owner' WHERE userId = ?")
+      .bind("calendar-manager")
+      .run();
+
+    const sentResponse = await post("alpha.localhost", messagePath, cookie, payload);
+    expect(sentResponse.status).toBe(201);
+    const sent = organizationAuditionMessageResponseSchema.parse(await sentResponse.json());
+    expect(sent.audition.status).toBe("contacted");
+    expect(sent.audition.lastContactedAt).toBeTruthy();
+
+    await runInDurableObject(stub, (_instance, { storage }) => {
+      const directNotification = storage.sql
+        .exec<{
+          readonly destination: string;
+          readonly kind: string;
+          readonly status: string;
+          readonly subject: string;
+        }>(
+          `SELECT destination, kind, status, subject
+           FROM audition_notifications
+           WHERE id = ? LIMIT 1`,
+          sent.notificationId,
+        )
+        .toArray()
+        .at(0);
+      expect(directNotification).toEqual({
+        destination: "carter.open@example.test",
+        kind: "direct_message",
+        status: "queued",
+        subject: "Welcome to Organization Alpha",
+      });
+      const outbox = storage.sql
+        .exec<{ readonly kind: string }>(
+          "SELECT kind FROM scheduled_job_outbox WHERE idempotency_key = ? LIMIT 1",
+          `audition-notification:${sent.notificationId}`,
+        )
+        .toArray()
+        .at(0);
+      expect(outbox?.kind).toBe("audition_notification");
+      const audit = storage.sql
+        .exec<{ readonly action: string }>(
+          "SELECT action FROM audit_events WHERE target_id = ? AND action = 'audition.message_sent' LIMIT 1",
+          auditionId,
+        )
+        .toArray()
+        .at(0);
+      expect(audit?.action).toBe("audition.message_sent");
+    });
+
+    const followUpResponse = await post("alpha.localhost", messagePath, cookie, {
+      contentMarkdown: "Looking forward to tonight!",
+      markContacted: false,
+      subject: "Quick reminder",
+    });
+    expect(followUpResponse.status).toBe(201);
+    const followUp = organizationAuditionMessageResponseSchema.parse(await followUpResponse.json());
+    expect(followUp.audition.status).toBe("contacted");
   });
 });

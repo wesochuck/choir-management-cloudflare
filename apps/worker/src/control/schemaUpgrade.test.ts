@@ -195,6 +195,39 @@ const populatedUpgrades = [
       }).toThrow();
     },
   },
+  {
+    file: "0030_unified_email_routes.sql",
+    exercise(db: DatabaseSync, upgrade: () => void) {
+      db.exec(`
+        INSERT INTO organizations (id, name, slug, lifecycle_state, durable_object_key, created_at, updated_at)
+          VALUES ('org-a', 'Choir A', 'choir-a', 'active', 'org-a', 1, 1);
+        INSERT INTO email_provider_routes
+          (id, provider, source_kind, source_id, organization_id, destination, provider_message_id, state, created_at, accepted_at, updated_at)
+          VALUES ('route-1', 'cloudflare_email', 'communication_delivery', 'del-1', 'org-a', 'singer@example.test', 'msg-1', 'accepted', '2026-12-23T00:00:00.000Z', '2026-12-23T00:00:01.000Z', '2026-12-23T00:00:01.000Z');
+      `);
+      const priorRoutes = db
+        .prepare(
+          "SELECT id, source_kind, destination, state FROM email_provider_routes ORDER BY id",
+        )
+        .all();
+      upgrade();
+      expect(
+        db
+          .prepare(
+            "SELECT id, source_kind, destination, state FROM email_provider_routes ORDER BY id",
+          )
+          .all(),
+      ).toEqual(priorRoutes);
+      db.exec(`
+        INSERT INTO email_provider_routes
+          (id, provider, source_kind, source_id, organization_id, destination, provider_message_id, state, created_at, accepted_at, updated_at)
+          VALUES
+            ('route-2', 'cloudflare_email', 'ticket_gift', 'gift-1', 'org-a', 'friend@example.test', 'msg-2', 'accepted', '2026-12-23T00:00:00.000Z', '2026-12-23T00:00:01.000Z', '2026-12-23T00:00:01.000Z'),
+            ('route-3', 'cloudflare_email', 'ticket_lookup', 'lookup-1', 'org-a', 'buyer@example.test', 'msg-3', 'accepted', '2026-12-23T00:00:00.000Z', '2026-12-23T00:00:01.000Z', '2026-12-23T00:00:01.000Z'),
+            ('route-4', 'cloudflare_email', 'organization_invitation', 'inv-1', 'org-a', 'new@example.test', 'msg-4', 'accepted', '2026-12-23T00:00:00.000Z', '2026-12-23T00:00:01.000Z', '2026-12-23T00:00:01.000Z');
+      `);
+    },
+  },
 ];
 
 it("requires a populated upgrade and prior-schema compatibility case for each new D1 migration", () => {

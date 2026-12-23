@@ -156,6 +156,7 @@ const playerSystemCommunicationTemplates = [
 
 export const auditionSystemCommunicationTemplateIds = {
   confirmation: "5f0ca4a5-7e4c-4e1a-9a1c-000000000010",
+  openInquirySubmission: "5f0ca4a5-7e4c-4e1a-9a1c-000000000013",
   reminder: "5f0ca4a5-7e4c-4e1a-9a1c-000000000012",
   submission: "5f0ca4a5-7e4c-4e1a-9a1c-000000000011",
 } as const;
@@ -168,6 +169,14 @@ export const auditionSystemCommunicationTemplates = [
     id: auditionSystemCommunicationTemplateIds.submission,
     subject: "We received your audition inquiry",
     title: "Audition Submission Thanks",
+  },
+  {
+    channel: "Email",
+    contentMarkdown:
+      "Hi {recipientName},\n\n## Thanks for reaching out!\n\nThank you for your interest in singing with us. Our team has received your inquiry and will follow up with rehearsal details soon.\n\n{rehearsalDetails}\n\nNo action is needed right now.\n\nBest,\nChoir Management",
+    id: auditionSystemCommunicationTemplateIds.openInquirySubmission,
+    subject: "Thanks for your interest in singing with us",
+    title: "Open Inquiry Thanks",
   },
   {
     channel: "Email",

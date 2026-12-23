@@ -13,6 +13,7 @@ import {
   contactListsResponseSchema,
   contactResponseSchema,
   contactsResponseSchema,
+  emailActivityPageResponseSchema,
   removeContactsFromListResponseSchema,
   type AddContactsToListResponse,
   type Contact,
@@ -28,6 +29,8 @@ import {
   type ContactListMembership,
   type ContactListUpdateRequest,
   type ContactUpdateRequest,
+  type EmailActivityCategory,
+  type EmailActivityPageResponse,
   type RemoveContactsFromListResponse,
 } from "@choir/contracts";
 import { z } from "zod";
@@ -333,4 +336,27 @@ export function contactErrorMessage(error: unknown, fallback: string): string {
     }
   }
   return fallback;
+}
+
+export async function listOrganizationContactEmails(
+  contactId: string,
+  options: {
+    readonly category?: EmailActivityCategory | undefined;
+    readonly cursor?: string | null | undefined;
+    readonly includeSuppressed?: boolean | undefined;
+    readonly limit?: number | undefined;
+  } = {},
+  signal?: AbortSignal,
+): Promise<EmailActivityPageResponse> {
+  const params = new URLSearchParams();
+  if (options.category) params.set("category", options.category);
+  if (options.includeSuppressed) params.set("includeSuppressed", "true");
+  if (options.cursor) params.set("cursor", options.cursor);
+  if (options.limit) params.set("limit", String(options.limit));
+  const query = params.toString();
+  const response = await request(
+    `/api/organization/contacts/${encodeURIComponent(contactId)}/emails${query ? `?${query}` : ""}`,
+    { signal: signal ?? null },
+  );
+  return emailActivityPageResponseSchema.parse(await response.json());
 }

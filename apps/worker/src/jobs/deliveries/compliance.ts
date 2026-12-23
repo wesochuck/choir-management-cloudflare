@@ -1,13 +1,9 @@
 import { formatCommunicationCalendarDate } from "@choir/domain";
-import { deliverOrganizationCommunication } from "../../communications/provider";
+import { queueAutomatedOrganizationCommunication } from "../../organization/organizationCommunications";
 import { organizationStoreStub } from "../../organization/rpc/client";
 import type { DeliveryJob } from "../contracts";
 import type { JobConsumerEnv } from "./shared";
-import {
-  deliveryOrigin,
-  readOrganizationBrandingConfig,
-  readOrganizationEmailSenderConfig,
-} from "./shared";
+import { deliveryOrigin, readOrganizationBrandingConfig } from "./shared";
 
 interface DueComplianceTask {
   readonly description: string;
@@ -104,7 +100,12 @@ async function resolveEligibleComplianceTask(
 
 interface AdministratorRecipientsResult {
   readonly profileIds: readonly string[];
-  readonly recipients: Map<string, string>;
+  readonly recipients: readonly {
+    readonly email: string;
+    readonly name: string;
+    readonly phone: string;
+    readonly profileId: string;
+  }[];
 }
 
 async function resolveAdministratorRecipients(
@@ -129,19 +130,32 @@ async function resolveAdministratorRecipients(
       readonly profileId: string | null;
     }>();
 
-  const recipients = new Map<string, string>();
+  const seenEmails = new Set<string>();
+  const recipients: {
+    readonly email: string;
+    readonly name: string;
+    readonly phone: string;
+    readonly profileId: string;
+  }[] = [];
   const profileIds = new Set<string>();
   for (const row of result.results) {
-    if (typeof row.email === "string" && row.email.trim().length > 0) {
+    const profileId = typeof row.profileId === "string" ? row.profileId.trim() : "";
+    if (profileId) {
+      profileIds.add(profileId);
+    }
+    if (typeof row.email === "string" && row.email.trim().length > 0 && profileId) {
       const email = row.email.trim().toLowerCase();
       const trimmedName = row.name?.trim();
       const name = trimmedName && trimmedName.length > 0 ? trimmedName : "Choir Administrator";
-      if (!recipients.has(email)) {
-        recipients.set(email, name);
+      if (!seenEmails.has(email)) {
+        seenEmails.add(email);
+        recipients.push({
+          email,
+          name,
+          phone: "",
+          profileId,
+        });
       }
-    }
-    if (typeof row.profileId === "string" && row.profileId.trim().length > 0) {
-      profileIds.add(row.profileId.trim());
     }
   }
   return { profileIds: [...profileIds], recipients };
@@ -193,90 +207,6 @@ function buildComplianceReminderMarkdown(
   return lines.join("\n");
 }
 
-async function recordComplianceReminderEmailSummary(
-  env: JobConsumerEnv,
-  input: {
-    readonly failedCount: number;
-    readonly jobId: string;
-    readonly organizationId: string;
-    readonly sentCount: number;
-    readonly subject: string;
-    readonly taskId: string;
-  },
-): Promise<void> {
-  if (input.sentCount === 0 && input.failedCount === 0) return;
-  await organizationStoreStub(env, input.organizationId).recordTransactionalEmailLog({
-    automatic: true,
-    href: `/admin/settings?tab=compliance&task=${encodeURIComponent(input.taskId)}`,
-    id: input.jobId,
-    kind: "compliance_reminder",
-    organizationId: input.organizationId,
-    recipientCount: input.sentCount > 0 ? input.sentCount : input.failedCount,
-    status: input.sentCount > 0 ? "sent" : "failed",
-    subject: input.subject,
-  });
-}
-
-async function sendComplianceReminderEmails(
-  env: JobConsumerEnv,
-  input: {
-    readonly branding: Awaited<ReturnType<typeof readOrganizationBrandingConfig>>;
-    readonly contentMarkdown: string;
-    readonly idempotencyKey: string;
-    readonly jobId: string;
-    readonly logoUrl: string | null;
-    readonly organizationId: string;
-    readonly organizationName: string;
-    readonly recipients: ReadonlyMap<string, string>;
-    readonly senderConfig: Awaited<ReturnType<typeof readOrganizationEmailSenderConfig>>;
-    readonly subject: string;
-    readonly taskId: string;
-  },
-): Promise<void> {
-  let sentCount = 0;
-  let failedCount = 0;
-  for (const [email, name] of input.recipients.entries()) {
-    // Provider routes identify one recipient in one occurrence, including across job retries.
-    // Hash the tuple to keep the key bounded and avoid embedding recipient addresses in logs.
-    const digest = await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(JSON.stringify([input.organizationId, input.idempotencyKey, email])),
-    );
-    const sourceId = Array.from(new Uint8Array(digest), (byte) =>
-      byte.toString(16).padStart(2, "0"),
-    ).join("");
-    const deliveryResult = await deliverOrganizationCommunication(env, {
-      channel: "email",
-      contentMarkdown: input.contentMarkdown,
-      deliveryId: crypto.randomUUID(),
-      destination: email,
-      fromName: input.senderConfig.fromName ?? undefined,
-      messageId: input.jobId,
-      organizationId: input.organizationId,
-      organizationLogoUrl: input.logoUrl,
-      organizationName: input.organizationName,
-      physicalAddress: input.branding.physicalAddress,
-      recipientName: name,
-      replyTo: input.senderConfig.replyTo ?? undefined,
-      sendingDomain: input.senderConfig.sendingDomain ?? undefined,
-      sourceId,
-      sourceKind: "compliance_reminder",
-      subject: input.subject,
-      unsubscribeUrl: null,
-    });
-    if (deliveryResult.status === "sent") sentCount += 1;
-    else if (deliveryResult.status === "failed") failedCount += 1;
-  }
-  await recordComplianceReminderEmailSummary(env, {
-    failedCount,
-    jobId: input.jobId,
-    organizationId: input.organizationId,
-    sentCount,
-    subject: input.subject,
-    taskId: input.taskId,
-  });
-}
-
 export async function deliverComplianceReminderJob(
   env: JobConsumerEnv,
   job: DeliveryJob,
@@ -287,17 +217,13 @@ export async function deliverComplianceReminderJob(
   }
 
   const adminRecipients = await resolveAdministratorRecipients(env, job.organizationId);
-  if (adminRecipients.recipients.size === 0) {
+  if (adminRecipients.recipients.length === 0) {
     console.warn(`No active owners or administrators found for organization ${job.organizationId}`);
     return;
   }
 
-  const [senderConfig, branding] = await Promise.all([
-    readOrganizationEmailSenderConfig(env, job.organizationId),
-    readOrganizationBrandingConfig(env, job.organizationId),
-  ]);
+  const branding = await readOrganizationBrandingConfig(env, job.organizationId);
   const origin = await deliveryOrigin(env, job.organizationId, { unsubscribeUrl: null });
-  const logoUrl = branding.logoFileId ? `${origin}/api/public/logo` : null;
   const organizationName = branding.organizationName
     ? branding.organizationName
     : "Choir Management";
@@ -331,17 +257,20 @@ export async function deliverComplianceReminderJob(
     });
   }
 
-  await sendComplianceReminderEmails(env, {
-    branding,
-    contentMarkdown,
-    idempotencyKey: job.idempotencyKey,
-    jobId: job.jobId,
-    logoUrl,
-    organizationId: job.organizationId,
-    organizationName,
-    recipients: adminRecipients.recipients,
-    senderConfig,
-    subject,
-    taskId: task.id,
-  });
+  await queueAutomatedOrganizationCommunication(
+    env,
+    {
+      actorUserId: "system:scheduler",
+      organizationId: job.organizationId,
+      organizationOrigin: origin,
+      requestId: job.jobId,
+    },
+    {
+      contentMarkdown,
+      dedupeKey: `compliance-reminder:${job.idempotencyKey}`,
+      eventId: null,
+      recipients: adminRecipients.recipients,
+      subject,
+    },
+  );
 }

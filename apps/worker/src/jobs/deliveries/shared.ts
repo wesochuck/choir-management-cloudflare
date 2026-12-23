@@ -150,6 +150,7 @@ export const auditionNotificationJobSchema = z.object({
     "scheduled_confirmation",
     "audition_reminder",
     "admin_alert",
+    "direct_message",
   ]),
   recipientName: z.string().min(1).max(200),
   status: z.enum(["queued", "processing"]),

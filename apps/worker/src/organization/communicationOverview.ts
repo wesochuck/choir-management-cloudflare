@@ -283,39 +283,71 @@ function transactionalEmailItems(
   storage: DurableObjectStorage,
   mode: "recent" | "failed",
 ): CommunicationOverviewItem[] {
-  const index =
-    mode === "recent" ? "transactional_email_overview_sent" : "transactional_email_overview_failed";
-  const status = mode === "recent" ? "sent" : "failed";
-  const timestamp = mode === "recent" ? "sent_at" : "updated_at";
+  if (mode === "recent") {
+    const rows = storage.sql
+      .exec<{
+        readonly [column: string]: SqlStorageValue;
+        readonly automatic: number;
+        readonly href: string;
+        readonly id: string;
+        readonly subject: string;
+        readonly timestamp: string;
+      }>(
+        `SELECT id, subject, occurred_at AS timestamp, href, automatic
+         FROM email_activity INDEXED BY idx_email_activity_overview_recent
+         WHERE status = 'sent'
+           AND source_kind NOT IN ('communication_delivery', 'test_email')
+           AND source_kind IN ('ticket_gift', 'ticket_lookup', 'compliance_reminder', 'inbound_relay_receipt', 'organization_invitation')
+         ORDER BY occurred_at DESC, id DESC LIMIT 6`,
+      )
+      .toArray();
+    return rows.map((row) => ({
+      automatic: row.automatic === 1,
+      channel: "Email" as const,
+      href: row.href || "/admin/communications",
+      id: row.id,
+      message: null,
+      projected: false,
+      recipientCount: 1,
+      source: "transactional" as const,
+      status: "Sent" as const,
+      subject: row.subject,
+      timestamp: row.timestamp,
+    }));
+  }
+
   const rows = storage.sql
     .exec<{
       readonly [column: string]: SqlStorageValue;
+      readonly automatic: number;
+      readonly href: string;
       readonly id: string;
+      readonly providerStatus: string | null;
+      readonly status: string;
       readonly subject: string;
       readonly timestamp: string;
-      readonly recipientCount: number;
-      readonly href: string;
-      readonly automatic: number;
     }>(
-      `SELECT id, subject, ${timestamp} AS timestamp, recipient_count AS recipientCount, href, automatic
-       FROM transactional_email_logs INDEXED BY ${index}
-       WHERE status='${status}'
-       ORDER BY ${timestamp} DESC, id DESC LIMIT ?`,
-      mode === "recent" ? 6 : 4,
+      `SELECT id, subject, COALESCE(provider_event_at, updated_at) AS timestamp,
+         href, automatic, status, provider_status AS providerStatus
+       FROM email_activity INDEXED BY idx_email_activity_overview_issues
+       WHERE (status = 'failed' OR provider_status IN ('bounced', 'failed', 'rejected', 'complained'))
+         AND source_kind <> 'test_email'
+         AND source_kind IN ('ticket_gift', 'ticket_lookup', 'compliance_reminder', 'inbound_relay_receipt', 'organization_invitation')
+       ORDER BY COALESCE(provider_event_at, updated_at) DESC, id DESC LIMIT 4`,
     )
     .toArray();
   return rows.map((row) => ({
+    automatic: row.automatic === 1,
+    channel: "Email" as const,
+    href: row.href || "/admin/communications",
     id: row.id,
+    message: null,
+    projected: false,
+    recipientCount: 1,
     source: "transactional" as const,
+    status: row.status === "failed" ? ("Failed" as const) : ("Sent with issues" as const),
     subject: row.subject,
     timestamp: row.timestamp,
-    channel: "Email" as const,
-    automatic: row.automatic === 1,
-    status: mode === "recent" ? ("Sent" as const) : ("Failed" as const),
-    projected: false,
-    recipientCount: row.recipientCount,
-    href: row.href,
-    message: null,
   }));
 }
 

@@ -2,6 +2,7 @@ import { formatCommunicationEventDate, renderCommunicationTemplate } from "@choi
 import type { z } from "zod";
 import { z as zod } from "zod";
 
+import { upsertEmailActivityInStore } from "../emailActivityStore";
 import { readTicketMessageTemplate } from "../ticketMessageTemplates";
 import type {
   resendConfirmationOperationSchema,
@@ -191,31 +192,79 @@ export function recordTicketNotificationResult(
     return Response.json({ code: "ticket_notification_not_found" }, { status: 404 });
   }
   const now = new Date().toISOString();
-  storage.sql.exec(
-    `UPDATE ticket_notifications SET status = ?, attempts = attempts + 1,
-      provider_message_id = ?,
-      provider_status = CASE WHEN ? = 'sent' AND ? IS NOT NULL AND provider_status IS NULL THEN 'accepted' ELSE provider_status END,
-      failure_detail = ?, updated_at = ?,
-      sent_at = CASE WHEN ? IN ('sent', 'suppressed') THEN ? ELSE sent_at END,
-      rendered_subject = COALESCE(?, rendered_subject),
-      rendered_content_markdown = COALESCE(?, rendered_content_markdown),
-      rendered_at = CASE WHEN ? IS NOT NULL OR ? IS NOT NULL THEN ? ELSE rendered_at END
-     WHERE id = ?`,
-    operation.status,
-    operation.providerMessageId,
-    operation.status,
-    operation.providerMessageId,
-    operation.failureDetail,
-    now,
-    operation.status,
-    now,
-    operation.renderedSubject ?? null,
-    operation.renderedContentMarkdown ?? null,
-    operation.renderedSubject ?? null,
-    operation.renderedContentMarkdown ?? null,
-    now,
-    notificationId,
-  );
+  storage.transactionSync(() => {
+    storage.sql.exec(
+      `UPDATE ticket_notifications SET status = ?, attempts = attempts + 1,
+        provider_message_id = ?,
+        provider_status = CASE WHEN ? = 'sent' AND ? IS NOT NULL AND provider_status IS NULL THEN 'accepted' ELSE provider_status END,
+        failure_detail = ?, updated_at = ?,
+        sent_at = CASE WHEN ? IN ('sent', 'suppressed') THEN ? ELSE sent_at END,
+        rendered_subject = COALESCE(?, rendered_subject),
+        rendered_content_markdown = COALESCE(?, rendered_content_markdown),
+        rendered_at = CASE WHEN ? IS NOT NULL OR ? IS NOT NULL THEN ? ELSE rendered_at END
+       WHERE id = ?`,
+      operation.status,
+      operation.providerMessageId,
+      operation.status,
+      operation.providerMessageId,
+      operation.failureDetail,
+      now,
+      operation.status,
+      now,
+      operation.renderedSubject ?? null,
+      operation.renderedContentMarkdown ?? null,
+      operation.renderedSubject ?? null,
+      operation.renderedContentMarkdown ?? null,
+      now,
+      notificationId,
+    );
+    const meta = storage.sql
+      .exec<{
+        readonly [column: string]: SqlStorageValue;
+        readonly buyerName: string | null;
+        readonly contactId: string | null;
+        readonly destination: string;
+        readonly eventId: string | null;
+        readonly renderedSubject: string | null;
+        readonly subject: string;
+      }>(
+        `SELECT n.event_id AS eventId, n.destination, n.subject,
+           n.rendered_subject AS renderedSubject,
+           p.contact_id AS contactId, p.buyer_name AS buyerName
+         FROM ticket_notifications n
+         LEFT JOIN ticket_purchases p ON p.id = n.purchase_id
+         WHERE n.id = ? LIMIT 1`,
+        notificationId,
+      )
+      .toArray()
+      .at(0);
+    if (meta) {
+      const href = meta.eventId
+        ? `/admin/tickets?eventId=${encodeURIComponent(meta.eventId)}`
+        : "/admin/tickets";
+      upsertEmailActivityInStore(storage, {
+        actorType: "system",
+        automatic: true,
+        category: "commerce",
+        contactId: meta.contactId,
+        failureDetail: operation.failureDetail,
+        href,
+        occurredAt: now,
+        providerMessageId: operation.providerMessageId,
+        recipientEmail: meta.destination,
+        recipientName: meta.buyerName ?? "",
+        sourceId: notificationId,
+        sourceKind: "ticket_notification",
+        status: operation.status,
+        subject: (
+          operation.renderedSubject?.trim() ||
+          meta.renderedSubject?.trim() ||
+          meta.subject.trim() ||
+          "(no subject)"
+        ).slice(0, 500),
+      });
+    }
+  });
   return Response.json({ recorded: true });
 }
 

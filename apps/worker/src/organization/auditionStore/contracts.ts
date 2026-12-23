@@ -56,6 +56,12 @@ export interface AuditionUpdateInput {
   readonly voicePart?: string;
 }
 
+export interface AuditionMessageInput {
+  readonly contentMarkdown: string;
+  readonly markContacted: boolean;
+  readonly subject: string;
+}
+
 export interface AuditionActor {
   readonly actorUserId: string;
   readonly requestId: string;
@@ -69,6 +75,7 @@ export interface AuditionRow {
   readonly email: string;
   readonly experience: string;
   readonly id: string;
+  readonly lastContactedAt: string | null;
   readonly name: string;
   readonly performanceId: string | null;
   readonly phone: string;
@@ -86,7 +93,11 @@ export interface AuditionNotificationRow {
   readonly destination: string;
   readonly id: string;
   readonly kind:
-    "inquiry_confirmation" | "scheduled_confirmation" | "audition_reminder" | "admin_alert";
+    | "inquiry_confirmation"
+    | "scheduled_confirmation"
+    | "audition_reminder"
+    | "admin_alert"
+    | "direct_message";
   readonly recipientName: string;
   readonly status: string;
   readonly subject: string;

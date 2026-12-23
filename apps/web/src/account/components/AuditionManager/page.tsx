@@ -6,6 +6,7 @@ import type {
   AuditionStatus,
   OrganizationAudition,
   OrganizationAuditionCreateRequest,
+  OrganizationAuditionMessageRequest,
   OrganizationAuditionSettings,
   OrganizationVenue,
 } from "@choir/contracts";
@@ -17,9 +18,11 @@ import {
   deleteOrganizationAudition,
   getOrganizationAuditionSettings,
   listOrganizationAuditions,
+  sendOrganizationAuditionMessage,
   updateOrganizationAudition,
   updateOrganizationAuditionSettings,
 } from "../../../api/auditions";
+import { listOrganizationCommunicationTemplates } from "../../../api/communications";
 import { queryKeys } from "../../../api/queryKeys";
 import {
   organizationEventsQueryOptions,
@@ -29,7 +32,13 @@ import {
 import { QRCodeShareCard } from "../../QRCodeShareCard";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
 
-import { localScheduleInputValue, slotUtcValue, STATUS_OPTIONS, fallbackSettings } from "./utils";
+import {
+  buildDefaultInquiryMessage,
+  localScheduleInputValue,
+  slotUtcValue,
+  STATUS_OPTIONS,
+  fallbackSettings,
+} from "./utils";
 
 import { ManagerStatusPanel } from "./shared";
 
@@ -82,12 +91,26 @@ function signupShareDescription(
   settings: OrganizationAuditionSettings,
   performerLabelPlural: string,
 ): string {
-  const ready =
-    settings.enabled &&
-    (settings.mode === "open_inquiry" || (Boolean(settings.venueId) && settings.slots.length > 0));
+  if (settings.mode === "open_inquiry") {
+    return settings.enabled
+      ? `Share this link or download the QR code so prospective ${performerLabelPlural.toLowerCase()} can submit an inquiry and view your regular rehearsal schedule.`
+      : "This is the public signup link. Enable inquiries in Settings before sharing it.";
+  }
+  const ready = settings.enabled && Boolean(settings.venueId) && settings.slots.length > 0;
   return ready
     ? `Share this link or download the QR code so prospective ${performerLabelPlural.toLowerCase()} can submit an audition request.`
     : "This is the public audition signup link. Configure a venue and time slots, then enable requests before sharing it.";
+}
+
+function emptyInquiriesMessage(totalCount: number, isOpenInquiry: boolean): string {
+  if (totalCount === 0) {
+    return isOpenInquiry
+      ? "No inquiries yet. Share the signup link or create an inquiry to begin."
+      : "No audition inquiries yet. Configure settings or create an audition to begin.";
+  }
+  return isOpenInquiry
+    ? "No inquiries match the current filters."
+    : "No auditions match the current filters.";
 }
 
 export function AuditionManager({ enabled }: Props) {
@@ -113,6 +136,16 @@ export function AuditionManager({ enabled }: Props) {
   const [settingsDirty, setSettingsDirty] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<OrganizationAudition | null>(null);
+  const [messageTarget, setMessageTarget] = useState<OrganizationAudition | null>(null);
+  const templatesQuery = useQuery({
+    enabled: enabled && messageTarget !== null,
+    queryFn: ({ signal }) => listOrganizationCommunicationTemplates(signal),
+    queryKey: queryKeys.organization.communicationTemplates,
+  });
+  const emailTemplates = useMemo(
+    () => (templatesQuery.data ?? []).filter((template) => template.channel !== "SMS"),
+    [templatesQuery.data],
+  );
   const [schedule, setSchedule] = useState<OrganizationAudition | null>(null);
   const [scheduleTime, setScheduleTime] = useState("");
   const [customScheduleTime, setCustomScheduleTime] = useState("");
@@ -227,6 +260,19 @@ export function AuditionManager({ enabled }: Props) {
     }
   }
 
+  const messageDefaults = useMemo(
+    () => (messageTarget ? buildDefaultInquiryMessage(messageTarget, settings, venues) : null),
+    [messageTarget, settings, venues],
+  );
+
+  async function sendMessage(payload: OrganizationAuditionMessageRequest) {
+    if (!messageTarget) return;
+    const response = await sendOrganizationAuditionMessage(messageTarget.id, payload);
+    replaceAudition(response.audition);
+    setMessageTarget(null);
+    setNotice("Message queued for delivery.");
+  }
+
   async function scheduleAudition() {
     if (!schedule || !scheduleTime || !timezone) return;
     setActionError(null);
@@ -254,12 +300,16 @@ export function AuditionManager({ enabled }: Props) {
     }
   }
 
+  const isOpenInquiry = settings.mode === "open_inquiry";
+
   const heading = (
     <div className="page-heading page-heading--actions">
       <div>
         <h1>Auditions &amp; Inquiries</h1>
         <p className="page-heading__description">
-          Review candidate submissions, manage audition slots, and track singer inquiries.
+          {isOpenInquiry
+            ? "Review prospective singer inquiries, send rehearsal details, and convert members to profiles."
+            : "Review candidate submissions, manage audition slots, and track singer inquiries."}
         </p>
       </div>
       {enabled && state.status === "ready" && timezone ? (
@@ -270,7 +320,7 @@ export function AuditionManager({ enabled }: Props) {
           }}
           type="button"
         >
-          New audition
+          {isOpenInquiry ? "New inquiry" : "New audition"}
         </button>
       ) : null}
     </div>
@@ -383,7 +433,7 @@ export function AuditionManager({ enabled }: Props) {
               asFieldset
               description={signupShareDescription(settings, performerLabelPlural)}
               path="/auditions"
-              title="Public audition signup page"
+              title={isOpenInquiry ? "Public signup page" : "Public audition signup page"}
             />
             <fieldset className="audition-inquiries__filters">
               <legend className="audition-inquiries__legend">Filter inquiries</legend>
@@ -420,13 +470,12 @@ export function AuditionManager({ enabled }: Props) {
             </fieldset>
             {filteredAuditions.length === 0 ? (
               <div className="notice">
-                {state.auditions.length === 0
-                  ? "No audition inquiries yet. Configure settings or create an audition to begin."
-                  : "No auditions match the current filters."}
+                {emptyInquiriesMessage(state.auditions.length, isOpenInquiry)}
               </div>
             ) : (
               <AuditionTable
                 auditions={filteredAuditions}
+                mode={settings.mode}
                 onConvert={(audition) => {
                   setConfirm({ action: "convert", audition });
                 }}
@@ -434,6 +483,7 @@ export function AuditionManager({ enabled }: Props) {
                   setConfirm({ action: "delete", audition });
                 }}
                 onEdit={setEditing}
+                onMessage={setMessageTarget}
                 onSchedule={(audition) => {
                   setSchedule(audition);
                   const initialScheduleTime = audition.scheduledTimeSlot
@@ -454,6 +504,9 @@ export function AuditionManager({ enabled }: Props) {
           createOpen={createOpen}
           editing={editing}
           executeConfirm={executeConfirm}
+          message={messageTarget}
+          messageDefaults={messageDefaults}
+          mode={settings.mode}
           onCancelConfirm={() => {
             setConfirm(null);
           }}
@@ -462,6 +515,9 @@ export function AuditionManager({ enabled }: Props) {
           }}
           onCancelEdit={() => {
             setEditing(null);
+          }}
+          onCancelMessage={() => {
+            setMessageTarget(null);
           }}
           onCancelSchedule={() => {
             setSchedule(null);
@@ -483,6 +539,8 @@ export function AuditionManager({ enabled }: Props) {
           scheduleOpen={schedule !== null}
           scheduleTime={scheduleTime}
           customScheduleTime={customScheduleTime}
+          sendMessage={sendMessage}
+          templates={emailTemplates}
           timezone={timezone}
         />
       </section>

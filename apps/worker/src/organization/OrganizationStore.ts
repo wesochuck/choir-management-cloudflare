@@ -12,6 +12,12 @@ import { queryCommunicationHistoryFromStore } from "./communicationStore/history
 import { readCommunicationOverview } from "./communicationOverview";
 import { recordTransactionalEmailLog as recordTransactionalEmailLogInStore } from "./transactionalEmailLogStore";
 import {
+  listContactEmailActivity as listContactEmailActivityInStore,
+  listProfileEmailActivity as listProfileEmailActivityInStore,
+  recordEmailActivityRpc as recordEmailActivityInStore,
+  type ListEmailActivityInput,
+} from "./emailActivityStore";
+import {
   resolveCommunicationDeliveryEmailInStore,
   reviewCommunicationIssuesInStore,
 } from "./communicationStore/issueResolution";
@@ -435,6 +441,32 @@ export class OrganizationStore extends DurableObject {
 
   recordTransactionalEmailLog(input: Parameters<typeof recordTransactionalEmailLogInStore>[1]) {
     return recordTransactionalEmailLogInStore(this.ctx.storage, input);
+  }
+
+  recordEmailActivity(input: Parameters<typeof recordEmailActivityInStore>[1]) {
+    return recordEmailActivityInStore(this.ctx.storage, input);
+  }
+
+  listProfileEmailActivity(input: {
+    readonly organizationId: string;
+    readonly profileId: string;
+    readonly options?: ListEmailActivityInput;
+  }) {
+    if (!communicationIdentityMatches(this.ctx.storage, input.organizationId)) {
+      return null;
+    }
+    return listProfileEmailActivityInStore(this.ctx.storage, input.profileId, input.options);
+  }
+
+  listContactEmailActivity(input: {
+    readonly contactId: string;
+    readonly organizationId: string;
+    readonly options?: ListEmailActivityInput;
+  }) {
+    if (!communicationIdentityMatches(this.ctx.storage, input.organizationId)) {
+      return null;
+    }
+    return listContactEmailActivityInStore(this.ctx.storage, input.contactId, input.options);
   }
 
   reviewCommunicationIssues(input: Parameters<typeof reviewCommunicationIssuesInStore>[1]) {

@@ -288,3 +288,71 @@ export type OrganizationProfileActivityEvent = z.infer<
 export type OrganizationProfileActivityResponse = z.infer<
   typeof organizationProfileActivityResponseSchema
 >;
+
+export const emailActivitySourceKindSchema = z.enum([
+  "communication_delivery",
+  "ticket_notification",
+  "ticket_gift",
+  "ticket_lookup",
+  "payment_notification",
+  "audition_notification",
+  "checkout_reminder",
+  "compliance_reminder",
+  "inbound_relay_receipt",
+  "organization_invitation",
+  "test_email",
+]);
+
+export const emailActivityCategorySchema = z.enum([
+  "campaign",
+  "reminder",
+  "commerce",
+  "audition",
+  "alert",
+  "portal",
+  "system",
+  "test",
+]);
+
+export const emailActivityStatusSchema = z.enum(["sent", "failed", "suppressed"]);
+
+export const emailActivityProviderStatusSchema = z.enum([
+  "accepted",
+  "delivered",
+  "deferred",
+  "bounced",
+  "failed",
+  "rejected",
+  "complained",
+]);
+
+export const emailActivityEntrySchema = z.object({
+  actorType: organizationProfileActivityActorSchema.nullable().default(null),
+  automatic: z.boolean().default(true),
+  category: emailActivityCategorySchema,
+  failureDetail: z.string().max(4_000).default(""),
+  href: z.string().max(1_000).default(""),
+  id: z.string().min(1).max(200),
+  occurredAt: z.iso.datetime(),
+  providerReason: z.string().max(500).default(""),
+  providerStatus: emailActivityProviderStatusSchema.nullable().default(null),
+  recipientEmail: z.string().max(320),
+  sourceId: z.string().min(1).max(256),
+  sourceKind: emailActivitySourceKindSchema,
+  status: emailActivityStatusSchema,
+  subject: z.string().max(500),
+});
+
+export const emailActivityPageResponseSchema = z.object({
+  hasMore: z.boolean().default(false),
+  items: z.array(emailActivityEntrySchema).max(100),
+  nextCursor: z.string().trim().min(1).max(256).nullable().default(null),
+  requestId: requestIdSchema,
+});
+
+export type EmailActivitySourceKind = z.infer<typeof emailActivitySourceKindSchema>;
+export type EmailActivityCategory = z.infer<typeof emailActivityCategorySchema>;
+export type EmailActivityStatus = z.infer<typeof emailActivityStatusSchema>;
+export type EmailActivityProviderStatus = z.infer<typeof emailActivityProviderStatusSchema>;
+export type EmailActivityEntry = z.infer<typeof emailActivityEntrySchema>;
+export type EmailActivityPageResponse = z.infer<typeof emailActivityPageResponseSchema>;
