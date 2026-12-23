@@ -594,7 +594,8 @@ test("admin manages auditions: list, edit, and save", async ({ page }, testInfo)
   const firstAuditionRow = visibleAuditions.locator(".audition-table__row").first();
   const secondAuditionRow = visibleAuditions.locator(".audition-table__row").nth(1);
 
-  await expect(firstAuditionRow.getByRole("button", { name: "Schedule" })).toBeVisible();
+  await expect(firstAuditionRow.getByRole("button", { name: "Message" })).toBeVisible();
+  await expect(firstAuditionRow.getByRole("button", { name: "Schedule" })).toHaveCount(0);
   await expect(firstAuditionRow.getByRole("button", { name: "Convert to Profile" })).toHaveCount(0);
   await expect(secondAuditionRow.getByRole("button", { name: "Convert to Profile" })).toBeVisible();
   await expect(secondAuditionRow.getByRole("button", { name: "Schedule" })).toHaveCount(0);
@@ -604,13 +605,13 @@ test("admin manages auditions: list, edit, and save", async ({ page }, testInfo)
   } else {
     await firstAuditionRow.getByRole("cell").first().click();
   }
-  const scheduleDialog = page.getByRole("dialog", { name: "Schedule audition" });
-  await expect(scheduleDialog).toBeVisible();
-  await scheduleDialog.getByRole("button", { name: "Cancel" }).click();
+  const rowActionDialog = page.getByRole("dialog", { name: "Edit inquiry" });
+  await expect(rowActionDialog).toBeVisible();
+  await rowActionDialog.getByRole("button", { name: "Cancel" }).click();
   await firstAuditionRow.focus();
   await firstAuditionRow.press("Enter");
-  await expect(scheduleDialog).toBeVisible();
-  await scheduleDialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(rowActionDialog).toBeVisible();
+  await rowActionDialog.getByRole("button", { name: "Cancel" }).click();
 
   await firstAuditionRow.getByRole("button", { name: "More actions for Singer One" }).click();
   await expect(page.getByRole("menuitem", { exact: true, name: "Edit" })).toBeVisible();
@@ -633,7 +634,7 @@ test("admin manages auditions: list, edit, and save", async ({ page }, testInfo)
   await expect(page.getByRole("menuitem", { exact: true, name: "Delete" })).toBeVisible();
   await page.keyboard.press("Escape");
   await firstAuditionRow.getByRole("button", { name: "Edit" }).click({ force: true });
-  const editDialog = page.getByRole("dialog", { name: "Edit audition" });
+  const editDialog = page.getByRole("dialog", { name: "Edit inquiry" });
   await expect(editDialog).toBeVisible();
   await editDialog.getByLabel("Status").selectOption("scheduled");
   await editDialog.getByLabel("Admin notes").fill("Promising candidate");
