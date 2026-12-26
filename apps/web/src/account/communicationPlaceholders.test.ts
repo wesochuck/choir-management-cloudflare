@@ -58,6 +58,9 @@ describe("communication placeholder contexts", () => {
       "{ticketQuantity}",
       "{ticketAmount}",
       "{{TICKET_LINK}}",
+      "{{TICKET_ORDER_LINK}}",
+      "{{GIFT_TICKET_LINK}}",
+      "{{TICKET_LOOKUP_LIST}}",
     ]);
     expect(tags).not.toContain("{{RSVP_LINKS}}");
     expect(tags).not.toContain("{attendanceRate}");
