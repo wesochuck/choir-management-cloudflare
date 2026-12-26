@@ -165,7 +165,9 @@ test.describe("admin ticket management", () => {
     await expandedOrderDisclosure.click();
     await expect(discountedOrderDisclosure).toHaveAttribute("aria-expanded", "false");
     await expect(visibleOrders.getByText("jamie@example.test", { exact: true })).toHaveCount(0);
-    await expect(page.getByRole("status")).toContainText("Updates automatically every 5 seconds.");
+    await expect(page.locator("span.field-help[role='status']")).toContainText(
+      "Updates automatically every 5 seconds.",
+    );
     await expect(page.getByLabel("Select performance").locator("option:checked")).toContainText(
       "Spring Concert",
     );
