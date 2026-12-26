@@ -19,7 +19,9 @@
   #donation-page-settings-panel:not([hidden]),
   .donation-page-settings-form {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--spacing-sm);
+    min-width: 0;
   }
 
   .donation-page-settings-form > .button {
@@ -28,6 +30,7 @@
 
   .donation-section-card {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--spacing-sm);
     min-width: 0;
     width: 100%;
@@ -47,7 +50,7 @@
   }
 
   .donation-section-card__header > div:first-child {
-    flex: 1 1 20rem;
+    flex: 1 1 12rem;
     min-width: 0;
   }
 
@@ -69,7 +72,8 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--spacing-xs);
-    flex-shrink: 0;
+    flex-shrink: 1;
+    max-width: 100%;
     min-width: 0;
   }
 

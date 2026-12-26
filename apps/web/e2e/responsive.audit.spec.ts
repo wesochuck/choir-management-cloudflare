@@ -673,11 +673,11 @@ async function assertBreakpointSpecificLayout(
     const donationSummary = page.getByRole("group", { name: "Donation summary" });
     await expect(donationSummary).toBeVisible();
     await expect(donationSummary.locator("legend")).toHaveText("Donation summary");
-    await expect(donationSummary.locator("h3")).toHaveCount(0);
+    await expect(donationSummary.locator("h3")).toHaveText("Donation summary");
     const donationRegister = page.getByRole("group", { name: "Donations register" });
     await expect(donationRegister).toBeVisible();
     await expect(donationRegister.locator("legend")).toHaveText("Donations register");
-    await expect(donationRegister.locator("h3")).toHaveCount(0);
+    await expect(donationRegister.locator("h3")).toHaveText("Donations register");
     await page.getByRole("tab", { name: "Donor levels", exact: true }).click();
     await expect(page.getByRole("heading", { level: 2, name: "Donor levels" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 3, name: "Program ad levels" })).toBeVisible();
@@ -687,12 +687,12 @@ async function assertBreakpointSpecificLayout(
     const publicDonationPage = page.getByRole("group", { name: "Public donation page" });
     await expect(publicDonationPage).toBeVisible();
     await expect(publicDonationPage.locator("legend")).toHaveText("Public donation page");
-    await expect(publicDonationPage.locator("h3")).toHaveCount(0);
+    await expect(publicDonationPage.locator("h3")).toHaveText("Public donation page");
     await page.getByRole("tab", { name: "Page settings", exact: true }).click();
     const donationPageSettings = page.getByRole("group", { name: "Donation page settings" });
     await expect(donationPageSettings).toBeVisible();
     await expect(donationPageSettings.locator("legend")).toHaveText("Donation page settings");
-    await expect(donationPageSettings.locator("h3")).toHaveCount(0);
+    await expect(donationPageSettings.locator("h3")).toHaveText("Donation page settings");
     await page.getByRole("tab", { name: "Donation History", exact: true }).click();
   }
   if (path === "/admin/tickets" && width <= 1024) {

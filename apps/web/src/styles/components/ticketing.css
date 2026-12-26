@@ -593,12 +593,15 @@
 
   .ticketing-tab-panel {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--spacing-md);
+    min-width: 0;
     margin-top: var(--spacing-lg);
   }
 
   .ticketing-section-card {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--spacing-md);
     min-width: 0;
     width: 100%;
@@ -646,7 +649,9 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--spacing-sm);
-    flex-shrink: 0;
+    flex-shrink: 1;
+    max-width: 100%;
+    min-width: 0;
   }
 
   .ticketing-section-card > .empty-state,

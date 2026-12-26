@@ -9,6 +9,6 @@ test("labels the Organization MFA policy fieldset with a legend", async ({ page 
   const policy = organizationSection.getByRole("group", { name: "Organization MFA policy" });
   await expect(policy).toBeVisible();
   await expect(policy.locator("legend")).toHaveText("Organization MFA policy");
-  await expect(policy.locator("h3")).toHaveCount(0);
+  await expect(policy.locator("h3")).toHaveText("Organization MFA policy");
   api.assertNoUnexpectedRequests();
 });

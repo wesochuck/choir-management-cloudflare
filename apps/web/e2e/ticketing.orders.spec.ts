@@ -133,11 +133,11 @@ test.describe("admin ticket management", () => {
     const performanceSummary = page.getByRole("group", { name: "Performance summary" });
     await expect(performanceSummary).toBeVisible();
     await expect(performanceSummary.locator("legend")).toHaveText("Performance summary");
-    await expect(performanceSummary.locator("h3")).toHaveCount(0);
+    await expect(performanceSummary.locator("h3")).toHaveText("Performance summary");
     const willCallChecklist = page.getByRole("group", { name: "Will call checklist" });
     await expect(willCallChecklist).toBeVisible();
     await expect(willCallChecklist.locator("legend")).toHaveText("Will call checklist");
-    await expect(willCallChecklist.locator("h3")).toHaveCount(0);
+    await expect(willCallChecklist.locator("h3")).toHaveText("Will call checklist");
     const visibleOrders = page.locator(".data-table:visible, .data-table-cards:visible");
     await expect(visibleOrders.getByText("Jane Buyer", { exact: true })).toBeVisible();
     await expect(visibleOrders.getByText("jane@example.test", { exact: true })).toBeVisible();

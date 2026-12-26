@@ -157,7 +157,7 @@ test("reorders resources with the accessible drag handle", async ({ page }) => {
   });
 
   await page.goto("/admin/resources");
-  await expect(page.getByRole("heading", { name: "Resources" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Resources" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Move up" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Move down" })).toHaveCount(0);
 
