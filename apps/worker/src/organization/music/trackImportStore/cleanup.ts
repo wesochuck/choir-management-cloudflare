@@ -375,11 +375,11 @@ function findReferencedImportFiles(
 ): Set<string> {
   const referenced = new Set<string>();
   if (fileIds.length === 0) return referenced;
-  const placeholders = fileIds.map(() => "?").join(",");
+  const fileIdsJson = JSON.stringify(fileIds);
   for (const row of storage.sql
     .exec<{ readonly photoFileId: string }>(
-      `SELECT photo_file_id AS photoFileId FROM profiles WHERE photo_file_id IN (${placeholders})`,
-      ...fileIds,
+      `SELECT photo_file_id AS photoFileId FROM profiles WHERE photo_file_id IN (SELECT value FROM json_each(?))`,
+      fileIdsJson,
     )
     .toArray()) {
     referenced.add(row.photoFileId);
@@ -412,16 +412,16 @@ function findReferencedImportFiles(
   }
   for (const row of storage.sql
     .exec<{ readonly fileId: string }>(
-      `SELECT hero_file_id AS fileId FROM public_website_settings WHERE hero_file_id IN (${placeholders})
-       UNION SELECT logo_file_id FROM public_website_settings WHERE logo_file_id IN (${placeholders})
-       UNION SELECT public_graphic_file_id FROM events WHERE public_graphic_file_id IN (${placeholders})
-       UNION SELECT public_graphic_file_id FROM ticket_bundles WHERE public_graphic_file_id IN (${placeholders})
-       UNION SELECT file_id AS fileId FROM organization_resources WHERE file_id IN (${placeholders})`,
-      ...fileIds,
-      ...fileIds,
-      ...fileIds,
-      ...fileIds,
-      ...fileIds,
+      `SELECT hero_file_id AS fileId FROM public_website_settings WHERE hero_file_id IN (SELECT value FROM json_each(?))
+       UNION SELECT logo_file_id FROM public_website_settings WHERE logo_file_id IN (SELECT value FROM json_each(?))
+       UNION SELECT public_graphic_file_id FROM events WHERE public_graphic_file_id IN (SELECT value FROM json_each(?))
+       UNION SELECT public_graphic_file_id FROM ticket_bundles WHERE public_graphic_file_id IN (SELECT value FROM json_each(?))
+       UNION SELECT file_id AS fileId FROM organization_resources WHERE file_id IN (SELECT value FROM json_each(?))`,
+      fileIdsJson,
+      fileIdsJson,
+      fileIdsJson,
+      fileIdsJson,
+      fileIdsJson,
     )
     .toArray()) {
     referenced.add(row.fileId);

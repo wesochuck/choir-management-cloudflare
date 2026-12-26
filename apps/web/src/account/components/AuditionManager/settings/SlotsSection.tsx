@@ -36,7 +36,10 @@ export function AuditionSlotsSection({
 }) {
   return (
     <fieldset className="surface-card organization-settings-panel form-stack">
-      <legend>Audition time slots</legend>
+      <legend className="sr-only">Audition time slots</legend>
+      <header className="panel-card-header">
+        <h3>Audition time slots</h3>
+      </header>
       <div className="form-grid form-grid--compact">
         <label className="field">
           Date for time slots

@@ -1,9 +1,9 @@
 import { donationStatusDisplay } from "./types";
 import { formatTimezoneName } from "@choir/domain";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { DataTable, useConfirmation, type DataTableColumn } from "@choir/ui";
-import type { DonationRecord } from "@choir/contracts";
+import type { DonationPublication, DonationRecord } from "@choir/contracts";
 import {
   listDonationPublications,
   reviewDonationPublications,
@@ -20,11 +20,7 @@ export function PublicationReview() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { confirm, confirmationDialog } = useConfirmation();
-  const publications = useQuery({
-    placeholderData: keepPreviousData,
-    queryKey: queryKeys.organization.donationPublications(publicationCursor),
-    queryFn: () => listDonationPublications(publicationCursor),
-  });
+  const { query: publications, allPublications } = useAccumulatedPublications(publicationCursor);
   const query = useQuery({
     placeholderData: keepPreviousData,
     queryKey: queryKeys.organization.donationPublicationReview(publicationId, filter, cursor),
@@ -36,7 +32,7 @@ export function PublicationReview() {
       }),
   });
   async function include(d: DonationRecord, remove = false) {
-    const name = publications.data?.publications.find((p) => p.id === target)?.name;
+    const name = allPublications.find((p) => p.id === target)?.name;
     if (!remove && !name) {
       setError("Choose a publication for inclusion first.");
       return;
@@ -165,9 +161,11 @@ export function PublicationReview() {
     },
   ];
   return (
-    <section className="form-stack" aria-label="Publication review">
-      <h3>Publication review</h3>
-      <div className="form-grid">
+    <section className="donation-section-card" aria-label="Publication review">
+      <header className="donation-section-card__header">
+        <h3>Publication review</h3>
+      </header>
+      <div className="donation-publication-filters">
         <label className="field">
           Original publication
           <select
@@ -178,7 +176,7 @@ export function PublicationReview() {
             }}
           >
             <option value="">All publications and unassigned</option>
-            {publications.data?.publications.map((p) => (
+            {allPublications.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
@@ -209,7 +207,7 @@ export function PublicationReview() {
             }}
           >
             <option value="">Choose publication</option>
-            {publications.data?.publications.map((p) => (
+            {allPublications.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
@@ -217,16 +215,31 @@ export function PublicationReview() {
           </select>
         </label>
       </div>
-      {publications.data?.nextCursor ? (
-        <button
-          className="button button--secondary"
-          type="button"
-          onClick={() => {
-            setPublicationCursor(publications.data.nextCursor ?? undefined);
-          }}
-        >
-          More publication choices
-        </button>
+      {publicationCursor || publications.data?.nextCursor ? (
+        <div className="table-actions">
+          {publicationCursor ? (
+            <button
+              className="button button--secondary"
+              type="button"
+              onClick={() => {
+                setPublicationCursor(undefined);
+              }}
+            >
+              Reset to first page
+            </button>
+          ) : null}
+          {publications.data?.nextCursor ? (
+            <button
+              className="button button--secondary"
+              type="button"
+              onClick={() => {
+                setPublicationCursor(publications.data.nextCursor ?? undefined);
+              }}
+            >
+              More publication choices
+            </button>
+          ) : null}
+        </div>
       ) : null}
       {error ? (
         <p role="alert" className="notice notice--error">
@@ -272,6 +285,43 @@ export function PublicationReview() {
       {confirmationDialog}
     </section>
   );
+}
+
+function useAccumulatedPublications(publicationCursor: string | undefined) {
+  const query = useQuery({
+    placeholderData: keepPreviousData,
+    queryKey: queryKeys.organization.donationPublications(publicationCursor),
+    queryFn: () => listDonationPublications(publicationCursor),
+  });
+  const [loadedPublications, setLoadedPublications] = useState<readonly DonationPublication[]>([]);
+  const [lastPublicationsData, setLastPublicationsData] = useState(query.data);
+  if (query.data && query.data !== lastPublicationsData) {
+    const nextData = query.data;
+    setLastPublicationsData(nextData);
+    setLoadedPublications((prev) => mergePublications(prev, nextData.publications));
+  }
+  const allPublications = useMemo(
+    () =>
+      query.data
+        ? mergePublications(loadedPublications, query.data.publications)
+        : loadedPublications,
+    [loadedPublications, query.data],
+  );
+  return { query, allPublications };
+}
+
+function mergePublications(
+  existing: readonly DonationPublication[],
+  incoming: readonly DonationPublication[],
+): readonly DonationPublication[] {
+  const byId = new Map<string, DonationPublication>();
+  for (const publication of existing) {
+    byId.set(publication.id, publication);
+  }
+  for (const publication of incoming) {
+    byId.set(publication.id, publication);
+  }
+  return Array.from(byId.values());
 }
 
 function inclusionDescription(d: DonationRecord, name: string | undefined) {

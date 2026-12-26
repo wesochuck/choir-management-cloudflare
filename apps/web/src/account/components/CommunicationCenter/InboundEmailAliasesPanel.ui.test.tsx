@@ -166,4 +166,29 @@ describe("InboundEmailAliasesPanel", () => {
       );
     });
   });
+
+  it("shows an error notice and avoids Copied state when clipboard writeText rejects", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error("Clipboard blocked")) },
+    });
+
+    renderWithQueryClient(
+      <InboundEmailAliasesPanel
+        enabled
+        events={[]}
+        formatVoiceParts={(parts) => parts.join(", ")}
+        rosterConfiguration={null}
+      />,
+    );
+
+    const copyButton = (await screen.findAllByRole("button", { name: "Copy" }))[0];
+    if (!copyButton) throw new Error("Missing copy button");
+    fireEvent.click(copyButton);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not copy address to clipboard.",
+    );
+    expect(screen.queryByRole("button", { name: "Copied" })).not.toBeInTheDocument();
+  });
 });

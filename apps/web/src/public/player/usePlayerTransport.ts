@@ -328,23 +328,22 @@ export function usePlayerTransport({
 
   function handleStalled(): void {
     if (!wantPlayingRef.current || !currentTrack) return;
-    if (offlineUrl || offlineIds.has(currentTrack.fileId)) {
-      triggerAudioReload();
+    const isOffline = Boolean(offlineUrl) || offlineIds.has(currentTrack.fileId);
+    if (!isOffline && (typeof navigator === "undefined" || !navigator.onLine)) {
       return;
     }
-    if (
-      typeof navigator !== "undefined" &&
-      navigator.onLine &&
-      retryCountRef.current < MAX_STREAM_RETRIES &&
-      retryTimerRef.current === null
-    ) {
+    if (retryTimerRef.current !== null) return;
+    if (retryCountRef.current < MAX_STREAM_RETRIES) {
       retryCountRef.current += 1;
       const delay = STREAM_RETRY_DELAYS[retryCountRef.current - 1] ?? 1000;
       retryTimerRef.current = window.setTimeout(() => {
         retryTimerRef.current = null;
         triggerAudioReload();
       }, delay);
+      return;
     }
+    setBlockedFileId(currentTrack.fileId);
+    setPlaying(false);
   }
 
   function handleRetryPlayback(): void {
@@ -426,12 +425,17 @@ export function usePlayerTransport({
     startNextTrack();
   }
 
+  function pauseCurrent(): void {
+    wantPlayingRef.current = false;
+    autoplayRef.current = false;
+    audioRef.current?.pause();
+    setPlaying(false);
+  }
+
   function togglePlay(): void {
     if (!audioRef.current) return;
     if (playing) {
-      wantPlayingRef.current = false;
-      audioRef.current.pause();
-      setPlaying(false);
+      pauseCurrent();
       return;
     }
     wantPlayingRef.current = true;
@@ -488,7 +492,7 @@ export function usePlayerTransport({
     }
   }, [playing]);
 
-  const togglePlayRef = useRef(togglePlay);
+  const pauseRef = useRef(pauseCurrent);
   const nextTrackRef = useRef(nextTrack);
   const prevTrackRef = useRef(previousTrack);
   const seekRelativeRef = useRef(seekRelative);
@@ -496,7 +500,7 @@ export function usePlayerTransport({
 
   useEffect(() => {
     playRef.current = playCurrent;
-    togglePlayRef.current = togglePlay;
+    pauseRef.current = pauseCurrent;
     nextTrackRef.current = nextTrack;
     prevTrackRef.current = previousTrack;
     seekRelativeRef.current = seekRelative;
@@ -508,7 +512,7 @@ export function usePlayerTransport({
       nextTrackRef.current();
     },
     onPause: () => {
-      togglePlayRef.current();
+      pauseRef.current();
     },
     onPlay: () => {
       playRef.current();

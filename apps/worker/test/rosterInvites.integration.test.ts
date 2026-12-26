@@ -31,7 +31,9 @@ import {
   clearCapturedPlatformEmailsForTest,
   readCapturedPlatformEmailsForTest,
 } from "../src/auth/platformEmail";
+import { redeemRosterInvite } from "../src/control/rosterInviteEnrollmentService";
 import type { OrganizationStore } from "../src/organization/OrganizationStore";
+import { setEdgeRateLimitTestOverride } from "../src/security/edgeRateLimit";
 
 function requireBinding<T>(binding: T | undefined, name: string): T {
   if (binding === undefined) throw new Error(`The ${name} integration-test binding is missing.`);
@@ -756,5 +758,177 @@ describe("Organization roster invite links", () => {
       }),
     );
     expect(previewOnBravo.status).toBe(404);
+  });
+
+  it("rejects cross-user idempotencyKey replay with 409 idempotency_key_conflict (R1 #2)", async () => {
+    const adminCookie = await signInAdmin();
+    const createResponse = await fetchWorker(
+      apiRequest("alpha.localhost", "/api/organization/roster-invite-links", adminCookie, {
+        body: JSON.stringify({ expiresInDays: 7, label: "Shared Key Check", maxUses: 5 }),
+        method: "POST",
+      }),
+    );
+    const { shareUrl } = createRosterInviteLinkResponseSchema.parse(await createResponse.json());
+    const token = shareUrl.split("#token=")[1] ?? "";
+
+    await seedAuthUser(controlDatabase, "user-first-joiner", "first.joiner@example.test", "First");
+    await seedAuthUser(
+      controlDatabase,
+      "user-second-joiner",
+      "second.joiner@example.test",
+      "Second",
+    );
+    const firstCookie = await signInWithOtp(
+      exports.default,
+      "alpha.localhost",
+      "first.joiner@example.test",
+      (email) => readEmailOneTimeCode(readCapturedPlatformEmailsForTest(), email),
+    );
+    const secondCookie = await signInWithOtp(
+      exports.default,
+      "alpha.localhost",
+      "second.joiner@example.test",
+      (email) => readEmailOneTimeCode(readCapturedPlatformEmailsForTest(), email),
+    );
+
+    const sharedKey = "shared-client-idempotency-key";
+    const firstRedeem = await fetchWorker(
+      apiRequest("alpha.localhost", "/api/roster-invites/redeem", firstCookie, {
+        body: JSON.stringify({
+          displayName: "First Joiner",
+          idempotencyKey: sharedKey,
+          showInDirectory: true,
+          token,
+          voicePart: "Soprano 1",
+        }),
+        method: "POST",
+      }),
+    );
+    expect(firstRedeem.status).toBe(201);
+
+    const hijackedRedeem = await fetchWorker(
+      apiRequest("alpha.localhost", "/api/roster-invites/redeem", secondCookie, {
+        body: JSON.stringify({
+          displayName: "Second Joiner",
+          idempotencyKey: sharedKey,
+          showInDirectory: true,
+          token,
+          voicePart: "Alto 1",
+        }),
+        method: "POST",
+      }),
+    );
+    expect(hijackedRedeem.status).toBe(409);
+    expect(problemDetailsSchema.parse(await hijackedRedeem.json()).code).toBe(
+      "idempotency_key_conflict",
+    );
+  });
+
+  it("rejects canceled enrollments before Step C and never double-counts committed_uses on concurrent admission (R2 #6, #7)", async () => {
+    const adminCookie = await signInAdmin();
+    const createResponse = await fetchWorker(
+      apiRequest("alpha.localhost", "/api/organization/roster-invite-links", adminCookie, {
+        body: JSON.stringify({ expiresInDays: 7, label: "Single Use", maxUses: 1 }),
+        method: "POST",
+      }),
+    );
+    const created = createRosterInviteLinkResponseSchema.parse(await createResponse.json());
+    const token = created.shareUrl.split("#token=")[1] ?? "";
+
+    await seedAuthUser(controlDatabase, "user-canceled", "canceled@example.test", "Canceled");
+    const now = Date.now();
+    await controlDatabase
+      .prepare(
+        `INSERT INTO organization_roster_invite_enrollments
+          (id, organization_id, link_id, user_id, profile_id, profile_mode, membership_id,
+           idempotency_key, request_digest, state, reservation_lease_expires_at,
+           fencing_version, preexisting_membership, retry_count, created_at, updated_at)
+         VALUES ('enr-canceled', 'organization-alpha', ?, 'user-canceled', ?, 'new', NULL,
+                 'canceled-idem', 'digest', 'canceled', ?, 1, 0, 0, ?, ?)`,
+      )
+      .bind(created.id, crypto.randomUUID(), now + 60_000, now, now)
+      .run();
+
+    const canceledResult = await redeemRosterInvite(env, {
+      actorUserId: "user-canceled",
+      displayName: "Canceled Singer",
+      idempotencyKey: "canceled-idem",
+      organizationId: "organization-alpha",
+      requestId: crypto.randomUUID(),
+      showInDirectory: true,
+      token,
+      verifiedEmail: "canceled@example.test",
+      voicePart: "Soprano 1",
+    });
+    expect(canceledResult.ok).toBe(false);
+    if (!canceledResult.ok) {
+      expect(canceledResult.status).toBe(409);
+      expect(canceledResult.code).toBe("enrollment_canceled");
+    }
+
+    // Now test concurrent admission for a reserved enrollment increments committed_uses exactly once
+    await seedAuthUser(controlDatabase, "user-conc", "conc@example.test", "Concurrent");
+    const [r1, r2] = await Promise.all([
+      redeemRosterInvite(env, {
+        actorUserId: "user-conc",
+        displayName: "Concurrent Singer",
+        idempotencyKey: "conc-idem-1",
+        organizationId: "organization-alpha",
+        requestId: crypto.randomUUID(),
+        showInDirectory: true,
+        token,
+        verifiedEmail: "conc@example.test",
+        voicePart: "Tenor 1",
+      }),
+      redeemRosterInvite(env, {
+        actorUserId: "user-conc",
+        displayName: "Concurrent Singer",
+        idempotencyKey: "conc-idem-1",
+        organizationId: "organization-alpha",
+        requestId: crypto.randomUUID(),
+        showInDirectory: true,
+        token,
+        verifiedEmail: "conc@example.test",
+        voicePart: "Tenor 1",
+      }),
+    ]);
+    expect(r1.ok || r2.ok).toBe(true);
+    const linkCounters = await controlDatabase
+      .prepare(
+        "SELECT committed_uses, active_reservations FROM organization_roster_invite_links WHERE id = ?",
+      )
+      .bind(created.id)
+      .first<{ committed_uses: number; active_reservations: number }>();
+    expect(linkCounters).toEqual({ active_reservations: 0, committed_uses: 1 });
+  });
+
+  it("rate-limits POST /api/roster-invites/start via PUBLIC_MUTATION_RATE_LIMITER (R3 #2)", async () => {
+    const adminCookie = await signInAdmin();
+    const createResponse = await fetchWorker(
+      apiRequest("alpha.localhost", "/api/organization/roster-invite-links", adminCookie, {
+        body: JSON.stringify({ expiresInDays: 7, label: "Rate Limit Link" }),
+        method: "POST",
+      }),
+    );
+    const { shareUrl } = createRosterInviteLinkResponseSchema.parse(await createResponse.json());
+    const token = shareUrl.split("#token=")[1] ?? "";
+
+    setEdgeRateLimitTestOverride((options) =>
+      options.operation === "roster_invite_start" ? { success: false } : null,
+    );
+    try {
+      const limited = await fetchWorker(
+        apiRequest("alpha.localhost", "/api/roster-invites/start", undefined, {
+          body: JSON.stringify({ email: "ratelimited@example.test", token }),
+          method: "POST",
+        }),
+      );
+      expect(limited.status).toBe(429);
+      expect(problemDetailsSchema.parse(await limited.json()).code).toBe(
+        "public_rate_limit_exceeded",
+      );
+    } finally {
+      setEdgeRateLimitTestOverride(null);
+    }
   });
 });

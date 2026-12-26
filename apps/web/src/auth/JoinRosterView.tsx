@@ -8,6 +8,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
   type SyntheticEvent,
@@ -34,6 +35,7 @@ export interface JoinRosterViewProps {
 type JoinStep =
   | "checking"
   | "invalid_link"
+  | "options_error"
   | "enter_email"
   | "enter_otp"
   | "fill_profile"
@@ -110,6 +112,23 @@ export function JoinRosterView({
   const [showInDirectory, setShowInDirectory] = useState(true);
   const [isRedeeming, setIsRedeeming] = useState(false);
 
+  const mountedRef = useRef(true);
+  const pollTimerRef = useRef<number | null>(null);
+  const pollCancelRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (pollTimerRef.current !== null) {
+        window.clearTimeout(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+      pollCancelRef.current?.();
+      pollCancelRef.current = null;
+    };
+  }, []);
+
   // Accessibility IDs
   const emailInputId = useId();
   const otpInputId = useId();
@@ -129,55 +148,59 @@ export function JoinRosterView({
     };
   }, [resendCountdown]);
 
+  const applyLoadedOptions = useCallback(
+    (options: Awaited<ReturnType<typeof getRosterInviteOptions>>) => {
+      setSections(options.sections);
+      setVoiceParts(options.voiceParts);
+      setPerformerLabel(
+        options.rosterStructure === "sections_only" ? "Section" : options.performerLabel || "Part",
+      );
+      if (options.alreadyEnrolled) {
+        setStep("already_enrolled");
+        return;
+      }
+      if (options.profileMatchStatus === "review_required") {
+        setStep("review_required");
+        return;
+      }
+      setMatchingProfile(options.matchingProfile);
+      if (options.matchingProfile) {
+        setDisplayName(options.matchingProfile.displayName);
+        setSelectedVoicePart(options.matchingProfile.voicePart || "Existing Profile");
+        setStep("fill_profile");
+        return;
+      }
+      const existingName = options.existingProfile?.displayName;
+      if (existingName) {
+        setDisplayName((current) => (current ? current : existingName));
+      }
+      const candidatePart = resolveCandidateVoicePart(options.voiceParts, initialVoicePart);
+      if (candidatePart) {
+        setSelectedVoicePart((current) => (current ? current : candidatePart));
+      }
+      setStep("fill_profile");
+    },
+    [initialVoicePart],
+  );
+
   const loadOptionsAndProceed = useCallback(
-    async (activeToken: string): Promise<void> => {
+    async (activeToken: string, signal?: AbortSignal): Promise<void> => {
       setErrorMessage(null);
       try {
         const options = await getRosterInviteOptions(activeToken);
-        setSections(options.sections);
-        setVoiceParts(options.voiceParts);
-        setPerformerLabel(
-          options.rosterStructure === "sections_only"
-            ? "Section"
-            : options.performerLabel || "Part",
-        );
-
-        if (options.alreadyEnrolled) {
-          setStep("already_enrolled");
-          return;
-        }
-
-        if (options.profileMatchStatus === "review_required") {
-          setStep("review_required");
-          return;
-        }
-
-        setMatchingProfile(options.matchingProfile);
-        if (options.matchingProfile) {
-          setDisplayName(options.matchingProfile.displayName);
-          setSelectedVoicePart(options.matchingProfile.voicePart || "Existing Profile");
-          setStep("fill_profile");
-          return;
-        }
-
-        const existingName = options.existingProfile?.displayName;
-        if (existingName) {
-          setDisplayName((current) => (current ? current : existingName));
-        }
-        const candidatePart = resolveCandidateVoicePart(options.voiceParts, initialVoicePart);
-        if (candidatePart) {
-          setSelectedVoicePart((current) => (current ? current : candidatePart));
-        }
-        setStep("fill_profile");
+        if (signal?.aborted) return;
+        applyLoadedOptions(options);
       } catch (err: unknown) {
+        if (signal?.aborted) return;
         if (err instanceof AuthApiError) {
           setErrorMessage(err.message);
         } else {
           setErrorMessage("Could not load choir registration options.");
         }
+        setStep("options_error");
       }
     },
-    [initialVoicePart],
+    [applyLoadedOptions],
   );
 
   // Initial load: validate token and check preview
@@ -190,7 +213,7 @@ export function JoinRosterView({
       try {
         const [previewResult, session] = await Promise.all([
           previewRosterInvite(activeToken),
-          getCurrentSession().catch(() => null),
+          getCurrentSession(controller.signal).catch(() => null),
         ]);
         if (controller.signal.aborted) return;
         setPreview(previewResult);
@@ -199,7 +222,7 @@ export function JoinRosterView({
           if (session.user.name) {
             setDisplayName(session.user.name);
           }
-          await loadOptionsAndProceed(activeToken);
+          await loadOptionsAndProceed(activeToken, controller.signal);
         } else {
           setStep("enter_email");
         }
@@ -289,14 +312,34 @@ export function JoinRosterView({
   }
 
   async function pollEnrollmentStatus(enrollmentId: string): Promise<boolean> {
+    const isMounted = () => mountedRef.current;
     const maxAttempts = 10;
     const delayMs = 1500;
     for (let i = 0; i < maxAttempts; i++) {
-      await new Promise((resolve) => {
-        setTimeout(resolve, delayMs);
+      if (!isMounted()) return false;
+      const shouldContinue = await new Promise<boolean>((resolve) => {
+        const cancel = () => {
+          finish(false);
+        };
+        const finish = (proceed: boolean) => {
+          if (pollTimerRef.current !== null) {
+            window.clearTimeout(pollTimerRef.current);
+            pollTimerRef.current = null;
+          }
+          if (pollCancelRef.current === cancel) {
+            pollCancelRef.current = null;
+          }
+          resolve(proceed);
+        };
+        pollCancelRef.current = cancel;
+        pollTimerRef.current = window.setTimeout(() => {
+          finish(isMounted());
+        }, delayMs);
       });
+      if (!shouldContinue || !isMounted()) return false;
       try {
         const check = await getRosterInviteEnrollmentStatus(enrollmentId);
+        if (!isMounted()) return false;
         if (check.status === "completed") {
           return true;
         }
@@ -304,6 +347,7 @@ export function JoinRosterView({
           return false;
         }
       } catch {
+        if (!isMounted()) return false;
         // Retry polling on transient failure
       }
     }
@@ -325,6 +369,7 @@ export function JoinRosterView({
       return;
     }
 
+    const isMounted = () => mountedRef.current;
     setIsRedeeming(true);
     setErrorMessage(null);
     setStep("submitting");
@@ -343,6 +388,8 @@ export function JoinRosterView({
         voicePart: matchingProfile?.voicePart || selectedVoicePart,
       });
 
+      if (!isMounted()) return;
+
       if (result.status === "completed") {
         setStep("success");
       } else if (result.status === "already_enrolled") {
@@ -350,6 +397,7 @@ export function JoinRosterView({
       } else {
         // Pending state: poll enrollment status
         const completed = await pollEnrollmentStatus(result.enrollmentId);
+        if (!isMounted()) return;
         if (completed) {
           setStep("success");
         } else {
@@ -360,6 +408,7 @@ export function JoinRosterView({
         }
       }
     } catch (err: unknown) {
+      if (!isMounted()) return;
       if (err instanceof AuthApiError) {
         if (err.code === "profile_match_requires_review") {
           setErrorMessage(null);
@@ -373,7 +422,9 @@ export function JoinRosterView({
         setErrorMessage("Could not complete roster enrollment. Please try again.");
       }
     } finally {
-      setIsRedeeming(false);
+      if (isMounted()) {
+        setIsRedeeming(false);
+      }
     }
   }
 
@@ -419,6 +470,41 @@ export function JoinRosterView({
           </p>
         )}
         <div className="form-actions form-actions--end">
+          {onCancel ? (
+            <button className="button button--secondary" onClick={onCancel} type="button">
+              Close
+            </button>
+          ) : (
+            <a className="button button--secondary" href="/">
+              Return home
+            </a>
+          )}
+        </div>
+      </>,
+    );
+  }
+
+  if (step === "options_error") {
+    return renderCard(
+      "join-options-error-title",
+      <>
+        <h1 id="join-options-error-title">Could not load registration options</h1>
+        <p className="notice notice--error" role="alert">
+          {errorMessage ?? "Could not load choir registration options."}
+        </p>
+        <div className="form-actions form-actions--between">
+          <button
+            className="button button--primary"
+            onClick={() => {
+              if (token) {
+                setStep("checking");
+                void loadOptionsAndProceed(token);
+              }
+            }}
+            type="button"
+          >
+            Try again
+          </button>
           {onCancel ? (
             <button className="button button--secondary" onClick={onCancel} type="button">
               Close

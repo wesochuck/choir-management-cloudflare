@@ -404,6 +404,38 @@ export function renderCommunicationTemplate(
   );
 }
 
+export const ORGANIZATION_LOGO_RENDER_TOKEN = "\uE002ORGANIZATION_LOGO\uE003";
+
+function escapeLogoHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function isSafeLogoUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (trimmed.length === 0 || trimmed.startsWith("//") || /[\\\p{Cc}]/u.test(trimmed)) {
+    return false;
+  }
+  if (trimmed.startsWith("/api/")) {
+    try {
+      const resolved = new URL(trimmed, "https://example.invalid");
+      return resolved.origin === "https://example.invalid" && resolved.pathname.startsWith("/api/");
+    } catch {
+      return false;
+    }
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export function renderOrganizationLogoPlaceholder({
   channel,
   logoUrl,
@@ -416,10 +448,12 @@ export function renderOrganizationLogoPlaceholder({
   if (channel === "sms") {
     return organizationName;
   }
-  if (logoUrl && logoUrl.trim().length > 0) {
-    return `<img src="${logoUrl}" alt="${organizationName}" style="max-width:200px;height:auto;display:block;" />`;
+  const escapedName = escapeLogoHtml(organizationName);
+  const trimmedUrl = logoUrl?.trim() ?? "";
+  if (trimmedUrl.length > 0 && isSafeLogoUrl(trimmedUrl)) {
+    return `<img src="${escapeLogoHtml(trimmedUrl)}" alt="${escapedName}" style="max-width:200px;height:auto;display:block;" />`;
   }
-  return `<span style="font-size:18px;font-weight:bold;color:#1b4d3e;">${organizationName}</span>`;
+  return `<span style="font-size:18px;font-weight:bold;color:#1b4d3e;">${escapedName}</span>`;
 }
 
 export function maskCommunicationDestination(

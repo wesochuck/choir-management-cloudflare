@@ -5,7 +5,7 @@ import type {
 } from "@choir/contracts";
 import { selectDefaultEvent } from "@choir/domain";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useReducer, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { AuthApiError } from "../../../api/client";
 import {
@@ -206,6 +206,13 @@ export function useAttendanceMutations({
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
   const actionSequenceRef = useRef(0);
   const [eventContext, setEventContext] = useState({ eventId, generation: 0 });
+  const activeEventIdRef = useRef(eventId);
+  const activeGenerationRef = useRef(eventContext.generation);
+
+  useEffect(() => {
+    activeEventIdRef.current = eventId;
+    activeGenerationRef.current = eventContext.generation;
+  }, [eventId, eventContext.generation]);
 
   if (eventContext.eventId !== eventId) {
     setEventContext((prev) => ({ eventId, generation: prev.generation + 1 }));
@@ -343,7 +350,11 @@ export function useAttendanceMutations({
     const currentGeneration = eventContext.generation;
     const currentEventId = eventId;
     void applyAttendanceChange(row, next).then((savedRow) => {
-      if (savedRow && eventContext.generation === currentGeneration && eventId === currentEventId) {
+      if (
+        savedRow &&
+        activeGenerationRef.current === currentGeneration &&
+        activeEventIdRef.current === currentEventId
+      ) {
         dispatchUndo({
           entry: {
             actionSequence,
@@ -614,7 +625,7 @@ export function useAttendanceMutations({
         });
         await queryClient.invalidateQueries({
           exact: true,
-          queryKey: queryKeys.organization.attendance(eventId),
+          queryKey: queryKeys.organization.attendance(topEntry.eventId),
         });
       } else {
         setUndoError({

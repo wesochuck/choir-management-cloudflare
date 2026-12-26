@@ -1,3 +1,4 @@
+import { systemCommunicationTemplateHref } from "@choir/domain";
 import { useEffect, useState } from "react";
 import { usePersistedDraft } from "../persistence";
 import {
@@ -38,7 +39,10 @@ export function CheckoutReminderSettingsPanel() {
   }, []);
   return (
     <fieldset className="surface-card organization-settings-panel" disabled={saving}>
-      <legend>Incomplete checkout reminders</legend>
+      <legend className="sr-only">Incomplete checkout reminders</legend>
+      <header className="panel-card-header">
+        <h3>Incomplete checkout reminders</h3>
+      </header>
       {loadError || error ? (
         <p className="notice notice--error" role="alert">
           {loadError ?? error}
@@ -71,7 +75,20 @@ export function CheckoutReminderSettingsPanel() {
             Turning this off also stops reminders waiting to send. Turning it back on covers only
             new checkouts.
           </p>
-          <a href="/admin/communications?tab=templates">Edit reminder templates</a>
+          <div className="button-row">
+            <a
+              className="text-button"
+              href={systemCommunicationTemplateHref("checkoutReminderTicket")}
+            >
+              Edit ticket reminder template
+            </a>
+            <a
+              className="text-button"
+              href={systemCommunicationTemplateHref("checkoutReminderDonation")}
+            >
+              Edit donation reminder template
+            </a>
+          </div>
         </>
       )}
     </fieldset>

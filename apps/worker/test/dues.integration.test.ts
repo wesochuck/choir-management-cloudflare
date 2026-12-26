@@ -1717,4 +1717,160 @@ describe("Organization dues and ticket payment transitions", () => {
       ),
     ).resolves.toBe(1);
   });
+
+  it("R2 #22 & #24: validates late Stripe webhook against original payment_attempts.amount_cents after cash conversion and blocks non-primary shared-checkout cash conversion", async () => {
+    const cookie = await signIn();
+    const stub = stores.get(stores.idFromName("organization-alpha"));
+    const profileA = crypto.randomUUID();
+    const profileB = crypto.randomUUID();
+    const seasonId = crypto.randomUUID();
+    const singleProfile = crypto.randomUUID();
+    const singleCheckoutReq = crypto.randomUUID();
+    const sharedCheckoutReq = crypto.randomUUID();
+    const now = new Date().toISOString();
+
+    await runInDurableObject<OrganizationStore, undefined>(stub, (_instance, state) => {
+      state.storage.sql.exec(
+        `INSERT INTO profiles (id, display_name, created_at, updated_at)
+         VALUES (?, 'Shared A', ?, ?), (?, 'Shared B', ?, ?), (?, 'Single Cash Converted', ?, ?)`,
+        profileA,
+        now,
+        now,
+        profileB,
+        now,
+        now,
+        singleProfile,
+        now,
+        now,
+      );
+      state.storage.sql.exec(
+        `INSERT INTO seasons
+          (id, name, starts_at, ends_at, dues_amount_cents, created_at, updated_at)
+         VALUES (?, 'Shared & Converted Season', ?, ?, 4000, ?, ?)`,
+        seasonId,
+        now,
+        new Date(Date.now() + 86_400_000).toISOString(),
+        now,
+        now,
+      );
+    });
+
+    // R2 #24: Start shared checkout for profileA and profileB
+    const sharedSessionId = `cs_shared_${sharedCheckoutReq}`;
+    const prepareShared = await stub.fetch(
+      "https://organization.internal/internal/seasons/manage",
+      {
+        body: JSON.stringify({
+          action: "prepare_dues_checkout",
+          checkout: {
+            checkoutRequestId: sharedCheckoutReq,
+            profileIds: [profileA, profileB],
+            seasonId,
+          },
+          organizationId: "organization-alpha",
+          origin: "https://alpha.localhost",
+          providerSessionId: sharedSessionId,
+          recipientEmail: "family@example.test",
+          requestId: crypto.randomUUID(),
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
+    );
+    expect(prepareShared.status).toBe(200);
+
+    // Cash payment on non-primary profileB WITHOUT cancelPendingOnlineCheckout must still return 409 dues_shared_checkout
+    const nonPrimaryCash = await jsonWrite(
+      "alpha.localhost",
+      "/api/organization/dues/cash",
+      "POST",
+      {
+        profileId: profileB,
+        seasonId,
+      },
+      cookie,
+    );
+    expect(nonPrimaryCash.status).toBe(409);
+    expect(await nonPrimaryCash.json()).toMatchObject({ code: "dues_shared_checkout" });
+
+    // R2 #22: Single-profile checkout with fee ($40.00 + $1.46 = $41.46) converted to cash (fee_cents = 0),
+    // then late Stripe webhook arrives with amountTotalCents = 4146
+    const singleSessionId = `cs_single_${singleCheckoutReq}`;
+    const prepareSingle = await stub.fetch(
+      "https://organization.internal/internal/seasons/manage",
+      {
+        body: JSON.stringify({
+          action: "prepare_dues_checkout",
+          checkout: {
+            checkoutRequestId: singleCheckoutReq,
+            profileIds: [singleProfile],
+            seasonId,
+          },
+          organizationId: "organization-alpha",
+          origin: "https://alpha.localhost",
+          providerSessionId: singleSessionId,
+          recipientEmail: "single@example.test",
+          requestId: crypto.randomUUID(),
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
+    );
+    expect(prepareSingle.status).toBe(200);
+
+    // Simulate cash conversion (which zeros fee_cents on dues while payment_attempts retains original total)
+    const originalAttemptAmount = await runInDurableObject<OrganizationStore, number>(
+      stub,
+      (_instance, state) => {
+        const attemptAmount = state.storage.sql
+          .exec<{ readonly amountCents: number }>(
+            "SELECT amount_cents AS amountCents FROM payment_attempts WHERE provider_session_id = ?",
+            singleSessionId,
+          )
+          .one().amountCents;
+        state.storage.sql.exec(
+          `UPDATE dues SET fee_cents = 0, payment_method = 'cash', status = 'paid', paid_at = ?
+           WHERE season_id = ? AND profile_id = ?`,
+          now,
+          seasonId,
+          singleProfile,
+        );
+        state.storage.sql.exec(
+          `UPDATE payment_attempts SET status = 'expired', expired_at = ?
+           WHERE provider_session_id = ?`,
+          now,
+          singleSessionId,
+        );
+        return attemptAmount;
+      },
+    );
+
+    const lateWebhook = await stub.fetch("https://organization.internal/internal/seasons/manage", {
+      body: JSON.stringify({
+        action: "stripe_dues_completed",
+        amountTotalCents: originalAttemptAmount,
+        checkoutRequestId: singleCheckoutReq,
+        currency: "usd",
+        organizationId: "organization-alpha",
+        providerPaymentId: `pi_late_fee_${singleCheckoutReq}`,
+        providerSessionId: singleSessionId,
+        stripeEventId: crypto.randomUUID(),
+      }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+    expect(lateWebhook.status).toBe(200);
+
+    await expect(
+      runInDurableObject<OrganizationStore, number>(
+        stub,
+        (_instance, state) =>
+          state.storage.sql
+            .exec<{ readonly count: number }>(
+              "SELECT COUNT(*) AS count FROM audit_events WHERE action = 'dues.duplicate_payment_detected'",
+            )
+            .one().count,
+      ),
+    ).resolves.toBeGreaterThanOrEqual(1);
+  });
 });

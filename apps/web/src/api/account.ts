@@ -85,8 +85,8 @@ export async function resetPassword(token: string, newPassword: string): Promise
 }
 
 export async function signOut(): Promise<void> {
-  setSessionHint(false);
   await request("/api/auth/sign-out", { body: "{}", method: "POST" });
+  setSessionHint(false);
 }
 
 export async function listActiveSessions(signal?: AbortSignal): Promise<readonly AuthSession[]> {

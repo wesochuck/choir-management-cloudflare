@@ -48,9 +48,13 @@ describe("checkout reminder settings", () => {
       expect(api.updateCheckoutReminderSettings).toHaveBeenCalledWith(false);
     });
     await screen.findByText("Reminder settings saved.");
-    expect(screen.getByRole("link", { name: "Edit reminder templates" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Edit ticket reminder template" })).toHaveAttribute(
       "href",
-      "/admin/communications?tab=templates",
+      "/admin/communications?tab=templates&templateId=97fb0b60-4841-4dc1-a0c0-7e87cc984601",
+    );
+    expect(screen.getByRole("link", { name: "Edit donation reminder template" })).toHaveAttribute(
+      "href",
+      "/admin/communications?tab=templates&templateId=97fb0b60-4841-4dc1-a0c0-7e87cc984602",
     );
   });
   it("shows a load error without an editable fallback toggle", async () => {

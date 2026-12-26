@@ -3,6 +3,7 @@ import {
   CommunicationRenderLimitError,
   DEFAULT_COMMUNICATION_RENDER_BODY_LIMIT,
   DEFAULT_COMMUNICATION_RENDER_SUBJECT_LIMIT,
+  ORGANIZATION_LOGO_RENDER_TOKEN,
   extractCommunicationPlaceholders,
   formatUpcomingPerformancesList,
   renderCommunicationTemplate,
@@ -111,11 +112,14 @@ async function renderDeliveryContent(
   canonicalOrigin: string | null,
   bodyLimit = DEFAULT_COMMUNICATION_RENDER_BODY_LIMIT,
 ): Promise<string> {
-  const logoPlaceholder = renderOrganizationLogoPlaceholder({
-    channel: delivery.channel,
-    logoUrl,
-    organizationName: orgName,
-  });
+  const logoPlaceholder =
+    delivery.channel === "email"
+      ? ORGANIZATION_LOGO_RENDER_TOKEN
+      : renderOrganizationLogoPlaceholder({
+          channel: delivery.channel,
+          logoUrl,
+          organizationName: orgName,
+        });
   const templatedContent = renderCommunicationTemplate(
     deliveryJob.contentMarkdown,
     delivery.recipientName,

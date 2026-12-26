@@ -652,9 +652,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       const result = communicationProblem(
         error,
         context.get("requestId"),
-        error instanceof Error
-          ? `The test email could not be sent. ${error.message}`
-          : "The test email could not be sent. Check the email delivery setup and try again.",
+        "The test email could not be sent. Check the email delivery setup and try again.",
       );
       return context.json(result.problem, result.status);
     }

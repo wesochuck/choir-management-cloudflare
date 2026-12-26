@@ -118,6 +118,7 @@ function SponsorArtworkUploadCard({
           disabled={uploading}
           onChange={(e) => {
             const file = e.target.files?.[0];
+            e.target.value = "";
             if (file) void handleFileSelected(file);
           }}
           type="file"

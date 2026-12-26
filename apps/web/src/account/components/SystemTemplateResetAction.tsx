@@ -1,6 +1,6 @@
 import type { CommunicationTemplate } from "@choir/contracts";
 import { useConfirmation } from "@choir/ui";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { resetOrganizationCommunicationTemplateToSystemDefault } from "../../api/communications";
 
 export function SystemTemplateResetAction({
@@ -12,13 +12,34 @@ export function SystemTemplateResetAction({
   readonly onReset: (template: CommunicationTemplate) => void;
   readonly template: CommunicationTemplate;
 }) {
-  const [resetting, setResetting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const templateIdRef = useRef(template.id);
+  const [resettingTemplateId, setResettingTemplateId] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{
+    readonly message: string;
+    readonly templateId: string;
+  } | null>(null);
   const { confirm, confirmationDialog } = useConfirmation();
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    templateIdRef.current = template.id;
+  }, [template.id]);
 
   if (!template.isSystem) return null;
 
+  const resetting = resettingTemplateId === template.id;
+  const error = errorState?.templateId === template.id ? errorState.message : null;
+
   async function handleReset() {
+    const targetTemplateId = template.id;
+    const isStillCurrent = () => mountedRef.current && templateIdRef.current === targetTemplateId;
     const confirmed = await confirm({
       confirmLabel: "Reset to system default",
       description:
@@ -26,17 +47,24 @@ export function SystemTemplateResetAction({
       destructive: true,
       title: "Reset template to system default?",
     });
-    if (!confirmed) return;
+    if (!confirmed || !isStillCurrent()) return;
 
-    setResetting(true);
-    setError(null);
+    setResettingTemplateId(targetTemplateId);
+    setErrorState(null);
     try {
-      const updated = await resetOrganizationCommunicationTemplateToSystemDefault(template.id);
+      const updated = await resetOrganizationCommunicationTemplateToSystemDefault(targetTemplateId);
+      if (!isStillCurrent()) return;
       onReset(updated);
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "The template could not be reset.");
+      if (!isStillCurrent()) return;
+      setErrorState({
+        message: cause instanceof Error ? cause.message : "The template could not be reset.",
+        templateId: targetTemplateId,
+      });
     } finally {
-      setResetting(false);
+      if (isStillCurrent()) {
+        setResettingTemplateId((current) => (current === targetTemplateId ? null : current));
+      }
     }
   }
 

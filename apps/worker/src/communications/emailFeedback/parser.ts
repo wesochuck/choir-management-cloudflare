@@ -72,7 +72,7 @@ function eventReason(payload: z.infer<typeof cloudflareEmailEventSchema>["payloa
 // eslint-disable-next-line complexity -- validates the bounded Cloudflare envelope and normalizes provider-specific fields.
 export function parseCloudflareEmailEvent(
   input: unknown,
-  expectedSourceDomain?: string,
+  expectedSourceDomain?: string | readonly string[],
 ): NormalizedEmailProviderEvent {
   const parsed = cloudflareEmailEventSchema.safeParse(input);
   if (!parsed.success) throw new Error("The Cloudflare email event payload was invalid.");
@@ -82,11 +82,18 @@ export function parseCloudflareEmailEvent(
   if (Number.isNaN(eventTimestamp.getTime())) {
     throw new Error("The Cloudflare email event timestamp was invalid.");
   }
-  if (
-    expectedSourceDomain &&
-    event.source.domain.trim().toLowerCase() !== expectedSourceDomain.trim().toLowerCase()
-  ) {
-    throw new Error("The Cloudflare email event source domain was not configured for this Worker.");
+  const sourceDomain = event.source.domain.trim().toLowerCase().replace(/\.+$/, "");
+  if (expectedSourceDomain !== undefined) {
+    const allowedDomains =
+      typeof expectedSourceDomain === "string" ? [expectedSourceDomain] : expectedSourceDomain;
+    const allowed = allowedDomains.some(
+      (candidate) => candidate.trim().toLowerCase().replace(/\.+$/, "") === sourceDomain,
+    );
+    if (!allowed) {
+      throw new Error(
+        "The Cloudflare email event source domain was not configured for this Worker.",
+      );
+    }
   }
   if (event.payload.delivery?.status && event.payload.delivery.status !== eventType) {
     throw new Error("The Cloudflare email event status did not match its envelope type.");
@@ -106,7 +113,7 @@ export function parseCloudflareEmailEvent(
     smtpEnhancedStatusCode: event.payload.delivery?.smtpEnhancedStatusCode ?? null,
     smtpResponse: bounded(event.payload.delivery?.smtpResponse ?? "", MAX_SMTP_RESPONSE_LENGTH),
     smtpStatusCode: event.payload.delivery?.smtpStatusCode ?? null,
-    sourceDomain: event.source.domain.trim().toLowerCase(),
+    sourceDomain,
     terminal: event.payload.terminal,
   };
 }

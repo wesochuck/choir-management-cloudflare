@@ -165,7 +165,11 @@ function resolveScoreKeyAndFile(
   memberVoicePart: string | null,
   requestedKey?: string,
 ): { fileId: string; key: string } | null {
-  if (requestedKey && piece.scoreFileIds[requestedKey]) {
+  if (
+    requestedKey &&
+    Object.hasOwn(piece.scoreFileIds, requestedKey) &&
+    piece.scoreFileIds[requestedKey]
+  ) {
     return { fileId: piece.scoreFileIds[requestedKey], key: requestedKey };
   }
   return resolveMemberScoreFile(piece, memberVoicePart, parentPiece);
@@ -179,7 +183,10 @@ async function resolveScoreDownloadVoicePart(
   requestedKey: string | undefined,
   prefetchedVoicePart: string | null,
 ): Promise<string | null> {
-  if (requestedKey && !piece.scoreFileIds[requestedKey]) {
+  if (
+    requestedKey &&
+    !(Object.hasOwn(piece.scoreFileIds, requestedKey) && piece.scoreFileIds[requestedKey])
+  ) {
     return resolveVoicePartForProfile(env, organizationId, profileId);
   }
   return prefetchedVoicePart;

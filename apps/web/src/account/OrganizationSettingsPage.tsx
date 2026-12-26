@@ -168,13 +168,16 @@ function OrganizationPaymentSettingsPanel() {
 
   return (
     <fieldset className="surface-card organization-settings-panel" id="payments-settings">
-      <legend id="payments-settings-title">Online payment settings</legend>
-      <div className="section-heading section-heading--compact organization-payment-settings__heading">
-        <p className="section-description">
-          Connect one Stripe account for this Organization, then turn on only the payment types you
-          are ready to support. A payment is shown as processing until Stripe confirms it.
-        </p>
-      </div>
+      <legend className="sr-only">Online payment settings</legend>
+      <header className="panel-card-header">
+        <div>
+          <h3 id="payments-settings-title">Online payment settings</h3>
+          <p className="section-description">
+            Connect one Stripe account for this Organization, then turn on only the payment types
+            you are ready to support. A payment is shown as processing until Stripe confirms it.
+          </p>
+        </div>
+      </header>
       {loading ? <p role="status">Checking payment readiness…</p> : null}
       {error ? (
         <p className="notice notice--error" role="alert">
@@ -204,7 +207,7 @@ function OrganizationPaymentSettingsPanel() {
       ) : null}
       {settings ? (
         <>
-          <div className="settings-grid">
+          <div className="settings-grid organization-payment-status-grid">
             <p className="notice notice--info">
               Stripe account: <strong>{settings.stripe.status}</strong>
               {settings.stripe.accountId ? ` · ${settings.stripe.accountId}` : ""}
@@ -269,22 +272,33 @@ function OrganizationExportPanel() {
     const controller = new AbortController();
     let timer: number | undefined;
     let cancelled = false;
+    let consecutiveFailures = 0;
+    const maxFailures = 5;
     const poll = async () => {
       try {
         const status = await getOrganizationExportStatus(exportId, controller.signal);
         if (cancelled) return;
+        consecutiveFailures = 0;
+        setExportError(null);
         setExportStatus(status);
         if (status.status === "queued" || status.status === "processing") {
           timer = window.setTimeout(() => void poll(), 1500);
         }
       } catch (pollError: unknown) {
-        if (!cancelled && !(pollError instanceof DOMException && pollError.name === "AbortError")) {
-          setExportError(
-            pollError instanceof AuthApiError
-              ? pollError.message
-              : "The Organization export status could not be loaded.",
-          );
+        if (cancelled || (pollError instanceof DOMException && pollError.name === "AbortError")) {
+          return;
         }
+        consecutiveFailures += 1;
+        if (consecutiveFailures < maxFailures) {
+          const delayMs = Math.min(1500 * 2 ** (consecutiveFailures - 1), 15_000);
+          timer = window.setTimeout(() => void poll(), delayMs);
+          return;
+        }
+        setExportError(
+          pollError instanceof AuthApiError
+            ? pollError.message
+            : "The Organization export status could not be loaded.",
+        );
       }
     };
     void poll();
@@ -324,13 +338,16 @@ function OrganizationExportPanel() {
 
   return (
     <fieldset className="surface-card organization-settings-panel">
-      <legend id="organization-export-title">Export Organization data</legend>
-      <div className="section-heading section-heading--compact">
-        <p className="section-description">
-          Owners and elevated Platform Administrators can request a bounded JSON snapshot of
-          Organization records, audit events, and private-file inventory for backup or migration.
-        </p>
-      </div>
+      <legend className="sr-only">Export Organization data</legend>
+      <header className="panel-card-header">
+        <div>
+          <h3 id="organization-export-title">Export Organization data</h3>
+          <p className="section-description">
+            Owners and elevated Platform Administrators can request a bounded JSON snapshot of
+            Organization records, audit events, and private-file inventory for backup or migration.
+          </p>
+        </div>
+      </header>
       {exportError ? (
         <p className="notice notice--error" role="alert">
           {exportError}
@@ -399,13 +416,16 @@ function TransactionFeeSettingsSection({
 
   return (
     <fieldset className="surface-card organization-settings-panel">
-      <legend id="transaction-fee-settings-title">Transaction processing fees</legend>
-      <div className="section-heading section-heading--compact">
-        <p className="section-description">
-          Tickets, ticket bundles, and dues use this fee. You can optionally pass the same fee
-          through to donation checkout.
-        </p>
-      </div>
+      <legend className="sr-only">Transaction processing fees</legend>
+      <header className="panel-card-header">
+        <div>
+          <h3 id="transaction-fee-settings-title">Transaction processing fees</h3>
+          <p className="section-description">
+            Tickets, ticket bundles, and dues use this fee. You can optionally pass the same fee
+            through to donation checkout.
+          </p>
+        </div>
+      </header>
       {feeError ? (
         <p className="notice notice--error" role="alert">
           {feeError}
@@ -435,7 +455,16 @@ function TransactionFeeSettingsSection({
                   }));
                 }}
                 onChange={(event) => {
-                  setPercentageDraft(event.target.value);
+                  const next = event.target.value;
+                  setPercentageDraft(next);
+                  const trimmed = next.trim();
+                  if (/^(?:\d+|\d*\.\d+)$/.test(trimmed)) {
+                    const val = percentageValueFromDraft(trimmed);
+                    setTransactionFeeSettings((current) => ({
+                      ...current,
+                      percentage: val,
+                    }));
+                  }
                 }}
                 step="0.01"
                 type="text"
@@ -456,7 +485,16 @@ function TransactionFeeSettingsSection({
                   }));
                 }}
                 onChange={(event) => {
-                  setFixedFeeDraft(event.target.value);
+                  const next = event.target.value;
+                  setFixedFeeDraft(next);
+                  const trimmed = next.trim();
+                  if (/^(?:\d+|\d*\.\d+)$/.test(trimmed)) {
+                    const cents = currencyCentsFromDraft(trimmed);
+                    setTransactionFeeSettings((current) => ({
+                      ...current,
+                      fixedCents: cents,
+                    }));
+                  }
                 }}
                 step="0.01"
                 type="text"
@@ -665,7 +703,10 @@ export function OrganizationSettingsPage({
       <TabsContent className="settings-stack" value="general">
         <OrganizationBrandingPanel />
         <fieldset className="surface-card organization-settings-panel">
-          <legend id="calendar-settings-title">Calendar settings</legend>
+          <legend className="sr-only">Calendar settings</legend>
+          <header className="panel-card-header">
+            <h3 id="calendar-settings-title">Calendar settings</h3>
+          </header>
           {loading ? <p role="status">Loading calendar settings…</p> : null}
           {effectiveError ? (
             <div className="notice notice--error" role="alert">

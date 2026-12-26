@@ -51,9 +51,19 @@ export function AcceptInvitationView({ invitationId }: { readonly invitationId: 
   const [busy, setBusy] = useState(false);
   const [confirmReject, setConfirmReject] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [state, setState] = useState<InvitationState>(
-    validInvitationId(invitationId) ? { status: "loading" } : { status: "error" },
-  );
+  const [trackedState, setTrackedState] = useState<{
+    readonly invitationId: string | null;
+    readonly value: InvitationState;
+  }>(() => ({
+    invitationId,
+    value: validInvitationId(invitationId) ? { status: "loading" } : { status: "error" },
+  }));
+  const state: InvitationState =
+    trackedState.invitationId === invitationId
+      ? trackedState.value
+      : validInvitationId(invitationId)
+        ? { status: "loading" }
+        : { status: "error" };
 
   useEffect(() => {
     if (!validInvitationId(invitationId)) {
@@ -62,25 +72,29 @@ export function AcceptInvitationView({ invitationId }: { readonly invitationId: 
     const abortController = new AbortController();
     getOrganizationInvitation(invitationId, abortController.signal)
       .then((invitation) => {
+        if (abortController.signal.aborted) return;
         if (invitation.status === "accepted") {
-          setState({
-            invitation,
-            organizationName: invitation.organizationName,
-            outcome: "accepted",
-            profileLinkStatus:
-              invitation.profileLinkStatus ??
-              (invitation.profileMatchStatus === "will_link"
-                ? "pending"
-                : invitation.profileMatchStatus),
-            status: "success",
+          setTrackedState({
+            invitationId,
+            value: {
+              invitation,
+              organizationName: invitation.organizationName,
+              outcome: "accepted",
+              profileLinkStatus:
+                invitation.profileLinkStatus ??
+                (invitation.profileMatchStatus === "will_link"
+                  ? "pending"
+                  : invitation.profileMatchStatus),
+              status: "success",
+            },
           });
         } else {
-          setState({ invitation, status: "ready" });
+          setTrackedState({ invitationId, value: { invitation, status: "ready" } });
         }
       })
       .catch((error: unknown) => {
         if (!(error instanceof DOMException && error.name === "AbortError")) {
-          setState({ status: "error" });
+          setTrackedState({ invitationId, value: { status: "error" } });
         }
       });
     return () => {
@@ -104,12 +118,15 @@ export function AcceptInvitationView({ invitationId }: { readonly invitationId: 
     setErrorMessage(null);
     try {
       const result = await acceptOrganizationInvitation(invitation.id);
-      setState({
-        invitation,
-        organizationName: invitation.organizationName,
-        outcome: "accepted",
-        profileLinkStatus: result.profileLinkStatus ?? "no_match",
-        status: "success",
+      setTrackedState({
+        invitationId,
+        value: {
+          invitation,
+          organizationName: invitation.organizationName,
+          outcome: "accepted",
+          profileLinkStatus: result.profileLinkStatus ?? "no_match",
+          status: "success",
+        },
       });
     } catch {
       setErrorMessage(
@@ -128,12 +145,15 @@ export function AcceptInvitationView({ invitationId }: { readonly invitationId: 
     setErrorMessage(null);
     try {
       await rejectOrganizationInvitation(state.invitation.id);
-      setState({
-        invitation: state.invitation,
-        organizationName: state.invitation.organizationName,
-        outcome: "rejected",
-        profileLinkStatus: "no_match",
-        status: "success",
+      setTrackedState({
+        invitationId,
+        value: {
+          invitation: state.invitation,
+          organizationName: state.invitation.organizationName,
+          outcome: "rejected",
+          profileLinkStatus: "no_match",
+          status: "success",
+        },
       });
     } catch {
       setErrorMessage(

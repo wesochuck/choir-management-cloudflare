@@ -273,7 +273,12 @@ export function writeEvent(
   }
   const referenceError = eventReferenceError(storage, event);
   if (referenceError) return referenceError;
-  if (operation.action === "update_event" && !recordExists(storage, "events", event.id)) {
+  if (
+    operation.action === "update_event" &&
+    storage.sql
+      .exec("SELECT 1 FROM events WHERE id = ? AND is_archived = 0 LIMIT 1", event.id)
+      .toArray().length !== 1
+  ) {
     return Response.json({ code: "event_not_found" }, { status: 404 });
   }
   const timezone = storage.sql

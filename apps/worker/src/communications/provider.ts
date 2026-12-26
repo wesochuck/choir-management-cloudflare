@@ -1,3 +1,4 @@
+import { ORGANIZATION_LOGO_RENDER_TOKEN, renderOrganizationLogoPlaceholder } from "@choir/domain";
 import { z } from "zod";
 
 import { sendViaCloudflareEmail } from "./cloudflareTransport";
@@ -44,7 +45,11 @@ const deliverySchema = z
     sourceKind: emailProviderSourceKindSchema.optional(),
     subject: z.string().max(300),
     ticketServiceNotice: z.boolean().default(false),
-    unsubscribeUrl: z.url().max(4_096).nullable(),
+    unsubscribeUrl: z
+      .url()
+      .max(4_096)
+      .refine(isSafeHttpUrl, "Unsubscribe URL must use http or https.")
+      .nullable(),
   })
   .superRefine((delivery, context) => {
     if (delivery.channel === "sms" && delivery.attachments && delivery.attachments.length > 0) {
@@ -347,7 +352,7 @@ function formatAddressFooter(physicalAddress?: string | null): { html: string; t
 }
 
 function formatUnsubscribeFooter(unsubscribeUrl: string | null): { html: string; text: string } {
-  if (!unsubscribeUrl) return { html: "", text: "" };
+  if (!unsubscribeUrl || !isSafeHttpUrl(unsubscribeUrl)) return { html: "", text: "" };
   return {
     html: `<p style="margin:0 0 4px;color:#687078;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;"><a href="${escapeEmailHtml(unsubscribeUrl)}" style="color:#4d5962;text-decoration:underline;">Unsubscribe from Organization email</a></p>`,
     text: `\n\nUnsubscribe from Organization email: ${unsubscribeUrl}`,
@@ -361,6 +366,52 @@ function formatTicketServiceFooter(enabled: boolean): { html: string; text: stri
   return {
     html: `<p style="margin:0 0 4px;color:#687078;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;">${escapeEmailHtml(text)}</p>`,
     text: `\n\n${text}`,
+  };
+}
+
+function substituteOrganizationLogoPlaceholders(value: string, replacement: string): string {
+  return value
+    .replaceAll(ORGANIZATION_LOGO_RENDER_TOKEN, replacement)
+    .replaceAll("{{organizationLogo}}", replacement)
+    .replaceAll("{organizationLogo}", replacement);
+}
+
+function renderEmailBodyAndText(
+  contentMarkdown: string,
+  orgName: string,
+  branding?: {
+    readonly organizationLogoUrl?: string | null | undefined;
+    readonly preRenderedBodyHtml?: string | null | undefined;
+    readonly senderAttribution?: string | undefined;
+  },
+): { readonly htmlBody: string; readonly plainBody: string } {
+  const attributionHtml = branding?.senderAttribution
+    ? `<p style="color:#687078;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:19px;margin:0 0 14px;">${escapeEmailHtml(branding.senderAttribution)}</p>`
+    : "";
+  if (branding?.preRenderedBodyHtml) {
+    return {
+      htmlBody: `${attributionHtml}${branding.preRenderedBodyHtml}`,
+      plainBody: contentMarkdown.trim(),
+    };
+  }
+  const htmlLogo = renderOrganizationLogoPlaceholder({
+    channel: "email",
+    logoUrl: branding?.organizationLogoUrl ?? null,
+    organizationName: orgName,
+  });
+  const textLogo = renderOrganizationLogoPlaceholder({
+    channel: "sms",
+    organizationName: orgName,
+  });
+  return {
+    htmlBody: substituteOrganizationLogoPlaceholders(
+      renderCommunicationMarkdown(contentMarkdown),
+      htmlLogo,
+    ),
+    plainBody: substituteOrganizationLogoPlaceholders(
+      renderCommunicationText(contentMarkdown),
+      textLogo,
+    ),
   };
 }
 
@@ -380,21 +431,12 @@ function emailContents(
   const unsubscribe = formatUnsubscribeFooter(unsubscribeUrl);
   const serviceNotice = formatTicketServiceFooter(ticketServiceNotice);
   const address = formatAddressFooter(branding?.physicalAddress);
-  const attributionHtml = branding?.senderAttribution
-    ? `<p style="color:#687078;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:19px;margin:0 0 14px;">${escapeEmailHtml(branding.senderAttribution)}</p>`
-    : "";
-  const renderedBody = branding?.preRenderedBodyHtml
-    ? `${attributionHtml}${branding.preRenderedBodyHtml}`
-    : renderCommunicationMarkdown(contentMarkdown);
-  const plainBody = branding?.preRenderedBodyHtml
-    ? contentMarkdown.trim()
-    : renderCommunicationText(contentMarkdown);
+  const orgName = nonEmptyTrimmed(branding?.organizationName) ?? "Choir Management";
+  const { htmlBody, plainBody } = renderEmailBodyAndText(contentMarkdown, orgName, branding);
   const preheader = plainBody.split("\n").find((line) => line.trim()) ?? subject;
-  const trimmedOrgName = branding?.organizationName?.trim();
-  const orgName = trimmedOrgName && trimmedOrgName.length > 0 ? trimmedOrgName : "Choir Management";
   return {
     htmlContent: renderEmailDocument({
-      bodyHtml: renderedBody,
+      bodyHtml: htmlBody,
       footerHtml: `${unsubscribe.html}${serviceNotice.html}${address.html}<p style="margin:0;color:#687078;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;">Sent using ${escapeEmailHtml(orgName)}.</p>`,
       heading: subject,
       organizationLogoUrl: branding?.organizationLogoUrl,
@@ -524,11 +566,22 @@ export function deliverOrganizationCommunication(
       providerMessageId: null,
       status: "suppressed",
     });
+  const smsOrgName =
+    nonEmptyTrimmed(delivery.organizationName) ??
+    nonEmptyTrimmed(delivery.fromName) ??
+    DEFAULT_PLATFORM_EMAIL_FROM_NAME;
+  const smsContent = substituteOrganizationLogoPlaceholders(
+    delivery.contentMarkdown,
+    renderOrganizationLogoPlaceholder({
+      channel: "sms",
+      organizationName: smsOrgName,
+    }),
+  );
   return brevoRequest(
     required(config.BREVO_API_KEY, "Brevo API key"),
     "transactionalSMS/send",
     {
-      content: delivery.contentMarkdown,
+      content: smsContent,
       recipient: delivery.destination,
       sender: required(config.BREVO_SMS_SENDER, "Brevo SMS sender"),
       type: "transactional",

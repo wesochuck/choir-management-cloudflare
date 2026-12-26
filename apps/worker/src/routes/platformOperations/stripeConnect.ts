@@ -226,11 +226,6 @@ export function registerPlatformStripeConnectRoutes(router: Hono<WorkerHonoEnvir
         )
         .run();
 
-      await removeStripeAccountOrganization(context.env.CONTROL_DB, {
-        accountId: parsedBody.data.expectedAccountId,
-        organizationId: organizationId.data,
-      });
-
       const resetRpcRes = await invokeOrganizationRpc(
         organizationStoreStub(context.env, organizationId.data),
         "https://organization.internal/internal/stripe-connect/reset",
@@ -274,12 +269,17 @@ export function registerPlatformStripeConnectRoutes(router: Hono<WorkerHonoEnvir
           {
             code: "stripe_connect_reset_incomplete",
             message:
-              "Stripe routing was disabled, but the Organization connection could not be fully reset. Retry the recovery action or inspect the Organization store before reconnecting.",
+              "The Organization Stripe connection could not be reset. Retry the recovery action or inspect the Organization store.",
             requestId: context.get("requestId"),
           } satisfies ProblemDetails,
           503,
         );
       }
+
+      await removeStripeAccountOrganization(context.env.CONTROL_DB, {
+        accountId: parsedBody.data.expectedAccountId,
+        organizationId: organizationId.data,
+      });
 
       await context.env.CONTROL_DB.prepare(
         `INSERT INTO platform_audit_events

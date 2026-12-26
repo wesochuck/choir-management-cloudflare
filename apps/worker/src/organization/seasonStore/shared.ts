@@ -100,12 +100,17 @@ export function identity(
 export function releaseStalePendingDuesAttempt(
   storage: DurableObjectStorage,
   duesId: string,
+  providerSessionId = "",
 ): boolean {
   const pendingAttempt = storage.sql
     .exec<{ readonly createdAt: string; readonly id: string }>(
       `SELECT id, created_at AS createdAt FROM payment_attempts
-       WHERE payment_type = 'dues' AND resource_id = ? AND status = 'pending'
+       WHERE payment_type = 'dues'
+         AND ((? <> '' AND provider_session_id = ?) OR resource_id = ?)
+         AND status = 'pending'
        LIMIT 1`,
+      providerSessionId,
+      providerSessionId,
       duesId,
     )
     .toArray()

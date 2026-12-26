@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parseCloudflareEmailEvent } from "./emailFeedback";
+import { suppressesFutureEmail } from "./emailFeedback/ingestion";
 
 const baseEvent = {
   metadata: { eventTimestamp: "2026-08-06T12:00:00.000Z" },
@@ -133,5 +134,97 @@ describe("Cloudflare email provider events", () => {
         type: "cf.email.sending.message.deferred",
       }),
     ).toThrow("terminal flag");
+  });
+});
+
+describe("suppressesFutureEmail", () => {
+  const baseRow = {
+    attempts: 1,
+    bounceType: null,
+    createdAt: "2026-08-06T12:00:00.000Z",
+    eventId: "evt-1",
+    eventTimestamp: "2026-08-06T12:00:00.000Z",
+    eventType: "bounced" as const,
+    lastError: "",
+    manualRetryCount: 0,
+    messageId: "msg-1",
+    operatorActorUserId: null,
+    operatorAt: null,
+    operatorReason: "",
+    operatorStatus: "open" as const,
+    reason: "",
+    recipient: "singer@example.test",
+    rejectionParty: null,
+    smtpEnhancedStatusCode: null,
+    smtpResponse: "",
+    smtpStatusCode: null,
+    sourceDomain: "mail.staging.musicsite.org",
+    state: "processing" as const,
+    terminal: 1,
+    updatedAt: "2026-08-06T12:00:00.000Z",
+  };
+
+  it("suppresses hard/unknown bounces but not soft bounces", () => {
+    expect(suppressesFutureEmail({ ...baseRow, bounceType: "hard", eventType: "bounced" })).toBe(
+      true,
+    );
+    expect(suppressesFutureEmail({ ...baseRow, bounceType: null, eventType: "bounced" })).toBe(
+      true,
+    );
+    expect(suppressesFutureEmail({ ...baseRow, bounceType: "soft", eventType: "bounced" })).toBe(
+      false,
+    );
+  });
+
+  it("strips leading rejection_party prefix before matching recipient suppression keywords", () => {
+    expect(
+      suppressesFutureEmail({
+        ...baseRow,
+        eventType: "rejected",
+        reason: "rejection_party=recipient: rate limited",
+        rejectionParty: "recipient",
+      }),
+    ).toBe(false);
+    expect(
+      suppressesFutureEmail({
+        ...baseRow,
+        eventType: "rejected",
+        reason: "rejection_party=recipient: mailbox unknown",
+        rejectionParty: "recipient",
+      }),
+    ).toBe(true);
+    expect(
+      suppressesFutureEmail({
+        ...baseRow,
+        eventType: "rejected",
+        reason: "rejection_party=recipient",
+        rejectionParty: "recipient",
+      }),
+    ).toBe(false);
+    const parsedBareRejection = parseCloudflareEmailEvent({
+      ...baseEvent,
+      payload: {
+        ...baseEvent.payload,
+        delivery: { status: "rejected" },
+        rejection: { party: "recipient" },
+      },
+      type: "cf.email.sending.message.rejected",
+    });
+    expect(
+      suppressesFutureEmail({
+        ...baseRow,
+        eventType: parsedBareRejection.eventType,
+        reason: parsedBareRejection.reason,
+        rejectionParty: parsedBareRejection.rejectionParty,
+      }),
+    ).toBe(false);
+    expect(
+      suppressesFutureEmail({
+        ...baseRow,
+        eventType: "rejected",
+        reason: "rejection_party=sender: mailbox blocked",
+        rejectionParty: "sender",
+      }),
+    ).toBe(false);
   });
 });

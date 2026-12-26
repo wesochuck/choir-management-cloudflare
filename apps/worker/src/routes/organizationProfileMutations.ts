@@ -27,6 +27,7 @@ import type { Hono } from "hono";
 import type { WorkerHonoEnvironment } from "./helpers";
 
 import { authorizeCalendarRoute, resolveCanonicalOrganizationId } from "./helpers";
+import { readBoundedBody } from "./helpers/routeContracts";
 
 const organizationProfileMutationRequestSchema = organizationProfileRequestSchema.extend({
   email: z.union([z.literal(""), z.email().max(320)]).optional(),
@@ -53,8 +54,22 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       );
     }
     try {
-      const csv = await context.req.text();
-      if (new TextEncoder().encode(csv).byteLength > 2_000_000) {
+      if (!context.req.raw.body) {
+        return context.json(
+          {
+            code: "validation_failed",
+            message: "A roster CSV upload body is required.",
+            requestId: context.get("requestId"),
+          } satisfies ProblemDetails,
+          400,
+        );
+      }
+      const bodyBuffer = await readBoundedBody(
+        context.req.raw.body,
+        2_000_000,
+        "profile_import_body_too_large",
+      );
+      if (!bodyBuffer) {
         return context.json(
           {
             code: "validation_failed",
@@ -62,6 +77,19 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
             requestId: context.get("requestId"),
           } satisfies ProblemDetails,
           413,
+        );
+      }
+      let csv: string;
+      try {
+        csv = new TextDecoder("utf-8", { fatal: true }).decode(bodyBuffer);
+      } catch {
+        return context.json(
+          {
+            code: "validation_failed",
+            message: "Roster CSV files must be valid UTF-8.",
+            requestId: context.get("requestId"),
+          } satisfies ProblemDetails,
+          400,
         );
       }
       const rosterConfiguration = await readOrganizationRosterConfiguration(

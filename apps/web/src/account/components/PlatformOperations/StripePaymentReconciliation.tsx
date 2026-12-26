@@ -3,7 +3,7 @@ import type {
   PlatformStripeReconciliationPreviewResponse,
   PlatformStripeReconciliationRow,
 } from "@choir/contracts";
-import { DataTable, Dialog, type DataTableColumn } from "@choir/ui";
+import { DataTable, Dialog, DialogClose, type DataTableColumn } from "@choir/ui";
 import { useState } from "react";
 
 import {
@@ -507,16 +507,11 @@ export function StripePaymentReconciliation({
           </label>
 
           <div className="dialog__actions">
-            <button
-              className="button button--secondary"
-              disabled={applyBusy}
-              onClick={() => {
-                setApplyDialogOpen(false);
-              }}
-              type="button"
-            >
-              Cancel
-            </button>
+            <DialogClose asChild>
+              <button className="button button--secondary" disabled={applyBusy} type="button">
+                Cancel
+              </button>
+            </DialogClose>
             <button
               className="button button--primary"
               disabled={applyBusy || applyReason.trim().length < 3}

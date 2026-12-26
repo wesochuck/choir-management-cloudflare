@@ -1,3 +1,4 @@
+import { systemCommunicationTemplateIds } from "@choir/domain";
 import type { CommunicationTemplate } from "@choir/contracts";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -197,5 +198,144 @@ describe("TemplatesPanel", () => {
     expect(guidance).toHaveTextContent(
       "Event variables ({eventTitle}) require an associated event and will only resolve during event-related sends or reminders.",
     );
+  });
+
+  it("shows clickable ticket placeholders for ticket confirmation templates", async () => {
+    const user = userEvent.setup();
+    const ticketTemplate: CommunicationTemplate = {
+      channel: "Email",
+      contentMarkdown: "Hi {buyerName},",
+      createdAt: "2026-01-01T00:00:00Z",
+      id: systemCommunicationTemplateIds.ticketConfirmation,
+      isSystem: true,
+      subject: "Tickets confirmed: {eventTitle}",
+      title: "Ticket Confirmation",
+      updatedAt: "2026-01-02T00:00:00Z",
+    };
+    vi.spyOn(
+      organizationApi_communications,
+      "getOrganizationCommunicationTemplatesPage",
+    ).mockResolvedValue({
+      nextCursor: null,
+      templates: [ticketTemplate],
+    });
+
+    render(<TemplatesPanel />);
+    const card = await screen.findByRole("article", { name: ticketTemplate.title });
+    await user.click(within(card).getByRole("button", { name: "Edit wording" }));
+
+    expect(screen.getByText("Available placeholders")).toBeInTheDocument();
+    expect(screen.getByText("{{TICKET_LINK}}")).toBeInTheDocument();
+    expect(screen.getByText("{eventLocation}")).toBeInTheDocument();
+    expect(screen.getByText("{recipientName}")).toBeInTheDocument();
+    expect(screen.queryByText("{{TICKET_EVENT_LIST}}")).not.toBeInTheDocument();
+    expect(screen.queryByText("{refundAmount}")).not.toBeInTheDocument();
+    expect(screen.queryByText("{{GIFT_TICKET_LINK}}")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /\{venueName\}/i }));
+    expect(screen.getByLabelText("Message")).toHaveValue("Hi {buyerName}, {venueName}");
+  });
+
+  it("shows bundle, reminder, and gift-recipient placeholders scoped per templateId", async () => {
+    const user = userEvent.setup();
+    const bundleTemplate: CommunicationTemplate = {
+      channel: "Email",
+      contentMarkdown: "Bundle confirmation",
+      createdAt: "2026-01-01T00:00:00Z",
+      id: systemCommunicationTemplateIds.ticketBundleConfirmation,
+      isSystem: true,
+      subject: "Bundle confirmed: {ticketBundleName}",
+      title: "Bundle Ticket Confirmation",
+      updatedAt: "2026-01-02T00:00:00Z",
+    };
+    const reminderTemplate: CommunicationTemplate = {
+      channel: "Email",
+      contentMarkdown: "Reminder body",
+      createdAt: "2026-01-01T00:00:00Z",
+      id: systemCommunicationTemplateIds.ticketReminder,
+      isSystem: true,
+      subject: "Reminder: {eventTitle}",
+      title: "Ticket Concert Reminder",
+      updatedAt: "2026-01-02T00:00:00Z",
+    };
+    const giftRecipientTemplate: CommunicationTemplate = {
+      channel: "Email",
+      contentMarkdown: "Gift body",
+      createdAt: "2026-01-01T00:00:00Z",
+      id: systemCommunicationTemplateIds.ticketGiftRecipient,
+      isSystem: true,
+      subject: "{giftSenderName} sent you concert tickets",
+      title: "Gift Ticket Delivery",
+      updatedAt: "2026-01-02T00:00:00Z",
+    };
+    vi.spyOn(
+      organizationApi_communications,
+      "getOrganizationCommunicationTemplatesPage",
+    ).mockResolvedValue({
+      nextCursor: null,
+      templates: [bundleTemplate, reminderTemplate, giftRecipientTemplate],
+    });
+
+    render(<TemplatesPanel />);
+
+    // Bundle confirmation shows {{TICKET_EVENT_LIST}}
+    const bundleCard = await screen.findByRole("article", { name: bundleTemplate.title });
+    await user.click(within(bundleCard).getByRole("button", { name: "Edit wording" }));
+    expect(screen.getByText("{{TICKET_EVENT_LIST}}")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Included concerts in date order, with each title, date and time, venue, and address or event-location fallback",
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    // Ticket reminder omits fee/discount/refund/gift placeholders
+    const reminderCard = screen.getByRole("article", { name: reminderTemplate.title });
+    await user.click(within(reminderCard).getByRole("button", { name: "Edit wording" }));
+    expect(screen.getByText("{{TICKET_LINK}}")).toBeInTheDocument();
+    expect(screen.queryByText("{ticketFee}")).not.toBeInTheDocument();
+    expect(screen.queryByText("{ticketDiscount}")).not.toBeInTheDocument();
+    expect(screen.queryByText("{refundAmount}")).not.toBeInTheDocument();
+    expect(screen.queryByText("{{GIFT_TICKET_LINK}}")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    // Gift recipient relabels {buyerName} and shows gift-recipient-only keys
+    const giftCard = screen.getByRole("article", { name: giftRecipientTemplate.title });
+    await user.click(within(giftCard).getByRole("button", { name: "Edit wording" }));
+    expect(
+      screen.getByText("Gift recipient name (legacy alias for {recipientName})"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("{ticketWord}")).toBeInTheDocument();
+    expect(screen.getByText("{{GIFT_TICKET_LINK}}")).toBeInTheDocument();
+    expect(screen.queryByText("{ticketAmount}")).not.toBeInTheDocument();
+  });
+
+  it("shows closeout placeholders only for the ticket closeout template", async () => {
+    const user = userEvent.setup();
+    const closeoutTemplate: CommunicationTemplate = {
+      channel: "Email",
+      contentMarkdown: "Closeout summary",
+      createdAt: "2026-01-01T00:00:00Z",
+      id: systemCommunicationTemplateIds.ticketCloseout,
+      isSystem: true,
+      subject: "Ticket closeout: {eventTitle}",
+      title: "Ticket Closeout",
+      updatedAt: "2026-01-02T00:00:00Z",
+    };
+    vi.spyOn(
+      organizationApi_communications,
+      "getOrganizationCommunicationTemplatesPage",
+    ).mockResolvedValue({
+      nextCursor: null,
+      templates: [closeoutTemplate],
+    });
+
+    render(<TemplatesPanel />);
+    const card = await screen.findByRole("article", { name: closeoutTemplate.title });
+    await user.click(within(card).getByRole("button", { name: "Edit wording" }));
+
+    expect(screen.getByText("{netProceeds}")).toBeInTheDocument();
+    expect(screen.getByText("{ticketOrdersUrl}")).toBeInTheDocument();
+    expect(screen.queryByText("{{GIFT_TICKET_LINK}}")).not.toBeInTheDocument();
   });
 });

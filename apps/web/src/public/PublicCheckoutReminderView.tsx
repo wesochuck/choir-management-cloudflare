@@ -10,13 +10,13 @@ export function PublicCheckoutReminderView({ stop = false }: { readonly stop?: b
   const [token] = useState(() => new URLSearchParams(window.location.search).get("token"));
   const [choices, setChoices] = useState<CheckoutRecoveryChoices | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "busy" | "success" | "error">(
-    stop ? "ready" : "loading",
+    stop ? "ready" : token ? "loading" : "error",
   );
   useEffect(() => {
-    if (stop) return;
+    if (stop || !token) return;
     const controller = new AbortController();
     requestJson(
-      `/api/public/checkout-reminders/recovery?token=${encodeURIComponent(token ?? "")}`,
+      `/api/public/checkout-reminders/recovery?token=${encodeURIComponent(token)}`,
       checkoutRecoveryChoicesSchema,
       { signal: controller.signal },
     )

@@ -45,7 +45,7 @@ export function DropdownMenu({
           key={item.id ?? item.label}
           {...(item.disabled === undefined ? {} : { disabled: item.disabled })}
         >
-          {item.href ? (
+          {item.href && !item.disabled ? (
             <a
               className={
                 item.tone === "danger"
@@ -65,7 +65,7 @@ export function DropdownMenu({
                   : "dropdown-menu__item"
               }
               disabled={item.disabled}
-              onClick={item.onSelect}
+              onClick={item.disabled ? undefined : item.onSelect}
               type="button"
             >
               {item.label}

@@ -374,8 +374,9 @@ export async function runSetupMaintenanceQualification() {
   console.log("\nStep 5: Qualifying Stale Payment Cleanup Maintenance Task...");
   const maintenanceRes = await request(
     `${organizationHost}/api/platform/maintenance/run`,
-    "GET",
+    "POST",
     cookie,
+    {},
   );
   if (!maintenanceRes.ok) {
     throw new Error(
@@ -389,8 +390,9 @@ export async function runSetupMaintenanceQualification() {
   await sleep(1_000);
   const replayMaintenanceRes = await request(
     `${organizationHost}/api/platform/maintenance/run`,
-    "GET",
+    "POST",
     cookie,
+    {},
   );
   if (!replayMaintenanceRes.ok) {
     throw new Error(
@@ -402,8 +404,9 @@ export async function runSetupMaintenanceQualification() {
   // Cross-organization maintenance rejection
   const crossMaintenanceRes = await request(
     `${productUrl}/api/platform/maintenance/run`,
-    "GET",
+    "POST",
     cookie,
+    {},
   );
   if (!isSafeBoundaryResponse(crossMaintenanceRes)) {
     throw new Error(

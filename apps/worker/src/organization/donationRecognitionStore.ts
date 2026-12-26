@@ -396,7 +396,6 @@ function hydrateGiftsByListing(
 ): Map<string, RecognitionListingGift[]> {
   const giftsByListing = new Map<string, RecognitionListingGift[]>();
   if (listingIds.length === 0) return giftsByListing;
-  const placeholders = listingIds.map(() => "?").join(",");
   const giftRows = storage.sql
     .exec<ListingGiftRow>(
       `SELECT g.listing_id AS listingId, d.id AS donationId,
@@ -407,9 +406,9 @@ function hydrateGiftsByListing(
               d.tribute_type AS tributeType, d.tribute_name AS tributeName
        FROM donation_recognition_listing_gifts g
        JOIN donations d ON d.id = g.donation_id
-       WHERE g.listing_id IN (${placeholders})
+       WHERE g.listing_id IN (SELECT value FROM json_each(?))
        ORDER BY d.created_at ASC, d.id ASC`,
-      ...listingIds,
+      JSON.stringify(listingIds),
     )
     .toArray();
   for (const g of giftRows) {
@@ -616,7 +615,6 @@ export function combineRecognitionListings(
     ) {
       return Response.json({ success: true, listingId: uniqueIds[0] });
     }
-    const placeholders = uniqueIds.map(() => "?").join(",");
     const rows = storage.sql
       .exec<{
         readonly id: string;
@@ -625,8 +623,8 @@ export function combineRecognitionListings(
         readonly displayName: string;
       }>(
         `SELECT id, status, publication_id AS publicationId, display_name AS displayName
-         FROM donation_recognition_listings WHERE id IN (${placeholders})`,
-        ...uniqueIds,
+         FROM donation_recognition_listings WHERE id IN (SELECT value FROM json_each(?))`,
+        JSON.stringify(uniqueIds),
       )
       .toArray();
     if (rows.length !== uniqueIds.length) {

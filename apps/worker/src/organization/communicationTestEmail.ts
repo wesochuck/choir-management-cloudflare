@@ -2,6 +2,7 @@ import type { CommunicationTestEmailRequest, OrganizationEvent } from "@choir/co
 import {
   DEFAULT_COMMUNICATION_RENDER_BODY_LIMIT,
   DEFAULT_COMMUNICATION_RENDER_SUBJECT_LIMIT,
+  ORGANIZATION_LOGO_RENDER_TOKEN,
   extractCommunicationPlaceholders,
   formatClockTime12Hour,
   formatCommunicationEventDate,
@@ -9,7 +10,6 @@ import {
   formatCommunicationSetList,
   formatUpcomingPerformancesList,
   renderCommunicationTemplate,
-  renderOrganizationLogoPlaceholder,
   replaceUpcomingPerformancesPlaceholder,
   resolveCommunicationSetList,
   shouldIncludeUnpublishedUpcomingPerformances,
@@ -105,11 +105,6 @@ export function renderTestEmailPayload(options: TestEmailTemplateOptions): {
       ? trimmedCanonicalOrigin
       : `https://${options.baseDomain || "localhost"}`;
   const logoUrl = options.branding.logoFileId ? `${logoOrigin}/api/public/logo` : null;
-  const logoPlaceholder = renderOrganizationLogoPlaceholder({
-    channel: "email",
-    logoUrl,
-    organizationName: orgName,
-  });
   const { bodyContext, subjectContext } = resolveTestEmailEventContext(
     options.event,
     options.timezone,
@@ -133,7 +128,7 @@ export function renderTestEmailPayload(options: TestEmailTemplateOptions): {
     {
       PLAYER_LINK: testPlayerLink,
       RSVP_LINKS: testRsvpLink,
-      organizationLogo: logoPlaceholder,
+      organizationLogo: ORGANIZATION_LOGO_RENDER_TOKEN,
       organizationName: orgName,
       ...bodyContext,
     },

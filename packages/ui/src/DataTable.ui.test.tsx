@@ -448,3 +448,37 @@ it("evaluates sort keys once per row while preserving natural ordering and empty
   expect(sortValue).toHaveBeenCalledTimes(rows.length);
   expect(document.querySelector("table tbody tr:last-child td")?.textContent).toBe("Empty");
 });
+
+it("sorts NaN numeric values consistently as empty at the end in both directions", async () => {
+  interface ScoreRow {
+    readonly id: string;
+    readonly score: number;
+  }
+  const rows: readonly ScoreRow[] = [
+    { id: "nan", score: Number.NaN },
+    { id: "ten", score: 10 },
+    { id: "two", score: 2 },
+  ];
+  const user = userEvent.setup();
+  render(
+    <DataTable
+      columns={[
+        {
+          header: "Score",
+          id: "score",
+          render: (row) => row.id,
+          sortValue: (row) => row.score,
+        },
+      ]}
+      initialSort={{ columnId: "score", direction: "asc" }}
+      keySelector={(row) => row.id}
+      rows={rows}
+    />,
+  );
+  const bodyOrder = () =>
+    Array.from(document.querySelectorAll("table tbody tr td")).map((cell) => cell.textContent);
+  expect(bodyOrder()).toEqual(["two", "ten", "nan"]);
+
+  await user.click(screen.getByRole("button", { name: "Sort by Score" }));
+  expect(bodyOrder()).toEqual(["ten", "two", "nan"]);
+});

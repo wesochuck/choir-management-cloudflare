@@ -186,7 +186,10 @@ export function RegularRehearsalScheduleSection({
 
   return (
     <fieldset className="surface-card organization-settings-panel form-stack">
-      <legend>Regular rehearsal schedule</legend>
+      <legend className="sr-only">Regular rehearsal schedule</legend>
+      <header className="panel-card-header">
+        <h3>Regular rehearsal schedule</h3>
+      </header>
       <div className="field">
         <label className="field__label-row" htmlFor="intake-rehearsal-start-date">
           <span>Start Date / First Rehearsal Date</span>{" "}

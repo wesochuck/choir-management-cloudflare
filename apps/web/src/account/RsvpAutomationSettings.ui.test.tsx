@@ -100,7 +100,7 @@ describe("RsvpAutomationSettings UI", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("links the pending RSVP follow-up template", () => {
+  it("links the pending RSVP follow-up and event reminder templates", () => {
     renderComponent();
 
     expect(
@@ -108,6 +108,18 @@ describe("RsvpAutomationSettings UI", () => {
     ).toHaveAttribute(
       "href",
       "/admin/communications?tab=templates&templateId=5f0ca4a5-7e4c-4e1a-9a1c-000000000015",
+    );
+    expect(screen.getByRole("link", { name: /Rehearsal Reminder/ })).toHaveAttribute(
+      "href",
+      "/admin/communications?tab=templates&templateId=5f0ca4a5-7e4c-4e1a-9a1c-000000000005",
+    );
+    expect(screen.getByRole("link", { name: /Performance Reminder/ })).toHaveAttribute(
+      "href",
+      "/admin/communications?tab=templates&templateId=5f0ca4a5-7e4c-4e1a-9a1c-000000000006",
+    );
+    expect(screen.getByRole("link", { name: /Other Event Reminder/ })).toHaveAttribute(
+      "href",
+      "/admin/communications?tab=templates&templateId=5f0ca4a5-7e4c-4e1a-9a1c-000000000019",
     );
   });
 

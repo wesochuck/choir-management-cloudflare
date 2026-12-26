@@ -1505,6 +1505,63 @@
     margin: 0;
   }
 
+  .communication-template-placeholders {
+    margin-top: var(--spacing-md);
+    padding: var(--spacing-sm);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-subtle);
+  }
+
+  .communication-template-placeholders__heading {
+    margin: 0 0 var(--spacing-2xs);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text);
+  }
+
+  .communication-template-placeholders__hint {
+    margin: 0 0 var(--spacing-xs);
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+  }
+
+  .communication-template-placeholders__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: var(--spacing-2xs);
+    max-height: 12rem;
+    overflow-y: auto;
+  }
+
+  .communication-placeholder-chip {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: var(--spacing-2xs) var(--spacing-xs);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xs);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: var(--font-size-xs);
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background-color var(--transition-fast),
+      border-color var(--transition-fast);
+  }
+
+  .communication-placeholder-chip:hover {
+    background: var(--color-surface-hover);
+    border-color: var(--color-border-hover);
+  }
+
+  .communication-placeholder-chip code {
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-primary);
+  }
+
   .communication-sender-details-card {
     padding: var(--spacing-md);
     border: 1px solid var(--color-border);
@@ -1792,9 +1849,12 @@
     flex-direction: column;
     gap: var(--spacing-2xs);
     flex: 1 1 20rem;
-    max-width: 48rem;
+    min-width: 0;
   }
-  .inbound-email-panel__heading h2,
+  .inbound-email-panel__heading h2 {
+    margin: 0;
+    font-size: var(--font-size-xl);
+  }
   .inbound-email-panel__heading p {
     margin: 0;
   }

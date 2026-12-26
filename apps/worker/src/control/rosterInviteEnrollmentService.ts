@@ -468,14 +468,31 @@ export async function redeemRosterInvite(
     };
   }
 
-  // Check existing enrollment for this (organization, user) or (organization, idempotencyKey)
+  // Check existing enrollment for this (organization, user) or (organization, idempotencyKey).
+  // Prioritize any cross-user idempotencyKey match so a user cannot hijack or observe another user's enrollment.
   let enrollment = await env.CONTROL_DB.prepare(
     `SELECT ${ROSTER_INVITE_ENROLLMENT_COLUMNS} FROM organization_roster_invite_enrollments
      WHERE organization_id = ? AND (user_id = ? OR idempotency_key = ?)
+     ORDER BY CASE WHEN idempotency_key = ? AND user_id <> ? THEN 0 ELSE 1 END ASC
      LIMIT 1`,
   )
-    .bind(input.organizationId, input.actorUserId, input.idempotencyKey)
+    .bind(
+      input.organizationId,
+      input.actorUserId,
+      input.idempotencyKey,
+      input.idempotencyKey,
+      input.actorUserId,
+    )
     .first<RosterInviteEnrollmentRow>();
+
+  if (enrollment && enrollment.user_id !== input.actorUserId) {
+    return {
+      code: "idempotency_key_conflict",
+      message: "This enrollment key belongs to another account.",
+      ok: false,
+      status: 409,
+    };
+  }
 
   if (enrollment?.state === "completed" && enrollment.membership_id) {
     const effectiveProfileId = enrollment.canonical_profile_id ?? enrollment.profile_id;
@@ -487,6 +504,15 @@ export async function redeemRosterInvite(
         profileId: effectiveProfileId,
         status: "completed",
       },
+    };
+  }
+
+  if (enrollment?.state === "canceled") {
+    return {
+      code: "enrollment_canceled",
+      message: "This enrollment attempt was canceled. Start a new enrollment.",
+      ok: false,
+      status: 409,
     };
   }
 
@@ -629,12 +655,28 @@ export async function redeemRosterInvite(
         .first<RosterInviteEnrollmentRow>();
     } catch {
       // Competing reservation won the race; re-fetch existing
-      enrollment = await env.CONTROL_DB.prepare(
+      const racedByKey = await env.CONTROL_DB.prepare(
         `SELECT ${ROSTER_INVITE_ENROLLMENT_COLUMNS} FROM organization_roster_invite_enrollments
-         WHERE organization_id = ? AND user_id = ? LIMIT 1`,
+         WHERE organization_id = ? AND idempotency_key = ? LIMIT 1`,
       )
-        .bind(input.organizationId, input.actorUserId)
+        .bind(input.organizationId, input.idempotencyKey)
         .first<RosterInviteEnrollmentRow>();
+      if (racedByKey && racedByKey.user_id !== input.actorUserId) {
+        return {
+          code: "idempotency_key_conflict",
+          message: "This enrollment key belongs to another account.",
+          ok: false,
+          status: 409,
+        };
+      }
+      enrollment =
+        racedByKey ??
+        (await env.CONTROL_DB.prepare(
+          `SELECT ${ROSTER_INVITE_ENROLLMENT_COLUMNS} FROM organization_roster_invite_enrollments
+           WHERE organization_id = ? AND user_id = ? LIMIT 1`,
+        )
+          .bind(input.organizationId, input.actorUserId)
+          .first<RosterInviteEnrollmentRow>());
     }
   }
 
@@ -644,6 +686,36 @@ export async function redeemRosterInvite(
       message: "Could not reserve enrollment capacity.",
       ok: false,
       status: 500,
+    };
+  }
+
+  if (enrollment.user_id !== input.actorUserId) {
+    return {
+      code: "idempotency_key_conflict",
+      message: "This enrollment key belongs to another account.",
+      ok: false,
+      status: 409,
+    };
+  }
+
+  if (enrollment.state === "completed" && enrollment.membership_id) {
+    return {
+      ok: true,
+      value: {
+        enrollmentId: enrollment.id,
+        membershipId: enrollment.membership_id,
+        profileId: enrollment.canonical_profile_id ?? enrollment.profile_id,
+        status: "completed",
+      },
+    };
+  }
+
+  if (enrollment.state === "canceled") {
+    return {
+      code: "enrollment_canceled",
+      message: "This enrollment attempt was canceled. Start a new enrollment.",
+      ok: false,
+      status: 409,
     };
   }
 
@@ -693,7 +765,7 @@ export async function redeemRosterInvite(
 
   // Step D: Commit the admission decision in D1 (admission commit point)
   if (enrollment.state === "reserved" || enrollment.state === "prepared") {
-    await env.CONTROL_DB.batch([
+    const admissionResults = await env.CONTROL_DB.batch([
       env.CONTROL_DB.prepare(
         `UPDATE organization_roster_invite_enrollments
          SET state = 'admitted', updated_at = ?
@@ -703,9 +775,45 @@ export async function redeemRosterInvite(
         `UPDATE organization_roster_invite_links
          SET committed_uses = committed_uses + 1,
              active_reservations = MAX(0, active_reservations - 1)
-         WHERE id = ?`,
+         WHERE id = ? AND changes() = 1`,
       ).bind(enrollment.link_id),
     ]);
+    if (admissionResults[0]?.meta.changes !== 1) {
+      const latest = await env.CONTROL_DB.prepare(
+        `SELECT ${ROSTER_INVITE_ENROLLMENT_COLUMNS} FROM organization_roster_invite_enrollments
+         WHERE id = ? LIMIT 1`,
+      )
+        .bind(enrollment.id)
+        .first<RosterInviteEnrollmentRow>();
+      if (latest?.state === "canceled") {
+        return {
+          code: "enrollment_canceled",
+          message: "This enrollment attempt was canceled. Start a new enrollment.",
+          ok: false,
+          status: 409,
+        };
+      }
+      if (latest?.state === "completed" && latest.membership_id) {
+        return {
+          ok: true,
+          value: {
+            enrollmentId: latest.id,
+            membershipId: latest.membership_id,
+            profileId: latest.canonical_profile_id ?? latest.profile_id,
+            status: "completed",
+          },
+        };
+      }
+      if (!latest || (latest.state !== "admitted" && latest.state !== "needs_repair")) {
+        return {
+          code: "enrollment_conflict",
+          message: "This enrollment state changed concurrently. Retry to check status.",
+          ok: false,
+          status: 409,
+        };
+      }
+      enrollment = latest;
+    }
   }
 
   // Step E: Establish Membership in D1

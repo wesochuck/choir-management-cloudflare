@@ -101,11 +101,16 @@ export async function createCalendarFeedUrls(
       profileId,
     },
   );
-  const credential = calendarCredentialResponseSchema.safeParse(await response.json());
   if (response.status === 404) {
     return null;
   }
-  if (!response.ok || !credential.success || credential.data.profileId !== profileId) {
+  if (!response.ok) {
+    throw new Error("The Organization store rejected the calendar credential request.");
+  }
+  const credential = calendarCredentialResponseSchema.safeParse(
+    await response.json().catch(() => null),
+  );
+  if (!credential.success || credential.data.profileId !== profileId) {
     throw new Error("The Organization store rejected the calendar credential request.");
   }
 
@@ -189,11 +194,14 @@ export async function readCalendarFeed(
     readAt: now.toISOString(),
     revocationVersion: revocationVersion.data,
   });
-  const feed = calendarFeedResponseSchema.safeParse(await response.json());
   if (response.status === 404) {
     return null;
   }
-  if (!response.ok || !feed.success || feed.data.profileId !== profileId.data) {
+  if (!response.ok) {
+    throw new Error("The Organization store rejected the calendar feed request.");
+  }
+  const feed = calendarFeedResponseSchema.safeParse(await response.json().catch(() => null));
+  if (!feed.success || feed.data.profileId !== profileId.data) {
     throw new Error("The Organization store rejected the calendar feed request.");
   }
 

@@ -73,6 +73,15 @@ export function AccountView({
       ? { organizations: [], sessions: [], status: "ready" }
       : { status: "loading" },
   );
+  const [prevSection, setPrevSection] = useState(section);
+  if (section !== prevSection) {
+    setPrevSection(section);
+    setResources(
+      section === "overview"
+        ? { organizations: [], sessions: [], status: "ready" }
+        : { status: "loading" },
+    );
+  }
   const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {

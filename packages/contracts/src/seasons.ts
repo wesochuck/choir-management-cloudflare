@@ -12,12 +12,22 @@ export const seasonSchema = z.object({
   updatedAt: z.iso.datetime(),
 });
 
-export const seasonCreateRequestSchema = z.object({
-  duesAmountCents: z.number().int().nonnegative(),
-  endsAt: z.iso.datetime(),
-  name: z.string().trim().min(1).max(200),
-  startsAt: z.iso.datetime(),
-});
+export const seasonCreateRequestSchema = z
+  .object({
+    duesAmountCents: z.number().int().nonnegative().max(10_000_000),
+    endsAt: z.iso.datetime(),
+    name: z.string().trim().min(1).max(200),
+    startsAt: z.iso.datetime(),
+  })
+  .superRefine((season, context) => {
+    if (Date.parse(season.endsAt) < Date.parse(season.startsAt)) {
+      context.addIssue({
+        code: "custom",
+        message: "Season end date must be on or after the start date.",
+        path: ["endsAt"],
+      });
+    }
+  });
 
 export const seasonUpdateRequestSchema = seasonCreateRequestSchema;
 

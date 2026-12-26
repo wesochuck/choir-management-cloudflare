@@ -429,4 +429,137 @@ describe("Email provider event queue", () => {
         .first(),
     ).resolves.toEqual({ eventId: null, providerMessageId: null });
   });
+
+  it("accepts verified custom sendingDomain feedback, rejects unrecognized domains pre-ingest, and does not suppress soft bounces or benign recipient rejections", async () => {
+    const now = new Date().toISOString();
+    await controlDatabase
+      .prepare(
+        `INSERT INTO organizations
+          (id, name, slug, lifecycle_state, durable_object_key, created_at, updated_at)
+         VALUES ('organization-custom', 'Custom Choir', 'custom-choir', 'active', 'organization-custom', ?, ?)`,
+      )
+      .bind(now, now)
+      .run();
+    await controlDatabase
+      .prepare(
+        `INSERT INTO organization_email_domains
+          (id, organization_id, domain, status, created_at, verified_at)
+         VALUES ('domain-custom-1', 'organization-custom', 'mail.customchoir.org', 'active', ?, ?)`,
+      )
+      .bind(Date.now(), Date.now())
+      .run();
+
+    const customRoute = {
+      destination: "soft@example.test",
+      organizationId: "organization-custom",
+      sourceId: "custom-route-1",
+      sourceKind: "platform_auth" as const,
+    };
+    await prepareEmailProviderRoute(controlDatabase, customRoute);
+    await attachEmailProviderMessage(controlDatabase, customRoute, "cf-message-custom-1");
+
+    // 1. Custom sendingDomain soft bounce is accepted (when PLATFORM_EMAIL_FROM is configured) and does NOT suppress.
+    const softBounceCustom = {
+      ...bounceEvent("cf-event-custom-soft", "cf-message-custom-1", customRoute.destination),
+      payload: {
+        ...bounceEvent("cf-event-custom-soft", "cf-message-custom-1", customRoute.destination)
+          .payload,
+        bounce: { reason: "452 Mailbox full", type: "soft" },
+      },
+      source: { domain: "mail.customchoir.org", type: "email.sending" },
+    };
+    const customBatch = createMessageBatch(env.EMAIL_EVENTS_QUEUE_NAME, [
+      { attempts: 0, body: softBounceCustom, id: "queue-custom-soft", timestamp: new Date() },
+    ]);
+    await processEmailProviderQueue(customBatch, {
+      CONTROL_DB: controlDatabase,
+      ORGANIZATION_STORE: organizationStore,
+      PLATFORM_EMAIL_FROM: "communications@mail.staging.musicsite.org",
+    });
+    const customResult = await getQueueResult(customBatch, createExecutionContext());
+    expect(customResult.explicitAcks).toContain("queue-custom-soft");
+
+    const customEventRow = await controlDatabase
+      .prepare(
+        "SELECT state, source_domain AS sourceDomain FROM email_provider_events WHERE event_id = ?",
+      )
+      .bind("cf-event-custom-soft")
+      .first<{ readonly sourceDomain: string; readonly state: string }>();
+    expect(customEventRow).toEqual({ sourceDomain: "mail.customchoir.org", state: "processed" });
+    await expect(
+      controlDatabase
+        .prepare("SELECT active FROM email_recipient_suppressions WHERE email_normalized = ?")
+        .bind(customRoute.destination)
+        .first(),
+    ).resolves.toBeNull();
+
+    // 2. Benign rejection_party=recipient reason ("rate limited") does NOT suppress.
+    const benignRejected = rejectedEvent(
+      "cf-event-custom-rate",
+      "cf-message-custom-1",
+      customRoute.destination,
+      "recipient",
+      "rate limited",
+    );
+    benignRejected.source = { domain: "mail.customchoir.org", type: "email.sending" };
+    const benignBatch = createMessageBatch(env.EMAIL_EVENTS_QUEUE_NAME, [
+      { attempts: 0, body: benignRejected, id: "queue-custom-rate", timestamp: new Date() },
+    ]);
+    await processEmailProviderQueue(benignBatch, {
+      CONTROL_DB: controlDatabase,
+      ORGANIZATION_STORE: organizationStore,
+      PLATFORM_EMAIL_FROM: "communications@mail.staging.musicsite.org",
+    });
+    await getQueueResult(benignBatch, createExecutionContext());
+    await expect(
+      controlDatabase
+        .prepare("SELECT active FROM email_recipient_suppressions WHERE email_normalized = ?")
+        .bind(customRoute.destination)
+        .first(),
+    ).resolves.toBeNull();
+
+    // 3. Unrecognized domain is rejected BEFORE ingestEmailProviderEvent (no D1 row inserted),
+    //    and dead-lettering still captures eventId and providerMessageId.
+    const evilEvent = {
+      ...bounceEvent("cf-event-evil", "cf-message-custom-1", customRoute.destination),
+      source: { domain: "evil.unrecognized.test", type: "email.sending" },
+    };
+    const evilBatch = createMessageBatch(env.EMAIL_EVENTS_QUEUE_NAME, [
+      { attempts: 0, body: evilEvent, id: "queue-evil-domain", timestamp: new Date() },
+    ]);
+    await processEmailProviderQueue(evilBatch, {
+      CONTROL_DB: controlDatabase,
+      ORGANIZATION_STORE: organizationStore,
+      PLATFORM_EMAIL_FROM: "communications@mail.staging.musicsite.org",
+    });
+    const evilQueueRes = await getQueueResult(evilBatch, createExecutionContext());
+    expect(evilQueueRes.retryMessages).toHaveLength(1);
+    await expect(
+      controlDatabase
+        .prepare("SELECT event_id FROM email_provider_events WHERE event_id = ?")
+        .bind("cf-event-evil")
+        .first(),
+    ).resolves.toBeNull();
+
+    const dlqBatch = createMessageBatch(env.EMAIL_EVENTS_DLQ_NAME, [
+      { attempts: 5, body: softBounceCustom, id: "dlq-custom-domain", timestamp: new Date() },
+    ]);
+    await processEmailProviderDeadLetterBatch(dlqBatch, {
+      CONTROL_DB: controlDatabase,
+      PLATFORM_EMAIL_FROM: "communications@mail.staging.musicsite.org",
+    });
+    await getQueueResult(dlqBatch, createExecutionContext());
+    await expect(
+      controlDatabase
+        .prepare(
+          `SELECT event_id AS eventId, provider_message_id AS providerMessageId
+           FROM email_feedback_dead_letters WHERE message_id = ?`,
+        )
+        .bind("dlq-custom-domain")
+        .first(),
+    ).resolves.toEqual({
+      eventId: "cf-event-custom-soft",
+      providerMessageId: "cf-message-custom-1",
+    });
+  });
 });

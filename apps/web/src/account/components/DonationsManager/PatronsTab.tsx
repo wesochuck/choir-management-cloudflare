@@ -56,12 +56,17 @@ export function PatronsTab({ patronState }: { readonly patronState: PatronState 
     return <p className="notice notice--error">Patrons could not be loaded.</p>;
 
   return (
-    <DataTable
-      columns={PATRON_COLUMNS}
-      emptyMessage="No patrons recorded yet."
-      initialSort={{ columnId: "latest", direction: "desc" }}
-      keySelector={(patron) => patron.id}
-      rows={patronState.patrons}
-    />
+    <section aria-labelledby="donation-patrons-heading" className="donation-section-card">
+      <header className="donation-section-card__header">
+        <h3 id="donation-patrons-heading">Patron summaries</h3>
+      </header>
+      <DataTable
+        columns={PATRON_COLUMNS}
+        emptyMessage="No patrons recorded yet."
+        initialSort={{ columnId: "latest", direction: "desc" }}
+        keySelector={(patron) => patron.id}
+        rows={patronState.patrons}
+      />
+    </section>
   );
 }

@@ -25,6 +25,7 @@ import { evaluateEdgeRateLimit } from "../security/edgeRateLimit";
 import { verifySignedLinkScope } from "../security/signedLinks";
 import {
   MAX_PRIVATE_FILE_BYTES,
+  PrivateFileStorageError,
   readPrivateOrganizationFile,
   reclaimPrivateOrganizationFile,
   uploadPrivateOrganizationFile,
@@ -609,6 +610,7 @@ export function registerPublicDonationsRoutesWithOptions(
     }
 
     const fileId = crypto.randomUUID();
+    let uploadedFileId: string | null = null;
     try {
       const uploaded = await uploadPrivateOrganizationFile(context.env, {
         actorUserId: "public_sponsor",
@@ -620,6 +622,7 @@ export function registerPublicDonationsRoutesWithOptions(
         requestId: requestIdValue,
         sizeBytes: artwork.sizeBytes,
       });
+      uploadedFileId = uploaded.id;
 
       const updatedDonation = await attachOrganizationDonationArtwork(context.env, {
         actorType: "public_sponsor",
@@ -649,6 +652,14 @@ export function registerPublicDonationsRoutesWithOptions(
         200,
       );
     } catch {
+      if (uploadedFileId) {
+        await reclaimPrivateOrganizationFile(context.env, {
+          actorUserId: "public_sponsor",
+          fileId: uploadedFileId,
+          organizationId: resolved.value.organizationId,
+          requestId: requestIdValue,
+        }).catch(() => undefined);
+      }
       return context.json(
         {
           code: "service_unavailable",
@@ -693,49 +704,72 @@ export function registerPublicDonationsRoutesWithOptions(
       );
     }
 
-    try {
-      const donation = await readOrganizationDonationById(
-        context.env,
-        resolved.value.organizationId,
-        envelope.resourceId,
-      );
-      if (donation?.artworkFileId !== fileId) {
-        return context.json(
-          {
-            code: "artwork_not_found",
-            message: "Artwork file not found.",
-            requestId: requestIdValue,
-          } satisfies ProblemDetails,
-          404,
-        );
-      }
+    return serveVerifiedArtworkDownload(
+      context,
+      resolved.value.organizationId,
+      envelope.resourceId,
+      fileId,
+      requestIdValue,
+    );
+  });
+}
 
-      const file = await readPrivateOrganizationFile(
-        context.env,
-        resolved.value.organizationId,
-        fileId,
-        context.req.header("range") ?? null,
-      );
-      if (!file) {
-        return context.json(
-          {
-            code: "artwork_not_found",
-            message: "Artwork file not found.",
-            requestId: requestIdValue,
-          } satisfies ProblemDetails,
-          404,
-        );
-      }
-      return privateFileDownloadResponse(file);
-    } catch {
+async function serveVerifiedArtworkDownload(
+  context: {
+    readonly env: WorkerHonoEnvironment["Bindings"];
+    readonly req: { readonly header: (name: string) => string | undefined };
+    readonly json: (body: ProblemDetails, status: 404 | 503) => Response;
+  },
+  organizationId: string,
+  donationId: string,
+  fileId: string,
+  requestIdValue: string,
+): Promise<Response> {
+  try {
+    const donation = await readOrganizationDonationById(context.env, organizationId, donationId);
+    if (donation?.artworkFileId !== fileId) {
       return context.json(
         {
-          code: "service_unavailable",
-          message: "Artwork file is temporarily unavailable.",
+          code: "artwork_not_found",
+          message: "Artwork file not found.",
           requestId: requestIdValue,
         } satisfies ProblemDetails,
-        503,
+        404,
       );
     }
-  });
+
+    const file = await readPrivateOrganizationFile(
+      context.env,
+      organizationId,
+      fileId,
+      context.req.header("range") ?? null,
+    );
+    if (!file) {
+      return context.json(
+        {
+          code: "artwork_not_found",
+          message: "Artwork file not found.",
+          requestId: requestIdValue,
+        } satisfies ProblemDetails,
+        404,
+      );
+    }
+    return privateFileDownloadResponse(file);
+  } catch (error: unknown) {
+    if (error instanceof PrivateFileStorageError && error.kind === "range_not_satisfiable") {
+      const size = error.sizeBytes !== null ? String(error.sizeBytes) : "*";
+      return new Response(null, {
+        headers: { "content-range": `bytes */${size}` },
+        status: 416,
+      });
+    }
+    return context.json(
+      {
+        code: "service_unavailable",
+        message: "Artwork file is temporarily unavailable.",
+        requestId: requestIdValue,
+      } satisfies ProblemDetails,
+      503,
+    );
+  }
 }

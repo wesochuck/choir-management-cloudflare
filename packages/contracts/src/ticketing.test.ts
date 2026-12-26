@@ -33,6 +33,12 @@ it("accepts current and older ticket bundle responses and validates the effectiv
   expect(ticketBundleSchema.safeParse({ ...bundle, effectiveSaleEndAt: "closed" }).success).toBe(
     false,
   );
+  expect(
+    ticketBundleSchema.safeParse({
+      ...bundle,
+      eventIds: [bundle.eventIds[0], bundle.eventIds[0]],
+    }).success,
+  ).toBe(false);
 });
 
 describe("publicTicketPurchaseResponseSchema", () => {

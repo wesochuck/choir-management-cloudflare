@@ -26,14 +26,21 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     const account = await requireAccountSession(context);
     if (account instanceof Response) return account;
     const { session } = account;
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
     const rows = await context.env.CONTROL_DB.prepare(
       `SELECT activeOrganizationId, createdAt, expiresAt, id, ipAddress,
        updatedAt, userAgent, userId
      FROM session
-     WHERE userId = ? AND expiresAt > ?
+     WHERE userId = ?
+       AND (
+         (typeof(expiresAt) IN ('integer', 'real') AND
+           CASE WHEN expiresAt < 100000000000 THEN expiresAt * 1000 ELSE expiresAt END > ?)
+         OR (typeof(expiresAt) = 'text' AND julianday(expiresAt) > julianday(?))
+       )
      ORDER BY updatedAt DESC`,
     )
-      .bind(session.user.id, Date.now())
+      .bind(session.user.id, nowMs, nowIso)
       .all<AccountSessionRow>();
     return context.json(
       rows.results.map((row) => ({

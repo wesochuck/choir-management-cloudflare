@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  musicScoreFileIdsSchema,
+  musicTrackFileIdsSchema,
   organizationMusicCreditRenameRequestSchema,
   organizationMusicLibrarySettingsRequestSchema,
   organizationMusicLibrarySettingsResponseSchema,
@@ -136,4 +138,28 @@ describe("practice loudness target settings", () => {
       ).toBe(false);
     },
   );
+});
+
+describe("music track and score file ID mappings", () => {
+  const fileId = "00000000-0000-4000-8000-000000000001";
+
+  it("accepts valid slot keys with unique file IDs", () => {
+    expect(musicTrackFileIdsSchema.safeParse({ soprano1: fileId }).success).toBe(true);
+    expect(musicScoreFileIdsSchema.safeParse({ full_score: fileId }).success).toBe(true);
+  });
+
+  it("rejects reserved prototype keys including JSON-parsed __proto__", () => {
+    const protoPayload = JSON.parse(`{"__proto__":"${fileId}"}`) as unknown;
+    for (const schema of [musicTrackFileIdsSchema, musicScoreFileIdsSchema]) {
+      expect(schema.safeParse(protoPayload).success).toBe(false);
+      expect(schema.safeParse({ constructor: fileId }).success).toBe(false);
+      expect(schema.safeParse({ prototype: fileId }).success).toBe(false);
+    }
+    expect(
+      organizationMusicPieceRequestSchema.safeParse({
+        title: "Work",
+        trackFileIds: protoPayload,
+      }).success,
+    ).toBe(false);
+  });
 });

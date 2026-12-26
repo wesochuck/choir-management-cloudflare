@@ -124,7 +124,10 @@ export function AttendanceReport({
       {selected ? (
         <>
           <fieldset className="reports-summary-fieldset">
-            <legend>Rehearsal attendance summary</legend>
+            <legend className="sr-only">Rehearsal attendance summary</legend>
+            <header className="panel-card-header panel-card-header--flush">
+              <h3>Rehearsal attendance summary</h3>
+            </header>
             <div className="reports-kpi-grid">
               <div className="reports-kpi">
                 <strong>{rehearsals.length}</strong>

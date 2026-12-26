@@ -73,6 +73,7 @@ export function ProfileInfoPanel({
     <div className="profile-editor-panel profile-editor-panel--info">
       {editingId ? (
         <ProfilePhotoEditor
+          key={editingId}
           onChanged={onPhotoChanged ?? (() => undefined)}
           onPendingChange={onPhotoPendingChange}
           onRegisterSave={onRegisterPhotoSave}

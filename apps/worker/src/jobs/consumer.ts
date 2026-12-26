@@ -386,7 +386,7 @@ async function processDeadLetterRecord(
   batchQueue: string,
   env: DeadLetterConsumerEnv,
   record: ReturnType<typeof createDeadLetterRecord>,
-): Promise<D1PreparedStatement | null> {
+): Promise<{ readonly message: Message; readonly statement: D1PreparedStatement } | null> {
   const { job, message } = record;
   if (job && message.attempts < 2) {
     message.retry({ delaySeconds: retryDelaySeconds(message.attempts) });
@@ -404,7 +404,6 @@ async function processDeadLetterRecord(
   }
   await recordTerminalEventReminder(env, job);
   await recordTerminalJob(env, job);
-  message.ack();
   console.error(
     JSON.stringify({
       event: "queue_job_dead_lettered",
@@ -415,7 +414,10 @@ async function processDeadLetterRecord(
       queue: batchQueue,
     }),
   );
-  return createDeadLetterStatement(record, env.CONTROL_DB);
+  return {
+    message,
+    statement: createDeadLetterStatement(record, env.CONTROL_DB),
+  };
 }
 
 export async function processDeadLetterBatch(
@@ -423,13 +425,19 @@ export async function processDeadLetterBatch(
   env: DeadLetterConsumerEnv,
 ): Promise<void> {
   const records = batch.messages.map((message) => createDeadLetterRecord(batch, message));
-  const terminalStatements: D1PreparedStatement[] = [];
+  const terminalEntries: {
+    readonly message: Message;
+    readonly statement: D1PreparedStatement;
+  }[] = [];
   for (const record of records) {
-    const statement = await processDeadLetterRecord(batch.queue, env, record);
-    if (statement) terminalStatements.push(statement);
+    const entry = await processDeadLetterRecord(batch.queue, env, record);
+    if (entry) terminalEntries.push(entry);
   }
-  if (terminalStatements.length > 0) {
-    await env.CONTROL_DB.batch(terminalStatements);
+  if (terminalEntries.length > 0) {
+    await env.CONTROL_DB.batch(terminalEntries.map((entry) => entry.statement));
+    for (const entry of terminalEntries) {
+      entry.message.ack();
+    }
   }
 }
 

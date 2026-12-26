@@ -88,15 +88,16 @@ export function BundleOrdersPanel({
         id="ticketing-orders-panel"
         role="tabpanel"
       >
-        <fieldset className="ticket-dashboard__will-call">
-          <legend>Bundle orders</legend>
-          <div className="ticket-dashboard__section-heading">
+        <fieldset className="ticket-dashboard__will-call ticketing-section-card">
+          <legend className="sr-only">Bundle orders</legend>
+          <header className="ticketing-section-card__header">
             <div>
+              <h3>Bundle orders</h3>
               <p>Review sales and manage bundle fulfillment.</p>
             </div>
-            <div className="form-actions">
+            <div className="ticketing-section-card__actions">
               <button
-                className="button button--secondary"
+                className="button button--secondary button--sm"
                 disabled={busy || refreshingOrders}
                 onClick={() => void refreshOrders()}
                 type="button"
@@ -104,7 +105,7 @@ export function BundleOrdersPanel({
                 {refreshingOrders ? "Refreshing…" : "Refresh status"}
               </button>
             </div>
-          </div>
+          </header>
           <div className="ticket-dashboard__filters ticket-dashboard__filters--search">
             <label className="checkbox-row">
               <input

@@ -69,4 +69,21 @@ describe("learningTrackFileName", () => {
     expect(fileName).toHaveLength(255);
     expect(fileName.endsWith("-soprano-1.mp3")).toBe(true);
   });
+
+  it("ignores Object.prototype keys safely without crashing", () => {
+    for (const key of ["toString", "constructor", "__proto__", "valueOf", "hasOwnProperty"]) {
+      expect(learningTrackFileName("Amazing Grace", key)).toBe(
+        `amazing-grace-${key.toLowerCase().replace(/[^a-z0-9]+/g, "")}.mp3`,
+      );
+      expect(learningTrackFileName("Amazing Grace", key, trackLabels)).toBe(
+        `amazing-grace-${key.toLowerCase().replace(/[^a-z0-9]+/g, "")}.mp3`,
+      );
+      expect(learningTrackFileName("Amazing Grace", key, rosterConfiguration)).toBe(
+        `amazing-grace-${key.toLowerCase().replace(/[^a-z0-9]+/g, "")}.mp3`,
+      );
+    }
+    expect(learningTrackFileName("Amazing Grace", "toString_1")).toBe(
+      "amazing-grace-tostring-1.mp3",
+    );
+  });
 });

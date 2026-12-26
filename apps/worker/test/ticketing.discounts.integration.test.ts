@@ -895,4 +895,190 @@ describe("Organization ticket discounts", () => {
     expect(redeemedAuditActions).toContain("ticket.discount_code.deactivated");
     expect(redeemedAuditActions).toContain("ticket.discount_code.reactivated");
   });
+
+  it("R2 #23: late Stripe fulfillment of an expired discounted order transitions released redemption back to confirmed and clears released_at", async () => {
+    const cookie = await signIn();
+    const store = stores.getByName("organization-alpha");
+    const venue = organizationVenueSchema.parse(
+      await (
+        await jsonWrite(
+          "alpha.localhost",
+          "/api/organization/venues",
+          "POST",
+          { address: "1 Late Road", name: "Late Hall" },
+          cookie,
+        )
+      ).json(),
+    );
+    const event = organizationEventSchema.parse(
+      await (
+        await jsonWrite(
+          "alpha.localhost",
+          "/api/organization/events",
+          "POST",
+          {
+            advancePriceCents: 2_000,
+            dayOfPriceCents: 2_500,
+            details: "",
+            doorsOpenTime: "",
+            durationMinutes: 90,
+            isTicketingEnabled: true,
+            location: "Downtown",
+            parentPerformanceId: null,
+            publicDetails: "Late fulfillment test",
+            publicGraphicFileId: null,
+            publishOnWebsite: true,
+            rsvpDeadlineDate: "2030-01-01",
+            setList: [],
+            setListApproved: false,
+            startsAt: "2027-12-20T00:00:00.000Z",
+            ticketCapacity: 10,
+            title: "Late Fulfillment Concert",
+            type: "Performance",
+            venueId: venue.id,
+          },
+          cookie,
+        )
+      ).json(),
+    );
+    const code = discountCodeSchema.parse(
+      await (
+        await jsonWrite(
+          "alpha.localhost",
+          "/api/organization/tickets/discount-codes",
+          "POST",
+          {
+            active: true,
+            bundleId: null,
+            code: "LATE500",
+            discountType: "fixed",
+            discountValue: 500,
+            eventId: event.id,
+            redemptionLimit: 1,
+          },
+          cookie,
+        )
+      ).json(),
+    );
+
+    const purchaseId = crypto.randomUUID();
+    const checkoutRequestId = crypto.randomUUID();
+    const providerSessionId = `cs_late_${purchaseId}`;
+    const now = new Date().toISOString();
+
+    await runInDurableObject<OrganizationStore, undefined>(store, (_instance, state) => {
+      state.storage.sql.exec(
+        `INSERT INTO ticket_purchases
+          (id, checkout_request_id, event_id, event_title, event_starts_at, event_timezone,
+           buyer_name, buyer_email, quantity, unit_price_cents, fee_cents, amount_paid_cents,
+           discount_code_id, discount_code, original_subtotal_cents, discount_amount_cents,
+           discounted_subtotal_cents, currency, provider_session_id, provider_payment_id,
+           status, marketing_opt_in, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 'UTC', 'Late Buyer', 'late@example.test', 1, 2000, 0, 1500,
+                 ?, ?, 2000, 500, 1500, 'usd', ?, '', 'pending', 0, ?, ?)`,
+        purchaseId,
+        checkoutRequestId,
+        event.id,
+        event.title,
+        event.startsAt,
+        code.id,
+        code.code,
+        providerSessionId,
+        now,
+        now,
+      );
+      state.storage.sql.exec(
+        `INSERT INTO payment_attempts
+          (id, payment_type, resource_id, checkout_request_id, provider_session_id,
+           provider_payment_id, status, amount_cents, created_at, updated_at)
+         VALUES (?, 'ticket', ?, ?, ?, '', 'pending', 1500, ?, ?)`,
+        crypto.randomUUID(),
+        purchaseId,
+        checkoutRequestId,
+        providerSessionId,
+        now,
+        now,
+      );
+      state.storage.sql.exec(
+        `INSERT INTO discount_code_redemptions
+          (id, discount_code_id, checkout_request_id, purchase_id, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'pending', ?, ?)`,
+        crypto.randomUUID(),
+        code.id,
+        checkoutRequestId,
+        purchaseId,
+        now,
+        now,
+      );
+      return undefined;
+    });
+
+    // 1. Expire checkout -> redemption becomes 'released' with released_at populated
+    const expiredRes = await store.fetch(
+      "https://organization.internal/internal/ticketing/manage",
+      {
+        body: JSON.stringify({
+          action: "stripe_ticket_expired",
+          checkoutRequestId,
+          organizationId: "organization-alpha",
+          providerPaymentId: "",
+          providerSessionId,
+          stripeEventId: crypto.randomUUID(),
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
+    );
+    expect(expiredRes.status).toBe(200);
+
+    await runInDurableObject<OrganizationStore, undefined>(store, (_instance, state) => {
+      const redemption = state.storage.sql
+        .exec<{ readonly releasedAt: string | null; readonly status: string }>(
+          "SELECT status, released_at AS releasedAt FROM discount_code_redemptions WHERE purchase_id = ?",
+          purchaseId,
+        )
+        .one();
+      expect(redemption.status).toBe("released");
+      expect(redemption.releasedAt).not.toBeNull();
+      return undefined;
+    });
+
+    // 2. Late Stripe completion arrives -> redemption moves back to 'confirmed' and clears released_at
+    const completedRes = await store.fetch(
+      "https://organization.internal/internal/ticketing/manage",
+      {
+        body: JSON.stringify({
+          action: "stripe_ticket_completed",
+          amountTotalCents: 1500,
+          checkoutRequestId,
+          currency: "usd",
+          organizationId: "organization-alpha",
+          providerPaymentId: `pi_late_${purchaseId}`,
+          providerSessionId,
+          stripeEventId: crypto.randomUUID(),
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
+    );
+    expect(completedRes.status).toBe(200);
+    expect(await completedRes.json()).toMatchObject({ status: "paid" });
+
+    await runInDurableObject<OrganizationStore, undefined>(store, (_instance, state) => {
+      const redemption = state.storage.sql
+        .exec<{
+          readonly confirmedAt: string | null;
+          readonly releasedAt: string | null;
+          readonly status: string;
+        }>(
+          "SELECT status, confirmed_at AS confirmedAt, released_at AS releasedAt FROM discount_code_redemptions WHERE purchase_id = ?",
+          purchaseId,
+        )
+        .one();
+      expect(redemption.status).toBe("confirmed");
+      expect(redemption.confirmedAt).not.toBeNull();
+      expect(redemption.releasedAt).toBeNull();
+      return undefined;
+    });
+  });
 });

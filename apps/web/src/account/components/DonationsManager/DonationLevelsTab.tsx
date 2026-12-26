@@ -153,13 +153,18 @@ export function DonationLevelsTab({
   const adLevels = sorted.filter(({ includesProgramAd }) => includesProgramAd);
   const yearRoundLevels = sorted.filter(({ includesProgramAd }) => !includesProgramAd);
   return (
-    <div className="form-stack">
-      <div className="flex flex-wrap items-center justify-between gap-sm">
-        <h2>Donor levels</h2>
-        <button className="button button--primary" onClick={newLevel} type="button">
-          Add level
-        </button>
-      </div>
+    <section aria-labelledby="donation-levels-heading" className="donation-section-card">
+      <header className="donation-section-card__header">
+        <div>
+          <h2 id="donation-levels-heading">Donor levels</h2>
+          <p>Configure suggested giving tiers and program ad levels.</p>
+        </div>
+        <div className="donation-section-card__actions">
+          <button className="button button--primary button--sm" onClick={newLevel} type="button">
+            Add level
+          </button>
+        </div>
+      </header>
       <PublicationStatus
         publication={publication}
         now={now}
@@ -177,11 +182,15 @@ export function DonationLevelsTab({
       <section className="form-stack" aria-labelledby="donation-year-round-levels">
         <h3 id="donation-year-round-levels">Year-round giving</h3>
         {yearRoundLevels.length ? <LevelTable {...actions} levels={yearRoundLevels} /> : null}
-        <div className="flex flex-wrap items-center justify-between gap-xs border-y border-border py-sm">
+        <div
+          className={`flex flex-wrap items-center justify-between gap-xs ${
+            yearRoundLevels.length ? "pt-xs" : "border-t border-border pt-sm"
+          }`}
+        >
           <strong>Custom amount</strong>
           <span className="field-help">Always available</span>
         </div>
       </section>
-    </div>
+    </section>
   );
 }

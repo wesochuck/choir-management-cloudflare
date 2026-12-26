@@ -32,17 +32,15 @@ function parseSettingsPayload(raw: unknown): OrganizationEmailSettings {
 async function readPriorEmailSettings(
   stub: EmailSettingsStub,
   organizationId: string,
-): Promise<OrganizationEmailSettings | null> {
-  try {
-    const url = new URL("https://organization.internal/internal/email-settings");
-    url.searchParams.set("organizationId", organizationId);
-    const response = await invokeOrganizationRpc(stub, url);
-    if (!response.ok) return null;
-    const raw: unknown = await response.json();
-    return parseSettingsPayload(raw);
-  } catch {
-    return null;
+): Promise<OrganizationEmailSettings> {
+  const url = new URL("https://organization.internal/internal/email-settings");
+  url.searchParams.set("organizationId", organizationId);
+  const response = await invokeOrganizationRpc(stub, url);
+  if (!response.ok) {
+    throw new Error(`prior_email_settings_unavailable_${String(response.status)}`);
   }
+  const raw: unknown = await response.json();
+  return parseSettingsPayload(raw);
 }
 
 function requestedDomainOf(update: OrganizationEmailSettingsUpdateRequest): string | null {
@@ -63,8 +61,7 @@ async function isDomainOwnedByAnotherOrganization(
   const owner = await db
     .prepare("SELECT organization_id FROM organization_email_domains WHERE domain = ? LIMIT 1")
     .bind(domain)
-    .first<{ readonly organization_id: string }>()
-    .catch(() => null);
+    .first<{ readonly organization_id: string }>();
   return owner !== null && owner.organization_id !== organizationId;
 }
 
@@ -103,29 +100,15 @@ async function mutateEmailSettingsInStore(
   });
 }
 
-async function restorePriorEmailSettings(
-  stub: EmailSettingsStub,
-  organizationId: string,
-  prior: OrganizationEmailSettings,
-): Promise<void> {
-  try {
-    const response = await mutateEmailSettingsInStore(stub, organizationId, {
-      customDomain: prior.customDomain,
-      fromName: prior.fromName,
-      replyToEmail: prior.replyToEmail,
-    });
-    if (!response.ok) {
-      console.error(
-        "email-domain registry conflict: DO restoration failed for organization",
-        organizationId,
-      );
-    }
-  } catch {
-    console.error(
-      "email-domain registry conflict: DO restoration threw for organization",
-      organizationId,
-    );
-  }
+function registryUnavailableBeforeSaveResponse(requestId: string): Response {
+  return Response.json(
+    {
+      code: "service_unavailable",
+      message: "Organization email settings are temporarily unavailable.",
+      requestId,
+    } satisfies ProblemDetails,
+    { status: 503 },
+  );
 }
 
 function registryStatusOf(
@@ -135,33 +118,20 @@ function registryStatusOf(
   return "pending";
 }
 
-async function reconcileRegistryAfterSettingsUpdate(
-  context: AuthorizedRouteContext,
-  authorization: AuthorizedOrganization,
-  settings: OrganizationEmailSettings,
-  prior: OrganizationEmailSettings | null,
-  claimed: boolean,
-): Promise<Response | null> {
-  const sync = await syncOrganizationEmailDomainRegistry(context.env.CONTROL_DB, {
-    customDomain: settings.customDomain,
-    organizationId: authorization.organizationId,
-    status: registryStatusOf(settings.customDomainStatus),
-    verifiedAt: settings.verifiedAt,
+async function restoreRegistryVerbatim(
+  db: D1Database,
+  organizationId: string,
+  prior: OrganizationEmailSettings,
+): Promise<void> {
+  const rollback = await syncOrganizationEmailDomainRegistry(db, {
+    customDomain: prior.customDomain,
+    organizationId,
+    status: registryStatusOf(prior.customDomainStatus),
+    verifiedAt: prior.verifiedAt,
   });
-  if (!sync.ok && sync.code === "domain_in_use") {
-    if (prior && claimed) {
-      await restorePriorEmailSettings(
-        stubFor(context, authorization),
-        authorization.organizationId,
-        prior,
-      );
-    }
-    return domainInUseResponse(context.get("requestId"));
+  if (!rollback.ok) {
+    console.error("email-domain registry rollback failed for organization", organizationId);
   }
-  if (!sync.ok) {
-    return registryUnavailableAfterSaveResponse(context.get("requestId"));
-  }
-  return null;
 }
 
 function stubFor(
@@ -171,15 +141,15 @@ function stubFor(
   return organizationStoreStub(context.env, authorization.organizationId);
 }
 
-async function handlePutEmailSettings(
+async function preclaimEmailDomainRegistry(
   context: AuthorizedRouteContext,
   authorization: AuthorizedOrganization,
   update: OrganizationEmailSettingsUpdateRequest,
-): Promise<Response> {
-  const stub = stubFor(context, authorization);
-  const prior = await readPriorEmailSettings(stub, authorization.organizationId);
+  prior: OrganizationEmailSettings,
+): Promise<Response | null> {
+  if (update.customDomain === undefined) return null;
   const requested = requestedDomainOf(update);
-  const priorDomain = prior?.customDomain ? normalizeEmailDomain(prior.customDomain) : null;
+  const priorDomain = prior.customDomain ? normalizeEmailDomain(prior.customDomain) : null;
   const claimed = isNewDomainClaim(requested, priorDomain);
 
   if (claimed && requested) {
@@ -187,12 +157,51 @@ async function handlePutEmailSettings(
       context.env.CONTROL_DB,
       requested,
       authorization.organizationId,
-    ).catch(() => false);
+    );
     if (ownedByOther) return domainInUseResponse(context.get("requestId"));
   }
 
-  const response = await mutateEmailSettingsInStore(stub, authorization.organizationId, update);
+  // Claim / update D1 before mutating the DO so a conflict or D1 failure never
+  // wipes an already-verified domain inside the Durable Object.
+  const preClaim = await syncOrganizationEmailDomainRegistry(context.env.CONTROL_DB, {
+    customDomain: requested,
+    organizationId: authorization.organizationId,
+    status: requested === priorDomain ? registryStatusOf(prior.customDomainStatus) : "pending",
+    verifiedAt: requested === priorDomain ? prior.verifiedAt : null,
+  });
+  if (preClaim.ok) return null;
+  if (priorDomain !== null && priorDomain !== requested) {
+    await restoreRegistryVerbatim(context.env.CONTROL_DB, authorization.organizationId, prior);
+  }
+  return preClaim.code === "domain_in_use"
+    ? domainInUseResponse(context.get("requestId"))
+    : registryUnavailableBeforeSaveResponse(context.get("requestId"));
+}
+
+async function handlePutEmailSettings(
+  context: AuthorizedRouteContext,
+  authorization: AuthorizedOrganization,
+  update: OrganizationEmailSettingsUpdateRequest,
+): Promise<Response> {
+  const stub = stubFor(context, authorization);
+  const prior = await readPriorEmailSettings(stub, authorization.organizationId);
+  const preClaimError = await preclaimEmailDomainRegistry(context, authorization, update, prior);
+  if (preClaimError) return preClaimError;
+
+  let response: Response;
+  try {
+    response = await mutateEmailSettingsInStore(stub, authorization.organizationId, update);
+  } catch (error: unknown) {
+    if (update.customDomain !== undefined) {
+      await restoreRegistryVerbatim(context.env.CONTROL_DB, authorization.organizationId, prior);
+    }
+    throw error;
+  }
+
   if (!response.ok) {
+    if (update.customDomain !== undefined) {
+      await restoreRegistryVerbatim(context.env.CONTROL_DB, authorization.organizationId, prior);
+    }
     return context.json(
       {
         code: "update_failed",
@@ -205,14 +214,17 @@ async function handlePutEmailSettings(
   const settings = parseSettingsPayload(await response.json());
 
   if (update.customDomain !== undefined) {
-    const conflict = await reconcileRegistryAfterSettingsUpdate(
-      context,
-      authorization,
-      settings,
-      prior,
-      claimed,
-    );
-    if (conflict) return conflict;
+    const sync = await syncOrganizationEmailDomainRegistry(context.env.CONTROL_DB, {
+      customDomain: settings.customDomain,
+      organizationId: authorization.organizationId,
+      status: registryStatusOf(settings.customDomainStatus),
+      verifiedAt: settings.verifiedAt,
+    });
+    if (!sync.ok) {
+      return sync.code === "domain_in_use"
+        ? domainInUseResponse(context.get("requestId"))
+        : registryUnavailableAfterSaveResponse(context.get("requestId"));
+    }
   }
 
   return context.json({ requestId: context.get("requestId"), settings });

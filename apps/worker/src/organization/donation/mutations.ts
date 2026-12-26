@@ -21,7 +21,7 @@ export function attachDonationArtwork(
   }
   const fileRow = storage.sql
     .exec<{ readonly fileName: string; readonly id: string }>(
-      "SELECT id, file_name AS fileName FROM private_files WHERE id = ? LIMIT 1",
+      "SELECT id, file_name AS fileName FROM private_files WHERE id = ? AND status = 'ready' LIMIT 1",
       operation.fileId,
     )
     .toArray()
@@ -120,6 +120,13 @@ export function refundDonation(
   storage.transactionSync(() => {
     storage.sql.exec(
       "UPDATE donations SET status = 'refunded', updated_at = ? WHERE id = ?",
+      occurredAt,
+      operation.donationId,
+    );
+    storage.sql.exec(
+      `UPDATE payment_attempts SET status = 'refunded', refunded_at = ?, updated_at = ?
+       WHERE payment_type = 'donation' AND resource_id = ? AND status = 'paid'`,
+      occurredAt,
       occurredAt,
       operation.donationId,
     );

@@ -20,6 +20,7 @@ export function MarkdownDocumentPicker({
 }) {
   const [documents, setDocuments] = useState(supplied ?? null);
   const [error, setError] = useState(false);
+  const [manageError, setManageError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [search, setSearch] = useState("");
   useEffect(() => {
@@ -63,7 +64,14 @@ export function MarkdownDocumentPicker({
               className="button button--secondary"
               type="button"
               onClick={() => {
-                void onManage();
+                setManageError(false);
+                void (async () => {
+                  try {
+                    await onManage();
+                  } catch {
+                    setManageError(true);
+                  }
+                })();
               }}
             >
               Manage documents
@@ -82,6 +90,11 @@ export function MarkdownDocumentPicker({
           }}
         />
       </label>
+      {manageError ? (
+        <p className="notice notice--error" role="alert">
+          Could not open document management. Please try again.
+        </p>
+      ) : null}
       {error ? (
         <div role="alert">
           <p>Website documents could not be loaded.</p>

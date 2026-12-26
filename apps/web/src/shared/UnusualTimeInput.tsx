@@ -6,6 +6,18 @@ import { seedEmptyTimeInputToNoon } from "./timeInputDefaults";
 
 type Props = ComponentProps<"input">;
 
+function isOwnFormSubmitControl(element: HTMLInputElement, target: Element): boolean {
+  const btn = target.closest("button, input[type=submit]");
+  if (!btn) return false;
+  const formOwner =
+    btn instanceof HTMLButtonElement || btn instanceof HTMLInputElement ? btn.form : null;
+  return (
+    Boolean(element.form) &&
+    formOwner === element.form &&
+    btn.matches('input[type="submit"], button[type="submit"], button:not([type])')
+  );
+}
+
 /** Shared advisory confirmation for manually edited Organization-local clock values. */
 export function UnusualTimeInput({ onChange, onBlur, onFocus, onPointerDown, ...props }: Props) {
   const input = useRef<HTMLInputElement>(null);
@@ -20,7 +32,7 @@ export function UnusualTimeInput({ onChange, onBlur, onFocus, onPointerDown, ...
       const target = event.target;
       if (!element || !(target instanceof Element)) return;
       if (target.closest(".dialog--confirmation")) return;
-      if (event.type === "click" && !target.closest("button, input[type=submit]")) return;
+      if (event.type === "click" && !isOwnFormSubmitControl(element, target)) return;
       if (event.type === "submit" && target !== element.form) return;
       const value = element.value;
       if (

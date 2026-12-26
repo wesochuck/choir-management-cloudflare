@@ -62,8 +62,9 @@ export function MusicCredits({
     <div className="music-credits">
       <div className="music-credits__toolbar">
         <label className="field">
-          Search composers and arrangers
+          <span className="sr-only">Search composers and arrangers</span>
           <input
+            placeholder="Search composers and arrangers…"
             type="search"
             value={search}
             onChange={(event) => {

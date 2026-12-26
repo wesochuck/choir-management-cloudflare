@@ -347,6 +347,25 @@ export async function listOfflineAudioIds(scope: string): Promise<ReadonlySet<st
   return new Set(records.map(({ fileId }) => fileId));
 }
 
+const scopeWriteQueues = new Map<string, Promise<void>>();
+
+async function enqueueScopeWrite<T>(scope: string, task: () => Promise<T>): Promise<T> {
+  const previous = scopeWriteQueues.get(scope) ?? Promise.resolve();
+  const current = previous.catch(() => undefined).then(task);
+  const marker = current.then(
+    () => undefined,
+    () => undefined,
+  );
+  scopeWriteQueues.set(scope, marker);
+  try {
+    return await current;
+  } finally {
+    if (scopeWriteQueues.get(scope) === marker) {
+      scopeWriteQueues.delete(scope);
+    }
+  }
+}
+
 export async function saveOfflineAudio(
   scope: string,
   fileId: string,
@@ -360,46 +379,50 @@ export async function saveOfflineAudio(
     throw new Error("The downloaded learning track was not valid audio.");
   }
   const key = recordKey(scope, fileId);
-  const database = await openDatabase();
-  const tx = database.transaction([audioStoreName, metadataStoreName], "readwrite");
-  tx.objectStore(audioStoreName).put({
-    blob,
-    key,
-    contentVersion: response.headers.get("x-audio-content-version"),
-  });
-  tx.objectStore(metadataStoreName).put({
-    fileId,
-    key,
-    organizationId: details.organizationId ?? null,
-    savedAt: Date.now(),
-    scope,
-    sizeBytes: blob.size,
-    source: details.source ?? null,
-  });
-  await awaitTransaction(tx);
-  forceRevokeUrl(key);
-
-  const records = await readScopeMetadata(database, scope);
-  const victims = planOfflineEvictions(
-    records.map((record) => ({
-      key: record.key,
-      savedAt: record.savedAt,
-      sizeBytes: record.sizeBytes,
-    })),
-    OFFLINE_AUDIO_CAP_BYTES,
-    key,
-  );
-  if (victims.length > 0) {
-    const evictTx = database.transaction([audioStoreName, metadataStoreName], "readwrite");
-    const audioStore = evictTx.objectStore(audioStoreName);
-    const metaStore = evictTx.objectStore(metadataStoreName);
+  const contentVersion = response.headers.get("x-audio-content-version");
+  await enqueueScopeWrite(scope, async () => {
+    const database = await openDatabase();
+    const tx = database.transaction([audioStoreName, metadataStoreName], "readwrite");
+    const txDone = awaitTransaction(tx);
+    const audioStore = tx.objectStore(audioStoreName);
+    const metaStore = tx.objectStore(metadataStoreName);
+    audioStore.put({
+      blob,
+      key,
+      contentVersion,
+    });
+    metaStore.put({
+      fileId,
+      key,
+      organizationId: details.organizationId ?? null,
+      savedAt: Date.now(),
+      scope,
+      sizeBytes: blob.size,
+      source: details.source ?? null,
+    });
+    const rawRecords: unknown = await requestResult(metaStore.index("scope").getAll(scope));
+    const records = Array.isArray(rawRecords)
+      ? rawRecords.flatMap((value) => offlineMetadataRecord(value) ?? [])
+      : [];
+    const victims = planOfflineEvictions(
+      records.map((record) => ({
+        key: record.key,
+        savedAt: record.savedAt,
+        sizeBytes: record.sizeBytes,
+      })),
+      OFFLINE_AUDIO_CAP_BYTES,
+      key,
+    );
     for (const victim of victims) {
       audioStore.delete(victim);
       metaStore.delete(victim);
+    }
+    await txDone;
+    forceRevokeUrl(key);
+    for (const victim of victims) {
       forceRevokeUrl(victim);
     }
-    await awaitTransaction(evictTx);
-  }
+  });
 }
 
 export async function acquireOfflineAudioUrl(
@@ -603,17 +626,66 @@ export async function purgeCachedPlayerMetadata(scope: string): Promise<number> 
   if (!scope) return 0;
   const database = await openDatabase();
   const prefix = `metadata:${scope}:`;
-  const result: unknown = await requestResult(
-    database.transaction(audioStoreName, "readonly").objectStore(audioStoreName).getAll(),
-  );
-  if (!Array.isArray(result)) return 0;
+  const tx = database.transaction(audioStoreName, "readwrite");
+  const txDone = awaitTransaction(tx);
+  const store = tx.objectStore(audioStoreName);
+  const range =
+    typeof IDBKeyRange !== "undefined" ? IDBKeyRange.bound(prefix, `${prefix}\uffff`) : undefined;
   let purged = 0;
-  for (const item of result) {
-    if (isObjectWithKey(item) && item.key.startsWith(prefix)) {
-      await deletePlayerMetadataRecord(database, item.key);
-      purged += 1;
+
+  if ("openKeyCursor" in store && typeof store.openKeyCursor === "function") {
+    await new Promise<void>((resolve, reject) => {
+      const request = range ? store.openKeyCursor(range) : store.openKeyCursor();
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) {
+          resolve();
+          return;
+        }
+        const cursorKey = typeof cursor.key === "string" ? cursor.key : "";
+        if (cursorKey.startsWith(prefix)) {
+          store.delete(cursorKey);
+          purged += 1;
+        }
+        cursor.continue();
+      };
+      request.onerror = () => {
+        reject(request.error ?? new Error("Offline metadata purge failed."));
+      };
+    });
+  } else if ("openCursor" in store && typeof store.openCursor === "function") {
+    await new Promise<void>((resolve, reject) => {
+      const request = range ? store.openCursor(range) : store.openCursor();
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) {
+          resolve();
+          return;
+        }
+        const cursorKey = typeof cursor.key === "string" ? cursor.key : "";
+        if (cursorKey.startsWith(prefix)) {
+          cursor.delete();
+          purged += 1;
+        }
+        cursor.continue();
+      };
+      request.onerror = () => {
+        reject(request.error ?? new Error("Offline metadata purge failed."));
+      };
+    });
+  } else {
+    const result: unknown = await requestResult(store.getAll());
+    if (Array.isArray(result)) {
+      for (const item of result) {
+        if (isObjectWithKey(item) && item.key.startsWith(prefix)) {
+          store.delete(item.key);
+          purged += 1;
+        }
+      }
     }
   }
+
+  await txDone;
   return purged;
 }
 

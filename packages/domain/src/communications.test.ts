@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   CommunicationRenderLimitError,
+  ORGANIZATION_LOGO_RENDER_TOKEN,
   communicationDeliveryIssueGuidance,
   communicationDeliveryIssueKind,
   communicationDeliveryIssueLabel,
@@ -128,6 +129,8 @@ describe("Organization communications", () => {
   });
 
   it("renders organization logo placeholder with image, fallback text, or plain text for SMS", () => {
+    expect(ORGANIZATION_LOGO_RENDER_TOKEN).toBe("\uE002ORGANIZATION_LOGO\uE003");
+
     expect(
       renderOrganizationLogoPlaceholder({
         channel: "email",
@@ -135,6 +138,35 @@ describe("Organization communications", () => {
         organizationName: "Seattle Chorale",
       }),
     ).toContain('<img src="https://example.com/logo.png" alt="Seattle Chorale"');
+
+    expect(
+      renderOrganizationLogoPlaceholder({
+        channel: "email",
+        logoUrl: "/api/public/logo?v=1&org=2",
+        organizationName: 'A & B "Choir" <test>',
+      }),
+    ).toBe(
+      '<img src="/api/public/logo?v=1&amp;org=2" alt="A &amp; B &quot;Choir&quot; &lt;test&gt;" style="max-width:200px;height:auto;display:block;" />',
+    );
+
+    for (const unsafeUrl of [
+      "javascript:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "//evil.example/logo.png",
+      "/api/logo\\evil",
+      "/api/logo\nevil",
+      "/not-api/logo.png",
+    ]) {
+      expect(
+        renderOrganizationLogoPlaceholder({
+          channel: "email",
+          logoUrl: unsafeUrl,
+          organizationName: "A & B <Chorale>",
+        }),
+      ).toBe(
+        '<span style="font-size:18px;font-weight:bold;color:#1b4d3e;">A &amp; B &lt;Chorale&gt;</span>',
+      );
+    }
 
     expect(
       renderOrganizationLogoPlaceholder({
@@ -150,9 +182,9 @@ describe("Organization communications", () => {
       renderOrganizationLogoPlaceholder({
         channel: "sms",
         logoUrl: "https://example.com/logo.png",
-        organizationName: "Seattle Chorale",
+        organizationName: "Seattle & Chorale <SMS>",
       }),
-    ).toBe("Seattle Chorale");
+    ).toBe("Seattle & Chorale <SMS>");
   });
 
   it("summarizes delivery state without exposing raw errors or destinations", () => {

@@ -222,6 +222,9 @@ function parseDuration(value: string, row: number): number | null {
   if (parts.length !== 2 && parts.length !== 3) {
     throw new MusicCsvError("Duration must use minutes:seconds or hours:minutes:seconds.", row);
   }
+  if (parts.some((part) => !/^\d+$/.test(part))) {
+    throw new MusicCsvError("Duration must contain whole non-negative numbers.", row);
+  }
   const values = parts.map(Number);
   if (values.some((part) => !Number.isInteger(part) || part < 0)) {
     throw new MusicCsvError("Duration must contain whole non-negative numbers.", row);

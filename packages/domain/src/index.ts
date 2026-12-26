@@ -206,6 +206,7 @@ export {
   CommunicationRenderLimitError,
   DEFAULT_COMMUNICATION_RENDER_BODY_LIMIT,
   DEFAULT_COMMUNICATION_RENDER_SUBJECT_LIMIT,
+  ORGANIZATION_LOGO_RENDER_TOKEN,
   communicationDeliveryIssueGuidance,
   communicationDeliveryIssueKind,
   communicationDeliveryIssueLabel,

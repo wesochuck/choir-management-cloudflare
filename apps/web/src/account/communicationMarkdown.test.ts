@@ -65,6 +65,33 @@ describe("renderCommunicationMarkdownPreview", () => {
     expect(sms).toBe("<p>Sample Choir</p>");
   });
 
+  it("single-escapes ampersands in Email logo preview and HTML-escapes SMS logo preview", () => {
+    const ampersandBranding = {
+      ...branding,
+      logoFileId: null,
+      organizationName: "Salt & Light <Choir>",
+    };
+    const values = communicationPreviewValues(null, "UTC", ampersandBranding);
+    const emailNoLogo = renderCommunicationMarkdownPreview("{organizationLogo}", values, {
+      branding: ampersandBranding,
+    });
+    expect(emailNoLogo).toContain("Salt &amp; Light &lt;Choir&gt;");
+    expect(emailNoLogo).not.toContain("&amp;amp;");
+
+    const emailWithLogo = renderCommunicationMarkdownPreview("{organizationLogo}", values, {
+      branding: { ...ampersandBranding, logoFileId: branding.logoFileId },
+    });
+    expect(emailWithLogo).toContain('alt="Salt &amp; Light &lt;Choir&gt;"');
+    expect(emailWithLogo).not.toContain("&amp;amp;");
+
+    const sms = renderCommunicationMarkdownPreview("{organizationLogo}", values, {
+      branding: ampersandBranding,
+      channel: "SMS",
+    });
+    expect(sms).toBe("<p>Salt &amp; Light &lt;Choir&gt;</p>");
+    expect(sms).not.toContain("<Choir>");
+  });
+
   it("escapes Organization names and never renders authored HTML as markup", () => {
     const unsafeBranding = { ...branding, organizationName: '<img src=x onerror="alert(1)">' };
     const rendered = renderCommunicationMarkdownPreview(

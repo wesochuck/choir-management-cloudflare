@@ -624,14 +624,21 @@ export function useOrganizationShellBootstrap({
   );
   const [impersonation, setImpersonation] =
     useState<OrganizationImpersonationStatusResponse | null>(initial.impersonation);
+  const [impersonationExitError, setImpersonationExitError] = useState<string | null>(null);
 
   const handleExitImpersonation = useCallback(async () => {
+    setImpersonationExitError(null);
     try {
       await stopOrganizationImpersonation();
-    } finally {
       appQueryClient.clear();
       setImpersonation(null);
       void navigate("/admin/roster");
+    } catch (error: unknown) {
+      setImpersonationExitError(
+        error instanceof Error && error.message.trim().length > 0
+          ? error.message
+          : "Could not exit impersonation. Try again.",
+      );
     }
   }, [navigate]);
 
@@ -733,6 +740,7 @@ export function useOrganizationShellBootstrap({
     handleExitImpersonation,
     identity,
     impersonation,
+    impersonationExitError,
     isOrganization,
     memberEnabled,
     moduleController,

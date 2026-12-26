@@ -93,6 +93,28 @@ async function readExportFiles(
   }));
 }
 
+async function checkExportCleanupState(
+  objectStub: OrganizationStoreStub,
+  organizationId: string,
+  exportId: string,
+): Promise<"already_completed" | "safe_to_delete" | "skip_delete"> {
+  const jobUrl = new URL("https://organization.internal/internal/export/job");
+  jobUrl.searchParams.set("organizationId", organizationId);
+  jobUrl.searchParams.set("exportId", exportId);
+  try {
+    const checkResponse = await invokeOrganizationRpc(objectStub, jobUrl);
+    if (checkResponse.status === 404) return "safe_to_delete";
+    if (!checkResponse.ok) return "skip_delete";
+    const checkedJob = organizationExportJobSchema.safeParse(
+      await checkResponse.json().catch(() => null),
+    );
+    if (!checkedJob.success) return "skip_delete";
+    return checkedJob.data.status === "completed" ? "already_completed" : "safe_to_delete";
+  } catch {
+    return "skip_delete";
+  }
+}
+
 async function reconcileExportFailure(
   env: JobConsumerEnv,
   objectStub: OrganizationStoreStub,
@@ -106,17 +128,21 @@ async function reconcileExportFailure(
   error: unknown,
 ): Promise<void> {
   if (archiveKey) {
-    try {
-      await env.ORGANIZATION_FILES.delete(archiveKey);
-    } catch (cleanupError: unknown) {
-      console.error(
-        JSON.stringify({
-          errorType: cleanupError instanceof Error ? cleanupError.name : "UnknownError",
-          event: "organization_export_archive_cleanup_failed",
-          exportId: job.jobId,
-          organizationId: job.organizationId,
-        }),
-      );
+    const cleanupState = await checkExportCleanupState(objectStub, job.organizationId, job.jobId);
+    if (cleanupState === "already_completed") return;
+    if (cleanupState === "safe_to_delete") {
+      try {
+        await env.ORGANIZATION_FILES.delete(archiveKey);
+      } catch (cleanupError: unknown) {
+        console.error(
+          JSON.stringify({
+            errorType: cleanupError instanceof Error ? cleanupError.name : "UnknownError",
+            event: "organization_export_archive_cleanup_failed",
+            exportId: job.jobId,
+            organizationId: job.organizationId,
+          }),
+        );
+      }
     }
   }
   const failureResponse = await invokeOrganizationRpc(

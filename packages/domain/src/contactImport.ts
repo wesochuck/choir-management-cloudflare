@@ -163,6 +163,24 @@ function assertValidUtf8(csv: string): void {
   }
 }
 
+function assertNonEmptyHeaderLine(withoutBom: string): void {
+  const firstContentLine = withoutBom.split(/\r?\n/).find((line) => line.trim() !== "");
+  if (firstContentLine === undefined) return;
+  let firstLineIsEmptyCells = false;
+  try {
+    firstLineIsEmptyCells = parseRows(`${firstContentLine}\n`).length === 0;
+  } catch (error: unknown) {
+    // A line that fails quote parsing on its own is a multiline quoted header
+    // because full-file parseRows(withoutBom) already succeeded.
+    if (!(error instanceof ContactImportError && error.code === "unterminated_quote")) {
+      throw error;
+    }
+  }
+  if (firstLineIsEmptyCells) {
+    throw new ContactImportError("missing_header", "The CSV requires a header row.");
+  }
+}
+
 /**
  * Parses and validates an uploaded CSV, enforcing the V1 upload limits.
  * Per-row shape problems are collected as `malformedRows` so the analyze
@@ -180,19 +198,14 @@ export function parseContactImportCsv(
     );
   }
   const withoutBom = csv.replace(/^\uFEFF/, "");
-  const rawLines = withoutBom.split(/\r?\n/);
-  const firstContentIndex = rawLines.findIndex((line) => line.trim() !== "");
-  if (firstContentIndex < 0) {
+  if (withoutBom.trim().length === 0) {
     throw new ContactImportError("empty_file", "The CSV is empty.");
-  }
-  const firstLineCells = parseRows(`${rawLines[firstContentIndex] ?? ""}\n`)[0] ?? [];
-  if (firstLineCells.length === 0 || firstLineCells.every((cell) => cell.trim().length === 0)) {
-    throw new ContactImportError("missing_header", "The CSV requires a header row.");
   }
   const rows = parseRows(withoutBom);
+  assertNonEmptyHeaderLine(withoutBom);
   const [headerRow, ...remaining] = rows;
   if (!headerRow || headerRow.every((cell) => cell.trim().length === 0)) {
-    throw new ContactImportError("empty_file", "The CSV is empty.");
+    throw new ContactImportError("missing_header", "The CSV requires a header row.");
   }
   const headers = headerRow.map((cell) => cell.trim());
   if (headers.length > CONTACT_IMPORT_MAX_HEADERS) {
@@ -449,6 +462,7 @@ export function contactImportDedupeKey(
 }
 
 export interface ContactImportPreviewContext {
+  readonly dataRows?: readonly ContactImportParsedRow[] | undefined;
   /** Existing contacts by normalized email with their current channel statuses. */
   readonly existingByEmail: ReadonlyMap<
     string,
@@ -460,6 +474,7 @@ export interface ContactImportPreviewContext {
     readonly error: string;
     readonly rowNumber: number;
   }[];
+  readonly rowNumbers?: readonly number[] | undefined;
   readonly rows: readonly (readonly string[])[];
   readonly targets: readonly ContactImportTarget[];
 }
@@ -492,14 +507,20 @@ export function previewContactImport(context: ContactImportPreviewContext): {
     });
   }
 
-  context.rows.forEach((cells, index) => {
-    const rowNumber = index + 2;
+  const inputRows: readonly ContactImportParsedRow[] =
+    context.dataRows ??
+    context.rows.map((cells, index) => ({
+      cells,
+      rowNumber: context.rowNumbers?.[index] ?? index + 2,
+    }));
+
+  for (const { cells, rowNumber } of inputRows) {
     const record = applyContactImportMapping(cells, context.headers, context.targets);
     const validated = validateContactImportRecord(record, rowNumber);
     if (validated.errors.length > 0) {
       invalidRows += 1;
       classifications.push({ ...validated, outcome: "invalid", suppressionPreserved: false });
-      return;
+      continue;
     }
     const key = contactImportDedupeKey(validated.normalizedEmail, validated.normalizedPhone);
     if (key !== null && seenInFile.has(key)) {
@@ -509,7 +530,7 @@ export function previewContactImport(context: ContactImportPreviewContext): {
         outcome: "in_file_duplicate",
         suppressionPreserved: false,
       });
-      return;
+      continue;
     }
     if (key !== null) seenInFile.add(key);
     const existing =
@@ -530,11 +551,11 @@ export function previewContactImport(context: ContactImportPreviewContext): {
         outcome: "existing",
         suppressionPreserved: preserved,
       });
-      return;
+      continue;
     }
     newContacts += 1;
     classifications.push({ ...validated, outcome: "new", suppressionPreserved: false });
-  });
+  }
 
   classifications.sort((left, right) => left.rowNumber - right.rowNumber);
   return {
@@ -544,7 +565,7 @@ export function previewContactImport(context: ContactImportPreviewContext): {
       inFileDuplicates,
       invalidRows,
       newContacts,
-      rowsRead: context.rows.length + context.malformedRows.length,
+      rowsRead: inputRows.length + context.malformedRows.length,
       suppressedPreserved,
     },
   };

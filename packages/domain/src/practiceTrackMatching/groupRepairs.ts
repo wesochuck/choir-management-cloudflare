@@ -11,7 +11,7 @@ function validateMergeSuggestion(
   suggestion: Extract<GroupRepairAction, { kind: "merge_groups" }>,
   groupMap: Map<string, TrackImportGroup>,
 ): boolean {
-  if (suggestion.groupIds.length < 2) return false;
+  if (new Set(suggestion.groupIds).size < 2) return false;
   for (const gId of suggestion.groupIds) {
     if (!groupMap.has(gId)) return false;
   }

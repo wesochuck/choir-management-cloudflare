@@ -329,6 +329,45 @@ describe("Better Auth Worker integration", () => {
     await expect(retainedSessionResponse.json()).resolves.toMatchObject({
       user: { id: "user-invited-member" },
     });
+
+    // R2 #4: verify /api/account/sessions handles numeric ms, numeric seconds, and ISO text expiresAt
+    const nowMs = Date.now();
+    await testEnv.CONTROL_DB.batch([
+      testEnv.CONTROL_DB.prepare(
+        `INSERT INTO session (id, expiresAt, token, createdAt, updatedAt, userId)
+         VALUES ('sess-ms-active', ?, 'tok-ms-active', ?, ?, 'user-invited-member')`,
+      ).bind(nowMs + 60_000, nowMs, nowMs),
+      testEnv.CONTROL_DB.prepare(
+        `INSERT INTO session (id, expiresAt, token, createdAt, updatedAt, userId)
+         VALUES ('sess-sec-active', ?, 'tok-sec-active', ?, ?, 'user-invited-member')`,
+      ).bind(Math.floor((nowMs + 60_000) / 1000), nowMs, nowMs),
+      testEnv.CONTROL_DB.prepare(
+        `INSERT INTO session (id, expiresAt, token, createdAt, updatedAt, userId)
+         VALUES ('sess-iso-active', ?, 'tok-iso-active', ?, ?, 'user-invited-member')`,
+      ).bind(new Date(nowMs + 60_000).toISOString(), nowMs, nowMs),
+      testEnv.CONTROL_DB.prepare(
+        `INSERT INTO session (id, expiresAt, token, createdAt, updatedAt, userId)
+         VALUES ('sess-iso-expired', ?, 'tok-iso-expired', ?, ?, 'user-invited-member')`,
+      ).bind(new Date(nowMs - 60_000).toISOString(), nowMs, nowMs),
+      testEnv.CONTROL_DB.prepare(
+        `INSERT INTO session (id, expiresAt, token, createdAt, updatedAt, userId)
+         VALUES ('sess-sec-expired', ?, 'tok-sec-expired', ?, ?, 'user-invited-member')`,
+      ).bind(Math.floor((nowMs - 60_000) / 1000), nowMs, nowMs),
+    ]);
+
+    const mixedSessionsRes = await fetchWorker(
+      authRequest("/api/account/sessions", {
+        headers: { cookie: firstSessionCookie },
+      }),
+    );
+    expect(mixedSessionsRes.status).toBe(200);
+    const mixedSessions: Record<string, unknown>[] = await mixedSessionsRes.json();
+    const returnedIds = new Set(mixedSessions.map((entry) => entry.id));
+    expect(returnedIds.has("sess-ms-active")).toBe(true);
+    expect(returnedIds.has("sess-sec-active")).toBe(true);
+    expect(returnedIds.has("sess-iso-active")).toBe(true);
+    expect(returnedIds.has("sess-iso-expired")).toBe(false);
+    expect(returnedIds.has("sess-sec-expired")).toBe(false);
   });
 
   it("lists only the signed-in user's Organizations from a canonical product host", async () => {

@@ -93,10 +93,7 @@ export async function linkOrganizationProfile(
 
   const occurredAt = now.toISOString();
   const source = input.source ?? "manual";
-  const automaticLinkGuard =
-    source === "manual"
-      ? ""
-      : `
+  const linkGuards = `
          AND NOT EXISTS (
            SELECT 1 FROM member other
            WHERE other.organizationId = ? AND other.profileId = ? AND other.id <> ?
@@ -112,22 +109,18 @@ export async function linkOrganizationProfile(
     const results = await env.CONTROL_DB.batch([
       env.CONTROL_DB.prepare(
         `UPDATE member SET profileId = ?
-         WHERE id = ? AND organizationId = ? AND role NOT IN ('website_editor', 'box_office') ${input.requireUnlinked ? "AND profileId IS NULL" : ""}${automaticLinkGuard}`,
+         WHERE id = ? AND organizationId = ? AND role NOT IN ('website_editor', 'box_office') ${input.requireUnlinked ? "AND profileId IS NULL" : ""}${linkGuards}`,
       ).bind(
         input.profileId,
         input.membershipId,
         input.organizationId,
-        ...(source === "manual"
-          ? []
-          : [
-              input.organizationId,
-              input.profileId,
-              input.membershipId,
-              input.organizationId,
-              input.membershipId,
-              input.profileId,
-              input.profileId,
-            ]),
+        input.organizationId,
+        input.profileId,
+        input.membershipId,
+        input.organizationId,
+        input.membershipId,
+        input.profileId,
+        input.profileId,
       ),
       env.CONTROL_DB.prepare(
         `INSERT INTO platform_audit_events
@@ -153,10 +146,12 @@ export async function linkOrganizationProfile(
         occurredAt,
       ),
     ]);
-    if (input.requireUnlinked && results[0]?.meta.changes !== 1) {
+    if (results[0]?.meta.changes !== 1) {
       return failure(
         "conflict",
-        "This Membership is already linked to another Organization Profile.",
+        input.requireUnlinked
+          ? "This Membership is already linked to another Organization Profile."
+          : "The Organization Profile could not be linked.",
       );
     }
   } catch {

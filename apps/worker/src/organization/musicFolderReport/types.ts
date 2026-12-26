@@ -128,8 +128,4 @@ export function identityMatches(storage: DurableObjectStorage, organizationId: s
   return identity?.organizationId === organizationId;
 }
 
-export function placeholders(values: readonly string[]): string {
-  return values.map(() => "?").join(", ");
-}
-
 export { musicFolderReportDetailRowSchema };

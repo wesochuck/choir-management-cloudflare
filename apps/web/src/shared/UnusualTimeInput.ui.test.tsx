@@ -104,4 +104,49 @@ describe("unusual time input", () => {
     fireEvent.pointerDown(readOnlyInput, { button: 0 });
     expect(readOnlyInput.value).toBe("");
   });
+
+  it("does not hijack Cancel/Close buttons or submit buttons from unrelated forms", () => {
+    const save = vi.fn();
+    const cancel = vi.fn();
+    const otherSubmit = vi.fn();
+    render(
+      <div>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            save();
+          }}
+        >
+          <UnusualTimeInput aria-label="Start" type="time" defaultValue="18:00" />
+          <button onClick={cancel} type="button">
+            Cancel
+          </button>
+          <button type="submit">Save</button>
+        </form>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            otherSubmit();
+          }}
+        >
+          <button type="submit">Other Save</button>
+        </form>
+      </div>,
+    );
+
+    const input = screen.getByLabelText("Start");
+    fireEvent.change(input, { target: { value: "02:30" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Check this time")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Other Save" }));
+    expect(otherSubmit).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Check this time")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByText("Check this time")).toBeTruthy();
+  });
 });

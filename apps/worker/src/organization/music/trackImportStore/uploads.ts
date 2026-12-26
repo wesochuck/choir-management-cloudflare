@@ -289,6 +289,21 @@ export function claimMusicTrackImportUploadInStore(
   return claimed;
 }
 
+function isIdempotentReadyFinalize(
+  storage: MusicTrackImportStoreStorage,
+  item: ItemRow,
+  attempt: AttemptRow | undefined,
+  fileId: string,
+  receivedSizeBytes: number,
+): boolean {
+  return (
+    attempt?.status === "ready" &&
+    readPrivateFileStatus(storage, fileId)?.status === "ready" &&
+    item.currentFileId === fileId &&
+    item.sizeBytes === receivedSizeBytes
+  );
+}
+
 export function finalizeMusicTrackImportUploadInStore(
   storage: MusicTrackImportStoreStorage,
   input: {
@@ -327,6 +342,9 @@ export function finalizeMusicTrackImportUploadInStore(
     const attempt = readAttemptsForItem(storage, session.id, item.id).find(
       (candidate) => candidate.id === input.fileId,
     );
+    if (isIdempotentReadyFinalize(storage, item, attempt, input.fileId, input.receivedSizeBytes)) {
+      return { fileId: input.fileId, status: "uploaded" as const };
+    }
     if (!attempt || (attempt.status !== "reserved" && attempt.status !== "uploading")) {
       throw new MusicTrackImportStoreError(
         "validation_failed",
@@ -404,10 +422,13 @@ export function failMusicTrackImportUploadInStore(
     if (!attempt) {
       throw new MusicTrackImportStoreError("validation_failed", "Upload attempt not found.");
     }
+    const privateFile = readPrivateFileStatus(storage, attempt.id);
+    if (attempt.status === "ready" || privateFile?.status === "ready") {
+      return { superseded: null };
+    }
     let superseded: { readonly fileId: string; readonly storageKey: string } | null = null;
     if (attempt.status === "reserved" || attempt.status === "uploading") {
-      const privateFile = readPrivateFileStatus(storage, attempt.id);
-      if (privateFile && privateFile.status !== "ready") {
+      if (privateFile) {
         storage.sql.exec(
           "DELETE FROM private_files WHERE id = ? AND status = 'pending'",
           attempt.id,

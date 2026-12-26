@@ -15,7 +15,7 @@ import {
   getQueueResult,
   runInDurableObject,
 } from "cloudflare:test";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { readCapturedPlatformEmailsForTest } from "../src/auth/platformEmail";
@@ -330,5 +330,78 @@ describe("Organization export integration", () => {
     await expect(
       organizationFiles.head(organizationExportKey("organization-alpha", exportId)),
     ).resolves.toBeNull();
+  });
+
+  it("preserves the R2 archive when export completion actually committed despite an ambiguous RPC response", async () => {
+    const stub = stores.get(stores.idFromName("organization-alpha"));
+    const createResponse = await stub.fetch(
+      "https://organization.internal/internal/export/create",
+      {
+        body: JSON.stringify({
+          actorType: "organization_member",
+          actorUserId: "calendar-manager",
+          format: "json",
+          organizationId: "organization-alpha",
+          requestId: "77777777-7777-4777-8777-777777777777",
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
+    );
+    const exportId = organizationExportStartResponseSchema
+      .pick({ exportId: true })
+      .parse(await createResponse.json()).exportId;
+
+    const getByNameSpy = vi.spyOn(stores, "getByName").mockImplementation((name) => {
+      const inner = stores.get(stores.idFromName(name));
+      const origFetch = inner.fetch.bind(inner);
+      vi.spyOn(inner, "fetch").mockImplementation(async (input, init) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const response = await origFetch(input, init);
+        if (url.endsWith("/internal/export/complete") && response.ok) {
+          return new Response("upstream timeout", { status: 504 });
+        }
+        return response;
+      });
+      return inner;
+    });
+
+    const message = {
+      attempts: 1,
+      body: {
+        attempt: 1,
+        idempotencyKey: `organization-export:${exportId}`,
+        jobId: exportId,
+        kind: "organization_export",
+        organizationId: "organization-alpha",
+        version: 1,
+      },
+      id: `ambiguous-complete-${exportId}`,
+      timestamp: new Date("2026-07-21T12:00:00.000Z"),
+    } as const;
+    const batch = createMessageBatch("choir-management-jobs-local", [message]);
+    const executionContext = createExecutionContext();
+    try {
+      await processDeliveryBatch(batch, {
+        EXTERNAL_EFFECTS_MODE: "fake",
+        ORGANIZATION_FILES: organizationFiles,
+        ORGANIZATION_STORE: stores,
+        PRODUCT_BASE_DOMAIN: env.PRODUCT_BASE_DOMAIN,
+        SIGNED_LINK_SECRET: env.SIGNED_LINK_SECRET,
+      });
+    } finally {
+      getByNameSpy.mockRestore();
+    }
+    const queueResult = await getQueueResult(batch, executionContext);
+    expect(queueResult.explicitAcks).toContain(`ambiguous-complete-${exportId}`);
+
+    await expect(
+      organizationFiles.head(organizationExportKey("organization-alpha", exportId)),
+    ).resolves.not.toBeNull();
+    const statusResponse = await stub.fetch(
+      `https://organization.internal/internal/export/job?organizationId=organization-alpha&exportId=${exportId}`,
+    );
+    expect(await statusResponse.json()).toMatchObject({ status: "completed" });
   });
 });

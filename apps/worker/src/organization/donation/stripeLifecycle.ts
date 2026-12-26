@@ -375,7 +375,7 @@ export function expireStripeDonation(
       JSON.stringify({
         paymentType: "donation",
         providerSessionId: operation.providerSessionId,
-        status: row.status === "pending" ? "expired" : row.status,
+        status: row.status === "pending" && !isUnattachedCleanupMismatch ? "expired" : row.status,
       }),
       occurredAt,
     );

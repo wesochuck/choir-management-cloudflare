@@ -281,13 +281,20 @@ function updateMatchedContact(
   ) {
     tallies.suppressedPreserved += 1;
   }
-  updateContactInStore(storage, {
+  const updated = updateContactInStore(storage, {
     actorUserId: context.actorUserId,
     contactId: matchedId,
     organizationId: context.organizationId,
     requestId: context.requestId,
     ...patch,
   });
+  snapshotCreatedContact(maps, updated.contact);
+  if (updated.contact.normalizedEmail) {
+    maps.contactsByEmail.set(updated.contact.normalizedEmail, updated.contact.id);
+  }
+  if (updated.contact.normalizedPhone) {
+    maps.contactsByPhone.set(updated.contact.normalizedPhone, updated.contact.id);
+  }
   tallies.contactsUpdated += 1;
   touched.add(matchedId);
   markRow(storage, context.importId, rowIndex, "done", "", matchedId, key);
@@ -343,7 +350,7 @@ function createImportedContact(
     source: nonBlank(record.source),
   });
   if (result.normalizedEmail) maps.contactsByEmail.set(result.normalizedEmail, created.contact.id);
-  else if (result.normalizedPhone) {
+  if (result.normalizedPhone) {
     maps.contactsByPhone.set(result.normalizedPhone, created.contact.id);
   }
   snapshotCreatedContact(maps, created.contact);
@@ -725,11 +732,13 @@ export function processContactImportBatchInStore(
     suppressedPreserved: 0,
   };
   const touchedContactIds = new Set<string>();
-  for (const row of validated) {
-    applyBatchRow(storage, context, maps, tallies, touchedContactIds, row);
-  }
-  const membershipsAdded = addBatchMemberships(storage, context, listIds, touchedContactIds);
-  recordBatchTallies(storage, context, pending.length, tallies, membershipsAdded);
+  storage.transactionSync(() => {
+    for (const row of validated) {
+      applyBatchRow(storage, context, maps, tallies, touchedContactIds, row);
+    }
+    const membershipsAdded = addBatchMemberships(storage, context, listIds, touchedContactIds);
+    recordBatchTallies(storage, context, pending.length, tallies, membershipsAdded);
+  });
 
   const remaining =
     storage.sql

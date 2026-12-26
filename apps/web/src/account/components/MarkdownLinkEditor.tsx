@@ -38,16 +38,16 @@ function useHostedDocuments(
   const [fetched, setFetched] = useState<readonly PublicWebsiteDocument[]>([]);
   useEffect(() => {
     if (!enabled || initial) return;
-    let active = true;
-    void listOrganizationPublicDocuments()
+    const controller = new AbortController();
+    void listOrganizationPublicDocuments(controller.signal)
       .then((docs) => {
-        if (active) setFetched(docs);
+        if (!controller.signal.aborted) setFetched(docs);
       })
       .catch(() => {
         // Hosted documents are optional in this dialog.
       });
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [enabled, initial]);
   return initial ?? fetched;

@@ -82,8 +82,13 @@ export function MarkdownImageEditor({
       const accepted =
         active.current &&
         onApply({ fileId: reference.id, alt: alt.trim(), caption: caption.trim() });
-      if (!accepted && reference.uploaded)
-        await deletePrivateOrganizationFile(reference.id, "website");
+      if (!accepted && reference.uploaded) {
+        try {
+          await deletePrivateOrganizationFile(reference.id, "website");
+        } catch {
+          // Best-effort cleanup of the unreferenced upload.
+        }
+      }
       if (active.current && !accepted) setError(changedTextError);
     } catch (failure: unknown) {
       if (active.current)
@@ -165,9 +170,10 @@ export function MarkdownImageEditor({
               const validation = next ? imageFileError(next) : null;
               setError(validation);
               setFile(validation ? null : next);
+              const nextUrl = next && !validation ? URL.createObjectURL(next) : null;
               setBlobUrl((previous) => {
                 if (previous) URL.revokeObjectURL(previous);
-                return next && !validation ? URL.createObjectURL(next) : null;
+                return nextUrl;
               });
             }}
           />

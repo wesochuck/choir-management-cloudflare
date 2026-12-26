@@ -35,8 +35,12 @@ describe("Organization ticketing lifecycle", () => {
     );
     expect(setupHealth.status).toBe(200);
     expect(await setupHealth.json()).toMatchObject({ organizationId: "organization-alpha" });
-    const maintenance = await exports.default.fetch(
-      api("alpha.localhost", "/api/platform/maintenance/run", cookie),
+    const maintenance = await jsonWrite(
+      "alpha.localhost",
+      "/api/platform/maintenance/run",
+      "POST",
+      {},
+      cookie,
     );
     expect(maintenance.status).toBe(200);
     expect(await maintenance.json()).toMatchObject({

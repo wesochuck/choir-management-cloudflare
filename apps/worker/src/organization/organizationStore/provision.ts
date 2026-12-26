@@ -214,13 +214,23 @@ export async function requeueJob(
       if (!messageId) {
         sourceState.ready = false;
       } else {
-        const deliveryCount = storage.sql
-          .exec<{ readonly count: number }>(
-            `SELECT COUNT(*) AS count FROM communication_deliveries
-             WHERE message_id = ? AND status IN ('queued', 'processing', 'failed')`,
+        const message = storage.sql
+          .exec<{ readonly canceledAt: string | null }>(
+            "SELECT canceled_at AS canceledAt FROM communication_messages WHERE id = ? LIMIT 1",
             messageId,
           )
-          .one().count;
+          .toArray()
+          .at(0);
+        const deliveryCount =
+          message?.canceledAt === null
+            ? storage.sql
+                .exec<{ readonly count: number }>(
+                  `SELECT COUNT(*) AS count FROM communication_deliveries
+                   WHERE message_id = ? AND status IN ('queued', 'processing', 'failed')`,
+                  messageId,
+                )
+                .one().count
+            : 0;
         sourceState.ready = deliveryCount > 0;
         if (sourceState.ready) {
           storage.sql.exec(
@@ -231,7 +241,7 @@ export async function requeueJob(
             messageId,
           );
           storage.sql.exec(
-            "UPDATE communication_messages SET status = 'Queued', updated_at = ? WHERE id = ?",
+            "UPDATE communication_messages SET status = 'Queued', updated_at = ? WHERE id = ? AND canceled_at IS NULL",
             now,
             messageId,
           );

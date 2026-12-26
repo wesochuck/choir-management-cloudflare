@@ -35,6 +35,7 @@ interface AdministratorRecoveryIdentity {
   readonly createdMembership: boolean;
   readonly createdUser: boolean;
   readonly email: string;
+  readonly existingProfileId: string | null;
   readonly membershipId: string;
   readonly previousRole: "admin" | "box_office" | "member" | "owner" | "website_editor" | null;
   readonly userId: string;
@@ -141,17 +142,83 @@ async function ensureAdministratorRecoverySetup(
   }
 }
 
+async function cleanupOrphanRecoveredUser(
+  db: D1Database,
+  userId: string,
+  email: string,
+): Promise<void> {
+  await db
+    .prepare(
+      `DELETE FROM user
+       WHERE id = ? AND email = ?
+         AND NOT EXISTS (SELECT 1 FROM member WHERE userId = ?)`,
+    )
+    .bind(userId, email, userId)
+    .run()
+    .catch(() => undefined);
+}
+
+function buildRecoverMembershipStatement(
+  db: D1Database,
+  params: {
+    readonly existingMembership: boolean;
+    readonly membershipId: string;
+    readonly now: number;
+    readonly organizationId: string;
+    readonly userId: string;
+  },
+): D1PreparedStatement {
+  if (params.existingMembership) {
+    return db
+      .prepare(
+        `UPDATE member SET role = 'admin'
+         WHERE id = ? AND organizationId = ? AND userId = ?
+           AND NOT EXISTS (
+             SELECT 1 FROM member existing_admin
+             WHERE existing_admin.organizationId = ?
+               AND existing_admin.role IN ('owner', 'admin')
+           )`,
+      )
+      .bind(params.membershipId, params.organizationId, params.userId, params.organizationId);
+  }
+  return db
+    .prepare(
+      `INSERT INTO member (id, organizationId, userId, role, createdAt)
+       SELECT ?, ?, ?, 'admin', ?
+       WHERE NOT EXISTS (
+         SELECT 1 FROM member existing_admin
+         WHERE existing_admin.organizationId = ?
+           AND existing_admin.role IN ('owner', 'admin')
+       )`,
+    )
+    .bind(
+      params.membershipId,
+      params.organizationId,
+      params.userId,
+      params.now,
+      params.organizationId,
+    );
+}
+
+async function hasActiveOrganizationAdmin(
+  db: D1Database,
+  organizationId: string,
+): Promise<boolean> {
+  const membershipCount = await db
+    .prepare(
+      `SELECT COUNT(*) AS count FROM member WHERE organizationId = ? AND role IN ('owner', 'admin')`,
+    )
+    .bind(organizationId)
+    .first<{ count: number }>();
+  return (membershipCount?.count ?? 0) > 0;
+}
+
 async function recoverAdministratorIdentity(
   context: Context<WorkerHonoEnvironment>,
   organizationId: string,
   request: AdministratorRecoveryRequest,
 ): Promise<AdministratorRecoveryIdentity | Response> {
-  const membershipCount = await context.env.CONTROL_DB.prepare(
-    `SELECT COUNT(*) AS count FROM member WHERE organizationId = ? AND role IN ('owner', 'admin')`,
-  )
-    .bind(organizationId)
-    .first<{ count: number }>();
-  if ((membershipCount?.count ?? 0) > 0) {
+  if (await hasActiveOrganizationAdmin(context.env.CONTROL_DB, organizationId)) {
     return context.json(
       {
         code: "admin_recovery_not_required",
@@ -169,26 +236,31 @@ async function recoverAdministratorIdentity(
     .first<{ id: string }>();
   const userId = existingUser?.id ?? crypto.randomUUID();
   const existingMembership = await context.env.CONTROL_DB.prepare(
-    "SELECT id, role FROM member WHERE organizationId = ? AND userId = ? LIMIT 1",
+    "SELECT id, role, profileId FROM member WHERE organizationId = ? AND userId = ? LIMIT 1",
   )
     .bind(organizationId, userId)
-    .first<{ id: string; role: AdministratorRecoveryIdentity["previousRole"] }>();
+    .first<{
+      id: string;
+      profileId: string | null;
+      role: AdministratorRecoveryIdentity["previousRole"];
+    }>();
   const membershipId = existingMembership?.id ?? crypto.randomUUID();
   const statements = [
     context.env.CONTROL_DB.prepare(
       `INSERT OR IGNORE INTO user (id, name, email, emailVerified, createdAt, updatedAt, twoFactorEnabled)
        VALUES (?, ?, ?, 1, ?, ?, 0)`,
     ).bind(userId, request.displayName, request.email, now, now),
-    existingMembership
-      ? context.env.CONTROL_DB.prepare(
-          "UPDATE member SET role = 'admin' WHERE id = ? AND organizationId = ? AND userId = ?",
-        ).bind(membershipId, organizationId, userId)
-      : context.env.CONTROL_DB.prepare(
-          "INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?, ?, ?, 'admin', ?)",
-        ).bind(membershipId, organizationId, userId, now),
+    buildRecoverMembershipStatement(context.env.CONTROL_DB, {
+      existingMembership: existingMembership !== null,
+      membershipId,
+      now,
+      organizationId,
+      userId,
+    }),
   ];
+  let batchResults: D1Result[];
   try {
-    await context.env.CONTROL_DB.batch(statements);
+    batchResults = await context.env.CONTROL_DB.batch(statements);
   } catch {
     return context.json(
       {
@@ -199,10 +271,24 @@ async function recoverAdministratorIdentity(
       409,
     );
   }
+  if (batchResults[1]?.meta.changes !== 1) {
+    if (existingUser === null) {
+      await cleanupOrphanRecoveredUser(context.env.CONTROL_DB, userId, request.email);
+    }
+    return context.json(
+      {
+        code: "admin_recovery_not_required",
+        message: "Administrator recovery is not required for this Organization.",
+        requestId: context.get("requestId"),
+      } satisfies ProblemDetails,
+      409,
+    );
+  }
   return {
     createdMembership: existingMembership === null,
     createdUser: existingUser === null,
     email: request.email,
+    existingProfileId: existingMembership?.profileId ?? null,
     membershipId,
     previousRole: existingMembership?.role ?? null,
     userId,
@@ -216,6 +302,9 @@ async function createAdministratorRecoveryProfile(
   request: AdministratorRecoveryRequest,
   identity: AdministratorRecoveryIdentity,
 ): Promise<string | Response> {
+  if (identity.existingProfileId !== null) {
+    return identity.existingProfileId;
+  }
   let profileId: string | null = null;
   try {
     const profile = await createOrganizationProfile(context.env, {
@@ -228,11 +317,14 @@ async function createAdministratorRecoveryProfile(
       requestId: context.get("requestId"),
     });
     profileId = profile.id;
-    await context.env.CONTROL_DB.prepare(
-      "UPDATE member SET profileId = ? WHERE id = ? AND organizationId = ?",
+    const linkResult = await context.env.CONTROL_DB.prepare(
+      "UPDATE member SET profileId = ? WHERE id = ? AND organizationId = ? AND profileId IS NULL",
     )
       .bind(profile.id, identity.membershipId, organizationId)
       .run();
+    if (linkResult.meta.changes !== 1) {
+      throw new Error("admin_recovery_profile_link_conflict");
+    }
     return profile.id;
   } catch {
     const cleanup = identity.createdMembership
@@ -291,10 +383,10 @@ export async function recoverAdministrator(
       404,
     );
   }
-  const request = await readAdministratorRecoveryRequest(context);
-  if (request instanceof Response) return request;
   const authorization = await authorizeAdministratorRecovery(context, requestUrl, organizationId);
   if (authorization instanceof Response) return authorization;
+  const request = await readAdministratorRecoveryRequest(context);
+  if (request instanceof Response) return request;
   const setup = await ensureAdministratorRecoverySetup(context, organizationId);
   if (setup instanceof Response) return setup;
   try {
@@ -334,7 +426,11 @@ export async function recoverAdministrator(
       organizationId,
       identity.membershipId,
       context.get("requestId"),
-      JSON.stringify({ email: identity.email, profileCreated: true, role: "administrator" }),
+      JSON.stringify({
+        email: identity.email,
+        profileCreated: identity.existingProfileId === null,
+        role: "administrator",
+      }),
       new Date().toISOString(),
     )
     .run();

@@ -31,7 +31,8 @@ export function SaveCoordinatorProvider({ children }: { readonly children: React
         existing?.dirty === registration.dirty &&
         existing.busy === registration.busy &&
         Boolean(existing.save) === Boolean(registration.save) &&
-        existing.resourceKey === registration.resourceKey
+        existing.resourceKey === registration.resourceKey &&
+        existing.saveLabel === registration.saveLabel
       ) {
         return current;
       }
@@ -69,6 +70,10 @@ export function SaveCoordinatorProvider({ children }: { readonly children: React
   const showSaveBar =
     saving || Object.values(registrations).some(({ save, dirty, busy }) => save && (dirty || busy));
   const isBusy = saving || Object.values(registrations).some(({ busy }) => busy);
+  const isBusyRef = useRef(isBusy);
+  useEffect(() => {
+    isBusyRef.current = isBusy;
+  }, [isBusy]);
 
   const discardAll = useCallback(() => {
     if (isBusy) return;
@@ -119,7 +124,7 @@ export function SaveCoordinatorProvider({ children }: { readonly children: React
   }, [isBusy]);
 
   const requestLeave = useCallback(
-    async ({ action, reason }: LeaveOptions): Promise<boolean> => {
+    async ({ action, description, reason, title }: LeaveOptions): Promise<boolean> => {
       if (!isDirty) {
         if (action) await action();
         return true;
@@ -128,16 +133,17 @@ export function SaveCoordinatorProvider({ children }: { readonly children: React
       const confirmed = await confirm({
         confirmLabel: "Discard changes",
         description:
-          reason === "workspace-switch"
+          description ??
+          (reason === "workspace-switch"
             ? "You have unsaved changes in this Organization. Discard changes and switch Organizations?"
             : reason === "sign-out"
               ? "You have unsaved changes. Discard changes and sign out?"
-              : "You have unsaved changes. Discard changes and leave this page?",
+              : "You have unsaved changes. Discard changes and leave this page?"),
         destructive: true,
-        title: "Leave with unsaved changes?",
+        title: title ?? "Leave with unsaved changes?",
       });
 
-      if (!confirmed) {
+      if (!confirmed || isBusyRef.current) {
         return false;
       }
 

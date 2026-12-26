@@ -44,25 +44,27 @@ function BundleGraphicField({
   }, []);
 
   function handleGraphicFile(nextFile: File | null): void {
-    if (previewUrlRef.current) {
-      URL.revokeObjectURL(previewUrlRef.current);
-      previewUrlRef.current = null;
-    }
     if (!nextFile) {
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
       setPreviewUrl(null);
       setGraphicError(null);
       setBundleGraphicFile(null);
       return;
     }
     if (!allowedGraphicTypes.includes(nextFile.type)) {
-      setPreviewUrl(null);
       setGraphicError("Choose a PNG, JPG, or WebP image.");
       return;
     }
     if (nextFile.size > maxGraphicBytes) {
-      setPreviewUrl(null);
       setGraphicError("Graphic file size must not exceed 5MB.");
       return;
+    }
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
     }
     const nextPreview = URL.createObjectURL(nextFile);
     previewUrlRef.current = nextPreview;
@@ -252,162 +254,170 @@ export function BundlePanel({
   return (
     <div className="ticket-bundles-panel">
       {confirmationDialog}
-      <header className="ticket-bundles-panel__header">
-        <div>
-          <h3>Season bundles</h3>
-          <p>Bring your concerts together in one easy-to-share pass.</p>
-        </div>
-        <button className="button button--primary" onClick={openNewBundle} type="button">
-          New ticket bundle
-        </button>
-      </header>
-      <Dialog
-        description="Set pricing, capacity, sale timing, and included performances."
-        onClose={closeBundleDialog}
-        open={bundleDialogOpen}
-        title={editingBundleId ? "Edit ticket bundle" : "New ticket bundle"}
-      >
-        {bundleError ? (
-          <p className="notice notice--error" role="alert">
-            {bundleError}
-          </p>
-        ) : null}
-        <form className="form-stack" onSubmit={(formEvent) => void saveBundle(formEvent)}>
-          <div className="field">
-            <label htmlFor="bundle-title">Bundle title</label>
-            <input
-              id="bundle-title"
-              required
-              maxLength={500}
-              value={bundleTitle}
-              onChange={(event) => {
-                setBundleTitle(event.target.value);
-              }}
-            />
+      <section aria-labelledby="ticketing-bundles-heading" className="ticketing-section-card">
+        <header className="ticketing-section-card__header">
+          <div>
+            <h3 id="ticketing-bundles-heading">Season bundles</h3>
+            <p>Bring your concerts together in one easy-to-share pass.</p>
           </div>
-          <div className="form-grid form-grid--two">
-            <div className="field">
-              <label htmlFor="bundle-price">Price (USD)</label>
-              <input
-                id="bundle-price"
-                required
-                min="0"
-                step="0.01"
-                type="number"
-                value={bundlePrice}
-                onChange={(event) => {
-                  setBundlePrice(event.target.value);
-                }}
-              />
-            </div>
-            <div className="field">
-              <label className="field__label-row" htmlFor="bundle-capacity">
-                <span>Capacity</span>{" "}
-                <span className="field-help field-help--inline">(blank is unlimited)</span>
-              </label>
-              <input
-                id="bundle-capacity"
-                min="1"
-                step="1"
-                type="number"
-                value={bundleCapacity}
-                onChange={(event) => {
-                  setBundleCapacity(event.target.value);
-                }}
-              />
-            </div>
-          </div>
-          <div className="field">
-            <label htmlFor="bundle-sale-end">Sale ends</label>
-            <UnusualTimeInput
-              id="bundle-sale-end"
-              required
-              type="datetime-local"
-              value={bundleSaleEnd}
-              onChange={(event) => {
-                setBundleSaleEnd(event.target.value);
-              }}
-            />
-          </div>
-          <BundleGraphicField
-            bundleGraphicFile={bundleGraphicFile}
-            bundleGraphicFileId={bundleGraphicFileId}
-            setBundleGraphicFile={setBundleGraphicFile}
-            setBundleGraphicFileId={setBundleGraphicFileId}
-          />
-          <label>
-            <input
-              checked={bundleIsActive}
-              type="checkbox"
-              onChange={(event) => {
-                setBundleIsActive(event.target.checked);
-              }}
-            />{" "}
-            Active for public sale
-          </label>
-          <fieldset className="field">
-            <legend>Included performances</legend>
-            {ticketEvents.length === 0 ? <p>Create ticketed performances first.</p> : null}
-            {ticketEvents.map((event) => (
-              <label key={event.id}>
-                <input
-                  checked={bundleEventIds.includes(event.id)}
-                  type="checkbox"
-                  onChange={(change) => {
-                    setBundleEventIds((current) =>
-                      change.target.checked
-                        ? [...current, event.id]
-                        : current.filter((id) => id !== event.id),
-                    );
-                  }}
-                />{" "}
-                {event.title}
-              </label>
-            ))}
-          </fieldset>
-          <div className="dialog__actions">
-            <DialogClose asChild>
-              <button className="button button--secondary" disabled={busy} type="button">
-                Cancel
-              </button>
-            </DialogClose>
+          <div className="ticketing-section-card__actions">
             <button
-              className="button button--primary"
-              disabled={busy || bundleEventIds.length === 0}
-              type="submit"
+              className="button button--primary button--sm"
+              onClick={openNewBundle}
+              type="button"
             >
-              {busy ? "Saving…" : "Save bundle"}
+              New ticket bundle
             </button>
           </div>
-        </form>
-      </Dialog>
-      {bundles.length === 0 ? (
-        <div className="ticket-bundles-panel__empty">
-          <h4>Your season starts here</h4>
-          <p>
-            Group ticketed performances into a single pass, set a price, and share it with your
-            audience.
-          </p>
-        </div>
-      ) : (
-        <div className="ticket-bundles-panel__grid">
-          {bundles.map((bundle) => (
-            <BundleCard
-              bundle={bundle}
-              busy={busy}
-              eventsById={eventsById}
-              key={bundle.id}
-              nowMs={nowMs}
-              onEdit={() => {
-                editBundle(bundle);
-              }}
-              onDelete={() => {
-                void confirmRemoval(bundle);
-              }}
+        </header>
+        <Dialog
+          description="Set pricing, capacity, sale timing, and included performances."
+          onClose={closeBundleDialog}
+          open={bundleDialogOpen}
+          title={editingBundleId ? "Edit ticket bundle" : "New ticket bundle"}
+        >
+          {bundleError ? (
+            <p className="notice notice--error" role="alert">
+              {bundleError}
+            </p>
+          ) : null}
+          <form className="form-stack" onSubmit={(formEvent) => void saveBundle(formEvent)}>
+            <div className="field">
+              <label htmlFor="bundle-title">Bundle title</label>
+              <input
+                id="bundle-title"
+                required
+                maxLength={500}
+                value={bundleTitle}
+                onChange={(event) => {
+                  setBundleTitle(event.target.value);
+                }}
+              />
+            </div>
+            <div className="form-grid form-grid--two">
+              <div className="field">
+                <label htmlFor="bundle-price">Price (USD)</label>
+                <input
+                  id="bundle-price"
+                  required
+                  min="0"
+                  step="0.01"
+                  type="number"
+                  value={bundlePrice}
+                  onChange={(event) => {
+                    setBundlePrice(event.target.value);
+                  }}
+                />
+              </div>
+              <div className="field">
+                <label className="field__label-row" htmlFor="bundle-capacity">
+                  <span>Capacity</span>{" "}
+                  <span className="field-help field-help--inline">(blank is unlimited)</span>
+                </label>
+                <input
+                  id="bundle-capacity"
+                  min="1"
+                  step="1"
+                  type="number"
+                  value={bundleCapacity}
+                  onChange={(event) => {
+                    setBundleCapacity(event.target.value);
+                  }}
+                />
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="bundle-sale-end">Sale ends</label>
+              <UnusualTimeInput
+                id="bundle-sale-end"
+                required
+                type="datetime-local"
+                value={bundleSaleEnd}
+                onChange={(event) => {
+                  setBundleSaleEnd(event.target.value);
+                }}
+              />
+            </div>
+            <BundleGraphicField
+              bundleGraphicFile={bundleGraphicFile}
+              bundleGraphicFileId={bundleGraphicFileId}
+              setBundleGraphicFile={setBundleGraphicFile}
+              setBundleGraphicFileId={setBundleGraphicFileId}
             />
-          ))}
-        </div>
-      )}
+            <label>
+              <input
+                checked={bundleIsActive}
+                type="checkbox"
+                onChange={(event) => {
+                  setBundleIsActive(event.target.checked);
+                }}
+              />{" "}
+              Active for public sale
+            </label>
+            <fieldset className="field">
+              <legend>Included performances</legend>
+              {ticketEvents.length === 0 ? <p>Create ticketed performances first.</p> : null}
+              {ticketEvents.map((event) => (
+                <label key={event.id}>
+                  <input
+                    checked={bundleEventIds.includes(event.id)}
+                    type="checkbox"
+                    onChange={(change) => {
+                      setBundleEventIds((current) =>
+                        change.target.checked
+                          ? [...current, event.id]
+                          : current.filter((id) => id !== event.id),
+                      );
+                    }}
+                  />{" "}
+                  {event.title}
+                </label>
+              ))}
+            </fieldset>
+            <div className="dialog__actions">
+              <DialogClose asChild>
+                <button className="button button--secondary" disabled={busy} type="button">
+                  Cancel
+                </button>
+              </DialogClose>
+              <button
+                className="button button--primary"
+                disabled={busy || bundleEventIds.length === 0}
+                type="submit"
+              >
+                {busy ? "Saving…" : "Save bundle"}
+              </button>
+            </div>
+          </form>
+        </Dialog>
+        {bundles.length === 0 ? (
+          <div className="empty-state">
+            <h4>Your season starts here</h4>
+            <p>
+              Group ticketed performances into a single pass, set a price, and share it with your
+              audience.
+            </p>
+          </div>
+        ) : (
+          <div className="ticket-bundles-panel__grid">
+            {bundles.map((bundle) => (
+              <BundleCard
+                bundle={bundle}
+                busy={busy}
+                eventsById={eventsById}
+                key={bundle.id}
+                nowMs={nowMs}
+                onEdit={() => {
+                  editBundle(bundle);
+                }}
+                onDelete={() => {
+                  void confirmRemoval(bundle);
+                }}
+              />
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

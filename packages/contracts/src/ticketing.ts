@@ -362,15 +362,30 @@ export const organizationTicketOrdersResponseSchema = z.object({
   requestId: requestIdSchema,
 });
 
-export const ticketBundleRequestSchema = z.object({
-  capacity: z.number().int().positive().max(100_000).nullable().default(null),
-  eventIds: z.array(z.uuid()).min(1).max(100),
-  isActive: z.boolean().default(true),
-  priceCents: z.number().int().nonnegative().max(10_000_000),
-  publicGraphicFileId: z.uuid().nullable().default(null),
-  saleEndAt: z.iso.datetime(),
-  title: z.string().trim().min(1).max(500),
-});
+export const ticketBundleRequestSchema = z
+  .object({
+    capacity: z.number().int().positive().max(100_000).nullable().default(null),
+    eventIds: z.array(z.uuid()).min(1).max(100),
+    isActive: z.boolean().default(true),
+    priceCents: z.number().int().nonnegative().max(10_000_000),
+    publicGraphicFileId: z.uuid().nullable().default(null),
+    saleEndAt: z.iso.datetime(),
+    title: z.string().trim().min(1).max(500),
+  })
+  .superRefine((bundle, context) => {
+    const seenIds = new Set<string>();
+    bundle.eventIds.forEach((eventId, index) => {
+      if (seenIds.has(eventId)) {
+        context.addIssue({
+          code: "custom",
+          message: "Bundle events must be unique.",
+          path: ["eventIds", index],
+        });
+        return;
+      }
+      seenIds.add(eventId);
+    });
+  });
 
 export const ticketBundleSchema = ticketBundleRequestSchema.extend({
   effectiveSaleEndAt: z.iso.datetime().nullable().optional(),

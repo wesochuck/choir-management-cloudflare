@@ -4,6 +4,7 @@ import { renderCommunicationMarkdown } from "../communications/provider";
 import { verifySignedLink } from "../security/signedLinks";
 import {
   MAX_CONCURRENT_ORGANIZATION_LANES,
+  processDeadLetterBatch,
   processDeliveryBatch,
   renderPlayerLinks,
   renderRsvpLinks,
@@ -713,5 +714,58 @@ describe("processDeliveryBatch lane concurrency", () => {
 
     expect(orgAFailed).toBe(true);
     expect(orgBCompleted).toBe(true);
+  });
+});
+
+describe("processDeadLetterBatch ack ordering", () => {
+  it("does not ack dead-letter messages when D1 persistence fails", async () => {
+    let acked = false;
+    const msg = createMockQueueMessage("dlq-fail-1", { notAValidJob: true }, () => {
+      acked = true;
+    });
+    const deadLetterMessage = { ...msg, attempts: 5 };
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- mock D1 database
+    const failingDb = {
+      batch: () => Promise.reject(new Error("D1 write unavailable")),
+      prepare: () => ({
+        bind: () => ({}),
+      }),
+    } as unknown as D1Database;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- mock batch
+    const batch = {
+      messages: [deadLetterMessage],
+      queue: "choir-management-jobs-dlq",
+    } as unknown as MessageBatch;
+
+    await expect(processDeadLetterBatch(batch, { CONTROL_DB: failingDb })).rejects.toThrow(
+      "D1 write unavailable",
+    );
+    expect(acked).toBe(false);
+  });
+
+  it("acks dead-letter messages only after D1 batch persistence succeeds", async () => {
+    const events: string[] = [];
+    const msg = createMockQueueMessage("dlq-ok-1", { notAValidJob: true }, () => {
+      events.push("ack");
+    });
+    const deadLetterMessage = { ...msg, attempts: 5 };
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- mock D1 database
+    const db = {
+      batch: () => {
+        events.push("batch");
+        return Promise.resolve([]);
+      },
+      prepare: () => ({
+        bind: () => ({}),
+      }),
+    } as unknown as D1Database;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- mock batch
+    const batch = {
+      messages: [deadLetterMessage],
+      queue: "choir-management-jobs-dlq",
+    } as unknown as MessageBatch;
+
+    await processDeadLetterBatch(batch, { CONTROL_DB: db });
+    expect(events).toEqual(["batch", "ack"]);
   });
 });

@@ -85,6 +85,7 @@ export function ContactImportUploadFields({
         id="contact-import-file"
         onChange={(event) => {
           onFile(event.target.files?.[0]);
+          event.target.value = "";
         }}
         type="file"
       />

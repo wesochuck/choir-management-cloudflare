@@ -623,9 +623,7 @@ describe("roster status automation", () => {
       nextStatus: "Inactive",
     });
 
-    const maintenance = await exports.default.fetch(
-      api("alpha.localhost", "/api/platform/maintenance/run", cookie),
-    );
+    const maintenance = await write("alpha.localhost", "/api/platform/maintenance/run", cookie, {});
     expect(maintenance.status).toBe(200);
     const updated = organizationProfilesResponseSchema.parse(
       await (

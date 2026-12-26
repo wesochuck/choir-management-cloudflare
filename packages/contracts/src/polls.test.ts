@@ -4,6 +4,7 @@ import {
   organizationPollArchiveResponseSchema,
   organizationPollRequestSchema,
   organizationPollResultsResponseSchema,
+  organizationPollSchema,
   organizationPollSummarySchema,
 } from "./polls";
 
@@ -25,6 +26,32 @@ describe("organization poll request", () => {
     const withoutExpiration: Record<string, unknown> = { ...validPoll };
     delete withoutExpiration.expiresAt;
     expect(organizationPollRequestSchema.safeParse(withoutExpiration).success).toBe(false);
+  });
+
+  it("rejects duplicate option IDs on both request and extended poll schemas", () => {
+    const duplicateOptions = [
+      { id: "a0000000-0000-4000-8000-000000000001", label: "Yes", sortOrder: 0 },
+      { id: "a0000000-0000-4000-8000-000000000001", label: "Maybe", sortOrder: 1 },
+    ];
+    const requestResult = organizationPollRequestSchema.safeParse({
+      ...validPoll,
+      options: duplicateOptions,
+    });
+    expect(requestResult.success).toBe(false);
+    expect(requestResult.error?.issues).toContainEqual(
+      expect.objectContaining({
+        path: ["options", 1, "id"],
+      }),
+    );
+    const extendedResult = organizationPollSchema.safeParse({
+      ...validPoll,
+      createdAt: "2026-08-11T12:00:00.000Z",
+      createdBy: "admin",
+      id: "c0000000-0000-4000-8000-000000000001",
+      options: duplicateOptions,
+      updatedAt: "2026-08-11T12:00:00.000Z",
+    });
+    expect(extendedResult.success).toBe(false);
   });
 });
 

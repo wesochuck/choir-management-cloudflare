@@ -98,17 +98,56 @@ export type OrganizationSeatingChartOrderRequest = z.infer<
 export type SingerSeatingProfile = z.infer<typeof singerSeatingProfileSchema>;
 export type SingerSeatingResponse = z.infer<typeof singerSeatingResponseSchema>;
 
-export const musicTrackFileIdsSchema = z
-  .record(z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/), z.uuid())
-  .refine((mapping) => new Set(Object.values(mapping)).size === Object.keys(mapping).length, {
-    message: "Each private audio file may be assigned to only one track.",
+const RESERVED_PROTO_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+const musicSlotKeySchema = z
+  .string()
+  .regex(/^[a-zA-Z0-9_-]{1,100}$/)
+  .refine((key) => !RESERVED_PROTO_KEYS.has(key), {
+    message: "Reserved property names are not allowed.",
   });
 
+function rejectReservedOwnProtoKeys(value: Record<string, string>, context: z.RefinementCtx): void {
+  for (const key of Object.getOwnPropertyNames(value)) {
+    if (RESERVED_PROTO_KEYS.has(key)) {
+      context.addIssue({
+        code: "custom",
+        message: "Reserved property names are not allowed.",
+        path: [key],
+      });
+    }
+  }
+}
+
+function isPlainRecordObject(value: unknown): value is Record<string, string> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+export const musicTrackFileIdsSchema = z
+  .custom<Record<string, string>>(isPlainRecordObject, {
+    message: "Track file assignments must be an object.",
+  })
+  .superRefine(rejectReservedOwnProtoKeys)
+  .pipe(
+    z
+      .record(musicSlotKeySchema, z.uuid())
+      .refine((mapping) => new Set(Object.values(mapping)).size === Object.keys(mapping).length, {
+        message: "Each private audio file may be assigned to only one track.",
+      }),
+  );
+
 export const musicScoreFileIdsSchema = z
-  .record(z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/), z.uuid())
-  .refine((mapping) => new Set(Object.values(mapping)).size === Object.keys(mapping).length, {
-    message: "Each private score file may be assigned to only one score slot.",
-  });
+  .custom<Record<string, string>>(isPlainRecordObject, {
+    message: "Score file assignments must be an object.",
+  })
+  .superRefine(rejectReservedOwnProtoKeys)
+  .pipe(
+    z
+      .record(musicSlotKeySchema, z.uuid())
+      .refine((mapping) => new Set(Object.values(mapping)).size === Object.keys(mapping).length, {
+        message: "Each private score file may be assigned to only one score slot.",
+      }),
+  );
 
 export const organizationMusicPieceRequestSchema = z.object({
   arranger: z.string().trim().max(300).default(""),

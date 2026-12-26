@@ -1417,4 +1417,74 @@ describe("Attendance refresh coordination", () => {
       ).toBe(true);
     },
   );
+
+  it("does not push an undo entry onto a newly selected event when the prior event save settles late", async () => {
+    const save = deferred<readonly OrganizationAttendanceRow[]>();
+    vi.mocked(api.updateOrganizationEventAttendance).mockReturnValueOnce(save.promise);
+    const otherEventId = "33333333-3333-4333-8333-333333333333";
+    client.setQueryData(api.queryKeys.organization.attendance(otherEventId), mockRows);
+    const { result } = renderAttendance();
+    await act(async () => {
+      await Promise.resolve();
+      result.current.changeAttendance("p-1");
+    });
+
+    // Switch event before the save resolves
+    act(() => {
+      result.current.setSelectedEventId(otherEventId);
+    });
+    await advance(1);
+    expect(result.current.eventId).toBe(otherEventId);
+    expect(result.current.latestUndoEntry).toBeNull();
+
+    // Now the stale save for event 1 resolves
+    await act(async () => {
+      await Promise.resolve();
+      save.resolve(
+        mockRows.slice(0, 1).map((row) => ({
+          ...row,
+          attendance: "Present" as const,
+          updatedAt: "2026-10-28T18:00:00Z",
+        })),
+      );
+    });
+    await advance(1);
+
+    // Must not push an undo entry for event 1 onto event 2
+    expect(result.current.latestUndoEntry).toBeNull();
+    expect(result.current.undoEntries).toHaveLength(0);
+  });
+
+  it("invalidates topEntry.eventId when undoLatest hits a conflict", async () => {
+    const otherEventId = "33333333-3333-4333-8333-333333333333";
+    vi.mocked(api.updateOrganizationEventAttendance)
+      .mockResolvedValueOnce(
+        mockRows.slice(0, 1).map((row) => ({
+          ...row,
+          attendance: "Present" as const,
+          updatedAt: "2026-10-28T18:00:00Z",
+        })),
+      )
+      .mockRejectedValueOnce(new api.AuthApiError("Updated elsewhere", 409, "attendance_conflict"));
+
+    const { result } = renderAttendance();
+    await act(async () => {
+      await Promise.resolve();
+      result.current.changeAttendance("p-1");
+    });
+    await advance(1);
+    expect(result.current.latestUndoEntry?.eventId).toBe(mockEvent.id);
+
+    const invalidateSpy = vi.spyOn(client, "invalidateQueries");
+    client.setQueryData(api.queryKeys.organization.attendance(otherEventId), mockRows);
+
+    await act(async () => {
+      await result.current.undoLatest();
+    });
+
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      exact: true,
+      queryKey: api.queryKeys.organization.attendance(mockEvent.id),
+    });
+  });
 });

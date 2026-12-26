@@ -117,8 +117,10 @@ async function finalizeAttemptSafely(
       sessionId: input.sessionId,
     });
   } catch (error: unknown) {
-    await deleteImportKey(env, storageKey);
-    await failUploadAttempt(stub, input, fileId, "finalize_failed");
+    const superseded = await failUploadAttempt(stub, input, fileId, "finalize_failed");
+    if (superseded?.storageKey === storageKey) {
+      await deleteImportKey(env, storageKey);
+    }
     if (isStoreValidationFailure(error)) {
       throw new TrackImportUploadError(
         "gone",
@@ -134,10 +136,11 @@ async function finalizeAttemptSafely(
 
 function isStoreValidationFailure(error: unknown): boolean {
   return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === "validation_failed"
+    (typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "validation_failed") ||
+    (error instanceof Error && error.message.startsWith("validation_failed"))
   );
 }
 

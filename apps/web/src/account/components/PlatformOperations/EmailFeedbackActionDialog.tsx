@@ -1,4 +1,4 @@
-import { Dialog } from "@choir/ui";
+import { Dialog, DialogClose } from "@choir/ui";
 
 import { emailFeedbackActionLabel, type EmailFeedbackActionTarget } from "./shared";
 
@@ -62,9 +62,11 @@ export function EmailFeedbackActionDialog({
           />
         </label>
         <div className="dialog__actions">
-          <button className="button button--secondary" onClick={closeAction} type="button">
-            Cancel
-          </button>
+          <DialogClose asChild>
+            <button className="button button--secondary" type="button">
+              Cancel
+            </button>
+          </DialogClose>
           <button className="button button--primary" disabled={actionBusy} type="submit">
             {actionBusy
               ? "Saving…"

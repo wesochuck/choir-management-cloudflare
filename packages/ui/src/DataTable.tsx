@@ -195,13 +195,25 @@ function getCardAriaExpanded(
 
 const sortCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
+function isEmptySortValue(value: boolean | number | string | null | undefined): boolean {
+  return (
+    value === null ||
+    value === undefined ||
+    value === "" ||
+    (typeof value === "number" && Number.isNaN(value))
+  );
+}
+
 function compareValues(
   left: boolean | number | string | null | undefined,
   right: boolean | number | string | null | undefined,
 ): number {
+  const leftEmpty = isEmptySortValue(left);
+  const rightEmpty = isEmptySortValue(right);
+  if (leftEmpty && rightEmpty) return 0;
+  if (leftEmpty) return 1;
+  if (rightEmpty) return -1;
   if (left === right) return 0;
-  if (left === null || left === undefined || left === "") return 1;
-  if (right === null || right === undefined || right === "") return -1;
   if (typeof left === "number" && typeof right === "number") return left - right;
   if (typeof left === "boolean" && typeof right === "boolean") {
     return Number(left) - Number(right);
@@ -235,8 +247,8 @@ export function DataTable<T>({
       .sort((left, right) => {
         const leftValue = left.value;
         const rightValue = right.value;
-        const leftEmpty = leftValue === null || leftValue === undefined || leftValue === "";
-        const rightEmpty = rightValue === null || rightValue === undefined || rightValue === "";
+        const leftEmpty = isEmptySortValue(leftValue);
+        const rightEmpty = isEmptySortValue(rightValue);
         if (leftEmpty !== rightEmpty) return leftEmpty ? 1 : -1;
         const comparison = compareValues(leftValue, rightValue);
         return sort.direction === "asc" ? comparison : -comparison;

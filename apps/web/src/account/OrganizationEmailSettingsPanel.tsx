@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import type { OrganizationEmailDomainDnsRecord, OrganizationEmailSettings } from "@choir/contracts";
 import { DataTable, type DataTableColumn } from "@choir/ui";
 import { AuthApiError } from "../api/client";
@@ -21,13 +21,32 @@ function DnsChecklist({
   readonly verifyBusy: boolean;
 }) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
-  function copyToClipboard(key: string, text: string) {
-    void navigator.clipboard.writeText(text);
-    setCopiedKey(key);
-    setTimeout(() => {
-      setCopiedKey((current) => (current === key ? null : current));
-    }, 2000);
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  async function copyToClipboard(key: string, text: string): Promise<void> {
+    setCopyError(null);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopiedKey((current) => (current === key ? null : current));
+      }, 2000);
+    } catch {
+      setCopyError("Could not copy DNS record value to clipboard.");
+    }
   }
 
   const columns: readonly DataTableColumn<OrganizationEmailDomainDnsRecord>[] = [
@@ -94,7 +113,7 @@ function DnsChecklist({
             }
             className="button button--ghost button--xs"
             onClick={() => {
-              copyToClipboard(recordKey, record.value);
+              void copyToClipboard(recordKey, record.value);
             }}
             type="button"
           >
@@ -154,6 +173,12 @@ function DnsChecklist({
           </button>
         </div>
       </div>
+
+      {copyError ? (
+        <p className="notice notice--error" role="alert">
+          {copyError}
+        </p>
+      ) : null}
 
       <DataTable
         columns={columns}
@@ -285,14 +310,17 @@ export function OrganizationEmailSettingsPanel() {
 
   return (
     <fieldset className="surface-card organization-settings-panel">
-      <legend id="email-settings-title">Email & Sender Settings</legend>
-      <div className="section-heading section-heading--compact">
-        <p className="section-description">
-          Configure sender information for outbound emails. The Organization's physical postal
-          address configured in Organization Branding &amp; Identity is automatically included in
-          email footers to satisfy CAN-SPAM and postal compliance.
-        </p>
-      </div>
+      <legend className="sr-only">Email &amp; Sender Settings</legend>
+      <header className="panel-card-header">
+        <div>
+          <h3 id="email-settings-title">Email &amp; Sender Settings</h3>
+          <p className="section-description">
+            Configure sender information for outbound emails. The Organization&apos;s physical
+            postal address configured in Organization Branding &amp; Identity is automatically
+            included in email footers to satisfy CAN-SPAM and postal compliance.
+          </p>
+        </div>
+      </header>
 
       {loading ? <p role="status">Loading email settings…</p> : null}
 

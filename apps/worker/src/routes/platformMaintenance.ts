@@ -10,6 +10,10 @@ import { invokeOrganizationRpc, organizationStoreStub } from "../organization/rp
 import { reconcileCanonicalHostnameFirewall } from "../security/canonicalHostnameFirewall";
 
 const statusAutomationFixtureRequestSchema = z.object({ profileId: z.uuid() });
+const maintenanceRunRequestSchema = z.object({
+  reset: z.boolean().optional().default(false),
+  syncFirewall: z.boolean().optional().default(false),
+});
 
 function stagingStatusAutomationFixtureEnabled(env: {
   readonly APP_ENV: string;
@@ -19,7 +23,7 @@ function stagingStatusAutomationFixtureEnabled(env: {
 }
 
 export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
-  router.get("/api/platform/maintenance/run", async (context) => {
+  router.post("/api/platform/maintenance/run", async (context) => {
     const authorization = await authorizeCalendarRoute(context, true);
     if (!authorization.ok) {
       return context.json(
@@ -27,7 +31,34 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         authorization.status,
       );
     }
-    const reset = context.req.query("reset") === "true";
+    const rawText = await context.req.text();
+    let parsedJson: unknown = {};
+    if (rawText.trim().length > 0) {
+      try {
+        parsedJson = JSON.parse(rawText);
+      } catch {
+        return context.json(
+          {
+            code: "validation_failed",
+            message: "A valid JSON body is required.",
+            requestId: context.get("requestId"),
+          } satisfies ProblemDetails,
+          400,
+        );
+      }
+    }
+    const parsedBody = maintenanceRunRequestSchema.safeParse(parsedJson);
+    if (!parsedBody.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "Invalid maintenance options.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    const { reset, syncFirewall } = parsedBody.data;
     try {
       const response = await invokeOrganizationRpc(
         organizationStoreStub(context.env, authorization.organizationId),
@@ -72,7 +103,6 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         })
         .safeParse(body);
       if (!result.success) throw new Error("maintenance_result_invalid");
-      const syncFirewall = context.req.query("syncFirewall") === "true";
       const firewall = syncFirewall
         ? await reconcileCanonicalHostnameFirewall(context.env)
         : undefined;

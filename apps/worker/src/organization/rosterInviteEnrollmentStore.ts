@@ -347,6 +347,9 @@ export function prepareRosterInviteEnrollmentInStore(
 
     const now = new Date().toISOString();
     if (existing) {
+      if (existing.user_id !== input.userId) {
+        return { code: "enrollment_user_conflict", ok: false, profileId: existing.profile_id };
+      }
       const canonicalProfileId = resolveCanonicalProfileId(storage, existing.profile_id);
       if (existing.status === "committed") {
         if (existing.profile_mode !== (input.profileMode ?? "new")) {
@@ -434,6 +437,10 @@ export function commitRosterInviteEnrollmentInStore(
       return { code: "enrollment_not_found", ok: false };
     }
 
+    if (prepared.user_id !== input.actorUserId) {
+      return { code: "enrollment_user_conflict", ok: false };
+    }
+
     if (prepared.status === "committed") {
       const canonicalProfileId = resolveCanonicalProfileId(storage, prepared.profile_id);
       return { ok: true, profileId: canonicalProfileId };
@@ -489,7 +496,7 @@ export function commitRosterInviteEnrollmentInStore(
        VALUES (?, ?, ?, ?, 'Active', '', ?, 0, 0, 0, 0, 0, 0, 0, 0, ?, 'Joined through roster invite', ?, ?)`,
       prepared.profile_id,
       prepared.display_name,
-      prepared.phone,
+      prepared.phone ?? "",
       prepared.voice_part,
       prepared.show_in_directory,
       now,

@@ -188,24 +188,25 @@ export const organizationAuditionSettingsSchema = z
     venueId: z.uuid().nullable().default(null),
   })
   .superRefine((settings, context) => {
-    const starts = new Set<string>();
+    const starts = new Set<number>();
     const ids = new Set<string>();
     settings.slots.forEach((slot, index) => {
-      if (new Date(slot.startsAt).getTime() >= new Date(slot.endsAt).getTime()) {
+      const startMs = Date.parse(slot.startsAt);
+      if (startMs >= Date.parse(slot.endsAt)) {
         context.addIssue({
           code: "custom",
           message: "An audition slot must end after it starts.",
           path: ["slots", index, "endsAt"],
         });
       }
-      if (starts.has(slot.startsAt)) {
+      if (starts.has(startMs)) {
         context.addIssue({
           code: "custom",
           message: "Audition slots must have unique start times.",
           path: ["slots", index, "startsAt"],
         });
       }
-      starts.add(slot.startsAt);
+      starts.add(startMs);
       if (slot.id !== undefined) {
         if (ids.has(slot.id)) {
           context.addIssue({

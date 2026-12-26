@@ -5,9 +5,11 @@ import {
   listOfflineAudioIds,
   offlineAudioUrl,
   planOfflineEvictions,
+  purgeCachedPlayerMetadata,
   purgeOfflineAudioForOrganization,
   releaseOfflineAudioUrl,
   removeOfflineAudio,
+  saveCachedPlayerMetadata,
   saveOfflineAudio,
 } from "./mediaStore";
 
@@ -323,6 +325,102 @@ describe("cached player metadata", () => {
     expect(await getCachedPlayerMetadata("org-a.localhost", "token-2")).toBeNull();
     expect(await getCachedPlayerMetadata("org-b.localhost", "token-3")).toEqual({ title: "B1" });
   });
+
+  it("purges metadata via openKeyCursor in a single readwrite transaction without getAll", async () => {
+    const records = new Map<string, { readonly key: string; readonly details: unknown }>([
+      [
+        "metadata:org-cursor.localhost:t1",
+        { key: "metadata:org-cursor.localhost:t1", details: { a: 1 } },
+      ],
+      [
+        "metadata:org-cursor.localhost:t2",
+        { key: "metadata:org-cursor.localhost:t2", details: { a: 2 } },
+      ],
+      [
+        "metadata:org-other.localhost:t3",
+        { key: "metadata:org-other.localhost:t3", details: { b: 3 } },
+      ],
+    ]);
+    const getAllSpy = vi.fn();
+    const deleteSpy = vi.fn((key: string) => {
+      records.delete(key);
+      return successfulRequest(undefined);
+    });
+    const openKeyCursorSpy = vi.fn(() => {
+      const keys = [...records.keys()].filter((k) =>
+        k.startsWith("metadata:org-cursor.localhost:"),
+      );
+      let index = 0;
+      const req: FakeRequest<{ readonly key: string; continue: () => void } | null> = {
+        error: null,
+        onerror: null,
+        onsuccess: null,
+        result: null,
+      };
+      const emitNext = () => {
+        if (index < keys.length) {
+          const key = keys[index++];
+          req.result = key
+            ? {
+                key,
+                continue: () => {
+                  queueMicrotask(emitNext);
+                },
+              }
+            : null;
+        } else {
+          req.result = null;
+        }
+        req.onsuccess?.();
+      };
+      queueMicrotask(emitNext);
+      return req;
+    });
+    const txModes: string[] = [];
+    const boundSpy = vi.fn((lower: string, upper: string) => ({ lower, upper }));
+    vi.stubGlobal("IDBKeyRange", { bound: boundSpy });
+    vi.stubGlobal("indexedDB", {
+      open: vi.fn(() =>
+        successfulRequest({
+          close: vi.fn(),
+          objectStoreNames: { contains: () => true },
+          onclose: null,
+          onerror: null,
+          onversionchange: null,
+          transaction: vi.fn((_stores: string | string[], mode?: string) => {
+            txModes.push(mode ?? "readonly");
+            const tx = {
+              objectStore: () => ({
+                delete: deleteSpy,
+                get: (key: string) => successfulRequest(records.get(key)),
+                getAll: getAllSpy,
+                openKeyCursor: openKeyCursorSpy,
+              }),
+              onabort: null as (() => void) | null,
+              oncomplete: null as (() => void) | null,
+              onerror: null as (() => void) | null,
+            };
+            queueMicrotask(() => {
+              tx.oncomplete?.();
+            });
+            return tx;
+          }),
+        }),
+      ),
+    });
+
+    const purged = await purgeCachedPlayerMetadata("org-cursor.localhost");
+    expect(purged).toBe(2);
+    expect(txModes).toEqual(["readwrite"]);
+    expect(boundSpy).toHaveBeenCalledWith(
+      "metadata:org-cursor.localhost:",
+      "metadata:org-cursor.localhost:\uffff",
+    );
+    expect(openKeyCursorSpy).toHaveBeenCalledTimes(1);
+    expect(getAllSpy).not.toHaveBeenCalled();
+    expect(deleteSpy).toHaveBeenCalledTimes(2);
+    expect(records.has("metadata:org-other.localhost:t3")).toBe(true);
+  });
 });
 
 describe("offline IndexedDB connection lifecycle", () => {
@@ -473,6 +571,40 @@ describe("scoped metadata storage and eviction", () => {
     expect(await listOfflineAudioIds("scope-evict")).toEqual(
       new Set(["file-2", "file-3", "file-4"]),
     );
+  });
+
+  it("serializes concurrent saves for the same scope and evicts atomically in one transaction", async () => {
+    const harness = installIndexedDatabase();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(new Blob([new Uint8Array(120 * 1024 * 1024)], { type: "audio/mpeg" }), {
+            status: 200,
+          }),
+        ),
+      ),
+    );
+
+    let nowMs = 1_000;
+    vi.spyOn(Date, "now").mockImplementation(() => {
+      nowMs += 100;
+      return nowMs;
+    });
+
+    await Promise.all([
+      saveOfflineAudio("scope-concurrent", "file-1", "/track-1"),
+      saveOfflineAudio("scope-concurrent", "file-2", "/track-2"),
+      saveOfflineAudio("scope-concurrent", "file-3", "/track-3"),
+    ]);
+
+    const remaining = await listOfflineAudioIds("scope-concurrent");
+    // 3 * 120MB = 360MB > 300MB cap -> oldest (file-1) must be evicted deterministically
+    expect(remaining).toEqual(new Set(["file-2", "file-3"]));
+    // 3 save transactions + 1 listOfflineAudioIds readonly transaction = 4 total
+    const db = harness.activeDatabases[0];
+    expect(db?.transaction).toHaveBeenCalledTimes(4);
+    expect(saveCachedPlayerMetadata).toBeDefined();
   });
 
   it("migrates existing v1 records to audioMetadata store on upgrade", async () => {

@@ -259,6 +259,7 @@ function DonationProgramAdArtwork({
                   disabled={uploading}
                   onChange={(e) => {
                     const file = e.target.files?.[0];
+                    e.target.value = "";
                     if (file) void handleUpload(file);
                   }}
                   type="file"
@@ -284,6 +285,7 @@ function DonationProgramAdArtwork({
                   disabled={uploading}
                   onChange={(e) => {
                     const file = e.target.files?.[0];
+                    e.target.value = "";
                     if (file) void handleUpload(file);
                   }}
                   type="file"

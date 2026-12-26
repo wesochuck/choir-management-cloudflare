@@ -25,6 +25,7 @@ import {
 } from "../control/rosterInviteEnrollmentService";
 import { validateStartupConfig } from "../env";
 import { organizationStoreStub } from "../organization/rpc/client";
+import { evaluateEdgeRateLimit } from "../security/edgeRateLimit";
 import { resolveOrganization } from "../tenancy/resolveOrganization";
 import type { WorkerHonoEnvironment } from "./helpers";
 import { ensurePendingIdentity } from "./helpers/invitationHelpers";
@@ -126,6 +127,16 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         404,
       );
     }
+
+    const edgeLimit = await evaluateEdgeRateLimit({
+      clientIp: context.req.header("cf-connecting-ip")?.trim() ?? "unknown",
+      env: context.env,
+      limiterName: "PUBLIC_MUTATION_RATE_LIMITER",
+      operation: "roster_invite_start",
+      organizationId: resolvedOrganization.value.organizationId,
+      requestId: context.get("requestId"),
+    });
+    if (edgeLimit) return edgeLimit;
 
     const body = rosterInviteStartRequestSchema.safeParse(
       await context.req.json<unknown>().catch(() => null),

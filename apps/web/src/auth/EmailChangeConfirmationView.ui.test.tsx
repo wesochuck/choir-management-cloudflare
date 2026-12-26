@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as authApi from "../api";
@@ -66,5 +67,26 @@ describe("EmailChangeConfirmationView (#198)", () => {
       "href",
       "/profile",
     );
+  });
+
+  it("submits single-use token exactly once under React StrictMode and updates to success", async () => {
+    vi.mocked(authApi.confirmMemberEmailChange).mockResolvedValue({
+      email: "strict.member@example.test",
+      status: "confirmed",
+    });
+
+    render(
+      <StrictMode>
+        <EmailChangeConfirmationView token="strict-mode-token-1234567890" />
+      </StrictMode>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Your sign-in email is now strict.member@example.test.",
+      );
+    });
+    expect(authApi.confirmMemberEmailChange).toHaveBeenCalledTimes(1);
+    expect(authApi.confirmMemberEmailChange).toHaveBeenCalledWith("strict-mode-token-1234567890");
   });
 });

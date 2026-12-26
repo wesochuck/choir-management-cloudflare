@@ -339,8 +339,6 @@ export async function disablePublicDomain(
     return success(toResponse(domain));
   }
 
-  await deleteCustomHostname(env, domain.providerHostnameId);
-
   const occurredAt = now.toISOString();
   const routingVersion = domain.routingVersion + 1;
   await env.CONTROL_DB.batch([
@@ -371,6 +369,7 @@ export async function disablePublicDomain(
     ),
   ]);
   await invalidatePublicDomainCaches(env, domain.hostname);
+  await deleteCustomHostname(env, domain.providerHostnameId);
 
   const disabled = await readPublicDomain(env.CONTROL_DB, input);
   return disabled
@@ -394,11 +393,7 @@ export async function removePublicDomain(
   }
 
   if (domain.providerHostnameId) {
-    try {
-      await deleteCustomHostname(env, domain.providerHostnameId);
-    } catch {
-      // Ignore provider cleanup errors if already deleted
-    }
+    await deleteCustomHostname(env, domain.providerHostnameId);
   }
 
   const occurredAt = now.toISOString();

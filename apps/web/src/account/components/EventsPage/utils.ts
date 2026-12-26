@@ -150,9 +150,9 @@ export function currencyDraftFromCents(cents: number): string {
 }
 
 export function currencyCentsFromDraft(value: string): number {
-  const trimmed = value.trim();
-  if (!/^\d*(?:\.\d*)?$/.test(trimmed)) return 0;
-  const parsed = Number(trimmed);
+  const normalized = value.trim().replace(/^\$\s*/, "");
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)?(?:\.\d*)?$/.test(normalized)) return 0;
+  const parsed = Number(normalized.replaceAll(",", ""));
   return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 100) : 0;
 }
 

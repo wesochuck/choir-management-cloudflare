@@ -4,7 +4,7 @@ import {
   type OrganizationProfile,
   type Season,
 } from "@choir/contracts";
-import { DataTable, Dialog, useConfirmation } from "@choir/ui";
+import { DataTable, Dialog, DialogClose, useConfirmation } from "@choir/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AuthApiError } from "../../../api/client";
@@ -289,8 +289,6 @@ function CashDuesFooter({ model, inCorrection }: { model: Model; inCorrection?: 
     reason,
     record,
     season,
-    setCorrection,
-    setReason,
     setStep,
     step,
     summary,
@@ -314,16 +312,11 @@ function CashDuesFooter({ model, inCorrection }: { model: Model; inCorrection?: 
     <>
       {inCorrection ? (
         <>
-          <button
-            className="button button--secondary"
-            disabled={busy}
-            onClick={() => {
-              setCorrection(null);
-              setReason("");
-            }}
-          >
-            Cancel
-          </button>
+          <DialogClose asChild>
+            <button className="button button--secondary" disabled={busy} type="button">
+              Cancel
+            </button>
+          </DialogClose>
           <button
             className="button button--danger"
             disabled={busy || !reason.trim()}

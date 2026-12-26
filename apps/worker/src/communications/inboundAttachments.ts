@@ -114,6 +114,11 @@ function stripControlChars(value: string): string {
 function sanitizeAttachmentFilename(raw: string | null | undefined, index: number): string {
   const base = stripControlChars((raw ?? "").replace(/[/\\]/g, "_")).trim();
   if (!base) return `attachment-${String(index + 1)}`;
+  if (base.length <= 255) return base;
+  const extension = fileExtensionOf(base);
+  if (extension && extension.length < 255) {
+    return `${base.slice(0, 255 - extension.length)}${extension}`;
+  }
   return base.slice(0, 255);
 }
 

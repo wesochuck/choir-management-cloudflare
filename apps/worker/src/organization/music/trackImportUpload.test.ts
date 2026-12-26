@@ -143,10 +143,16 @@ describe("session upload orchestration", () => {
     expect(deleteCalls).toContain("organizations/org-1/private/file-1-file-uuid-1.mp3");
   });
 
-  it("deletes the key and reports a retryable lease error when finalization fails", async () => {
+  it("deletes the key and reports a retryable lease error when finalization fails and DO removes pending reservation", async () => {
     finalizeImpl.mockRejectedValue(
       Object.assign(new Error("validation_failed: lease expired"), { code: "validation_failed" }),
     );
+    failImpl.mockResolvedValueOnce({
+      superseded: {
+        fileId: "file-uuid-1",
+        storageKey: "organizations/org-1/private/file-1-file-uuid-1.mp3",
+      },
+    });
     await expect(uploadMusicTrackImportFile(env(), baseInput())).rejects.toThrow(
       "lease expired before the upload finished",
     );
@@ -154,5 +160,21 @@ describe("session upload orchestration", () => {
     expect(failImpl).toHaveBeenCalledWith(
       expect.objectContaining({ errorCode: "finalize_failed" }),
     );
+  });
+
+  it("preserves the live R2 object on ambiguous finalize RPC errors when DO does not confirm pending removal", async () => {
+    finalizeImpl.mockRejectedValueOnce(new Error("transient DO RPC timeout"));
+    failImpl.mockResolvedValueOnce({ superseded: null });
+    await expect(uploadMusicTrackImportFile(env(), baseInput())).rejects.toThrow(
+      "could not be stored safely",
+    );
+    expect(deleteCalls).toEqual([]);
+
+    finalizeImpl.mockRejectedValueOnce(new Error("transient DO RPC timeout"));
+    failImpl.mockRejectedValueOnce(new Error("DO still unreachable"));
+    await expect(uploadMusicTrackImportFile(env(), baseInput())).rejects.toThrow(
+      "could not be stored safely",
+    );
+    expect(deleteCalls).toEqual([]);
   });
 });

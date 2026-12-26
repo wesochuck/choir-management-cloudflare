@@ -274,16 +274,61 @@ export function FormationEditor({
       className="seating-formations seating-formations--focused"
       aria-labelledby="formation-title"
     >
-      <div className="section-heading section-heading--compact">
-        <h2 id="formation-title">Reusable formations</h2>
-        <p>Choose the order and placement strategy used by new charts.</p>
-      </div>
-      <div className="form-stack">
+      <header className="panel-card-header panel-card-header--flush">
+        <div>
+          <h2 id="formation-title">Reusable formations</h2>
+          <p>Choose the order and placement strategy used by new charts.</p>
+        </div>
+        <div className="panel-card-header__actions">
+          <button
+            className="button button--secondary button--sm"
+            disabled={busy}
+            onClick={() => {
+              const id = `formation-${crypto.randomUUID()}`;
+              setConfiguration((current) => ({
+                ...current,
+                formations: [
+                  ...current.formations,
+                  {
+                    id,
+                    isVoicePartLayout: false,
+                    name: "New formation",
+                    sectionOrder: roster.sections
+                      .filter(({ trackOnly }) => !trackOnly)
+                      .map(({ code }) => code),
+                    strategy: "vertical_column",
+                  },
+                ],
+              }));
+            }}
+            type="button"
+          >
+            Add formation
+          </button>
+          <button
+            className="button button--primary button--sm"
+            disabled={busy}
+            onClick={() => void save()}
+            type="button"
+          >
+            {busy ? "Saving…" : "Save formations"}
+          </button>
+        </div>
+      </header>
+      {message ? (
+        <p className="notice notice--success" role="status">
+          {message}
+        </p>
+      ) : null}
+      <div className="form-stack seating-formations__list">
         <fieldset className="seating-default-formation" disabled={busy}>
-          <legend>Default formation</legend>
-          <p className="field-help">
-            Applied when a new chart is created without choosing a formation.
-          </p>
+          <legend className="sr-only">Default formation</legend>
+          <header className="panel-card-header panel-card-header--flush">
+            <div>
+              <h3>Default formation</h3>
+              <p>Applied when a new chart is created without choosing a formation.</p>
+            </div>
+          </header>
           <label className="field">
             Formation
             <select
@@ -305,7 +350,10 @@ export function FormationEditor({
         </fieldset>
         {configuration.formations.map((formation, index) => (
           <fieldset className="seating-formation" disabled={busy} key={formation.id}>
-            <legend>{`Formation ${String(index + 1)}`}</legend>
+            <legend className="sr-only">{`Formation ${String(index + 1)}`}</legend>
+            <header className="panel-card-header panel-card-header--flush">
+              <h3>{formation.name.trim() || `Formation ${String(index + 1)}`}</h3>
+            </header>
             <div className="form-grid form-grid--compact">
               <label className="field">
                 Name
@@ -369,46 +417,6 @@ export function FormationEditor({
             />
           </fieldset>
         ))}
-        <div className="form-actions">
-          <button
-            className="button button--secondary"
-            disabled={busy}
-            onClick={() => {
-              const id = `formation-${String(configuration.formations.length + 1)}`;
-              setConfiguration((current) => ({
-                ...current,
-                formations: [
-                  ...current.formations,
-                  {
-                    id,
-                    isVoicePartLayout: false,
-                    name: "New formation",
-                    sectionOrder: roster.sections
-                      .filter(({ trackOnly }) => !trackOnly)
-                      .map(({ code }) => code),
-                    strategy: "vertical_column",
-                  },
-                ],
-              }));
-            }}
-            type="button"
-          >
-            Add formation
-          </button>
-          <button
-            className="button button--primary"
-            disabled={busy}
-            onClick={() => void save()}
-            type="button"
-          >
-            {busy ? "Saving…" : "Save formations"}
-          </button>
-        </div>
-        {message ? (
-          <p className="notice notice--success" role="status">
-            {message}
-          </p>
-        ) : null}
       </div>
     </section>
   );

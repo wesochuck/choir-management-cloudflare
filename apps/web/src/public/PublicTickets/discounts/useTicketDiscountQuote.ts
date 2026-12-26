@@ -43,8 +43,9 @@ export function useTicketDiscountQuote({
   readonly unitPriceCents: number;
 }): TicketDiscountState & { updateQuote: (quote: TicketCheckoutQuote) => void } {
   const [hasRedeemableCode, setHasRedeemableCode] = useState(false);
-  const [codeInput, setCodeInput] = useState(initialCode);
-  const [appliedCode, setAppliedCode] = useState<string | null>(null);
+  const normalizedInitialCode = initialCode.trim();
+  const [codeInput, setCodeInput] = useState(normalizedInitialCode);
+  const [appliedCode, setAppliedCode] = useState<string | null>(normalizedInitialCode || null);
   const [quote, setQuote] = useState<TicketCheckoutQuote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const bundleId = target.bundleId;

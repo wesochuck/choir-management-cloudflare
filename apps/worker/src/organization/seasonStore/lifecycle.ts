@@ -16,7 +16,9 @@ function validateSeasonInput(
   season: z.infer<typeof seasonCreateRequestSchema>,
   excludedSeasonId?: string,
 ): Response | null {
-  if (new Date(season.endsAt).getTime() < new Date(season.startsAt).getTime()) {
+  const startMs = Date.parse(season.startsAt);
+  const endMs = Date.parse(season.endsAt);
+  if (endMs < startMs) {
     return Response.json(
       { code: "season_dates_invalid", message: "End date cannot be before start date." },
       { status: 400 },
@@ -28,8 +30,8 @@ function validateSeasonInput(
     .find(
       (candidate) =>
         candidate.id !== excludedSeasonId &&
-        season.startsAt <= candidate.endsAt &&
-        season.endsAt >= candidate.startsAt,
+        startMs <= Date.parse(candidate.endsAt) &&
+        endMs >= Date.parse(candidate.startsAt),
     );
   return overlap
     ? Response.json(

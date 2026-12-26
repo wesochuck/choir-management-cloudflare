@@ -43,7 +43,7 @@ function resolveManualArtwork(
   }
   const fileRow = storage.sql
     .exec<{ readonly id: string; readonly createdAt: string }>(
-      "SELECT id,created_at AS createdAt FROM private_files WHERE id = ? LIMIT 1",
+      "SELECT id,created_at AS createdAt FROM private_files WHERE id = ? AND status = 'ready' LIMIT 1",
       artworkFileIdCandidate,
     )
     .toArray()

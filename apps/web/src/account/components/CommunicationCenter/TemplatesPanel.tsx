@@ -5,6 +5,7 @@ import {
   usesUpcomingPerformancesPlaceholder,
 } from "@choir/domain";
 import { CheckoutReminderTemplatePreview } from "./CheckoutReminderTemplatePreview";
+import { TicketTemplatePlaceholderGuide } from "./TicketTemplatePlaceholderGuide";
 import type { CommunicationChannel, CommunicationTemplate } from "@choir/contracts";
 import { Dialog, DialogClose, useConfirmation } from "@choir/ui";
 import { useCallback, useEffect, useState } from "react";
@@ -257,7 +258,12 @@ function CreateTemplateDialogContent({
         </DialogClose>
         <button
           className="button button--primary"
-          disabled={busy || !newTitle.trim() || !newContent.trim()}
+          disabled={
+            busy ||
+            !newTitle.trim() ||
+            !newContent.trim() ||
+            (newChannel !== "SMS" && !newSubject.trim())
+          }
           type="submit"
         >
           {busy ? "Saving…" : "Save template"}
@@ -317,6 +323,7 @@ function EditTemplateDialogContent({
             onChange={(e) => {
               onSubjectChange(e.target.value);
             }}
+            required
             value={editingSubject}
           />
         </div>
@@ -348,6 +355,13 @@ function EditTemplateDialogContent({
           <a href="/admin/donations">Donations → Page settings</a>.
         </p>
       ) : null}
+      <TicketTemplatePlaceholderGuide
+        onInsertPlaceholder={(code) => {
+          const separator = editingContent.length > 0 && !/\s$/.test(editingContent) ? " " : "";
+          onContentChange(`${editingContent}${separator}${code}`);
+        }}
+        templateId={editingTemplate.id}
+      />
       <TemplatePlaceholderGuidance issues={editingTemplateIssues} />
       <SystemTemplateResetAction disabled={busy} onReset={onReset} template={editingTemplate} />
       <div className="dialog__actions">
@@ -358,7 +372,12 @@ function EditTemplateDialogContent({
         </DialogClose>
         <button
           className="button button--primary"
-          disabled={busy || !editingTitle.trim() || !editingContent.trim()}
+          disabled={
+            busy ||
+            !editingTitle.trim() ||
+            !editingContent.trim() ||
+            (editingTemplate.channel !== "SMS" && !editingSubject.trim())
+          }
           type="submit"
         >
           {busy ? "Saving…" : "Save template"}

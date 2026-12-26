@@ -1,12 +1,12 @@
 import type { DonationRecord } from "@choir/contracts";
-import { DONATION_THANK_YOU_TEMPLATE_ID } from "@choir/domain";
+import { systemCommunicationTemplateHref } from "@choir/domain";
 import { Dialog, DialogClose } from "@choir/ui";
 import { useState } from "react";
 
 import { AuthApiError } from "../../../api/client";
 import { money } from "./types";
 
-const TEMPLATE_EDIT_HREF = `/admin/communications?tab=templates&templateId=${DONATION_THANK_YOU_TEMPLATE_ID}`;
+const TEMPLATE_EDIT_HREF = systemCommunicationTemplateHref("donationThankYou");
 const BULK_SEND_LIMIT = 200;
 
 export function BulkThankYouEmailDialog({
@@ -29,15 +29,25 @@ export function BulkThankYouEmailDialog({
   readonly taxAcknowledgmentEnabled: boolean;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (error !== null) setError(null);
+  }
   const batchDonations = eligibleDonations.slice(0, BULK_SEND_LIMIT);
   const overflowCount = Math.max(0, eligibleDonations.length - batchDonations.length);
+
+  function handleClose(): void {
+    setError(null);
+    onClose();
+  }
 
   async function handleConfirm(): Promise<void> {
     if (batchDonations.length === 0) return;
     setError(null);
     try {
       await onSendBulk(batchDonations.map((donation) => donation.id));
-      onClose();
+      handleClose();
     } catch (sendError: unknown) {
       setError(
         sendError instanceof AuthApiError
@@ -69,7 +79,7 @@ export function BulkThankYouEmailDialog({
           </button>
         </>
       }
-      onClose={onClose}
+      onClose={handleClose}
       open={open}
       title="Email pending donation thank-yous"
     >
@@ -111,7 +121,7 @@ export function BulkThankYouEmailDialog({
               <button
                 className="text-button"
                 onClick={() => {
-                  onClose();
+                  handleClose();
                   onOpenPageSettings();
                 }}
                 type="button"

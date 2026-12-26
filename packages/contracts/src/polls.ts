@@ -66,14 +66,29 @@ export const organizationPollOptionSchema = z.object({
 
 export type OrganizationPollOption = z.infer<typeof organizationPollOptionSchema>;
 
-export const organizationPollRequestSchema = z.object({
-  archivedAt: z.union([z.literal(""), z.iso.datetime()]).default(""),
-  description: z.string().trim().max(10_000).default(""),
-  expiresAt: z.iso.datetime(),
-  multipleChoice: z.boolean().default(false),
-  options: z.array(organizationPollOptionSchema).min(2).max(100),
-  title: z.string().trim().min(1).max(500),
-});
+export const organizationPollRequestSchema = z
+  .object({
+    archivedAt: z.union([z.literal(""), z.iso.datetime()]).default(""),
+    description: z.string().trim().max(10_000).default(""),
+    expiresAt: z.iso.datetime(),
+    multipleChoice: z.boolean().default(false),
+    options: z.array(organizationPollOptionSchema).min(2).max(100),
+    title: z.string().trim().min(1).max(500),
+  })
+  .superRefine((poll, context) => {
+    const seenIds = new Set<string>();
+    poll.options.forEach((option, index) => {
+      if (seenIds.has(option.id)) {
+        context.addIssue({
+          code: "custom",
+          message: "Poll option IDs must be unique.",
+          path: ["options", index, "id"],
+        });
+        return;
+      }
+      seenIds.add(option.id);
+    });
+  });
 
 export type OrganizationPollRequest = z.infer<typeof organizationPollRequestSchema>;
 

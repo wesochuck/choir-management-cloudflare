@@ -255,14 +255,27 @@ async function mutate(
   }
   const result: unknown = await response.json();
   if (
-    ["create_event", "update_event", "archive_event", "cancel_event"].includes(String(input.action))
+    [
+      "create_event",
+      "update_event",
+      "archive_event",
+      "cancel_event",
+      "update_venue",
+      "update_timezone",
+    ].includes(String(input.action))
   ) {
     try {
       const changed = organizationEventSchema.safeParse(result);
+      const isScheduleWide = input.action === "update_venue" || input.action === "update_timezone";
       await refreshOrganizationPublicSchedule(env, input, {
-        eventId: changed.success ? changed.data.id : String(input.eventId),
+        eventId: changed.success
+          ? changed.data.id
+          : typeof input.eventId === "string"
+            ? input.eventId
+            : "",
         isPublic:
-          changed.success && changed.data.type === "Performance" && changed.data.publishOnWebsite,
+          isScheduleWide ||
+          (changed.success && changed.data.type === "Performance" && changed.data.publishOnWebsite),
       });
     } catch (error) {
       throw new PublicScheduleRefreshError(error);

@@ -6,21 +6,21 @@ function saveActionLabel(saving: boolean, error: string | null, label = "Save ch
   return error ? "Retry save" : label;
 }
 
-export function SaveBar() {
-  const coordinator = useOptionalSaveCoordinator();
+function SaveBarContent({
+  discardAll,
+  isSaving,
+  saveAll,
+  saveLabel,
+}: {
+  readonly discardAll: () => void;
+  readonly isSaving: boolean;
+  readonly saveAll: () => Promise<{
+    readonly errors: readonly string[];
+    readonly success: boolean;
+  }>;
+  readonly saveLabel?: string | undefined;
+}) {
   const [saveError, setSaveError] = useState<string | null>(null);
-
-  const isDirty = coordinator?.isDirty ?? false;
-  const isSaving = coordinator?.isSaving ?? false;
-
-  if (!isDirty && !isSaving && saveError) {
-    setSaveError(null);
-  }
-
-  if (!coordinator) return null;
-
-  const { discardAll, saveAll } = coordinator;
-  if (!coordinator.showSaveBar) return null;
 
   const handleSave = async () => {
     setSaveError(null);
@@ -66,9 +66,24 @@ export function SaveBar() {
           }}
           type="button"
         >
-          {saveActionLabel(isSaving, saveError, coordinator.saveLabel)}
+          {saveActionLabel(isSaving, saveError, saveLabel)}
         </button>
       </div>
     </div>
+  );
+}
+
+export function SaveBar() {
+  const coordinator = useOptionalSaveCoordinator();
+
+  if (!coordinator?.showSaveBar) return null;
+
+  return (
+    <SaveBarContent
+      discardAll={coordinator.discardAll}
+      isSaving={coordinator.isSaving}
+      saveAll={coordinator.saveAll}
+      saveLabel={coordinator.saveLabel}
+    />
   );
 }

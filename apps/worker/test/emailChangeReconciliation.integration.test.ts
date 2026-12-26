@@ -2,7 +2,10 @@ import { applyD1Migrations, reset } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, inject, it } from "vitest";
 
-import { reconcileEmailChangeNotifications } from "../src/auth/emailChange";
+import {
+  MAX_NOTIFICATION_ATTEMPTS,
+  reconcileEmailChangeNotifications,
+} from "../src/auth/emailChange";
 import type { Env } from "../src/env";
 
 function requireBinding<T>(binding: T | undefined, name: string): T {
@@ -447,5 +450,72 @@ describe("Email change reconciliation", () => {
       .bind(futurePendingId1)
       .first<{ status: string }>();
     expect(postIdempotencyFuture1?.status).toBe("pending");
+  });
+
+  it("caps notification retries at MAX_NOTIFICATION_ATTEMPTS and transitions exhausted rows to canceled (R3 #6)", async () => {
+    const now = Date.now();
+    const orgId = "org-email-change-exhaust";
+    await controlDatabase
+      .prepare(
+        `INSERT INTO organizations (id, name, slug, lifecycle_state, durable_object_key, created_at, updated_at)
+         VALUES (?, 'Exhaust Org', 'exhaust-org', 'active', 'exhaust-key', ?, ?)`,
+      )
+      .bind(orgId, now, now)
+      .run();
+    await controlDatabase
+      .prepare(
+        `INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt)
+         VALUES ('user-exhaust', 'Exhaust User', 'exhaust@example.test', 1, ?, ?)`,
+      )
+      .bind(now, now)
+      .run();
+    await controlDatabase
+      .prepare(
+        `INSERT INTO email_change_requests
+         (id, organization_id, user_id, request_id, old_email, new_email, confirmation_origin,
+          token_fingerprint, issued_at, expires_at, status, confirmed_at, created_at, updated_at)
+         VALUES ('req-exhaust', ?, 'user-exhaust', 'req-id', 'exhaust@example.test', 'new@example.test',
+                 'https://test.example', 'fp-exhaust', ?, ?, 'pending', NULL, ?, ?)`,
+      )
+      .bind(orgId, now, now + 100_000, now, now)
+      .run();
+    await controlDatabase
+      .prepare(
+        `INSERT INTO email_change_notifications
+         (id, email_change_request_id, phase, recipient, state, attempts, next_attempt_at, created_at, sent_at, updated_at)
+         VALUES ('notif-exhaust', 'req-exhaust', 'requested_old', 'exhaust@example.test', 'failed', ?, ?, ?, NULL, ?)`,
+      )
+      .bind(MAX_NOTIFICATION_ATTEMPTS - 1, now - 100, now, now)
+      .run();
+
+    // Missing PLATFORM_EMAIL binding in live mode forces sendPlatformEmail to throw on this final attempt
+    const failingEnv: Env = {
+      ...env,
+      PLATFORM_EMAIL: undefined,
+      PLATFORM_EMAIL_ALLOWED_RECIPIENTS: "",
+      PLATFORM_EMAIL_FROM: "notifications@example.test",
+      PLATFORM_EMAIL_MODE: "sandbox",
+    };
+
+    await reconcileEmailChangeNotifications(failingEnv);
+
+    const row = await controlDatabase
+      .prepare("SELECT attempts, state FROM email_change_notifications WHERE id = 'notif-exhaust'")
+      .first<{ attempts: number; state: string }>();
+    expect(row?.attempts).toBe(MAX_NOTIFICATION_ATTEMPTS);
+    expect(row?.state).toBe("canceled");
+
+    // Subsequent reconciliation must ignore exhausted rows even if state were reset to failed
+    await controlDatabase
+      .prepare(
+        "UPDATE email_change_notifications SET state = 'failed', next_attempt_at = ? WHERE id = 'notif-exhaust'",
+      )
+      .bind(now - 100)
+      .run();
+    await reconcileEmailChangeNotifications(failingEnv);
+    const afterRow = await controlDatabase
+      .prepare("SELECT attempts FROM email_change_notifications WHERE id = 'notif-exhaust'")
+      .first<{ attempts: number }>();
+    expect(afterRow?.attempts).toBe(MAX_NOTIFICATION_ATTEMPTS);
   });
 });

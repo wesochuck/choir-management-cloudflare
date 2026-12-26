@@ -237,10 +237,14 @@ export function useDonationLevels({
       title: "Delete donation level?",
     });
     if (!ok) return;
-    await onSaveSettings({
-      ...settings,
-      levels: settings.levels.filter((level) => level.id !== levelId),
-    });
+    try {
+      await onSaveSettings({
+        ...settings,
+        levels: settings.levels.filter((level) => level.id !== levelId),
+      });
+    } catch {
+      // onSaveSettings already surfaces the error message.
+    }
   }
 
   return {
@@ -385,7 +389,9 @@ export function useDonationPortalCopy({
 
   const {
     draft,
+    error: portalSaveError,
     save: saveDraft,
+    saving: portalSaving,
     updateField,
   } = usePersistedDraft<DonationPortalCopyDraft>({
     initialValue,
@@ -444,6 +450,8 @@ export function useDonationPortalCopy({
     checkoutDonationPresets: resolved.checkoutDonationPresets,
     portalButtonText: resolved.buttonText,
     portalDescription: resolved.description,
+    portalSaveError,
+    portalSaving,
     portalThankYouMessage: resolved.thankYouMessage,
     savePortalSettings,
     setCheckoutDonationDescription: (value: string) => {

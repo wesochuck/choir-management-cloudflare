@@ -314,9 +314,11 @@ export function sendBulkDonationThankYouEmailsInStore(
     };
   }
   const uniqueIds = [...new Set(input.payload.donationIds)];
-  const placeholders = uniqueIds.map(() => "?").join(", ");
   const loadedRows = storage.sql
-    .exec<DonationRow>(`${donationSelect} WHERE d.id IN (${placeholders})`, ...uniqueIds)
+    .exec<DonationRow>(
+      `${donationSelect} WHERE d.id IN (SELECT value FROM json_each(?))`,
+      JSON.stringify(uniqueIds),
+    )
     .toArray();
   const byId = new Map(loadedRows.map((row) => [row.id, row]));
   const settings = storedDonationSettings(storage);
@@ -383,8 +385,8 @@ export function sendBulkDonationThankYouEmailsInStore(
     queuedIds.length > 0
       ? storage.sql
           .exec<DonationRow>(
-            `${donationSelect} WHERE d.id IN (${queuedIds.map(() => "?").join(", ")})`,
-            ...queuedIds,
+            `${donationSelect} WHERE d.id IN (SELECT value FROM json_each(?))`,
+            JSON.stringify(queuedIds),
           )
           .toArray()
       : [];

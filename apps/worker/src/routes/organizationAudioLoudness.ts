@@ -23,7 +23,9 @@ export function registerAudioLoudnessRoutes(router: Hono<WorkerHonoEnvironment>)
     const auth = await authorizeCalendarRoute(context, true);
     if (!auth.ok)
       return context.json({ ...auth, requestId: context.get("requestId") }, auth.status);
-    const parsed = loudnessStartSchema.safeParse(await context.req.json());
+    const parsed = loudnessStartSchema.safeParse(
+      await context.req.json<unknown>().catch(() => null),
+    );
     if (!parsed.success) return context.json({ code: "validation_failed" }, 400);
     return context.json(
       await organizationStoreStub(context.env, auth.organizationId).startAudioLoudness({
@@ -38,7 +40,9 @@ export function registerAudioLoudnessRoutes(router: Hono<WorkerHonoEnvironment>)
     const auth = await authorizeCalendarRoute(context, true);
     if (!auth.ok)
       return context.json({ ...auth, requestId: context.get("requestId") }, auth.status);
-    const parsed = z.object({ fileId: z.uuid().optional() }).safeParse(await context.req.json());
+    const parsed = z
+      .object({ fileId: z.uuid().optional() })
+      .safeParse(await context.req.json<unknown>().catch(() => null));
     if (!parsed.success) return context.json({ code: "validation_failed" }, 400);
     const scope = {
       organizationId: auth.organizationId,
@@ -77,7 +81,9 @@ export function registerAudioLoudnessRoutes(router: Hono<WorkerHonoEnvironment>)
         },
       });
     } catch {
-      await stub.renewAudioLoudness({ ...scope, claimId: claim.claimId, release: true });
+      await stub
+        .renewAudioLoudness({ ...scope, claimId: claim.claimId, release: true })
+        .catch(() => undefined);
       return context.json({ code: "asset_unavailable" }, 409);
     }
   });
@@ -85,7 +91,7 @@ export function registerAudioLoudnessRoutes(router: Hono<WorkerHonoEnvironment>)
     const auth = await authorizeCalendarRoute(context, true);
     if (!auth.ok)
       return context.json({ ...auth, requestId: context.get("requestId") }, auth.status);
-    const parsed = renewSchema.safeParse(await context.req.json());
+    const parsed = renewSchema.safeParse(await context.req.json<unknown>().catch(() => null));
     if (!parsed.success) return context.json({ code: "validation_failed" }, 400);
     const ok = await organizationStoreStub(context.env, auth.organizationId).renewAudioLoudness({
       organizationId: auth.organizationId,
@@ -99,7 +105,9 @@ export function registerAudioLoudnessRoutes(router: Hono<WorkerHonoEnvironment>)
     const auth = await authorizeCalendarRoute(context, true);
     if (!auth.ok)
       return context.json({ ...auth, requestId: context.get("requestId") }, auth.status);
-    const parsed = loudnessSubmitSchema.safeParse(await context.req.json());
+    const parsed = loudnessSubmitSchema.safeParse(
+      await context.req.json<unknown>().catch(() => null),
+    );
     if (!parsed.success) return context.json({ code: "validation_failed" }, 400);
     const metadata = await readPrivateOrganizationFileMetadata(
       context.env,

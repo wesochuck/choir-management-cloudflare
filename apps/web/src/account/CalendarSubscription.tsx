@@ -22,6 +22,7 @@ interface ReadyContentProps {
   readonly onConfirmReset: () => void;
   readonly onCopy: () => void;
   readonly onRequestReset: () => void;
+  readonly resetError: boolean;
   readonly resetNotice: string | null;
   readonly urls: CalendarFeedUrlsResponse;
 }
@@ -34,6 +35,7 @@ function CalendarFeedReadyContent({
   onConfirmReset,
   onCopy,
   onRequestReset,
+  resetError,
   resetNotice,
   urls,
 }: ReadyContentProps) {
@@ -93,6 +95,11 @@ function CalendarFeedReadyContent({
               Copy was blocked by the browser. Select the address and copy it manually.
             </p>
           ) : null}
+          {resetError ? (
+            <p className="notice notice--error" role="alert">
+              The calendar subscription could not be reset. Please try again.
+            </p>
+          ) : null}
           {resetNotice ? (
             <p className="notice notice--success" role="status">
               {resetNotice}
@@ -122,15 +129,11 @@ function CalendarFeedReadyContent({
   );
 }
 
-function deriveCalendarState(
-  feedQuery: {
-    readonly data: CalendarFeedUrlsResponse | undefined;
-    readonly error: unknown;
-    readonly isError: boolean;
-  },
-  resetError: boolean,
-): CalendarState {
-  if (resetError) return { status: "error" };
+function deriveCalendarState(feedQuery: {
+  readonly data: CalendarFeedUrlsResponse | undefined;
+  readonly error: unknown;
+  readonly isError: boolean;
+}): CalendarState {
   if (feedQuery.isError) {
     const isMissing =
       feedQuery.error !== null &&
@@ -165,10 +168,11 @@ export function CalendarSubscription({ enabled }: { readonly enabled: boolean })
   });
 
   const busy = resetMutation.isPending;
-  const state = deriveCalendarState(feedQuery, resetError);
+  const state = deriveCalendarState(feedQuery);
 
   async function resetCredential() {
     setResetError(false);
+    setResetNotice(null);
     try {
       await resetMutation.mutateAsync();
       setConfirmReset(false);
@@ -177,6 +181,7 @@ export function CalendarSubscription({ enabled }: { readonly enabled: boolean })
         setResetNotice(null);
       }, 5_000);
     } catch {
+      setConfirmReset(false);
       setResetError(true);
     }
   }
@@ -231,6 +236,7 @@ export function CalendarSubscription({ enabled }: { readonly enabled: boolean })
           onRequestReset={() => {
             setConfirmReset(true);
           }}
+          resetError={resetError}
           resetNotice={resetNotice}
           urls={state.urls}
         />

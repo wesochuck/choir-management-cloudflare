@@ -33,7 +33,10 @@ export function CommunicationSettingsPanel({
       </div>
 
       <fieldset className="communication-sender-details-card">
-        <legend>Sender details</legend>
+        <legend className="sr-only">Sender details</legend>
+        <header className="panel-card-header">
+          <h3>Sender details</h3>
+        </header>
         <dl aria-label="Configured sender details" className="communication-sender-details">
           <div>
             <dt>From name</dt>

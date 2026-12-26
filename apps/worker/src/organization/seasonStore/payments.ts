@@ -327,6 +327,16 @@ export function refundDues(
       operation.duesId,
     );
     storage.sql.exec(
+      `UPDATE payment_attempts SET status = 'refunded', refunded_at = ?, updated_at = ?
+       WHERE payment_type = 'dues' AND status = 'paid'
+         AND (resource_id = ? OR (? != '' AND provider_payment_id = ?))`,
+      occurredAt,
+      occurredAt,
+      operation.duesId,
+      row.providerPaymentId,
+      row.providerPaymentId,
+    );
+    storage.sql.exec(
       `INSERT INTO audit_events
         (id, actor_type, actor_id, action, target_type, target_id,
          request_id, change_summary, occurred_at)
@@ -358,12 +368,14 @@ function validatePendingOnlineCashPayment(
     ) {
       return Response.json({ code: "dues_state_conflict" }, { status: 409 });
     }
-    if (existing.sharedCheckout === 1) {
-      return Response.json({ code: "dues_shared_checkout" }, { status: 409 });
-    }
+  }
+  if (existing.sharedCheckout === 1) {
+    return Response.json({ code: "dues_shared_checkout" }, { status: 409 });
+  }
+  if (operation.cashPayment.cancelPendingOnlineCheckout) {
     return undefined;
   }
-  if (!releaseStalePendingDuesAttempt(storage, existing.id)) {
+  if (!releaseStalePendingDuesAttempt(storage, existing.id, existing.providerSessionId)) {
     return Response.json({ code: "dues_checkout_in_progress" }, { status: 409 });
   }
   return undefined;
@@ -511,8 +523,27 @@ export function completeStripeDues(
     operation.checkoutRequestId,
   );
   if (rows.length === 0) return Response.json({ code: "dues_not_found" }, { status: 404 });
-  const totalCents = rows.reduce((sum, row) => sum + row.amountCents + row.feeCents, 0);
-  if (!rows.every((row) => checkoutMatches(operation, row.providerSessionId, totalCents)))
+  const hasCashConvertedRow = rows.some((row) => row.paymentMethod === "cash");
+  const originalAttemptAmountCents = hasCashConvertedRow
+    ? storage.sql
+        .exec<{ readonly amountCents: number }>(
+          `SELECT amount_cents AS amountCents
+           FROM payment_attempts
+           WHERE payment_type = 'dues'
+             AND (provider_session_id = ? OR (? IS NOT NULL AND checkout_request_id = ?))
+           ORDER BY created_at DESC, id DESC
+           LIMIT 1`,
+          operation.providerSessionId,
+          operation.checkoutRequestId ?? null,
+          operation.checkoutRequestId ?? null,
+        )
+        .toArray()
+        .at(0)?.amountCents
+    : undefined;
+  const expectedTotalCents =
+    originalAttemptAmountCents ??
+    rows.reduce((sum, row) => sum + row.amountCents + row.feeCents, 0);
+  if (!rows.every((row) => checkoutMatches(operation, row.providerSessionId, expectedTotalCents)))
     return checkoutMismatch();
   if (stripeDuesEventWasProcessed(storage, operation.stripeEventId)) {
     return Response.json({ dues: rows.map(duesResult), duplicate: true });

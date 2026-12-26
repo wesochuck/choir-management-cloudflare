@@ -15,6 +15,22 @@ import { emptyProfile } from "../RosterPage/utils";
 import { ProfileEditorDialog } from "./ProfileEditorDialog";
 import { useProfileEditor } from "./useProfileEditor";
 
+vi.mock("../../../api/account", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    requestPasswordReset: vi.fn(),
+  };
+});
+
+vi.mock("../../../api/organization", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    createOrganizationInvitation: vi.fn(),
+  };
+});
+
 vi.mock("../../../api/files", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
@@ -570,5 +586,59 @@ describe("ProfileEditorDialog photo save coordination", () => {
       sampleProfile.id,
       expect.any(AbortSignal),
     );
+  });
+
+  it("preserves unlinked email, omits implicit invitations on save, and sends password resets to the linked membership email", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.requestPasswordReset).mockResolvedValue(undefined);
+    vi.mocked(api.listOrganizationMemberships).mockResolvedValue({
+      memberships: [
+        {
+          boxOffice: false,
+          email: "linked@example.org",
+          id: "membership-1",
+          name: "Linked Alex",
+          profileId: sampleProfile.id,
+          role: "member",
+          userId: "user-1",
+          websiteEditor: false,
+        },
+      ],
+      requestId: "req-memberships",
+      truncated: false,
+    });
+
+    // 1. Unlinked profile keeps its contact email in the input and saves without sending an invitation
+    const unlinkedProfile: OrganizationProfile = {
+      ...sampleProfile,
+      email: "unlinked@example.org",
+      id: "44444444-4444-4444-8444-444444444444",
+    };
+    const { rerender } = render(<ProfileEditorHarness sampleToOpen={unlinkedProfile} />);
+    await user.click(screen.getByRole("button", { name: "Open Editor" }));
+    const emailInput = screen.getByLabelText("Contact email");
+    expect(emailInput).toHaveValue("unlinked@example.org");
+
+    await user.clear(emailInput);
+    await user.type(emailInput, "updated@example.org");
+    await user.click(screen.getByRole("button", { name: "Save Profile" }));
+
+    expect(api.updateOrganizationProfile).toHaveBeenCalledWith(
+      unlinkedProfile.id,
+      expect.objectContaining({ email: "updated@example.org" }),
+      "updated@example.org",
+    );
+    expect(api.createOrganizationInvitation).not.toHaveBeenCalled();
+
+    // 2. Linked profile sends password reset to linked membership email even if draft email changed
+    rerender(<ProfileEditorHarness sampleToOpen={sampleProfile} />);
+    await user.click(screen.getByRole("button", { name: "Open Editor" }));
+    const linkedInput = await screen.findByDisplayValue("linked@example.org");
+    await user.clear(linkedInput);
+    await user.type(linkedInput, "draft-typo@example.org");
+    await user.click(screen.getByRole("button", { name: "Send password reset" }));
+
+    expect(api.requestPasswordReset).toHaveBeenCalledWith("linked@example.org");
+    expect(api.requestPasswordReset).not.toHaveBeenCalledWith("draft-typo@example.org");
   });
 });

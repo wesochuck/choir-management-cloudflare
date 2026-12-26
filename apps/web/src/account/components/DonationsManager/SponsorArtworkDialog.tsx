@@ -6,6 +6,58 @@ import { useState, type ChangeEvent } from "react";
 import { attachDonationArtwork, getDonationSponsorLink } from "../../../api/donations";
 import { uploadPrivateOrganizationFile } from "../../../api/files";
 
+function SponsorArtworkDetails({ donation }: { readonly donation: DonationRecord }) {
+  return (
+    <div className="surface-card">
+      <dl className="info-grid">
+        <div>
+          <dt>Sponsor / business name</dt>
+          <dd>
+            <strong>{donation.sponsorName ?? donation.buyerName}</strong>
+          </dd>
+        </div>
+        <div>
+          <dt>Donor</dt>
+          <dd>
+            {donation.buyerName} ({donation.buyerEmail})
+          </dd>
+        </div>
+        <div>
+          <dt>Sponsorship level</dt>
+          <dd>{donation.selectedLevelName ?? "Program Advertisement"}</dd>
+        </div>
+        <div>
+          <dt>Artwork status</dt>
+          <dd>
+            {donation.artworkStatus === "received" ? (
+              <span className="badge badge--success">Received</span>
+            ) : (
+              <span className="badge badge--warning">Not received</span>
+            )}
+          </dd>
+        </div>
+        {donation.artworkFileName ? (
+          <div>
+            <dt>Submitted file</dt>
+            <dd>
+              {donation.artworkFileName}{" "}
+              {donation.artworkUploadedAt
+                ? `(${new Date(donation.artworkUploadedAt).toLocaleDateString()})`
+                : ""}
+            </dd>
+          </div>
+        ) : null}
+        {donation.artworkInstructions ? (
+          <div>
+            <dt>Level artwork instructions</dt>
+            <dd className="field-help">{donation.artworkInstructions}</dd>
+          </div>
+        ) : null}
+      </dl>
+    </div>
+  );
+}
+
 export function SponsorArtworkDialog({
   donation,
   onArtworkUpdated,
@@ -17,15 +69,38 @@ export function SponsorArtworkDialog({
   readonly onClose: () => void;
   readonly open: boolean;
 }) {
+  if (!donation) return null;
+  return (
+    <Dialog
+      description="Manage program advertisement artwork and submission capability for this sponsor."
+      onClose={onClose}
+      open={open}
+      title="Program advertisement sponsorship"
+    >
+      {open ? (
+        <SponsorArtworkDialogContent
+          donation={donation}
+          key={donation.id}
+          onArtworkUpdated={onArtworkUpdated}
+        />
+      ) : null}
+    </Dialog>
+  );
+}
+
+function SponsorArtworkDialogContent({
+  donation,
+  onArtworkUpdated,
+}: {
+  readonly donation: DonationRecord;
+  readonly onArtworkUpdated: () => Promise<void>;
+}) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-
   const imagePaste = useImagePaste(busy);
-  if (!donation) return null;
 
   async function handleCopyLink(): Promise<void> {
-    if (!donation) return;
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -42,7 +117,7 @@ export function SponsorArtworkDialog({
 
   async function handleFileUpload(event: ChangeEvent<HTMLInputElement>): Promise<void> {
     const file = event.target.files?.[0];
-    if (!file || !donation) return;
+    if (!file) return;
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -60,12 +135,7 @@ export function SponsorArtworkDialog({
   }
 
   return (
-    <Dialog
-      description="Manage program advertisement artwork and submission capability for this sponsor."
-      onClose={onClose}
-      open={open}
-      title="Program advertisement sponsorship"
-    >
+    <>
       {error ? (
         <p className="notice notice--error" role="alert">
           {error}
@@ -78,53 +148,7 @@ export function SponsorArtworkDialog({
       ) : null}
 
       <div className="form-stack">
-        <div className="surface-card">
-          <dl className="info-grid">
-            <div>
-              <dt>Sponsor / business name</dt>
-              <dd>
-                <strong>{donation.sponsorName ?? donation.buyerName}</strong>
-              </dd>
-            </div>
-            <div>
-              <dt>Donor</dt>
-              <dd>
-                {donation.buyerName} ({donation.buyerEmail})
-              </dd>
-            </div>
-            <div>
-              <dt>Sponsorship level</dt>
-              <dd>{donation.selectedLevelName ?? "Program Advertisement"}</dd>
-            </div>
-            <div>
-              <dt>Artwork status</dt>
-              <dd>
-                {donation.artworkStatus === "received" ? (
-                  <span className="badge badge--success">Received</span>
-                ) : (
-                  <span className="badge badge--warning">Not received</span>
-                )}
-              </dd>
-            </div>
-            {donation.artworkFileName ? (
-              <div>
-                <dt>Submitted file</dt>
-                <dd>
-                  {donation.artworkFileName}{" "}
-                  {donation.artworkUploadedAt
-                    ? `(${new Date(donation.artworkUploadedAt).toLocaleDateString()})`
-                    : ""}
-                </dd>
-              </div>
-            ) : null}
-            {donation.artworkInstructions ? (
-              <div>
-                <dt>Level artwork instructions</dt>
-                <dd className="field-help">{donation.artworkInstructions}</dd>
-              </div>
-            ) : null}
-          </dl>
-        </div>
+        <SponsorArtworkDetails donation={donation} />
 
         <div className="form-actions" style={{ marginTop: "1rem" }}>
           {donation.artworkFileId ? (
@@ -171,6 +195,6 @@ export function SponsorArtworkDialog({
           </DialogClose>
         </div>
       </div>
-    </Dialog>
+    </>
   );
 }

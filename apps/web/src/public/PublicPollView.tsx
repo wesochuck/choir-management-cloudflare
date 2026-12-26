@@ -351,16 +351,29 @@ export function PublicPollView() {
   const [pageStatus, setPageStatus] = useState<PageStatus>(() => ({
     type: token ? "loading" : "no_token",
   }));
+  const requestSeqRef = useRef(0);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
-    if (!token) return;
-    fetchPollDetails(token)
-      .then((details) => {
-        setPageStatus({ type: "ready", details });
-      })
-      .catch(() => {
-        setPageStatus({ type: "not_found" });
-      });
+    mountedRef.current = true;
+    const requestId = ++requestSeqRef.current;
+    if (token) {
+      fetchPollDetails(token)
+        .then((details) => {
+          if (mountedRef.current && requestId === requestSeqRef.current) {
+            setPageStatus({ type: "ready", details });
+          }
+        })
+        .catch(() => {
+          if (mountedRef.current && requestId === requestSeqRef.current) {
+            setPageStatus({ type: "not_found" });
+          }
+        });
+    }
+    return () => {
+      mountedRef.current = false;
+      requestSeqRef.current += 1;
+    };
   }, [token]);
 
   function handleSubmit(optionIds: string[]) {
@@ -371,10 +384,12 @@ export function PublicPollView() {
     setPageStatus({ type: "submitting", details });
     submitPollVote(token, optionIds)
       .then(() => {
+        if (!mountedRef.current) return;
         const updatedDetails: PollDetails = { ...details, responseOptionIds: optionIds };
         setPageStatus({ type: "submitted", details: updatedDetails });
       })
       .catch((error: unknown) => {
+        if (!mountedRef.current) return;
         setPageStatus({
           type: "submit_error",
           details,
@@ -388,13 +403,18 @@ export function PublicPollView() {
 
   function handleRetry() {
     if (!token) return;
+    const requestId = ++requestSeqRef.current;
     setPageStatus({ type: "loading" });
     fetchPollDetails(token)
       .then((details) => {
-        setPageStatus({ type: "ready", details });
+        if (mountedRef.current && requestId === requestSeqRef.current) {
+          setPageStatus({ type: "ready", details });
+        }
       })
       .catch(() => {
-        setPageStatus({ type: "not_found" });
+        if (mountedRef.current && requestId === requestSeqRef.current) {
+          setPageStatus({ type: "not_found" });
+        }
       });
   }
 

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as api from "../api";
+import { requestFrom } from "./components/WebsiteVisualEditor/draftState";
 import { SaveBar, SaveCoordinatorProvider } from "../persistence";
 import { PublicWebsiteManager } from "./PublicWebsiteManager";
 
@@ -489,5 +490,53 @@ describe("PublicWebsiteManager visual WYSIWYG editor", () => {
     await user.click(within(builtInNav).getByRole("button", { name: "More options for Tickets" }));
     await user.click(screen.getByRole("menuitem", { name: "Hide from navigation" }));
     expect(within(builtInNav).queryByRole("button", { name: /^Tickets\b/ })).toBeNull();
+  });
+
+  it("preserves navigationOrder and externalWebsiteUrl across requestFrom and saves", async () => {
+    const user = userEvent.setup();
+    const settingsWithNavigationOrder: PublicWebsiteSettings = {
+      ...defaultSettings,
+      externalWebsiteUrl: "https://choir.example.org",
+      navigationOrder: ["tickets", "performances"],
+    };
+    expect(requestFrom(settingsWithNavigationOrder)).toMatchObject({
+      externalWebsiteUrl: "https://choir.example.org",
+      navigationOrder: ["tickets", "performances"],
+    });
+
+    vi.mocked(api.getOrganizationPublicWebsiteSettings).mockResolvedValue(
+      settingsWithNavigationOrder,
+    );
+    vi.mocked(api.updateOrganizationPublicWebsiteSettings).mockImplementation((req) =>
+      Promise.resolve({
+        ...settingsWithNavigationOrder,
+        ...req,
+        draftRevision: 2,
+      }),
+    );
+
+    render(
+      <SaveCoordinatorProvider>
+        <PublicWebsiteManager enabled />
+      </SaveCoordinatorProvider>,
+    );
+    await screen.findByTestId("website-visual-editor");
+
+    await user.click(screen.getByRole("button", { name: "Add page" }));
+    const addDialog = screen.getByRole("dialog", { name: "Add a page" });
+    await user.type(within(addDialog).getByLabelText("Page name"), "About Us");
+    await user.click(within(addDialog).getByRole("button", { name: "Add page" }));
+
+    await waitFor(
+      () => {
+        expect(api.updateOrganizationPublicWebsiteSettings).toHaveBeenCalledWith(
+          expect.objectContaining({
+            externalWebsiteUrl: "https://choir.example.org",
+            navigationOrder: ["tickets", "performances"],
+          }),
+        );
+      },
+      { timeout: 3_000 },
+    );
   });
 });

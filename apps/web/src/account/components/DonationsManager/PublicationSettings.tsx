@@ -1,6 +1,6 @@
 import type { DonationPublication } from "@choir/contracts";
 import { formatTimezoneName } from "@choir/domain";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useConfirmation } from "@choir/ui";
 import {
@@ -14,18 +14,15 @@ import { usePersistedDraft } from "../../../persistence";
 export function PublicationSettings() {
   const client = useQueryClient();
   const [publicationCursor, setPublicationCursor] = useState<string>();
-  const query = useQuery({
-    queryKey: queryKeys.organization.donationPublications(publicationCursor),
-    queryFn: () => listDonationPublications(publicationCursor),
-  });
+  const { query, allPublications } = useAccumulatedPublications(publicationCursor);
   const [editingId, setEditingId] = useState("");
 
   const [starting, setStarting] = useState(false);
   const [newId, setNewId] = useState(() => crypto.randomUUID());
   const { confirm, confirmationDialog } = useConfirmation();
   const initialValue = useMemo(
-    () => publicationDraft(query.data, editingId, starting, newId),
-    [query.data, editingId, starting, newId],
+    () => publicationDraft(query.data, allPublications, editingId, starting, newId),
+    [query.data, allPublications, editingId, starting, newId],
   );
   const { draft, updateField, save, saving, error, dirty } = usePersistedDraft({
     initialValue,
@@ -93,12 +90,16 @@ export function PublicationSettings() {
   const cannotSwitch = dirty || saving || starting;
   const actionsDisabled = saving || closing || dirty;
   return (
-    <section className="surface-card form-stack" aria-label="Publication recognition settings">
-      <h3>Publication recognition</h3>
-      <p>
-        One named publication at a time. These optional dates apply to every donation level.
-        Donations and artwork remain welcome after the dates; inclusion is no longer guaranteed.
-      </p>
+    <section className="donation-section-card" aria-label="Publication recognition settings">
+      <header className="donation-section-card__header">
+        <div>
+          <h3>Publication recognition</h3>
+          <p>
+            One named publication at a time. These optional dates apply to every donation level.
+            Donations and artwork remain welcome after the dates; inclusion is no longer guaranteed.
+          </p>
+        </div>
+      </header>
       <label className="field">
         Publication to edit
         <select
@@ -109,25 +110,24 @@ export function PublicationSettings() {
           }}
         >
           <option value="">Current publication</option>
-          {query.data.publications.map((p) => (
+          {allPublications.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
           ))}
         </select>
       </label>
-      {query.data.nextCursor ? (
-        <button
-          className="button button--secondary"
-          disabled={cannotSwitch}
-          type="button"
-          onClick={() => {
-            setPublicationCursor(query.data.nextCursor ?? undefined);
-          }}
-        >
-          More publications
-        </button>
-      ) : null}
+      <PublicationPaginationControls
+        disabled={cannotSwitch}
+        hasCursor={Boolean(publicationCursor)}
+        hasNext={Boolean(query.data.nextCursor)}
+        onMore={() => {
+          setPublicationCursor(query.data.nextCursor ?? undefined);
+        }}
+        onReset={() => {
+          setPublicationCursor(undefined);
+        }}
+      />
       {query.data.current && !starting ? (
         <CurrentPublicationActions
           closed={Boolean(query.data.current.closedAt)}
@@ -270,14 +270,92 @@ function publicationTimezoneLabel(
     : "the Organization timezone";
 }
 
+function useAccumulatedPublications(publicationCursor: string | undefined) {
+  const query = useQuery({
+    placeholderData: keepPreviousData,
+    queryKey: queryKeys.organization.donationPublications(publicationCursor),
+    queryFn: () => listDonationPublications(publicationCursor),
+  });
+  const [loadedPublications, setLoadedPublications] = useState<readonly DonationPublication[]>([]);
+  const [lastPublicationsData, setLastPublicationsData] = useState(query.data);
+  if (query.data && query.data !== lastPublicationsData) {
+    const nextData = query.data;
+    setLastPublicationsData(nextData);
+    setLoadedPublications((prev) => mergePublications(prev, nextData.publications));
+  }
+  const allPublications = useMemo(
+    () =>
+      query.data
+        ? mergePublications(loadedPublications, query.data.publications)
+        : loadedPublications,
+    [loadedPublications, query.data],
+  );
+  return { query, allPublications };
+}
+
+function PublicationPaginationControls({
+  disabled,
+  hasCursor,
+  hasNext,
+  onMore,
+  onReset,
+}: {
+  readonly disabled: boolean;
+  readonly hasCursor: boolean;
+  readonly hasNext: boolean;
+  readonly onMore: () => void;
+  readonly onReset: () => void;
+}) {
+  if (!hasCursor && !hasNext) return null;
+  return (
+    <div className="table-actions">
+      {hasCursor ? (
+        <button
+          className="button button--secondary"
+          disabled={disabled}
+          type="button"
+          onClick={onReset}
+        >
+          Reset to first page
+        </button>
+      ) : null}
+      {hasNext ? (
+        <button
+          className="button button--secondary"
+          disabled={disabled}
+          type="button"
+          onClick={onMore}
+        >
+          More publications
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function mergePublications(
+  existing: readonly DonationPublication[],
+  incoming: readonly DonationPublication[],
+): readonly DonationPublication[] {
+  const byId = new Map<string, DonationPublication>();
+  for (const publication of existing) {
+    byId.set(publication.id, publication);
+  }
+  for (const publication of incoming) {
+    byId.set(publication.id, publication);
+  }
+  return Array.from(byId.values());
+}
+
 function publicationDraft(
   data: { current: DonationPublication | null; publications: DonationPublication[] } | undefined,
+  allPublications: readonly DonationPublication[],
   editingId: string,
   starting: boolean,
   newId: string,
 ) {
   if (!data) return null;
-  const selected = data.publications.find((p) => p.id === editingId) ?? data.current;
+  const selected = allPublications.find((p) => p.id === editingId) ?? data.current;
   if (starting || !selected)
     return { id: newId, name: "", recognitionDate: "", artworkDate: "", revision: 0 };
   return {

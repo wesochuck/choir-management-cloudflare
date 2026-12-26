@@ -228,15 +228,21 @@ export function PublicDonationView({
     setUseCustom(true);
     setUploadedArtwork(null);
     setArtworkError(null);
-    const parsed = Number(value.replace(/[^0-9.]/g, ""));
-    if (value.trim() !== "" && Number.isFinite(parsed) && parsed > 0) {
-      const nextCents = Math.round(parsed * 100);
-      setAmountCents(nextCents);
-      setCustomChipMode(!QUICK_AMOUNT_CENTS.some((chipCents) => chipCents === nextCents));
-    } else {
-      setAmountCents(0);
-      setCustomChipMode(value.trim() !== "");
+    const normalized = value
+      .trim()
+      .replace(/^\$\s*/, "")
+      .replaceAll(",", "");
+    if (/^\d+(?:\.\d{0,2})?$/.test(normalized)) {
+      const parsed = Number(normalized);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        const nextCents = Math.round(parsed * 100);
+        setAmountCents(nextCents);
+        setCustomChipMode(!QUICK_AMOUNT_CENTS.some((chipCents) => chipCents === nextCents));
+        return;
+      }
     }
+    setAmountCents(0);
+    setCustomChipMode(value.trim() !== "");
   }
 
   async function handleArtworkFileSelected(file: File): Promise<void> {
@@ -385,6 +391,10 @@ export function PublicDonationView({
                     onClick={() => {
                       setUseCustom(true);
                       setSelectedLevelId("custom");
+                      setAmountCents(0);
+                      setCustomAmount("");
+                      setUploadedArtwork(null);
+                      setArtworkError(null);
                     }}
                     type="button"
                   >
@@ -512,6 +522,7 @@ export function PublicDonationView({
                             disabled={busy || artworkUploading}
                             onChange={(e) => {
                               const file = e.target.files?.[0];
+                              e.target.value = "";
                               if (file) void handleArtworkFileSelected(file);
                             }}
                             type="file"
@@ -540,6 +551,7 @@ export function PublicDonationView({
                           disabled={busy || artworkUploading}
                           onChange={(e) => {
                             const file = e.target.files?.[0];
+                            e.target.value = "";
                             if (file) void handleArtworkFileSelected(file);
                           }}
                           type="file"

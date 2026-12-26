@@ -1,7 +1,7 @@
 import type { RosterInviteExpirationDays, RosterInviteLinkSummary } from "@choir/contracts";
 import { timestampedExportFilename } from "@choir/domain";
 import { DataTable, useConfirmation } from "@choir/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   createRosterInviteLink,
@@ -25,6 +25,15 @@ export function RosterInviteLinksSection({ mfaBlocked }: { readonly mfaBlocked: 
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [copiedLinkId, setCopiedLinkId] = useState<string | null>(null);
   const [downloadingLinkId, setDownloadingLinkId] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const { confirm, confirmationDialog } = useConfirmation();
 
@@ -75,8 +84,8 @@ export function RosterInviteLinksSection({ mfaBlocked }: { readonly mfaBlocked: 
 
     let parsedMaxUses: number | null = null;
     if (maxUsesInput.trim()) {
-      const num = parseInt(maxUsesInput.trim(), 10);
-      if (Number.isNaN(num) || num <= 0) {
+      const num = Number(maxUsesInput.trim());
+      if (!Number.isInteger(num) || num <= 0) {
         setActionError("Max uses must be a positive number.");
         return;
       }
@@ -91,8 +100,18 @@ export function RosterInviteLinksSection({ mfaBlocked }: { readonly mfaBlocked: 
         maxUses: parsedMaxUses,
       });
 
-      setActionSuccess("Invite link created and copied to clipboard!");
-      void navigator.clipboard.writeText(response.shareUrl);
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(response.shareUrl);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+      setActionSuccess(
+        copied
+          ? "Invite link created and copied to clipboard!"
+          : "Invite link created. Copy the share link from the table below.",
+      );
       setLabel("Choir Roster Invite");
       setExpiresInDays(7);
       setMaxUsesInput("");
@@ -106,16 +125,28 @@ export function RosterInviteLinksSection({ mfaBlocked }: { readonly mfaBlocked: 
 
   async function handleCopy(linkId: string): Promise<void> {
     setActionError(null);
+    setActionSuccess(null);
+    let shareUrl: string;
     try {
       const result = await shareRosterInviteLink(linkId);
-      await navigator.clipboard.writeText(result.shareUrl);
+      shareUrl = result.shareUrl;
+    } catch {
+      setActionError("Could not retrieve share link URL.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
       setCopiedLinkId(linkId);
       setActionSuccess("Share link copied to clipboard!");
-      setTimeout(() => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
         setCopiedLinkId(null);
       }, 3000);
     } catch {
-      setActionError("Could not retrieve share link URL.");
+      setActionError("Could not copy share link to clipboard.");
     }
   }
 
@@ -166,12 +197,15 @@ export function RosterInviteLinksSection({ mfaBlocked }: { readonly mfaBlocked: 
   return (
     <>
       <fieldset className="surface-card organization-settings-panel account-section roster-invite-links-section">
-        <legend>Invite by link</legend>
-        <div className="section-heading section-heading--compact">
-          <p className="section-description">
-            Create and manage reusable links that allow new members to join this roster.
-          </p>
-        </div>
+        <legend className="sr-only">Invite by link</legend>
+        <header className="panel-card-header">
+          <div>
+            <h3>Invite by link</h3>
+            <p className="section-description">
+              Create and manage reusable links that allow new members to join this roster.
+            </p>
+          </div>
+        </header>
         {mfaBlocked ? (
           <OrganizationMfaPrompt message="Verify Organization MFA before managing invite links." />
         ) : null}

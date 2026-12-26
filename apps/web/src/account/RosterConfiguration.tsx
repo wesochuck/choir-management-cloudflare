@@ -171,7 +171,10 @@ export function RosterConfiguration({ enabled }: Props) {
       ) : (
         <div className="settings-stack">
           <fieldset className="surface-card organization-settings-panel" disabled={busy}>
-            <legend>Roster structure</legend>
+            <legend className="sr-only">Roster structure</legend>
+            <header className="panel-card-header">
+              <h3>Roster structure</h3>
+            </header>
             <label className="field">
               Assign members by
               <select
@@ -204,7 +207,10 @@ export function RosterConfiguration({ enabled }: Props) {
             ) : null}
           </fieldset>
           <fieldset className="surface-card organization-settings-panel" disabled={busy}>
-            <legend>{performerLabel} terminology</legend>
+            <legend className="sr-only">{performerLabel} terminology</legend>
+            <header className="panel-card-header">
+              <h3>{performerLabel} terminology</h3>
+            </header>
             <div className="field">
               <label htmlFor="roster-performer-label">{performerLabel} label</label>
               <input
@@ -227,7 +233,10 @@ export function RosterConfiguration({ enabled }: Props) {
             </div>
           </fieldset>
           <fieldset className="surface-card organization-settings-panel" disabled={busy}>
-            <legend>Sections</legend>
+            <legend className="sr-only">Sections</legend>
+            <header className="panel-card-header">
+              <h3>Sections</h3>
+            </header>
             <div className="roster-configuration-list">
               {configuration.sections.map((section, index) => {
                 const hasAssignedMembers = assignedSectionCodes.has(section.code);
@@ -253,17 +262,28 @@ export function RosterConfiguration({ enabled }: Props) {
                         onChange={(event) => {
                           const previousCode = section.code;
                           const code = event.target.value;
-                          setConfiguration((current) => ({
-                            ...current,
-                            sections: current.sections.map((item, itemIndex) =>
-                              itemIndex === index ? { ...item, code } : item,
-                            ),
-                            voiceParts: current.voiceParts.map((item) =>
-                              item.sectionCode === previousCode
-                                ? { ...item, sectionCode: code }
-                                : item,
-                            ),
-                          }));
+                          setConfiguration((current) => {
+                            const siblingSharesCode =
+                              previousCode !== "" &&
+                              current.sections.some(
+                                (item, itemIndex) =>
+                                  itemIndex !== index && item.code === previousCode,
+                              );
+                            return {
+                              ...current,
+                              sections: current.sections.map((item, itemIndex) =>
+                                itemIndex === index ? { ...item, code } : item,
+                              ),
+                              voiceParts:
+                                siblingSharesCode || previousCode === ""
+                                  ? current.voiceParts
+                                  : current.voiceParts.map((item) =>
+                                      item.sectionCode === previousCode
+                                        ? { ...item, sectionCode: code }
+                                        : item,
+                                    ),
+                            };
+                          });
                         }}
                       />
                     </label>
@@ -376,7 +396,10 @@ export function RosterConfiguration({ enabled }: Props) {
 
           {configuration.rosterStructure !== "sections_only" ? (
             <fieldset className="surface-card organization-settings-panel" disabled={busy}>
-              <legend>Parts</legend>
+              <legend className="sr-only">Parts</legend>
+              <header className="panel-card-header">
+                <h3>Parts</h3>
+              </header>
               <div className="roster-performer-list">
                 {configuration.voiceParts.map((voicePart, index) => {
                   const assignedProfiles = assignedProfilesByLabel.get(voicePart.label) ?? [];

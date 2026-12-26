@@ -9,6 +9,7 @@ import { useState } from "react";
 import { listOrganizationContactEmails } from "../../api/contacts";
 import { listOrganizationProfileEmails } from "../../api/profiles";
 import { queryKeys } from "../../api/queryKeys";
+import { safePublicLinkUrl } from "../../shared/markdownLinks";
 
 const CATEGORY_OPTIONS: readonly {
   readonly label: string;
@@ -229,7 +230,10 @@ export function EmailActivityList({ entityId, entityKind, idPrefix }: EmailActiv
                   </span>
                   <span className="profile-activity__timeline-actor">
                     {entry.automatic ? "Automatic" : "By administrator"}
-                    {entry.href ? (
+                    {entry.href &&
+                    entry.href.startsWith("/") &&
+                    !entry.href.startsWith("//") &&
+                    safePublicLinkUrl(entry.href) !== null ? (
                       <>
                         {" · "}
                         <a className="underline" href={entry.href}>

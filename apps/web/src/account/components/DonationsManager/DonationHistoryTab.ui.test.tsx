@@ -723,4 +723,41 @@ describe("DonationHistoryTab DataTable", () => {
     await user.click(within(dialog).getByRole("button", { name: "Send 1 thank-you email" }));
     expect(onSendBulk).toHaveBeenCalledWith(["00000000-0000-4000-8000-000000000011"]);
   });
+
+  it("renders afterSummary below donation summary KPIs and keeps it visible while loading or errored", () => {
+    const baseProps = {
+      afterSummary: <section aria-label="Publication review">Publication review body</section>,
+      busy: false,
+      onOpenManualModal: vi.fn(),
+      onRefresh: vi.fn(() => Promise.resolve()),
+      refreshing: false,
+      refund: vi.fn(() => Promise.resolve()),
+      refundId: null,
+      setRefundId: vi.fn(),
+      timezone: "UTC",
+      exportTimezone: "America/New_York",
+      updateThankYou: vi.fn(() => Promise.resolve()),
+    };
+
+    const { rerender } = render(
+      <DonationHistoryTab {...baseProps} donationState={{ status: "loading" }} />,
+    );
+    expect(screen.getByRole("region", { name: "Publication review" })).toBeInTheDocument();
+    expect(screen.getByText("Loading donations…")).toBeInTheDocument();
+
+    rerender(<DonationHistoryTab {...baseProps} donationState={{ status: "error" }} />);
+    expect(screen.getByRole("region", { name: "Publication review" })).toBeInTheDocument();
+    expect(screen.getByText("Donations could not be loaded.")).toBeInTheDocument();
+
+    rerender(
+      <DonationHistoryTab {...baseProps} donationState={{ donations: [], status: "ready" }} />,
+    );
+    const summary = screen.getByRole("group", { name: "Donation summary" });
+    const review = screen.getByRole("region", { name: "Publication review" });
+    const register = screen.getByRole("group", { name: "Donations register" });
+    expect(summary.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      review.compareDocumentPosition(register) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
 });

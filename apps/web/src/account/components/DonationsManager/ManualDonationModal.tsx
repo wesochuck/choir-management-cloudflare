@@ -63,6 +63,7 @@ export function ManualDonationModal({
   );
 
   function reset(): void {
+    setPublicationId("current");
     setAmount("");
     setDonorName("");
     setDonorEmail("");

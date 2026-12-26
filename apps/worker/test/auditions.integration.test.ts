@@ -606,13 +606,17 @@ describe("Auditions integration", () => {
       .bind("calendar-manager")
       .run();
 
+    // R2 #25: Clear any prior alarm before sending direct audition message so we verify /internal/audition/message wakes the alarm immediately
+    await runInDurableObject(stub, (_instance, { storage }) => storage.deleteAlarm());
+
     const sentResponse = await post("alpha.localhost", messagePath, cookie, payload);
     expect(sentResponse.status).toBe(201);
     const sent = organizationAuditionMessageResponseSchema.parse(await sentResponse.json());
     expect(sent.audition.status).toBe("contacted");
     expect(sent.audition.lastContactedAt).toBeTruthy();
 
-    await runInDurableObject(stub, (_instance, { storage }) => {
+    await runInDurableObject(stub, async (_instance, { storage }) => {
+      expect(await storage.getAlarm()).not.toBeNull();
       const directNotification = storage.sql
         .exec<{
           readonly destination: string;

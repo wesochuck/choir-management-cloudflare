@@ -744,13 +744,21 @@
 
   .organization-settings-panel {
     min-width: 0;
-    padding: clamp(var(--spacing-sm), 2vw, var(--spacing-lg));
+    padding: var(--spacing-md);
   }
 
   .organization-settings-panel > legend {
     padding-inline: var(--spacing-2xs);
     color: var(--color-text);
     font-weight: var(--font-weight-semibold);
+  }
+
+  .organization-settings-panel .panel-card-header p.section-description {
+    margin: var(--spacing-3xs) 0 0;
+  }
+
+  .organization-settings-panel.form-stack > .panel-card-header {
+    margin-bottom: 0;
   }
 
   .organization-settings-panel .section-heading {
@@ -782,6 +790,16 @@
 
   .organization-settings-panel .settings-grid {
     gap: var(--spacing-sm) var(--spacing-sm);
+  }
+
+  .organization-settings-panel .organization-payment-status-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  @media (max-width: 48rem) {
+    .organization-settings-panel .organization-payment-status-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   .organization-settings-panel .settings-grid > .notice,

@@ -8,7 +8,7 @@ import {
 } from "@choir/domain";
 import type { DonationRecord } from "@choir/contracts";
 import { DataTable, type DataTableColumn } from "@choir/ui";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 
 import { BulkThankYouEmailDialog } from "./BulkThankYouEmailDialog";
 import { SendThankYouEmailDialog } from "./SendThankYouEmailDialog";
@@ -345,6 +345,7 @@ function emptyDonationsMessage(
 }
 
 export function DonationHistoryTab({
+  afterSummary,
   busy,
   donationState,
   onOpenManualModal,
@@ -361,6 +362,7 @@ export function DonationHistoryTab({
   exportTimezone,
   updateThankYou,
 }: {
+  readonly afterSummary?: ReactNode;
   readonly busy: boolean;
   readonly donationState: DonationState;
   readonly onOpenManualModal: () => void;
@@ -395,14 +397,19 @@ export function DonationHistoryTab({
     "all",
   );
   const [artworkFilter, setArtworkFilter] = useState<"all" | "missing" | "received">("all");
-  const [selectedArtworkDonation, setSelectedArtworkDonation] = useState<DonationRecord | null>(
-    null,
-  );
+  const [selectedArtworkDonationId, setSelectedArtworkDonationId] = useState<string | null>(null);
   const [selectedEmailDonation, setSelectedEmailDonation] = useState<DonationRecord | null>(null);
   const [bulkEmailOpen, setBulkEmailOpen] = useState(false);
   const [togglingThankYouId, setTogglingThankYouId] = useState<string | null>(null);
 
   const donations = donationState.status === "ready" ? donationState.donations : EMPTY_DONATIONS;
+  const selectedArtworkDonation = useMemo(
+    () =>
+      selectedArtworkDonationId
+        ? (donations.find((donation) => donation.id === selectedArtworkDonationId) ?? null)
+        : null,
+    [donations, selectedArtworkDonationId],
+  );
   const paidDonations = donations.filter((donation) => donation.status === "paid");
   const totalRaisedCents = paidDonations.reduce(
     (total, donation) => total + donation.amountCents,
@@ -572,7 +579,7 @@ export function DonationHistoryTab({
                 className="text-button"
                 disabled={busy}
                 onClick={() => {
-                  setSelectedArtworkDonation(donation);
+                  setSelectedArtworkDonationId(donation.id);
                 }}
                 type="button"
               >
@@ -637,248 +644,257 @@ export function DonationHistoryTab({
     ],
   );
 
-  if (donationState.status === "loading") return <p>Loading donations…</p>;
-  if (donationState.status === "error")
-    return <p className="notice notice--error">Donations could not be loaded.</p>;
-
   return (
     <div className="donation-history">
-      <fieldset className="ticket-dashboard donation-dashboard">
-        <legend>Donation summary</legend>
-        <div className="ticket-dashboard__section-heading">
-          <div>
-            <p>Review incoming gifts and donor activity.</p>
+      {donationState.status === "ready" ? (
+        <fieldset className="ticket-dashboard donation-dashboard donation-section-card">
+          <legend className="sr-only">Donation summary</legend>
+          <header className="donation-section-card__header">
+            <div>
+              <h3>Donation summary</h3>
+              <p>Review incoming gifts and donor activity.</p>
+            </div>
+          </header>
+          <div className="ticket-dashboard__metrics donation-dashboard__metrics">
+            <article className="summary-card ticket-dashboard__metric">
+              <span className="summary-card__label">Donations count</span>
+              <strong>{paidDonations.length}</strong>
+            </article>
+            <article className="summary-card ticket-dashboard__metric ticket-dashboard__metric--sales">
+              <span className="summary-card__label">Total raised</span>
+              <strong>{money(totalRaisedCents)}</strong>
+            </article>
+            <article className="summary-card ticket-dashboard__metric ticket-dashboard__metric--revenue">
+              <span className="summary-card__label">Average gift</span>
+              <strong>{money(averageGiftCents)}</strong>
+            </article>
           </div>
-        </div>
-        <div className="ticket-dashboard__metrics donation-dashboard__metrics">
-          <article className="summary-card ticket-dashboard__metric">
-            <span className="summary-card__label">Donations count</span>
-            <strong>{paidDonations.length}</strong>
-          </article>
-          <article className="summary-card ticket-dashboard__metric ticket-dashboard__metric--sales">
-            <span className="summary-card__label">Total raised</span>
-            <strong>{money(totalRaisedCents)}</strong>
-          </article>
-          <article className="summary-card ticket-dashboard__metric ticket-dashboard__metric--revenue">
-            <span className="summary-card__label">Average gift</span>
-            <strong>{money(averageGiftCents)}</strong>
-          </article>
-        </div>
-      </fieldset>
-      <fieldset className="ticket-dashboard__will-call donation-register">
-        <legend>Donations register</legend>
-        <div className="ticket-dashboard__section-heading">
-          <div>
-            <p>Search donation history, send thank-you emails, and record offline gifts.</p>
-          </div>
-          <div className="form-actions">
-            {onSendBulkThankYouEmails ? (
-              <button
-                className="button button--secondary"
-                disabled={busy || eligiblePendingEmailDonations.length === 0}
-                onClick={() => {
-                  setBulkEmailOpen(true);
-                }}
-                type="button"
-              >
-                {eligiblePendingEmailDonations.length > 0
-                  ? `Email pending (${String(eligiblePendingEmailDonations.length)})`
-                  : "Email pending"}
-              </button>
-            ) : null}
-            <button
-              className="button button--secondary"
-              disabled={busy || refreshing}
-              onClick={() => void onRefresh()}
-              type="button"
-            >
-              {refreshing ? "Refreshing…" : "Refresh status"}
-            </button>
-            <a
-              className="button button--secondary"
-              download="donations.csv"
-              onClick={(event) => {
-                if (!exportTimezone) return;
-                const createdAt = new Date();
-                const csv = withCsvExportTimestamp(
-                  donationsCsv(donationState.donations),
-                  createdAt,
-                  exportTimezone,
-                );
-                event.currentTarget.href = `data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`;
-                event.currentTarget.download = timestampedExportFilename(
-                  "donations.csv",
-                  createdAt,
-                  exportTimezone,
-                );
-              }}
-              href="/api/organization/donations/export.csv"
-            >
-              Export CSV
-            </a>
-            <button
-              className="button button--primary"
-              disabled={busy}
-              onClick={onOpenManualModal}
-              type="button"
-            >
-              Record donation
-            </button>
-            <span className="field-help">{filteredDonations.length} shown</span>
-          </div>
-        </div>
-        <div className="ticket-dashboard__filters donation-dashboard__filters">
-          <label className="field">
-            Search
-            <input
-              onChange={(event) => {
-                setQuery(event.target.value);
-              }}
-              placeholder="Donor, email, memo…"
-              type="search"
-              value={query}
-            />
-          </label>
-          <label className="field">
-            From date
-            <input
-              onChange={(event) => {
-                setFromDate(event.target.value);
-              }}
-              type="date"
-              value={fromDate}
-            />
-          </label>
-          <label className="field">
-            To date
-            <input
-              onChange={(event) => {
-                setToDate(event.target.value);
-              }}
-              type="date"
-              value={toDate}
-            />
-          </label>
-          <label className="field">
-            Thank-you status
-            <select
-              onChange={(event) => {
-                const next = thankYouFilterFromValue(event.target.value);
-                if (next) setThankYouFilter(next);
-              }}
-              value={thankYouFilter}
-            >
-              <option value="all">All</option>
-              <option value="pending">Thank you pending</option>
-              <option value="sent">Thank you sent (any)</option>
-              <option value="emailed">Thank you emailed</option>
-              <option value="manual">Thank you marked manual</option>
-            </select>
-          </label>
-          <label className="field">
-            Payment source
-            <select
-              onChange={(event) => {
-                const val = event.target.value;
-                if (val === "all" || val === "online" || val === "manual") {
-                  setPaymentSourceFilter(val);
-                }
-              }}
-              value={paymentSourceFilter}
-            >
-              <option value="all">All payment sources</option>
-              <option value="online">Online (Stripe)</option>
-              <option value="manual">Manual / Offline</option>
-            </select>
-          </label>
-          <label className="field">
-            Program ad artwork
-            <select
-              onChange={(event) => {
-                const val = event.target.value;
-                if (val === "all" || val === "missing" || val === "received") {
-                  setArtworkFilter(val);
-                }
-              }}
-              value={artworkFilter}
-            >
-              <option value="all">All donations</option>
-              <option value="missing">Needs artwork</option>
-              <option value="received">Artwork received</option>
-            </select>
-          </label>
-        </div>
-        <div className="flex flex-wrap gap-x-md gap-y-xs">
-          <label className="checkbox-row">
-            <input
-              checked={showRefunded}
-              onChange={(event) => {
-                setShowRefunded(event.target.checked);
-              }}
-              type="checkbox"
-            />
-            Show refunded
-          </label>
-          <label className="checkbox-row">
-            <input
-              checked={showExpired}
-              onChange={(event) => {
-                setShowExpired(event.target.checked);
-              }}
-              type="checkbox"
-            />
-            Show expired
-          </label>
-        </div>
-        <DataTable
-          columns={donationColumns}
-          emptyMessage={emptyDonationsMessage(
-            donations.length,
-            matchingDonations,
-            filteredDonations.length,
-          )}
-          initialSort={{ columnId: "date", direction: "desc" }}
-          keySelector={(donation) => donation.id}
-          rows={filteredDonations}
-        />
-      </fieldset>
-
-      <SponsorArtworkDialog
-        donation={selectedArtworkDonation}
-        onArtworkUpdated={onRefresh}
-        onClose={() => {
-          setSelectedArtworkDonation(null);
-        }}
-        open={Boolean(selectedArtworkDonation)}
-      />
-
-      {onSendThankYouEmail ? (
-        <SendThankYouEmailDialog
-          busy={busy}
-          donation={selectedEmailDonation}
-          onClose={() => {
-            setSelectedEmailDonation(null);
-          }}
-          onOpenPageSettings={onOpenPageSettings}
-          onSend={onSendThankYouEmail}
-          open={Boolean(selectedEmailDonation)}
-        />
+        </fieldset>
       ) : null}
+      {afterSummary}
+      {donationState.status === "loading" ? (
+        <p>Loading donations…</p>
+      ) : donationState.status === "error" ? (
+        <p className="notice notice--error">Donations could not be loaded.</p>
+      ) : (
+        <>
+          <fieldset className="ticket-dashboard__will-call donation-register donation-section-card">
+            <legend className="sr-only">Donations register</legend>
+            <header className="donation-section-card__header">
+              <div>
+                <h3>Donations register</h3>
+                <p>Search donation history, send thank-you emails, and record offline gifts.</p>
+              </div>
+              <div className="donation-section-card__actions">
+                {onSendBulkThankYouEmails ? (
+                  <button
+                    className="button button--secondary button--sm"
+                    disabled={busy || eligiblePendingEmailDonations.length === 0}
+                    onClick={() => {
+                      setBulkEmailOpen(true);
+                    }}
+                    type="button"
+                  >
+                    {eligiblePendingEmailDonations.length > 0
+                      ? `Email pending (${String(eligiblePendingEmailDonations.length)})`
+                      : "Email pending"}
+                  </button>
+                ) : null}
+                <button
+                  className="button button--secondary button--sm"
+                  disabled={busy || refreshing}
+                  onClick={() => void onRefresh()}
+                  type="button"
+                >
+                  {refreshing ? "Refreshing…" : "Refresh status"}
+                </button>
+                <a
+                  className="button button--secondary button--sm"
+                  download="donations.csv"
+                  onClick={(event) => {
+                    if (!exportTimezone) return;
+                    const createdAt = new Date();
+                    const csv = withCsvExportTimestamp(
+                      donationsCsv(donationState.donations),
+                      createdAt,
+                      exportTimezone,
+                    );
+                    event.currentTarget.href = `data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`;
+                    event.currentTarget.download = timestampedExportFilename(
+                      "donations.csv",
+                      createdAt,
+                      exportTimezone,
+                    );
+                  }}
+                  href="/api/organization/donations/export.csv"
+                >
+                  Export CSV
+                </a>
+                <button
+                  className="button button--primary button--sm"
+                  disabled={busy}
+                  onClick={onOpenManualModal}
+                  type="button"
+                >
+                  Record donation
+                </button>
+                <span className="field-help">{filteredDonations.length} shown</span>
+              </div>
+            </header>
+            <div className="ticket-dashboard__filters donation-dashboard__filters">
+              <label className="field">
+                Search
+                <input
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                  }}
+                  placeholder="Donor, email, memo…"
+                  type="search"
+                  value={query}
+                />
+              </label>
+              <label className="field">
+                From date
+                <input
+                  onChange={(event) => {
+                    setFromDate(event.target.value);
+                  }}
+                  type="date"
+                  value={fromDate}
+                />
+              </label>
+              <label className="field">
+                To date
+                <input
+                  onChange={(event) => {
+                    setToDate(event.target.value);
+                  }}
+                  type="date"
+                  value={toDate}
+                />
+              </label>
+              <label className="field">
+                Thank-you status
+                <select
+                  onChange={(event) => {
+                    const next = thankYouFilterFromValue(event.target.value);
+                    if (next) setThankYouFilter(next);
+                  }}
+                  value={thankYouFilter}
+                >
+                  <option value="all">All</option>
+                  <option value="pending">Thank you pending</option>
+                  <option value="sent">Thank you sent (any)</option>
+                  <option value="emailed">Thank you emailed</option>
+                  <option value="manual">Thank you marked manual</option>
+                </select>
+              </label>
+              <label className="field">
+                Payment source
+                <select
+                  onChange={(event) => {
+                    const val = event.target.value;
+                    if (val === "all" || val === "online" || val === "manual") {
+                      setPaymentSourceFilter(val);
+                    }
+                  }}
+                  value={paymentSourceFilter}
+                >
+                  <option value="all">All payment sources</option>
+                  <option value="online">Online (Stripe)</option>
+                  <option value="manual">Manual / Offline</option>
+                </select>
+              </label>
+              <label className="field">
+                Program ad artwork
+                <select
+                  onChange={(event) => {
+                    const val = event.target.value;
+                    if (val === "all" || val === "missing" || val === "received") {
+                      setArtworkFilter(val);
+                    }
+                  }}
+                  value={artworkFilter}
+                >
+                  <option value="all">All donations</option>
+                  <option value="missing">Needs artwork</option>
+                  <option value="received">Artwork received</option>
+                </select>
+              </label>
+            </div>
+            <div className="flex flex-wrap gap-x-md gap-y-xs">
+              <label className="checkbox-row">
+                <input
+                  checked={showRefunded}
+                  onChange={(event) => {
+                    setShowRefunded(event.target.checked);
+                  }}
+                  type="checkbox"
+                />
+                Show refunded
+              </label>
+              <label className="checkbox-row">
+                <input
+                  checked={showExpired}
+                  onChange={(event) => {
+                    setShowExpired(event.target.checked);
+                  }}
+                  type="checkbox"
+                />
+                Show expired
+              </label>
+            </div>
+            <DataTable
+              columns={donationColumns}
+              emptyMessage={emptyDonationsMessage(
+                donations.length,
+                matchingDonations,
+                filteredDonations.length,
+              )}
+              initialSort={{ columnId: "date", direction: "desc" }}
+              keySelector={(donation) => donation.id}
+              rows={filteredDonations}
+            />
+          </fieldset>
 
-      {onSendBulkThankYouEmails ? (
-        <BulkThankYouEmailDialog
-          busy={busy}
-          eligibleDonations={eligiblePendingEmailDonations}
-          missingEmailCount={missingEmailPendingCount}
-          onClose={() => {
-            setBulkEmailOpen(false);
-          }}
-          onOpenPageSettings={onOpenPageSettings}
-          onSendBulk={onSendBulkThankYouEmails}
-          open={bulkEmailOpen}
-          taxAcknowledgmentEnabled={taxAcknowledgmentEnabled}
-        />
-      ) : null}
+          <SponsorArtworkDialog
+            donation={selectedArtworkDonation}
+            onArtworkUpdated={onRefresh}
+            onClose={() => {
+              setSelectedArtworkDonationId(null);
+            }}
+            open={Boolean(selectedArtworkDonation)}
+          />
+
+          {onSendThankYouEmail ? (
+            <SendThankYouEmailDialog
+              busy={busy}
+              donation={selectedEmailDonation}
+              onClose={() => {
+                setSelectedEmailDonation(null);
+              }}
+              onOpenPageSettings={onOpenPageSettings}
+              onSend={onSendThankYouEmail}
+              open={Boolean(selectedEmailDonation)}
+            />
+          ) : null}
+
+          {onSendBulkThankYouEmails ? (
+            <BulkThankYouEmailDialog
+              busy={busy}
+              eligibleDonations={eligiblePendingEmailDonations}
+              missingEmailCount={missingEmailPendingCount}
+              onClose={() => {
+                setBulkEmailOpen(false);
+              }}
+              onOpenPageSettings={onOpenPageSettings}
+              onSendBulk={onSendBulkThankYouEmails}
+              open={bulkEmailOpen}
+              taxAcknowledgmentEnabled={taxAcknowledgmentEnabled}
+            />
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

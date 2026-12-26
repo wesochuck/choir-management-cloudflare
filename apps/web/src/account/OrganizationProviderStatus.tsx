@@ -155,13 +155,16 @@ export function OrganizationProviderStatus() {
 
   return (
     <fieldset className="surface-card organization-settings-panel provider-status-card">
-      <legend id="platform-provider-status-title">Payments and email setup</legend>
-      <div className="section-heading section-heading--compact">
-        <p className="section-description">
-          Provider credentials are configured once by a Platform Administrator for each environment;
-          Organization admins do not enter or store provider secrets here.
-        </p>
-      </div>
+      <legend className="sr-only">Payments and email setup</legend>
+      <header className="panel-card-header">
+        <div>
+          <h3 id="platform-provider-status-title">Payments and email setup</h3>
+          <p className="section-description">
+            Provider credentials are configured once by a Platform Administrator for each
+            environment; Organization admins do not enter or store provider secrets here.
+          </p>
+        </div>
+      </header>
       {state.status === "loading" ? <p role="status">Checking provider setup…</p> : null}
       {state.status === "error" ? (
         <p className="notice notice--error" role="alert">
@@ -256,7 +259,10 @@ export function OrganizationStripeConnectSetup() {
 
   return (
     <fieldset className="surface-card organization-settings-panel provider-status-card__connect setup-checklist__organization-payments">
-      <legend id="provider-status-title">Stripe Connect account</legend>
+      <legend className="sr-only">Stripe Connect account</legend>
+      <header className="panel-card-header">
+        <h3 id="provider-status-title">Stripe Connect account</h3>
+      </header>
       <StripeConnectAccountDetails
         beginConnectOnboarding={() => {
           void beginConnectOnboarding();

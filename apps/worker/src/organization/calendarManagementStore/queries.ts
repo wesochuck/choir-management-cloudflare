@@ -134,7 +134,7 @@ export function readOrganizationDashboardSummaryDataFromStore(
   if (!identityMatches(storage, organizationId)) {
     return null;
   }
-  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const thirtyDaysAgo = new Date(Date.parse(now) - 30 * 24 * 60 * 60 * 1000).toISOString();
   const profileCounts = storage.sql
     .exec<{
       readonly [column: string]: SqlStorageValue;
@@ -367,10 +367,21 @@ export function readEventRsvpExportFromStore(
       readonly voicePart: string;
     }>(
       `SELECT p.display_name AS displayName, p.voice_part AS voicePart,
-         p.is_section_leader AS isSectionLeader, COALESCE(r.rsvp, 'Pending') AS rsvp
+         p.is_section_leader AS isSectionLeader,
+         CASE
+           WHEN e.type = 'Rehearsal'
+             AND COALESCE(r.rsvp, 'Pending') = 'Pending'
+             AND parent.rsvp IN ('Yes', 'No')
+           THEN parent.rsvp
+           ELSE COALESCE(r.rsvp, 'Pending')
+         END AS rsvp
        FROM profiles p
+       JOIN events e ON e.id = ?
        LEFT JOIN event_rosters r ON r.profile_id = p.id AND r.event_id = ?
+       LEFT JOIN event_rosters parent
+         ON parent.profile_id = p.id AND parent.event_id = e.parent_performance_id
        WHERE p.hidden = 0`,
+      eventId.data,
       eventId.data,
     )
     .toArray()

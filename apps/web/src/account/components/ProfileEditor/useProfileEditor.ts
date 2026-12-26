@@ -10,7 +10,6 @@ import { useEffect, useRef, useState } from "react";
 import { requestPasswordReset } from "../../../api/account";
 import { AuthApiError } from "../../../api/client";
 import { getOrganizationProfileDeliveries } from "../../../api/communications";
-import { createOrganizationInvitation } from "../../../api/organization";
 import {
   getOrganizationProfileActivity,
   getOrganizationProfileFolderNumbers,
@@ -98,7 +97,7 @@ export function useProfileEditor({
     setEditingProfileRecord(record);
     setProfile(profileEditorRequestFrom(record));
     setProfilePhotoFileId(record.photoFileId);
-    setProfileEmail(emailByProfileId.get(record.id) ?? "");
+    setProfileEmail(emailByProfileId.get(record.id) ?? record.email);
     setPhotoPending(false);
     photoSaveFnRef.current = null;
     setProfileTab("info");
@@ -305,19 +304,12 @@ export function useProfileEditor({
     setBusy(true);
     setError(null);
     try {
+      const contactProfile = { ...profile, email: normalizedEmail };
       const saved = await updateOrganizationProfile(
         editingId,
-        profile,
+        contactProfile,
         normalizedEmail && normalizedEmail !== linkedEmail ? normalizedEmail : undefined,
       );
-      if (normalizedEmail && normalizedEmail !== linkedEmail) {
-        try {
-          await createOrganizationInvitation({ email: normalizedEmail, role: "member" });
-        } catch {
-          // Profile saved; invitation failure matches Roster behavior of not
-          // blocking the save (host shows generic saved feedback).
-        }
-      }
       if (editingId && modifiedFolders.length > 0) {
         const updatedFolders = await Promise.all(
           modifiedFolders.map((folder) =>
@@ -369,12 +361,13 @@ export function useProfileEditor({
   }
 
   async function sendPasswordReset() {
-    if (!editingId || !profileEmail) return;
+    const linkedEmail = editingId ? emailByProfileId.get(editingId) : undefined;
+    if (!editingId || !linkedEmail) return;
     setResettingProfileId(editingId);
     setResetFeedback(null);
     try {
-      await requestPasswordReset(profileEmail);
-      setResetFeedback(`Password reset email sent to ${profileEmail}.`);
+      await requestPasswordReset(linkedEmail);
+      setResetFeedback(`Password reset email sent to ${linkedEmail}.`);
     } catch {
       setResetFeedback("The password reset email could not be sent. Try again.");
     } finally {

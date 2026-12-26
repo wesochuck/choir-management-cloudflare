@@ -103,11 +103,12 @@ function validateStripeStartupConfig(env: Env): void {
 }
 
 function validateGoogleStartupConfig(env: Env): void {
-  const hasGoogleConfig = Boolean(
-    env.GOOGLE_CLIENT_ID?.trim() ??
-    env.GOOGLE_CLIENT_SECRET?.trim() ??
-    env.GOOGLE_OAUTH_REDIRECT_URI?.trim(),
-  );
+  const googleValues = [
+    env.GOOGLE_CLIENT_ID?.trim() ?? "",
+    env.GOOGLE_CLIENT_SECRET?.trim() ?? "",
+    env.GOOGLE_OAUTH_REDIRECT_URI?.trim() ?? "",
+  ];
+  const hasGoogleConfig = googleValues.some((value) => value.length > 0);
   if (!hasGoogleConfig) return;
 
   if (!env.GOOGLE_CLIENT_ID?.trim()) {
@@ -143,6 +144,9 @@ export function validateStartupConfig(env: Env): StartupConfig {
     ...(env.GOOGLE_CLIENT_ID ? { GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID } : {}),
     ...(env.GOOGLE_OAUTH_REDIRECT_URI
       ? { GOOGLE_OAUTH_REDIRECT_URI: env.GOOGLE_OAUTH_REDIRECT_URI }
+      : {}),
+    ...(env.INBOUND_EMAIL_BASE_ADDRESS
+      ? { INBOUND_EMAIL_BASE_ADDRESS: env.INBOUND_EMAIL_BASE_ADDRESS }
       : {}),
     JOBS_DLQ_NAME: env.JOBS_DLQ_NAME,
     JOBS_QUEUE_NAME: env.JOBS_QUEUE_NAME,

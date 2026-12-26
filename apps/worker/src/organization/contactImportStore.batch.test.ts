@@ -462,4 +462,56 @@ describe("contact import execution", () => {
       { rowIndex: 1, rowNumber: 3, status: "pending" },
     ]);
   });
+
+  it("R2 #28 & R3: preserves source rowNumber in preview after malformed rows, caches new contacts' phones, and refreshes snapshots in-batch", () => {
+    const { storage } = createFreshContactContext(ORG_ID);
+    const listId = seedList(storage, 20, "Newsletter");
+    const existingId = uuidFor(200);
+    createContactInStore(storage, {
+      actorUserId: ACTOR_ID,
+      contactId: existingId,
+      displayName: "Existing User",
+      email: "existing@example.com",
+      organizationId: ORG_ID,
+      requestId: uuidFor(201),
+    });
+
+    // 1. Preview preserves rowNumber after malformed row
+    const { importId: previewImportId } = stageImport(
+      storage,
+      [
+        "First Name,Last Name,Email,Phone,Email Status,Source",
+        "Malformed,Row,bad@example.com,extra,col,here,oops",
+        "Valid,Row,not-an-email,,,",
+      ].join("\n"),
+      { importIndex: 210 },
+    );
+    mapImport(storage, previewImportId, [listId], IMPORT_TARGETS, 211);
+    const previewed = previewContactImportFromStore(storage, ORG_ID, previewImportId);
+    expect(previewed.preview.rowsRead).toBe(2);
+    expect(previewed.preview.invalidRows).toBe(2);
+
+    // 2. Single batch: new contact with email + phone followed by phone-only row (non-identical dedupe key)
+    //    should match via contactsByPhone instead of creating a duplicate; and existing contact
+    //    updated with phone should refresh snapshots & contactsByPhone in-batch.
+    const { importId: batchImportId } = stageImport(
+      storage,
+      [
+        "First Name,Last Name,Email,Phone,Email Status,Source",
+        "New,Member,new@example.com,+15551112222,,",
+        "PhoneOnly,Match,,+15551112222,,",
+        "Updated,Existing,existing@example.com,+15553334444,,",
+        "SecondUpdate,Existing,,+15553334444,,",
+      ].join("\n"),
+      { importIndex: 220 },
+    );
+    mapImport(storage, batchImportId, [listId], IMPORT_TARGETS, 221);
+    confirmImport(storage, batchImportId, 222);
+    processAll(storage, batchImportId, 200, 223);
+
+    const summary = getContactImportFromStore(storage, ORG_ID, batchImportId);
+    expect(summary.contactsCreated).toBe(1);
+    expect(summary.contactsUpdated).toBe(3);
+    expect(contactCount(storage)).toBe(2);
+  });
 });

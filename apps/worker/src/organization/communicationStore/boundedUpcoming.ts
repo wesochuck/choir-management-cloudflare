@@ -95,8 +95,13 @@ function reports(
   const first = addCalendarDays(datePartInTimeZone(new Date(now), timezone), -2);
   for (let offset = 0; offset < days + 4; offset++) {
     const day = addCalendarDays(first, offset);
-    const start = zonedLocalDateTimeToUtc(`${day}T00:00`, timezone);
-    const end = zonedLocalDateTimeToUtc(`${addCalendarDays(day, 1)}T00:00`, timezone);
+    const nextDay = addCalendarDays(day, 1);
+    const start =
+      zonedLocalDateTimeToUtc(`${day}T00:00`, timezone) ??
+      zonedLocalDateTimeToUtc(`${day}T01:00`, timezone);
+    const end =
+      zonedLocalDateTimeToUtc(`${nextDay}T00:00`, timezone) ??
+      zonedLocalDateTimeToUtc(`${nextDay}T01:00`, timezone);
     if (!start || !end) continue;
     const due = attendanceReportDueAt(start, timezone);
     if (due <= now || due > horizon) continue;

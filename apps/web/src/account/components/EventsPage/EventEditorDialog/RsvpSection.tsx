@@ -1,4 +1,5 @@
 import type { OrganizationEventRequest, OrganizationProfile } from "@choir/contracts";
+import { systemCommunicationTemplateHref } from "@choir/domain";
 import { Autocomplete, type AutocompleteOption, NumberInput, TabsContent } from "@choir/ui";
 import { useQuery } from "@tanstack/react-query";
 import { type Dispatch, type SetStateAction, useMemo, useState } from "react";
@@ -476,6 +477,26 @@ function OtherEventReminderEmailFieldset({
           />
         </label>
       ) : null}
+      <div className="button-row">
+        <a
+          className="button button--secondary button--small"
+          href={systemCommunicationTemplateHref("eventRsvpInvitation")}
+        >
+          Edit RSVP invitation template
+        </a>
+        <a
+          className="button button--secondary button--small"
+          href={systemCommunicationTemplateHref("eventRsvpFollowUp")}
+        >
+          Edit RSVP follow-up template
+        </a>
+        <a
+          className="button button--secondary button--small"
+          href={systemCommunicationTemplateHref("otherEventReminder")}
+        >
+          Edit other event reminder template
+        </a>
+      </div>
     </fieldset>
   );
 }
@@ -582,9 +603,15 @@ function PerformanceRsvpFollowUpFieldset({
       <div className="button-row">
         <a
           className="button button--secondary button--small"
-          href="/admin/communications?tab=templates"
+          href={systemCommunicationTemplateHref("eventRsvpInvitation")}
         >
-          Edit RSVP email template
+          Edit RSVP invitation template
+        </a>
+        <a
+          className="button button--secondary button--small"
+          href={systemCommunicationTemplateHref("eventRsvpFollowUp")}
+        >
+          Edit RSVP follow-up template
         </a>
         {followUpEnabled ? (
           <a

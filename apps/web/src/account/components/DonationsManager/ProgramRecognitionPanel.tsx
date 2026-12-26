@@ -310,11 +310,13 @@ export function ProgramRecognitionPanel({ timezone }: { readonly timezone: strin
     selectedIds.length > 0 ? selectedIds : status === "in_review" ? listings.map((l) => l.id) : [];
 
   return (
-    <section className="surface-card form-stack" aria-label="Program recognition">
-      <div>
-        <h2>Program recognition</h2>
-        <p>Paid or received gifts from donors who opted in.</p>
-      </div>
+    <section className="donation-section-card" aria-label="Program recognition">
+      <header className="donation-section-card__header">
+        <div>
+          <h2>Program recognition</h2>
+          <p>Paid or received gifts from donors who opted in.</p>
+        </div>
+      </header>
 
       <div className="table-actions" role="tablist" aria-label="Recognition status">
         <button

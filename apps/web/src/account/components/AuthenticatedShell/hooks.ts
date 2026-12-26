@@ -3,6 +3,10 @@ import { requestGlobalLeave } from "../../../persistence";
 import { readRoute } from "./utils";
 import type { RouteState } from "./types";
 
+function isSafeRelativePath(href: string): boolean {
+  return href.startsWith("/") && !href.startsWith("//") && !/[\\\p{Cc}]/u.test(href);
+}
+
 export type NavigateFn = (
   href: string,
   options?: { readonly replace?: boolean },
@@ -36,11 +40,24 @@ export function useRoute(): [RouteState, NavigateFn] {
   }, []);
 
   function navigate(href: string, options?: { readonly replace?: boolean }): Promise<boolean> {
-    const target = new URL(href, window.location.origin);
+    if (!isSafeRelativePath(href)) {
+      return Promise.resolve(false);
+    }
+    let target: URL;
+    try {
+      target = new URL(href, window.location.origin);
+    } catch {
+      return Promise.resolve(false);
+    }
+    if (target.protocol !== "https:" && target.protocol !== "http:") {
+      return Promise.resolve(false);
+    }
     return requestGlobalLeave({
       action: () => {
         if (target.origin !== window.location.origin) {
-          window.location.assign(target.href);
+          if (target.protocol === "https:" || target.protocol === "http:") {
+            window.location.assign(target.href);
+          }
           return;
         }
         if (options?.replace) {

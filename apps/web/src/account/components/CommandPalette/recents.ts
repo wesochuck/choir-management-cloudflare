@@ -5,11 +5,15 @@ import type { CommandPaletteWorkspace, RecentItem } from "./types";
 
 const MAX_RECENTS = 6;
 
+export function isSafeRelativePath(href: string): boolean {
+  return href.startsWith("/") && !href.startsWith("//") && !/[\\\p{Cc}]/u.test(href);
+}
+
 const recentItemSchema = z.object({
   actionId: z.string().optional(),
   badge: z.string().optional(),
   category: searchCategorySchema,
-  href: z.string().optional(),
+  href: z.string().refine(isSafeRelativePath, "Invalid navigation path").optional(),
   id: z.string(),
   subtitle: z.string().optional(),
   timestamp: z.number(),
@@ -69,6 +73,7 @@ export function addRecentSearch(
   workspace: CommandPaletteWorkspace = "organization",
 ): void {
   if (typeof window === "undefined") return;
+  if (item.href !== undefined && !isSafeRelativePath(item.href)) return;
   try {
     const existing = getRecentSearches(hostname, workspace);
     const filtered = existing.filter((r) => r.id !== item.id && r.title !== item.title);

@@ -398,4 +398,81 @@ describe("inbound email group aliases integration", () => {
     // Suppress unused import check if needed:
     expect(typeof deliverCommunicationJob).toBe("function");
   });
+
+  it("rejects multiple From headers, multi-address From headers, and empty From groups", async () => {
+    const cookie = await signIn();
+    const aliasCreateRes = await write(
+      "alpha.localhost",
+      "/api/organization/communications/inbound-aliases",
+      cookie,
+      {
+        globalStatuses: ["Active"],
+        kind: "roster_group",
+        label: "All Members",
+        rsvpFilter: "All",
+      },
+    );
+    expect(aliasCreateRes.status).toBe(201);
+    const createdAlias = z
+      .object({
+        alias: z.object({
+          emailAddress: z.email(),
+        }),
+      })
+      .parse(await aliasCreateRes.json()).alias;
+
+    const multiFromHeadersRaw = new TextEncoder().encode(
+      [
+        "Authentication-Results: mx.cloudflare.net; dmarc=pass header.from=example.test",
+        `From: ${managerEmail}`,
+        "From: attacker@evil.test",
+        `To: ${createdAlias.emailAddress}`,
+        "Subject: Multi From Header",
+        "Message-ID: <multi-from-header@example.test>",
+        "MIME-Version: 1.0",
+        "Content-Type: text/plain; charset=utf-8",
+        "",
+        "Body",
+      ].join("\r\n"),
+    );
+    const multiFromHeaders = createFakeForwardableMessage({
+      from: managerEmail,
+      rawBytes: multiFromHeadersRaw,
+      to: createdAlias.emailAddress,
+    });
+    await handleInboundEmail(multiFromHeaders.message, env);
+    expect(multiFromHeaders.rejectedReason()).toContain("exactly one From header");
+
+    const multiAddressFromRaw = buildRawMimeEmail({
+      body: "Multi-address From",
+      from: `Manager <${managerEmail}>, Spoofer <spoof@evil.test>`,
+      messageId: "<multi-addr-from@example.test>",
+      subject: "Multi Address From",
+      to: createdAlias.emailAddress,
+    });
+    const multiAddressFrom = createFakeForwardableMessage({
+      authResults: "mx.cloudflare.net; dmarc=pass header.from=example.test",
+      from: managerEmail,
+      rawBytes: multiAddressFromRaw,
+      to: createdAlias.emailAddress,
+    });
+    await handleInboundEmail(multiAddressFrom.message, env);
+    expect(multiAddressFrom.rejectedReason()).toContain("exactly one valid From address");
+
+    const emptyGroupFromRaw = buildRawMimeEmail({
+      body: "Empty group From",
+      from: "Undisclosed:;",
+      messageId: "<empty-group-from@example.test>",
+      subject: "Empty Group From",
+      to: createdAlias.emailAddress,
+    });
+    const emptyGroupFrom = createFakeForwardableMessage({
+      authResults: "mx.cloudflare.net; dmarc=pass header.from=example.test",
+      from: managerEmail,
+      rawBytes: emptyGroupFromRaw,
+      to: createdAlias.emailAddress,
+    });
+    await handleInboundEmail(emptyGroupFrom.message, env);
+    expect(emptyGroupFrom.rejectedReason()).toContain("exactly one valid From address");
+  });
 });

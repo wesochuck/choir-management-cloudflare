@@ -1,5 +1,6 @@
 import { communicationRecipientSubjectSchema } from "@choir/contracts";
 import { z } from "zod";
+import { primaryRosterContactSql } from "./rosterContact";
 
 const providerStatusSchema = z.enum([
   "accepted",
@@ -524,20 +525,20 @@ export async function recordProviderEmailFeedback(
     return updateSourceRecord(storage, input, input.providerStatus);
   });
   if (!record) return Response.json({ code: "provider_email_source_not_found" }, { status: 404 });
-  if (input.shouldSuppress && record.contactId) {
-    const contactId = record.contactId;
+  if (
+    (record.contactId && (input.shouldSuppress || input.providerStatus === "delivered")) ||
+    (input.shouldSuppress && record.profileId)
+  ) {
+    const { contactId, profileId } = record;
     storage.transactionSync(() => {
-      applyContactSuppression(storage, contactId, input);
-    });
-  } else if (input.providerStatus === "delivered" && record.contactId) {
-    const contactId = record.contactId;
-    storage.transactionSync(() => {
-      applyContactDelivery(storage, contactId, input);
-    });
-  } else if (input.shouldSuppress && record.profileId) {
-    const profileId = record.profileId;
-    storage.transactionSync(() => {
-      applyProfileSuppression(storage, profileId, input);
+      if (input.shouldSuppress && contactId) {
+        applyContactSuppression(storage, contactId, input);
+      } else if (input.providerStatus === "delivered" && contactId) {
+        applyContactDelivery(storage, contactId, input);
+      }
+      if (input.shouldSuppress && profileId) {
+        applyProfileSuppression(storage, profileId, input);
+      }
     });
   }
   const action = `organization.email_provider_${input.providerStatus}`;
@@ -589,16 +590,19 @@ export async function releaseProviderEmailSuppression(
   }
   const profile = storage.sql
     .exec<{
-      readonly email: string;
+      readonly email: string | null;
       readonly providerEmailSuppressed: number;
     }>(
-      `SELECT email, provider_email_suppressed AS providerEmailSuppressed
-       FROM profiles WHERE id = ? LIMIT 1`,
+      `SELECT c.email AS email, p.provider_email_suppressed AS providerEmailSuppressed
+       FROM profiles p
+       LEFT JOIN contacts c ON c.id = ${primaryRosterContactSql}
+       WHERE p.id = ?
+       LIMIT 1`,
       input.profileId,
     )
     .toArray()
     .at(0);
-  if (profile?.email.trim().toLowerCase() !== input.email.trim().toLowerCase()) {
+  if (profile?.email?.trim().toLowerCase() !== input.email.trim().toLowerCase()) {
     return Response.json({ code: "provider_suppression_not_found" }, { status: 404 });
   }
   const now = new Date().toISOString();

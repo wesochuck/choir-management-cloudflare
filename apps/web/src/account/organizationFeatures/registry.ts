@@ -650,7 +650,7 @@ export const organizationPaletteShortcuts: readonly PaletteShortcut[] = [
     parentId: "communications",
     badge: "Page",
     category: "navigation",
-    href: "/admin/communications?section=templates",
+    href: "/admin/communications?tab=templates",
     id: "nav-comm-templates",
     position: 8,
     subtitle: "Reusable email layouts and message placeholders",

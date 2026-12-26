@@ -769,7 +769,10 @@ export function RsvpManagerPage({
                 voicePartCounts={voicePartCounts}
               />
               <fieldset className="surface-card rsvp-manager__roster" hidden={view !== "roster"}>
-                <legend id="rsvp-roster-title">RSVP roster</legend>
+                <legend className="sr-only">RSVP roster</legend>
+                <header className="panel-card-header">
+                  <h3 id="rsvp-roster-title">RSVP roster</h3>
+                </header>
                 <div className="rsvp-manager__controls">
                   <label className="field rsvp-manager__search">
                     <span>Search active singers</span>

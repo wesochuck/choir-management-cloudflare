@@ -589,11 +589,35 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         400,
       );
     }
-    const donation = await readOrganizationDonationById(
-      context.env,
-      authorization.organizationId,
-      donationId,
-    );
+    let donation;
+    try {
+      donation = await readOrganizationDonationById(
+        context.env,
+        authorization.organizationId,
+        donationId,
+      );
+    } catch (error: unknown) {
+      if (error instanceof DonationError) {
+        const status =
+          error.status === 400 || error.status === 404 || error.status === 409 ? error.status : 503;
+        return context.json(
+          {
+            code: error.code,
+            message: error.message,
+            requestId: context.get("requestId"),
+          } satisfies ProblemDetails,
+          status,
+        );
+      }
+      return context.json(
+        {
+          code: "service_unavailable",
+          message: "Donation information is temporarily unavailable.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        503,
+      );
+    }
     if (!donation) {
       return context.json(
         {
@@ -702,7 +726,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
 async function publicationResponse(pending: Promise<Response>, requestId: string) {
   const response = await pending;
   if (response.ok) return response;
-  const parsed = z.object({ code: z.string() }).safeParse(await response.json());
+  const parsed = z.object({ code: z.string() }).safeParse(await response.json().catch(() => null));
   const code = parsed.success ? parsed.data.code : "publication_operation_failed";
   const messages: Readonly<Record<string, string>> = {
     publication_revision_conflict:

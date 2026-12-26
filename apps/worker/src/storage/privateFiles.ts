@@ -242,6 +242,48 @@ function isPrivateOrganizationFileKey(
   );
 }
 
+async function checkPrivateFileReadyState(
+  stub: ReturnType<typeof organizationStoreStub>,
+  organizationId: string,
+  fileId: string,
+  expectedKey: string,
+): Promise<
+  | { readonly metadata: z.infer<typeof privateFileMetadataSchema>; readonly state: "ready" }
+  | { readonly state: "ambiguous" | "not_ready" }
+> {
+  try {
+    const metadataResponse = await invokeOrganizationRpc(
+      stub,
+      `https://organization.internal/internal/files/${encodeURIComponent(fileId)}`,
+    );
+    if (metadataResponse.status === 404) {
+      return { state: "not_ready" };
+    }
+    if (!metadataResponse.ok) {
+      return { state: "ambiguous" };
+    }
+    const metadata = privateFileMetadataSchema.safeParse(
+      await metadataResponse.json().catch(() => null),
+    );
+    if (
+      !metadata.success ||
+      metadata.data.storageKey !== expectedKey ||
+      !isPrivateOrganizationFileKey(
+        organizationId,
+        fileId,
+        metadata.data.fileName,
+        metadata.data.contentType,
+        metadata.data.storageKey,
+      )
+    ) {
+      return { state: "ambiguous" };
+    }
+    return { metadata: metadata.data, state: "ready" };
+  } catch {
+    return { state: "ambiguous" };
+  }
+}
+
 async function abortReservation(
   stub: ReturnType<typeof organizationStoreStub>,
   transition: z.infer<typeof privateFileTransitionSchema>,
@@ -279,19 +321,12 @@ export async function uploadPrivateOrganizationFile(
   if (reservationResponse.status === 409) {
     throw new PrivateFileStorageError("conflict", "The private file ID is already in use.");
   }
-  const reservation = reservationResponseSchema.safeParse(await reservationResponse.json());
-  if (!reservationResponse.ok || !reservation.success) {
-    throw new PrivateFileStorageError("unavailable", "Private file reservation failed.");
-  }
   const expectedKey = privateOrganizationUploadKey(
     parsed.organizationId,
     parsed.fileId,
     parsed.fileName,
     parsed.contentType,
   );
-  if (reservation.data.storageKey !== expectedKey) {
-    throw new PrivateFileStorageError("unavailable", "Private file storage scope was rejected.");
-  }
   const transition = {
     actorUserId: parsed.actorUserId,
     fileId: parsed.fileId,
@@ -299,6 +334,20 @@ export async function uploadPrivateOrganizationFile(
     requestId: parsed.requestId,
     storageKey: expectedKey,
   };
+  if (!reservationResponse.ok) {
+    throw new PrivateFileStorageError("unavailable", "Private file reservation failed.");
+  }
+  const reservation = reservationResponseSchema.safeParse(
+    await reservationResponse.json().catch(() => null),
+  );
+  if (!reservation.success) {
+    await abortReservation(stub, transition);
+    throw new PrivateFileStorageError("unavailable", "Private file reservation failed.");
+  }
+  if (reservation.data.storageKey !== expectedKey) {
+    await abortReservation(stub, transition);
+    throw new PrivateFileStorageError("unavailable", "Private file storage scope was rejected.");
+  }
   try {
     let uploadedObject: R2Object;
     if (input.body instanceof ArrayBuffer) {
@@ -326,8 +375,11 @@ export async function uploadPrivateOrganizationFile(
         method: "POST",
       },
     );
-    const ready = readyResponseSchema.safeParse(await readyResponse.json());
-    if (!readyResponse.ok || !ready.success) {
+    if (!readyResponse.ok) {
+      throw new PrivateFileStorageError("unavailable", "Private file finalization failed.");
+    }
+    const ready = readyResponseSchema.safeParse(await readyResponse.json().catch(() => null));
+    if (!ready.success) {
       throw new PrivateFileStorageError("unavailable", "Private file finalization failed.");
     }
     return {
@@ -338,8 +390,25 @@ export async function uploadPrivateOrganizationFile(
       uploadedAt: ready.data.uploadedAt,
     };
   } catch (error: unknown) {
-    await env.ORGANIZATION_FILES.delete(expectedKey).catch(() => undefined);
-    await abortReservation(stub, transition);
+    const readyCheck = await checkPrivateFileReadyState(
+      stub,
+      parsed.organizationId,
+      parsed.fileId,
+      expectedKey,
+    );
+    if (readyCheck.state === "ready") {
+      return {
+        contentType: readyCheck.metadata.contentType,
+        fileName: readyCheck.metadata.fileName,
+        id: readyCheck.metadata.id,
+        sizeBytes: readyCheck.metadata.sizeBytes,
+        uploadedAt: readyCheck.metadata.uploadedAt,
+      };
+    }
+    if (readyCheck.state === "not_ready") {
+      await env.ORGANIZATION_FILES.delete(expectedKey).catch(() => undefined);
+      await abortReservation(stub, transition);
+    }
     const storageError = findPrivateFileStorageError(error);
     if (storageError) {
       throw storageError;
@@ -360,9 +429,13 @@ export async function readPrivateOrganizationFileMetadata(
   if (metadataResponse.status === 404) {
     return null;
   }
-  const metadata = privateFileMetadataSchema.safeParse(await metadataResponse.json());
+  if (!metadataResponse.ok) {
+    throw new PrivateFileStorageError("unavailable", "Private file metadata scope was rejected.");
+  }
+  const metadata = privateFileMetadataSchema.safeParse(
+    await metadataResponse.json().catch(() => null),
+  );
   if (
-    !metadataResponse.ok ||
     !metadata.success ||
     !isPrivateOrganizationFileKey(
       organizationId,
@@ -439,10 +512,13 @@ export async function reclaimPrivateOrganizationFile(
     },
   );
   if (claim.status === 409) return false;
+  if (!claim.ok) {
+    throw new PrivateFileStorageError("unavailable", "Private file reclamation failed.");
+  }
   const claimed = z
     .object({ claimed: z.literal(true), storageKey: z.string().min(1).max(512) })
-    .safeParse(await claim.json());
-  if (!claim.ok || !claimed.success)
+    .safeParse(await claim.json().catch(() => null));
+  if (!claimed.success)
     throw new PrivateFileStorageError("unavailable", "Private file reclamation failed.");
   const transition = { ...parsed, storageKey: claimed.data.storageKey };
   try {

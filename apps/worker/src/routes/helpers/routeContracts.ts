@@ -103,11 +103,15 @@ export function isNonJsonBodyRoute(method: string, pathname: string): boolean {
   return false;
 }
 
-export async function readBoundedBody(
+type BoundedBodyResult =
+  | { readonly ok: true; readonly buffer: ArrayBuffer }
+  | { readonly ok: false; readonly reason: "too_large" | "read_error" };
+
+async function readBoundedBodyResult(
   body: ReadableStream<Uint8Array>,
   maxBytes: number,
   cancelReason = "request_body_too_large",
-): Promise<ArrayBuffer | null> {
+): Promise<BoundedBodyResult> {
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
   let totalBytes = 0;
@@ -117,13 +121,13 @@ export async function readBoundedBody(
       totalBytes += result.value.byteLength;
       if (totalBytes > maxBytes) {
         await reader.cancel(cancelReason);
-        return null;
+        return { ok: false, reason: "too_large" };
       }
       chunks.push(result.value);
       result = await reader.read();
     }
   } catch {
-    return null;
+    return { ok: false, reason: "read_error" };
   } finally {
     reader.releaseLock();
   }
@@ -135,30 +139,77 @@ export async function readBoundedBody(
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return buffer;
+  return { ok: true, buffer };
+}
+
+export async function readBoundedBody(
+  body: ReadableStream<Uint8Array>,
+  maxBytes: number,
+  cancelReason = "request_body_too_large",
+): Promise<ArrayBuffer | null> {
+  const result = await readBoundedBodyResult(body, maxBytes, cancelReason);
+  return result.ok ? result.buffer : null;
+}
+
+type JsonBodyCheckResult = "ok" | "invalid" | "too_large";
+
+async function checkJsonRequestBody(
+  context: JsonRequestContext,
+  maxBytes = MAX_JSON_BODY_BYTES,
+): Promise<JsonBodyCheckResult> {
+  const method = context.req.method.toUpperCase();
+  if (!JSON_BODY_METHODS.has(method)) return "ok";
+  if (!jsonContentType(context.req.header("content-type"))) return "ok";
+
+  const contentLengthHeader = context.req.header("content-length");
+  if (contentLengthHeader !== undefined) {
+    const trimmed = contentLengthHeader.trim();
+    if (!/^\d+$/.test(trimmed)) return "invalid";
+    const contentLength = Number(trimmed);
+    if (!Number.isSafeInteger(contentLength)) return "invalid";
+    if (contentLength > maxBytes) return "too_large";
+  }
+
+  const body = context.req.raw.body;
+  if (!body) return "ok";
+  const boundedBody = await readBoundedBodyResult(body, maxBytes, "json_body_too_large");
+  if (!boundedBody.ok) {
+    return boundedBody.reason === "too_large" ? "too_large" : "invalid";
+  }
+  context.req.raw = new Request(context.req.raw, { body: boundedBody.buffer });
+  return "ok";
 }
 
 export async function boundJsonRequestBody(
   context: JsonRequestContext,
   maxBytes = MAX_JSON_BODY_BYTES,
 ): Promise<boolean> {
-  const method = context.req.method.toUpperCase();
-  if (!JSON_BODY_METHODS.has(method)) return true;
-  if (!jsonContentType(context.req.header("content-type"))) return true;
+  return (await checkJsonRequestBody(context, maxBytes)) === "ok";
+}
 
-  const contentLengthHeader = context.req.header("content-length");
-  if (contentLengthHeader !== undefined) {
-    const contentLength = Number(contentLengthHeader);
-    if (!Number.isSafeInteger(contentLength) || contentLength < 0) return false;
-    if (contentLength > maxBytes) return false;
+function jsonBodyGuardErrorResponse(
+  context: Context<WorkerHonoEnvironment>,
+  reason: Exclude<JsonBodyCheckResult, "ok">,
+  maxBytes: number,
+): Response {
+  if (reason === "invalid") {
+    return context.json(
+      {
+        code: "invalid_request_body",
+        message: "The JSON request body could not be read.",
+        requestId: context.get("requestId"),
+      } satisfies ProblemDetails,
+      400,
+    );
   }
-
-  const body = context.req.raw.body;
-  if (!body) return true;
-  const boundedBody = await readBoundedBody(body, maxBytes, "json_body_too_large");
-  if (!boundedBody) return false;
-  context.req.raw = new Request(context.req.raw, { body: boundedBody });
-  return true;
+  return context.json(
+    {
+      code: "request_body_too_large",
+      message: `JSON request bodies must be ${String(maxBytes)} bytes or smaller.`,
+      requestId: context.get("requestId"),
+    } satisfies ProblemDetails,
+    413,
+  );
 }
 
 export function createJsonBodyGuardMiddleware(maxBytes = MAX_JSON_BODY_BYTES) {
@@ -174,15 +225,11 @@ export function createJsonBodyGuardMiddleware(maxBytes = MAX_JSON_BODY_BYTES) {
 
     const pathname = new URL(context.req.url).pathname;
     if (isNonJsonBodyRoute(method, pathname)) {
-      if (pathname.startsWith("/api/auth/") && !(await boundJsonRequestBody(context, maxBytes))) {
-        return context.json(
-          {
-            code: "request_body_too_large",
-            message: `JSON request bodies must be ${String(maxBytes)} bytes or smaller.`,
-            requestId: context.get("requestId"),
-          } satisfies ProblemDetails,
-          413,
-        );
+      if (pathname.startsWith("/api/auth/")) {
+        const bodyResult = await checkJsonRequestBody(context, maxBytes);
+        if (bodyResult !== "ok") {
+          return jsonBodyGuardErrorResponse(context, bodyResult, maxBytes);
+        }
       }
       await next();
       return undefined;
@@ -199,15 +246,9 @@ export function createJsonBodyGuardMiddleware(maxBytes = MAX_JSON_BODY_BYTES) {
       );
     }
 
-    if (!(await boundJsonRequestBody(context, maxBytes))) {
-      return context.json(
-        {
-          code: "request_body_too_large",
-          message: `JSON request bodies must be ${String(maxBytes)} bytes or smaller.`,
-          requestId: context.get("requestId"),
-        } satisfies ProblemDetails,
-        413,
-      );
+    const bodyResult = await checkJsonRequestBody(context, maxBytes);
+    if (bodyResult !== "ok") {
+      return jsonBodyGuardErrorResponse(context, bodyResult, maxBytes);
     }
 
     await next();
@@ -574,7 +615,7 @@ export async function authorizePlatformScopedRead(
       organizationId,
       context.get("requestId"),
       JSON.stringify({ path: requestUrl.pathname }),
-      Date.now(),
+      new Date().toISOString(),
     )
     .run();
   return organizationId;
@@ -695,6 +736,24 @@ export const organizationExportJobResponseSchema = z.object({
   status: z.enum(["queued", "processing", "completed", "failed"]),
 });
 
+async function cancelExportBodySafely(object: R2ObjectBody | null): Promise<void> {
+  if (object) {
+    await object.body.cancel().catch(() => undefined);
+  }
+}
+
+function isMatchingExportObject(
+  object: R2ObjectBody | null,
+  organizationId: string,
+  exportId: string,
+): object is R2ObjectBody {
+  return (
+    object !== null &&
+    object.customMetadata?.organizationId === organizationId &&
+    object.customMetadata.exportId === exportId
+  );
+}
+
 export async function downloadOrganizationExportFile(
   env: Env,
   organizationId: string,
@@ -739,11 +798,8 @@ export async function downloadOrganizationExportFile(
       );
     }
     const object = await env.ORGANIZATION_FILES.get(expectedKey);
-    if (
-      !object ||
-      object.customMetadata?.organizationId !== organizationId ||
-      object.customMetadata.exportId !== exportId
-    ) {
+    if (!isMatchingExportObject(object, organizationId, exportId)) {
+      await cancelExportBodySafely(object);
       return Response.json(
         {
           code: "export_not_found",

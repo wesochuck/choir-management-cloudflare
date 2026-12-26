@@ -89,7 +89,10 @@ export function RsvpReport({
       ) : (
         <>
           <fieldset className="reports-summary-fieldset">
-            <legend>RSVP summary</legend>
+            <legend className="sr-only">RSVP summary</legend>
+            <header className="panel-card-header panel-card-header--flush">
+              <h3>RSVP summary</h3>
+            </header>
             <div className="reports-kpi-grid reports-kpi-grid--compact">
               {(["All", "Yes", "No", "Pending"] as const).map((value) => (
                 <button

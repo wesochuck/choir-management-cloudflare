@@ -281,5 +281,33 @@ describe("Public donation sponsor artwork claim isolation and reclamation (SEC-0
     await expect(
       env.ORGANIZATION_FILES.head(privateOrganizationFileKey("organization-alpha", uploadA.fileId)),
     ).resolves.not.toBeNull();
+
+    // 7. When an expired claim's private_files row cannot be reclaimed (reclaimed === false),
+    //    sponsor_upload_claims is NOT deleted.
+    const referencedClaimFileId = uploadA.fileId;
+    await runInDurableObject<OrganizationStore, null>(alphaStub, (_instance, state) => {
+      state.storage.sql.exec(
+        "UPDATE sponsor_upload_claims SET donation_id = NULL, expires_at = '2020-01-01T00:00:00.000Z' WHERE file_id = ?",
+        referencedClaimFileId,
+      );
+      return null;
+    });
+    const skippedCleanup = await reclaimExpiredSponsorUploadClaims(
+      { ORGANIZATION_FILES: env.ORGANIZATION_FILES, ORGANIZATION_STORE: stores },
+      "organization-alpha",
+    );
+    expect(skippedCleanup.reclaimedCount).toBe(0);
+    await expect(
+      runInDurableObject<OrganizationStore, number>(
+        alphaStub,
+        (_instance, state) =>
+          state.storage.sql
+            .exec<{ readonly count: number }>(
+              "SELECT COUNT(*) AS count FROM sponsor_upload_claims WHERE file_id = ?",
+              referencedClaimFileId,
+            )
+            .one().count,
+      ),
+    ).resolves.toBe(1);
   });
 });

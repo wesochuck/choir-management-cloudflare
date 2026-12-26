@@ -31,34 +31,43 @@ export function useSeatingPersistence({
   const [saveState, setSaveState] = useState<SaveState>("idle");
 
   const saveChart = useCallback(
-    async (payload: OrganizationSeatingChartRequest, revision: number): Promise<boolean> => {
-      if (!eventIdRef.current || !editingIdRef.current) return true;
+    async (
+      payload: OrganizationSeatingChartRequest,
+      revision: number,
+      targetEventId: string,
+      targetChartId: string,
+    ): Promise<boolean> => {
+      if (!targetEventId || !targetChartId) return true;
       setSaveState("saving");
       try {
-        const saved = await updateOrganizationSeatingChart(
-          eventIdRef.current,
-          editingIdRef.current,
-          payload,
-        );
-        if (revision === saveRevisionRef.current) {
-          setChart(chartRequest(saved));
-          chartRef.current = chartRequest(saved);
+        const saved = await updateOrganizationSeatingChart(targetEventId, targetChartId, payload);
+        const isActiveTarget =
+          eventIdRef.current === targetEventId && editingIdRef.current === targetChartId;
+        if (eventIdRef.current === targetEventId) {
           setCharts((current) =>
             current.map((candidate) => (candidate.id === saved.id ? saved : candidate)),
           );
+        }
+        if (isActiveTarget && revision === saveRevisionRef.current) {
+          setChart(chartRequest(saved));
+          chartRef.current = chartRequest(saved);
           unsavedChangesRef.current = false;
           setSaveState("saved");
         }
         return true;
       } catch (caught: unknown) {
-        if (revision === saveRevisionRef.current) {
+        const isActiveTarget =
+          eventIdRef.current === targetEventId && editingIdRef.current === targetChartId;
+        if (isActiveTarget && revision === saveRevisionRef.current) {
           queuedRevisionRef.current = revision - 1;
           unsavedChangesRef.current = true;
           setSaveState("error");
         }
-        setError(
-          caught instanceof Error ? caught.message : "The seating chart could not be saved.",
-        );
+        if (isActiveTarget) {
+          setError(
+            caught instanceof Error ? caught.message : "The seating chart could not be saved.",
+          );
+        }
         return false;
       }
     },
@@ -66,10 +75,17 @@ export function useSeatingPersistence({
   );
 
   const enqueueSave = useCallback(
-    (payload: OrganizationSeatingChartRequest, revision: number): Promise<boolean> => {
+    (
+      payload: OrganizationSeatingChartRequest,
+      revision: number,
+      targetEventId: string,
+      targetChartId: string,
+    ): Promise<boolean> => {
       if (revision <= queuedRevisionRef.current) return saveQueueRef.current;
       queuedRevisionRef.current = revision;
-      const next = saveQueueRef.current.then(() => saveChart(payload, revision));
+      const next = saveQueueRef.current.then(() =>
+        saveChart(payload, revision, targetEventId, targetChartId),
+      );
       saveQueueRef.current = next.catch(() => false);
       return next;
     },
@@ -80,7 +96,9 @@ export function useSeatingPersistence({
     (next: OrganizationSeatingChartRequest): void => {
       chartRef.current = next;
       setChart(next);
-      if (!editingIdRef.current) {
+      const targetEventId = eventIdRef.current;
+      const targetChartId = editingIdRef.current;
+      if (!targetEventId || !targetChartId) {
         setSaveState("idle");
         return;
       }
@@ -91,19 +109,28 @@ export function useSeatingPersistence({
       clearTimeout(saveTimerRef.current ?? undefined);
       saveTimerRef.current = setTimeout(() => {
         saveTimerRef.current = null;
-        void enqueueSave(next, revision);
+        void enqueueSave(next, revision, targetEventId, targetChartId);
       }, 750);
     },
-    [chartRef, editingIdRef, enqueueSave, setChart],
+    [chartRef, editingIdRef, enqueueSave, eventIdRef, setChart],
   );
 
   const flushSave = useCallback(async (): Promise<boolean> => {
     clearTimeout(saveTimerRef.current ?? undefined);
     saveTimerRef.current = null;
-    if (!editingIdRef.current || !chartRef.current || saveState === "idle") return true;
+    const targetEventId = eventIdRef.current;
+    const targetChartId = editingIdRef.current;
+    if (
+      !targetEventId ||
+      !targetChartId ||
+      !chartRef.current ||
+      (!unsavedChangesRef.current && saveState === "idle")
+    ) {
+      return true;
+    }
     const revision = saveRevisionRef.current;
-    return enqueueSave(chartRef.current, revision);
-  }, [chartRef, editingIdRef, enqueueSave, saveState]);
+    return enqueueSave(chartRef.current, revision, targetEventId, targetChartId);
+  }, [chartRef, editingIdRef, enqueueSave, eventIdRef, saveState]);
   function applyChart(next: OrganizationSeatingChartRequest): void {
     setError(null);
     scheduleSave(next);

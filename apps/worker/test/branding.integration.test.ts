@@ -1,3 +1,4 @@
+import { ORGANIZATION_LOGO_RENDER_TOKEN } from "@choir/domain";
 import {
   organizationBrandingSchema,
   privateFileResponseSchema,
@@ -13,11 +14,12 @@ import {
 } from "@choir/testkit";
 import { env, exports } from "cloudflare:workers";
 import { applyD1Migrations, reset, runInDurableObject } from "cloudflare:test";
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, inject, it, vi } from "vitest";
 import {
   clearCapturedPlatformEmailsForTest,
   readCapturedPlatformEmailsForTest,
 } from "../src/auth/platformEmail";
+import { deliverOrganizationCommunication } from "../src/communications/provider";
 import { renderTestEmailPayload } from "../src/organization/organizationCommunications";
 import type { OrganizationStore } from "../src/organization/OrganizationStore";
 
@@ -332,6 +334,43 @@ describe("Organization branding and public logo endpoint", () => {
       subject: "Hello",
       timezone: "America/New_York",
     });
-    expect(renderedEmail.templatedContent).toContain("https://alpha.localhost/api/public/logo");
+    expect(renderedEmail.organizationLogoUrl).toBe("https://alpha.localhost/api/public/logo");
+    expect(renderedEmail.templatedContent).toBe(ORGANIZATION_LOGO_RENDER_TOKEN);
+    expect(renderedEmail.templatedContent).not.toContain("<img");
+
+    const platformEmail = {
+      send: vi.fn().mockResolvedValue({ messageId: "branding-test-email" }),
+    };
+    const deliveryResult = await deliverOrganizationCommunication(
+      {
+        EXTERNAL_EFFECTS_MODE: "sandbox",
+        PLATFORM_EMAIL: platformEmail,
+        PLATFORM_EMAIL_FROM: "communications@mail.staging.example.com",
+        PLATFORM_EMAIL_MODE: "sandbox",
+      },
+      {
+        channel: "email",
+        contentMarkdown: renderedEmail.templatedContent,
+        deliveryId: "00000000-0000-4000-8000-000000000011",
+        destination: "singer@example.test",
+        fromName: renderedEmail.fromName,
+        messageId: "00000000-0000-4000-8000-000000000012",
+        organizationLogoUrl: renderedEmail.organizationLogoUrl,
+        organizationName: renderedEmail.organizationName,
+        recipientName: "Test recipient",
+        subject: renderedEmail.templatedSubject,
+        unsubscribeUrl: null,
+      },
+    );
+    expect(deliveryResult.status).toBe("sent");
+    expect(platformEmail.send).toHaveBeenCalledOnce();
+    const sentEmail = platformEmail.send.mock.calls[0]?.[0];
+    expect(sentEmail?.html).toContain(
+      '<img src="https://alpha.localhost/api/public/logo" alt="Organization alpha" style="max-width:200px;height:auto;display:block;" />',
+    );
+    expect(sentEmail?.html).not.toContain(ORGANIZATION_LOGO_RENDER_TOKEN);
+    expect(sentEmail?.text).toContain("Organization alpha");
+    expect(sentEmail?.text).not.toContain("<img");
+    expect(sentEmail?.text).not.toContain(ORGANIZATION_LOGO_RENDER_TOKEN);
   });
 });

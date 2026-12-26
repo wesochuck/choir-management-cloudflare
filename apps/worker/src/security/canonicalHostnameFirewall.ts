@@ -132,8 +132,11 @@ export async function readDesiredCanonicalHostnames(
     .all<{ readonly hostname: string }>();
 
   const normalizedBase = normalizeCanonicalHostname(productBaseDomain);
-  const stagingSuffix = `.staging.${normalizedBase}`;
-  const stagingApex = `staging.${normalizedBase}`;
+  const stagingBase = normalizedBase.startsWith("staging.")
+    ? normalizedBase
+    : `staging.${normalizedBase}`;
+  const stagingSuffix = `.${stagingBase}`;
+  const stagingApex = stagingBase;
   const prodSuffix = `.${normalizedBase}`;
 
   const validHostnames = new Set<string>();
@@ -174,17 +177,18 @@ export function buildCanonicalHostnameWafExpression(params: {
   readonly productBaseDomain: string;
 }): string {
   const base = normalizeCanonicalHostname(params.productBaseDomain);
+  const stagingBase = base.startsWith("staging.") ? base : `staging.${base}`;
   let expression: string;
 
   if (params.appEnv === "staging") {
     if (params.hostnames.length === 0) {
-      expression = `(http.host wildcard "*.staging.${base}")`;
+      expression = `(http.host wildcard "*.${stagingBase}")`;
     } else {
       const hostsSet = params.hostnames.map((h) => `"${h}"`).join(" ");
-      expression = `(http.host wildcard "*.staging.${base}" and not lower(http.host) in {${hostsSet}})`;
+      expression = `(http.host wildcard "*.${stagingBase}" and not lower(http.host) in {${hostsSet}})`;
     }
   } else {
-    const stagingExclusion = `not (http.host eq "staging.${base}" or http.host wildcard "*.staging.${base}")`;
+    const stagingExclusion = `not (http.host eq "${stagingBase}" or http.host wildcard "*.${stagingBase}")`;
     if (params.hostnames.length === 0) {
       expression = `(http.host wildcard "*.${base}" and ${stagingExclusion})`;
     } else {

@@ -8,6 +8,7 @@ import { sendPlatformEmail } from "./platformEmail";
 const EMAIL_CHANGE_EXPIRY_MS = 30 * 60 * 1000;
 const EMAIL_CHANGE_NOTIFICATION_LIMIT = 20;
 const EMAIL_CHANGE_NOTIFICATION_STALE_MS = 5 * 60 * 1000;
+export const MAX_NOTIFICATION_ATTEMPTS = 8;
 
 type EmailChangeNotificationPhase =
   "confirmed_new" | "confirmed_old" | "requested_new" | "requested_old";
@@ -179,13 +180,25 @@ async function listPendingNotifications(
          OR n.phase IN ('confirmed_old', 'confirmed_new')
          AND r.status = 'confirmed'
        )
+       AND n.attempts < ?
        AND n.next_attempt_at <= ?
      ORDER BY n.created_at ASC, n.id ASC
      LIMIT ?`,
   );
   const bindings = requestId
-    ? [requestId, now - EMAIL_CHANGE_NOTIFICATION_STALE_MS, now, EMAIL_CHANGE_NOTIFICATION_LIMIT]
-    : [now - EMAIL_CHANGE_NOTIFICATION_STALE_MS, now, EMAIL_CHANGE_NOTIFICATION_LIMIT];
+    ? [
+        requestId,
+        now - EMAIL_CHANGE_NOTIFICATION_STALE_MS,
+        MAX_NOTIFICATION_ATTEMPTS,
+        now,
+        EMAIL_CHANGE_NOTIFICATION_LIMIT,
+      ]
+    : [
+        now - EMAIL_CHANGE_NOTIFICATION_STALE_MS,
+        MAX_NOTIFICATION_ATTEMPTS,
+        now,
+        EMAIL_CHANGE_NOTIFICATION_LIMIT,
+      ];
   return statement
     .bind(...bindings)
     .all<EmailChangeNotificationRow>()
@@ -200,12 +213,17 @@ async function deliverNotification(
   const claimed = await env.CONTROL_DB.prepare(
     `UPDATE email_change_notifications
      SET attempts = attempts + 1, state = 'sending', updated_at = ?
-     WHERE id = ? AND (
+     WHERE id = ? AND attempts < ? AND (
        state IN ('queued', 'failed')
        OR (state = 'sending' AND updated_at <= ?)
      )`,
   )
-    .bind(now, notification.notificationId, now - EMAIL_CHANGE_NOTIFICATION_STALE_MS)
+    .bind(
+      now,
+      notification.notificationId,
+      MAX_NOTIFICATION_ATTEMPTS,
+      now - EMAIL_CHANGE_NOTIFICATION_STALE_MS,
+    )
     .run();
   if (claimed.meta.changes !== 1) return;
 
@@ -225,19 +243,28 @@ async function deliverNotification(
     await env.CONTROL_DB.prepare(
       `UPDATE email_change_notifications
        SET sent_at = ?, state = 'sent', updated_at = ?, last_error = ''
-       WHERE id = ? AND state = 'sending'`,
+       WHERE id = ? AND state = 'sending' AND updated_at = ?`,
     )
-      .bind(now, now, notification.notificationId)
+      .bind(now, now, notification.notificationId, now)
       .run();
   } catch (error: unknown) {
     const errorType = safeErrorType(error);
-    const nextAttemptAt = now + retryDelayMs(notification.attempts + 1);
+    const nextAttempts = notification.attempts + 1;
+    const exhausted = nextAttempts >= MAX_NOTIFICATION_ATTEMPTS;
+    const nextAttemptAt = exhausted ? now : now + retryDelayMs(nextAttempts);
     await env.CONTROL_DB.prepare(
       `UPDATE email_change_notifications
-       SET last_error = ?, next_attempt_at = ?, state = 'failed', updated_at = ?
-       WHERE id = ? AND state = 'sending'`,
+       SET last_error = ?, next_attempt_at = ?, state = ?, updated_at = ?
+       WHERE id = ? AND state = 'sending' AND updated_at = ?`,
     )
-      .bind(errorType, nextAttemptAt, now, notification.notificationId)
+      .bind(
+        errorType,
+        nextAttemptAt,
+        exhausted ? "canceled" : "failed",
+        now,
+        notification.notificationId,
+        now,
+      )
       .run();
     console.error(
       JSON.stringify({

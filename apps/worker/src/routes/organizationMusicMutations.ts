@@ -24,11 +24,79 @@ import {
   updateOrganizationMusicPiece,
 } from "../organization/organizationMusic";
 
-import type { Hono } from "hono";
+import type { Context, Hono } from "hono";
 
 import type { WorkerHonoEnvironment } from "./helpers";
 
 import { authorizeCalendarRoute, musicImportProblem } from "./helpers";
+import { readBoundedBody } from "./helpers/routeContracts";
+
+async function readMusicImportCsv(
+  context: Context<WorkerHonoEnvironment>,
+): Promise<
+  { readonly csv: string; readonly ok: true } | { readonly ok: false; readonly response: Response }
+> {
+  const declaredLength = Number(context.req.header("content-length") ?? "0");
+  if (Number.isFinite(declaredLength) && declaredLength > 2_000_000) {
+    return {
+      ok: false,
+      response: context.json(
+        {
+          code: "validation_failed",
+          message: "Music CSV files may not exceed 2 MB.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        413,
+      ),
+    };
+  }
+  if (!context.req.raw.body) {
+    return {
+      ok: false,
+      response: context.json(
+        {
+          code: "validation_failed",
+          message: "A music CSV upload body is required.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      ),
+    };
+  }
+  const bodyBuffer = await readBoundedBody(
+    context.req.raw.body,
+    2_000_000,
+    "music_import_body_too_large",
+  );
+  if (!bodyBuffer) {
+    return {
+      ok: false,
+      response: context.json(
+        {
+          code: "validation_failed",
+          message: "Music CSV files may not exceed 2 MB.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        413,
+      ),
+    };
+  }
+  try {
+    return { csv: new TextDecoder("utf-8", { fatal: true }).decode(bodyBuffer), ok: true };
+  } catch {
+    return {
+      ok: false,
+      response: context.json(
+        {
+          code: "validation_failed",
+          message: "Music CSV files must be valid UTF-8.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      ),
+    };
+  }
+}
 
 export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   router.post("/api/organization/music/import", async (context) => {
@@ -39,28 +107,9 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         authorization.status,
       );
     }
-    const declaredLength = Number(context.req.header("content-length") ?? "0");
-    if (Number.isFinite(declaredLength) && declaredLength > 2_000_000) {
-      return context.json(
-        {
-          code: "validation_failed",
-          message: "Music CSV files may not exceed 2 MB.",
-          requestId: context.get("requestId"),
-        } satisfies ProblemDetails,
-        413,
-      );
-    }
-    const csv = await context.req.text();
-    if (new TextEncoder().encode(csv).byteLength > 2_000_000) {
-      return context.json(
-        {
-          code: "validation_failed",
-          message: "Music CSV files may not exceed 2 MB.",
-          requestId: context.get("requestId"),
-        } satisfies ProblemDetails,
-        413,
-      );
-    }
+    const csvResult = await readMusicImportCsv(context);
+    if (!csvResult.ok) return csvResult.response;
+    const { csv } = csvResult;
     try {
       const { errors: parseErrors, pieces: csvPieces } = parseMusicCsvWithRows(csv);
       const zodErrors: { readonly reason: string; readonly row: number }[] = [];

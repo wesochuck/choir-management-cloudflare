@@ -107,6 +107,7 @@ export function previewContactImportFromStore(
   const targets = requireValidMapping(headers, mappingRaw);
   const staged = readAllStagedCells(storage, importId);
   const { preview } = previewContactImport({
+    dataRows: staged.pendingRows,
     existingByEmail: readExistingEmailStatuses(storage),
     headers,
     malformedRows: staged.errorRows,

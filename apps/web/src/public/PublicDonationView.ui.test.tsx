@@ -524,4 +524,52 @@ describe("PublicDonationView", () => {
     expect(screen.getByRole("button", { name: "Other" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Donate $75.00" })).toBeInTheDocument();
   });
+
+  it("resets stale preset amount and artwork on Custom amount click and rejects negative/invalid input", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.uploadPublicSponsorArtwork).mockResolvedValue({
+      contentType: "application/pdf",
+      fileId: "file-ad-stale",
+      fileName: "stale-ad.pdf",
+      requestId: "req-upload-stale",
+      sizeBytes: 12_000,
+    });
+
+    render(<PublicDonationView />);
+    await screen.findByRole("heading", { name: "Support our Choir" });
+
+    // Select $100 ad level and upload artwork
+    await user.click(screen.getByRole("button", { name: /Patron Sponsor/ }));
+    const file = new File(["pdf"], "stale-ad.pdf", { type: "application/pdf" });
+    const fileInput = document.querySelector('input[type="file"]');
+    if (fileInput instanceof HTMLInputElement) {
+      await user.upload(fileInput, file);
+    }
+    await screen.findByText("stale-ad.pdf");
+
+    // Switching to Custom amount clears preset charge and artwork
+    await user.click(screen.getByRole("button", { name: "Custom amount" }));
+    const summary = screen.getByLabelText("Donation summary");
+    expect(within(summary).getAllByText("$0.00")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Complete donation" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Custom amount")).toHaveValue("");
+
+    const customInput = screen.getByLabelText("Custom amount");
+    await user.type(customInput, "-50");
+    expect(within(summary).getAllByText("$0.00")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Complete donation" })).toBeInTheDocument();
+
+    await user.clear(customInput);
+    await user.type(customInput, "12.345");
+    expect(within(summary).getAllByText("$0.00")).toHaveLength(2);
+
+    await user.clear(customInput);
+    await user.type(customInput, "$1,234.50");
+    expect(within(summary).getAllByText("$1,234.50")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Donate $1,234.50" })).toBeInTheDocument();
+
+    // Switching back to Patron Sponsor verifies artwork was cleared
+    await user.click(screen.getByRole("button", { name: /Patron Sponsor/ }));
+    expect(screen.queryByText("stale-ad.pdf")).not.toBeInTheDocument();
+  });
 });

@@ -67,7 +67,7 @@ describe("RosterInviteLinksSection UI interaction", () => {
     render(<RosterInviteLinksSection mfaBlocked={false} />);
 
     // Check heading & existing links
-    expect(screen.getByText("Invite by link")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Invite by link" })).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getAllByText("Spring Alto Link").length).toBeGreaterThan(0);
     });
@@ -177,7 +177,7 @@ describe("RosterInviteLinksSection UI interaction", () => {
 
     render(<RosterInviteLinksSection mfaBlocked={false} />);
     await waitFor(() => {
-      expect(screen.getByText("Invite by link")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Invite by link" })).toBeInTheDocument();
     });
 
     const labelInput = screen.getByLabelText("Link label");
@@ -267,5 +267,70 @@ describe("roster invite QR download", () => {
       "Could not download the QR image",
     );
     expect(button).toBeEnabled();
+  });
+});
+
+describe("roster invite clipboard error handling", () => {
+  it("reports fallback success on create and error on copy when clipboard writeText rejects", async () => {
+    const writeTextMock = vi.fn().mockRejectedValue(new Error("Clipboard denied"));
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+
+    const link = {
+      activeReservations: 0,
+      committedUses: 0,
+      createdAt: new Date().toISOString(),
+      createdByUserId: "user-1",
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      id: "link-clip",
+      label: "Clipboard Test",
+      maxUses: null,
+      organizationId: "org-1",
+      revokedAt: null,
+      status: "active" as const,
+    };
+
+    vi.mocked(api.listRosterInviteLinks).mockResolvedValue({
+      links: [link],
+      requestId: "req-1",
+    });
+    vi.mocked(api.createRosterInviteLink).mockResolvedValue({
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      id: "link-clip-new",
+      requestId: "req-2",
+      shareUrl: "https://choir.test/join-roster#token=new-token",
+    });
+    vi.mocked(api.shareRosterInviteLink).mockResolvedValue({
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      id: "link-clip",
+      requestId: "req-3",
+      shareUrl: "https://choir.test/join-roster#token=existing-token",
+    });
+
+    render(<RosterInviteLinksSection mfaBlocked={false} />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Clipboard Test").length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Create invite link" }));
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Invite link created. Copy the share link from the table below.",
+      );
+    });
+    expect(screen.getByRole("status")).not.toHaveTextContent("copied to clipboard");
+
+    const copyBtn = screen.getAllByRole("button", { name: "Copy link" })[0];
+    if (!copyBtn) throw new Error("Missing copy button");
+    fireEvent.click(copyBtn);
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Could not copy share link to clipboard.",
+      );
+    });
+    expect(screen.queryByText("Copied!")).not.toBeInTheDocument();
   });
 });

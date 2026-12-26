@@ -288,13 +288,19 @@ export function useSetListManagerController({
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [musicQuery, setMusicQuery] = useState("");
   const [showNotes, setShowNotes] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  const [dirty, setDirtyState] = useState(false);
+  const dirtyRef = useRef(false);
   const saveTimerRef = useRef<number | null>(null);
   const saveRef = useRef<() => Promise<boolean>>(() => Promise.resolve(true));
   const inFlightSavePromiseRef = useRef<Promise<boolean> | null>(null);
   const draftRevisionRef = useRef(0);
   const lastSaveRevisionRef = useRef(-1);
   const selectedEventIdRef = useRef("");
+
+  function setDirty(next: boolean): void {
+    dirtyRef.current = next;
+    setDirtyState(next);
+  }
 
   function setSelectedEventId(eventId: string): void {
     selectedEventIdRef.current = eventId;
@@ -313,7 +319,9 @@ export function useSetListManagerController({
     eventsData,
     initialEventId,
     onInitialize: (nextEvent, nextError) => {
-      setSelectedEventIdState(nextEvent?.id ?? "");
+      const nextId = nextEvent?.id ?? "";
+      selectedEventIdRef.current = nextId;
+      setSelectedEventIdState(nextId);
       setItems(normalizeItems(nextEvent?.setList ?? []));
       setApproved(nextEvent?.setListApproved ?? false);
       setDefaultTransitionSeconds(nextEvent?.setListDefaultTransitionSeconds ?? 0);
@@ -576,21 +584,25 @@ export function useSetListManagerController({
           (current ?? []).map((event) => (event.id === saved.id ? saved : event)),
         );
         void queryClient.invalidateQueries({ queryKey: queryKeys.organization.events });
-        if (draftRevisionRef.current === saveRevision && selectedEventId === eventId) {
-          setItems(normalizeItems(saved.setList));
-          setApproved(saved.setListApproved);
-          setDefaultTransitionSeconds(saved.setListDefaultTransitionSeconds);
-          setDirty(false);
-          setMessage("Set list saved.");
-        } else {
-          setDirty(true);
-          setMessage("Set list saved; newer edits remain unsaved.");
+        if (selectedEventIdRef.current === eventId) {
+          if (draftRevisionRef.current === saveRevision) {
+            setItems(normalizeItems(saved.setList));
+            setApproved(saved.setListApproved);
+            setDefaultTransitionSeconds(saved.setListDefaultTransitionSeconds);
+            setDirty(false);
+            setMessage("Set list saved.");
+          } else {
+            setDirty(true);
+            setMessage("Set list saved; newer edits remain unsaved.");
+          }
         }
         return true;
       } catch (caught: unknown) {
-        setError(
-          caught instanceof AuthApiError ? caught.message : "The set list could not be saved.",
-        );
+        if (selectedEventIdRef.current === eventId) {
+          setError(
+            caught instanceof AuthApiError ? caught.message : "The set list could not be saved.",
+          );
+        }
         return false;
       } finally {
         setBusy(false);
@@ -758,27 +770,65 @@ export function useSetListManagerController({
     }
   }
 
-  async function copyPracticePlayerLink(): Promise<void> {
-    if (!selectedEvent || busy || playerAction !== null || !isPracticePlayerEligible) return;
+  function applyEventSwitch(eventId: string, onSwitched?: () => void): boolean {
+    const nextEvent = performances.find(({ id }) => id === eventId);
+    setSelectedEventId(nextEvent?.id ?? "");
+    setItems(normalizeItems(nextEvent?.setList ?? []));
+    setApproved(nextEvent?.setListApproved ?? false);
+    setDefaultTransitionSeconds(nextEvent?.setListDefaultTransitionSeconds ?? 0);
+    draftRevisionRef.current = 0;
+    lastSaveRevisionRef.current = -1;
+    setDirty(false);
+    setMusicQuery("");
+    setCopyEventId("");
+    setError(null);
+    setMessage(null);
+    onSwitched?.();
+    return true;
+  }
+
+  function switchEvent(eventId: string, onSwitched?: () => void): Promise<boolean> {
+    if (eventId === selectedEventIdRef.current) return Promise.resolve(false);
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (!inFlightSavePromiseRef.current && !dirtyRef.current) {
+      return Promise.resolve(applyEventSwitch(eventId, onSwitched));
+    }
+    return (async () => {
+      if (inFlightSavePromiseRef.current) {
+        const inFlightOk = await inFlightSavePromiseRef.current;
+        if (!inFlightOk) return false;
+      }
+      if (dirtyRef.current && !(await save())) return false;
+      return applyEventSwitch(eventId, onSwitched);
+    })();
+  }
+
+  async function copyPracticePlayerLink(): Promise<boolean> {
+    if (!selectedEvent || busy || playerAction !== null || !isPracticePlayerEligible) return false;
     if (linkStatus?.status === "expired") {
       setError("The practice player link has expired. Renew the link before copying.");
-      return;
+      return false;
     }
     setPlayerAction("copy");
     setError(null);
     try {
       const link = await ensureActiveLink();
-      if (!link) return;
+      if (!link) return false;
       const baseOrigin = resolveShareBaseOrigin(undefined, configuredPublicOrigin);
       const absoluteUrl = new URL(link.shareUrl ?? link.url, baseOrigin).toString();
       await copyPlainTextUrl(absoluteUrl);
       setMessage("Practice player link copied.");
+      return true;
     } catch (caught: unknown) {
       setError(
         caught instanceof AuthApiError
           ? caught.message
           : "The practice player link could not be copied.",
       );
+      return false;
     } finally {
       setPlayerAction(null);
     }
@@ -929,6 +979,7 @@ export function useSetListManagerController({
     setShowNotes,
     showNotes,
     songsDuration,
+    switchEvent,
     timezone,
     totalDuration,
     updateDefaultTransitionSeconds,

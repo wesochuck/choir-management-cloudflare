@@ -32,12 +32,12 @@ export async function reclaimExpiredSponsorUploadClaims(
         organizationId,
         requestId: options.requestId ?? crypto.randomUUID(),
       });
-      await stub.deleteExpiredSponsorUploadClaim({
-        fileId,
-        nowIso,
-        organizationId,
-      });
       if (reclaimed) {
+        await stub.deleteExpiredSponsorUploadClaim({
+          fileId,
+          nowIso,
+          organizationId,
+        });
         reclaimedCount += 1;
       }
     } catch {

@@ -8,14 +8,17 @@ import {
   signInWithOtp,
 } from "@choir/testkit";
 import { applyD1Migrations, reset, runInDurableObject } from "cloudflare:test";
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
 import {
   clearCapturedPlatformEmailsForTest,
   readCapturedPlatformEmailsForTest,
 } from "../src/auth/platformEmail";
 import type { OrganizationStore } from "../src/organization/OrganizationStore";
-import { privateOrganizationFileKey } from "../src/storage/privateFiles";
+import {
+  privateOrganizationFileKey,
+  uploadPrivateOrganizationFile,
+} from "../src/storage/privateFiles";
 
 const USER_EMAIL = "file.member@example.test";
 
@@ -464,5 +467,67 @@ describe("Private Organization files", () => {
     );
     expect(headResult).not.toBeNull();
     expect(headResult?.size).toBe(20 * 1024 * 1024);
+  });
+
+  it("preserves R2 object and returns committed metadata when DO ready already committed despite RPC error", async () => {
+    const fileId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const bytes = new TextEncoder().encode("committed-payload");
+    const realStub = organizationStore.get(organizationStore.idFromName("organization-alpha"));
+    const getByNameSpy = vi.spyOn(organizationStore, "getByName").mockImplementation((name) => {
+      const inner = organizationStore.get(organizationStore.idFromName(name));
+      const origFetch = inner.fetch.bind(inner);
+      vi.spyOn(inner, "fetch").mockImplementation(async (input, init) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const response = await origFetch(input, init);
+        if (url.endsWith("/internal/files/ready") && response.ok) {
+          return new Response("gateway timeout", { status: 504 });
+        }
+        return response;
+      });
+      return inner;
+    });
+
+    let uploaded: Awaited<ReturnType<typeof uploadPrivateOrganizationFile>>;
+    try {
+      uploaded = await uploadPrivateOrganizationFile(
+        { ORGANIZATION_FILES: organizationFiles, ORGANIZATION_STORE: organizationStore },
+        {
+          actorUserId: "user-file-member",
+          body: bytes.buffer.slice(0, bytes.byteLength),
+          contentType: "text/plain",
+          fileId,
+          fileName: "flaky-ready.txt",
+          organizationId: "organization-alpha",
+          requestId: crypto.randomUUID(),
+          sizeBytes: bytes.byteLength,
+        },
+      );
+    } finally {
+      getByNameSpy.mockRestore();
+    }
+
+    expect(uploaded).toMatchObject({
+      contentType: "text/plain",
+      fileName: "flaky-ready.txt",
+      id: fileId,
+      sizeBytes: bytes.byteLength,
+    });
+    await expect(
+      organizationFiles.head(privateOrganizationFileKey("organization-alpha", fileId)),
+    ).resolves.not.toBeNull();
+    await expect(
+      runInDurableObject<OrganizationStore, string | null>(
+        realStub,
+        (_instance, state) =>
+          state.storage.sql
+            .exec<{ readonly status: string }>(
+              "SELECT status FROM private_files WHERE id = ?",
+              fileId,
+            )
+            .toArray()
+            .at(0)?.status ?? null,
+      ),
+    ).resolves.toBe("ready");
   });
 });

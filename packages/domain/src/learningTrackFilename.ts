@@ -78,7 +78,7 @@ function lookupTrackMapLabel(
   lower: string,
   context: Readonly<Record<string, string>>,
 ): string | null {
-  const exact = context[trimmed];
+  const exact = Object.hasOwn(context, trimmed) ? context[trimmed] : undefined;
   if (typeof exact === "string" && exact.trim().length > 0) {
     return exact.trim();
   }
@@ -94,14 +94,18 @@ function lookupTrackMapLabel(
   return null;
 }
 
+function lookupDefaultPartName(key: string): string | undefined {
+  return Object.hasOwn(DEFAULT_PART_NAMES, key) ? DEFAULT_PART_NAMES[key] : undefined;
+}
+
 function lookupDefaultPartLabel(trimmed: string, lower: string): string {
   const normalized = lower.replace(/[\s_-]+/g, "");
-  const mapped = DEFAULT_PART_NAMES[lower] ?? DEFAULT_PART_NAMES[normalized];
+  const mapped = lookupDefaultPartName(lower) ?? lookupDefaultPartName(normalized);
   if (mapped !== undefined) return mapped;
 
   const numbered = /^([a-zA-Z]+)[_\s-]*(\d+)$/.exec(trimmed);
   if (numbered?.[1] && numbered[2]) {
-    const mappedPrefix = DEFAULT_PART_NAMES[numbered[1].toLowerCase()] ?? numbered[1];
+    const mappedPrefix = lookupDefaultPartName(numbered[1].toLowerCase()) ?? numbered[1];
     return `${mappedPrefix} ${numbered[2]}`;
   }
   return trimmed;

@@ -83,6 +83,7 @@ function AuthenticatedOrganizationShell({
     handleExitImpersonation,
     identity,
     impersonation,
+    impersonationExitError,
     isOrganization,
     memberEnabled,
     moduleController,
@@ -450,6 +451,11 @@ function AuthenticatedOrganizationShell({
                   : ""}
               </span>
             </div>
+            {impersonationExitError ? (
+              <p className="notice notice--error" role="alert">
+                {impersonationExitError}
+              </p>
+            ) : null}
             <button
               className="button button--secondary button--small impersonation-banner__exit-btn"
               onClick={() => {

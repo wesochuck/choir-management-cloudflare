@@ -49,6 +49,7 @@ export function useSaveRegistration(registration: SaveRegistration | null): void
   const resourceKey = registration?.resourceKey;
   const dirty = registration?.dirty;
   const busy = registration?.busy;
+  const saveLabel = registration?.saveLabel;
   const canSave = Boolean(registration?.save);
 
   useEffect(() => {
@@ -61,10 +62,8 @@ export function useSaveRegistration(registration: SaveRegistration | null): void
       },
       id,
       resourceKey: resourceKey ?? "",
-      ...(registrationRef.current.saveLabel
-        ? { saveLabel: registrationRef.current.saveLabel }
-        : {}),
+      ...(saveLabel ? { saveLabel } : {}),
       save: canSave ? () => registrationRef.current?.save?.() ?? Promise.resolve(true) : undefined,
     });
-  }, [busy, canSave, dirty, id, registerFn, resourceKey]);
+  }, [busy, canSave, dirty, id, registerFn, resourceKey, saveLabel]);
 }

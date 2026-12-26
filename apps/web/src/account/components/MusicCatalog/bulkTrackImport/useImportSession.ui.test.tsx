@@ -99,6 +99,8 @@ vi.mock("../../../../api/musicTrackImport", () => ({
 import {
   commitMusicTrackImportSession,
   createMusicTrackImportSession,
+  getMusicTrackImportSession,
+  updateMusicTrackImportAssignments,
   uploadMusicTrackImportFile,
 } from "../../../../api/musicTrackImport";
 
@@ -193,5 +195,146 @@ describe("useImportSession", () => {
     expect(mockAnalyzeUploadedTrack).toHaveBeenCalledTimes(2);
     expect(mockAnalyzeUploadedTrack).toHaveBeenCalledWith("server-file-1", file1.file);
     expect(mockAnalyzeUploadedTrack).toHaveBeenCalledWith("server-file-2", file2.file);
+  });
+
+  it("confirmPlanned passes reconfirmed snapshots to upload and holds runningRef lock", async () => {
+    vi.mocked(createMusicTrackImportSession).mockResolvedValueOnce({
+      counts: {
+        attachFailed: 0,
+        attached: 0,
+        cleanupPending: 0,
+        conflict: 1,
+        planned: 1,
+        reclaimed: 0,
+        total: 2,
+        uploadFailed: 0,
+        uploaded: 0,
+        uploading: 0,
+      },
+      expiresAt: "2026-10-22T00:00:00.000Z",
+      items: [
+        { clientFileId: "file-1", status: "conflict" },
+        { clientFileId: "file-2", status: "planned" },
+      ],
+      manifestRevision: 1,
+      requestId: "req-session",
+      sessionId: "session-1",
+    });
+
+    failOnceFor.add("file-2");
+    const { result } = renderHook(() => useImportSession());
+    const initial = plannedFile("file-1", "soprano");
+    const initialSecond = plannedFile("file-2", "tenor");
+    await act(async () => {
+      await result.current.startRun([initial, initialSecond]);
+    });
+    expect(result.current.files[0]?.status).toBe("conflict");
+    expect(result.current.files[1]?.status).toBe("upload_failed");
+    expect(uploadCalls.filter((call) => call.clientFileId === "file-1")).toHaveLength(0);
+
+    // Reconfirm with a non-conflicting partKey and assert confirmPlanned uploads in the same pass
+    const baseSession = {
+      absoluteExpiresAt: "2026-10-29T00:00:00.000Z",
+      clientBatchKey: "44444444-4444-4444-8444-444444444444",
+      closedAt: null,
+      counts: {
+        attachFailed: 0,
+        attached: 0,
+        cleanupPending: 0,
+        conflict: 1,
+        planned: 0,
+        reclaimed: 0,
+        total: 2,
+        uploadFailed: 1,
+        uploaded: 0,
+        uploading: 0,
+      },
+      expiresAt: "2026-10-22T00:00:00.000Z",
+      lastFailureCode: null,
+      sessionId: "session-1",
+      state: "active" as const,
+    };
+    vi.mocked(getMusicTrackImportSession).mockResolvedValue({
+      ...baseSession,
+      items: [
+        {
+          attempts: [],
+          clientFileId: "file-1",
+          contentType: "audio/mpeg",
+          currentFileId: null,
+          durationSeconds: 180,
+          errorCode: null,
+          fileName: "file-1.mp3",
+          partKey: "soprano",
+          pieceId: initial.pieceId,
+          sha256Hex: "a".repeat(64),
+          sizeBytes: 18,
+          status: "conflict",
+        },
+        {
+          attempts: [],
+          clientFileId: "file-2",
+          contentType: "audio/mpeg",
+          currentFileId: null,
+          durationSeconds: 180,
+          errorCode: null,
+          fileName: "file-2.mp3",
+          partKey: "tenor",
+          pieceId: initialSecond.pieceId,
+          sha256Hex: "b".repeat(64),
+          sizeBytes: 18,
+          status: "upload_failed",
+        },
+      ],
+      manifestRevision: 1,
+    });
+    vi.mocked(updateMusicTrackImportAssignments).mockResolvedValue({
+      ...baseSession,
+      counts: { ...baseSession.counts, conflict: 0, planned: 1 },
+      items: [
+        {
+          attempts: [],
+          clientFileId: "file-1",
+          contentType: "audio/mpeg",
+          currentFileId: null,
+          durationSeconds: 180,
+          errorCode: null,
+          fileName: "file-1.mp3",
+          partKey: "alto",
+          pieceId: initial.pieceId,
+          sha256Hex: "a".repeat(64),
+          sizeBytes: 18,
+          status: "planned",
+        },
+        {
+          attempts: [],
+          clientFileId: "file-2",
+          contentType: "audio/mpeg",
+          currentFileId: null,
+          durationSeconds: 180,
+          errorCode: null,
+          fileName: "file-2.mp3",
+          partKey: "tenor",
+          pieceId: initialSecond.pieceId,
+          sha256Hex: "b".repeat(64),
+          sizeBytes: 18,
+          status: "upload_failed",
+        },
+      ],
+      manifestRevision: 2,
+    });
+
+    const reassigned = plannedFile("file-1", "alto");
+    let firstPromise: Promise<unknown> | undefined;
+    let secondResult: unknown = "unset";
+    await act(async () => {
+      firstPromise = result.current.confirmPlanned([reassigned, initialSecond]);
+      secondResult = await result.current.confirmPlanned([reassigned, initialSecond]);
+      await firstPromise;
+    });
+
+    expect(secondResult).toBeNull();
+    expect(uploadCalls.filter((call) => call.clientFileId === "file-1")).toHaveLength(1);
+    expect(commitMusicTrackImportSession).toHaveBeenCalledTimes(1);
   });
 });

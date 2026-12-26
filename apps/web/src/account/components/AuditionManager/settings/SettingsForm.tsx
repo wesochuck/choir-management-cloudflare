@@ -5,7 +5,7 @@ import type {
   OrganizationAuditionSettings,
   OrganizationVenue,
 } from "@choir/contracts";
-import { formatTimezoneName } from "@choir/domain";
+import { formatTimezoneName, systemCommunicationTemplateHref } from "@choir/domain";
 import { Dialog } from "@choir/ui";
 import { AuthApiError } from "../../../../api/client";
 import { createOrganizationVenue } from "../../../../api/events";
@@ -243,7 +243,10 @@ export function SettingsForm({
       ) : null}
 
       <fieldset className="surface-card organization-settings-panel form-stack">
-        <legend>Public intake & form</legend>
+        <legend className="sr-only">Public intake &amp; form</legend>
+        <header className="panel-card-header">
+          <h3>Public intake &amp; form</h3>
+        </header>
         <div className="choice-group">
           <label className="choice-field">
             <input
@@ -370,10 +373,36 @@ export function SettingsForm({
           />
           <span className="field-help" id="audition-public-confirmation-message-help">
             This is the message shown on the public form after someone submits. Automated emails are
-            managed as system templates in Communications.{" "}
-            <a className="text-button" href="/admin/communications?tab=templates">
-              Edit notification email templates
-            </a>
+            managed as system templates in Communications:{" "}
+            {isAuditionMode ? (
+              <span className="inline-flex flex-wrap gap-x-sm gap-y-2xs">
+                <a
+                  className="text-button"
+                  href={systemCommunicationTemplateHref("auditionSubmission")}
+                >
+                  Submission thanks
+                </a>
+                <a
+                  className="text-button"
+                  href={systemCommunicationTemplateHref("auditionConfirmation")}
+                >
+                  Audition confirmed
+                </a>
+                <a
+                  className="text-button"
+                  href={systemCommunicationTemplateHref("auditionReminder")}
+                >
+                  Audition reminder
+                </a>
+              </span>
+            ) : (
+              <a
+                className="text-button"
+                href={systemCommunicationTemplateHref("auditionOpenInquirySubmission")}
+              >
+                Open inquiry thanks
+              </a>
+            )}
           </span>
         </div>
       </fieldset>

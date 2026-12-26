@@ -615,9 +615,8 @@ describe("group repair domain operations", () => {
   });
 
   it("validates and applies GroupRepairAction proposals", () => {
-    const group1 = groupPracticeTrackFiles([fileA1, fileA2]);
-    const group2 = groupPracticeTrackFiles([fileB1, fileB2]);
-    const groups = [...group1, ...group2];
+    const groups = groupPracticeTrackFiles([fileA1, fileA2, fileB1, fileB2]);
+    expect(groups).toHaveLength(2);
     const g0 = groups[0];
     const g1 = groups[1];
     expect(g0).toBeDefined();
@@ -635,6 +634,17 @@ describe("group repair domain operations", () => {
     const merged = applyGroupRepairSuggestion(groups, mergeAction);
     expect(merged).toHaveLength(1);
     expect(merged[0]?.files).toHaveLength(4);
+
+    // Invalid action: duplicate same group ID
+    expect(
+      validateGroupRepairSuggestion(
+        {
+          ...mergeAction,
+          groupIds: [g0.groupId, g0.groupId],
+        },
+        groups,
+      ),
+    ).toBe(false);
 
     // Invalid action: non-existent group
     expect(

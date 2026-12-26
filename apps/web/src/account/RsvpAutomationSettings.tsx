@@ -158,6 +158,47 @@ function RsvpAutomationSettingsContent() {
               </div>
             </div>
           </fieldset>
+
+          <fieldset className="automation-settings__row">
+            <legend className="sr-only">Event reminder templates</legend>
+            <div className="automation-settings__row-grid">
+              <div className="automation-settings__row-heading">
+                <h2 className="automation-settings__title">Event reminder templates</h2>
+                <p className="automation-settings__stage">Before each event</p>
+              </div>
+              <div className="automation-settings__row-body">
+                <div className="button-row">
+                  <a
+                    className="text-primary-strong underline underline-offset-2"
+                    href={systemCommunicationTemplateHref("rehearsalReminder")}
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    Rehearsal Reminder
+                    <span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                  <a
+                    className="text-primary-strong underline underline-offset-2"
+                    href={systemCommunicationTemplateHref("performanceReminder")}
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    Performance Reminder
+                    <span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                  <a
+                    className="text-primary-strong underline underline-offset-2"
+                    href={systemCommunicationTemplateHref("otherEventReminder")}
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    Other Event Reminder
+                    <span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+          </fieldset>
         </div>
       ) : null}
     </section>

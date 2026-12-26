@@ -309,6 +309,44 @@ describe("SetListManager default Performance selection", () => {
     expect(screen.getByText("Past song")).toBeInTheDocument();
     expect(api.listOrganizationEvents).toHaveBeenCalledTimes(2);
   });
+
+  it("flushes dirty changes before switching performances and blocks switching if save fails", async () => {
+    vi.useRealTimers();
+    let resolveSave: ((saved: OrganizationEvent) => void) | undefined;
+    vi.mocked(api.updateOrganizationEvent).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+
+    render(<SetListManager enabled initialEventId={defaultEvent.id} />);
+    await flushResourceLoad();
+
+    const transitionInput = screen.getByLabelText("Between songs");
+    fireEvent.change(transitionInput, { target: { value: "45" } });
+
+    const eventSelect = screen.getByRole("combobox", { name: "Select event" });
+    fireEvent.change(eventSelect, { target: { value: pastEvent.id } });
+
+    // Save is triggered for defaultEvent before switching to pastEvent
+    expect(api.updateOrganizationEvent).toHaveBeenCalledTimes(1);
+    expect(api.updateOrganizationEvent).toHaveBeenCalledWith(
+      defaultEvent.id,
+      expect.objectContaining({ setListDefaultTransitionSeconds: 45 }),
+    );
+    expect(eventSelect).toHaveValue(defaultEvent.id);
+
+    await act(async () => {
+      resolveSave?.({ ...defaultEvent, setListDefaultTransitionSeconds: 45 });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole("combobox", { name: "Select event" })).toHaveValue(pastEvent.id);
+    });
+    expect(screen.getByText("Past song")).toBeInTheDocument();
+  });
 });
 
 it("preserves the focused keyboard handle when a movement leaves and rejoins a group", async () => {

@@ -94,7 +94,7 @@ function ticketUnavailable(
     if (bundle.capacity !== null) {
       const reserved = storage.sql
         .exec<{ count: number }>(
-          "SELECT COALESCE(SUM(quantity),0) AS count FROM ticket_purchases WHERE bundle_id = ? AND (status = 'paid' OR (status = 'pending' AND expires_at >= ?))",
+          "SELECT COALESCE(SUM(quantity),0) AS count FROM ticket_purchases WHERE bundle_id = ? AND (status = 'paid' OR (status = 'pending' AND (expires_at IS NULL OR expires_at >= ?)))",
           purchase.bundleId,
           now.toISOString(),
         )
@@ -153,8 +153,8 @@ export function claimCheckoutReminder(
       input.profileIds.length > 0 &&
       storage.sql
         .exec(
-          `SELECT id FROM profiles WHERE id IN (${input.profileIds.map(() => "?").join(",")}) AND (do_not_email = 1 OR provider_email_suppressed = 1) LIMIT 1`,
-          ...input.profileIds,
+          `SELECT id FROM profiles WHERE id IN (SELECT value FROM json_each(?)) AND (do_not_email = 1 OR provider_email_suppressed = 1) LIMIT 1`,
+          JSON.stringify(input.profileIds),
         )
         .toArray().length > 0;
     const reason = reminderSkipReason(
@@ -440,8 +440,8 @@ export function confirmCheckoutReminderSend(
       input.profileIds.length > 0 &&
       storage.sql
         .exec(
-          `SELECT id FROM profiles WHERE id IN (${input.profileIds.map(() => "?").join(",")}) AND (do_not_email = 1 OR provider_email_suppressed = 1) LIMIT 1`,
-          ...input.profileIds,
+          `SELECT id FROM profiles WHERE id IN (SELECT value FROM json_each(?)) AND (do_not_email = 1 OR provider_email_suppressed = 1) LIMIT 1`,
+          JSON.stringify(input.profileIds),
         )
         .toArray().length > 0;
     const reason = reminderSkipReason(

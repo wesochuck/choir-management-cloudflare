@@ -5,7 +5,7 @@ import type {
 } from "@choir/contracts";
 import { withCsvExportTimestamp, timestampedExportFilename } from "@choir/domain";
 import { Dialog } from "@choir/ui";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { buildPollResultsCsvRows } from "../../pollResultsCsv";
 
@@ -148,6 +148,15 @@ function PollResultsBody({
 }) {
   const { timezone, isError } = useOrganizationTimezone(true);
   const canArchive = Boolean(!resultsData.archivedAt && onArchive && !confirmingArchive);
+  const copyFeedbackTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (copyFeedbackTimerRef.current !== null) {
+        window.clearTimeout(copyFeedbackTimerRef.current);
+        copyFeedbackTimerRef.current = null;
+      }
+    };
+  }, []);
   return (
     <div className="poll-results-container">
       {resultsData.description ? (
@@ -165,7 +174,11 @@ function PollResultsBody({
             onClick={() => {
               copyRespondentSummary(resultsData, (msg) => {
                 onCopyFeedback(msg);
-                setTimeout(() => {
+                if (copyFeedbackTimerRef.current !== null) {
+                  window.clearTimeout(copyFeedbackTimerRef.current);
+                }
+                copyFeedbackTimerRef.current = window.setTimeout(() => {
+                  copyFeedbackTimerRef.current = null;
                   onCopyFeedback(null);
                 }, 3000);
               });

@@ -1,3 +1,4 @@
+import { systemCommunicationTemplateIds } from "@choir/domain";
 import { helpArticleIndex } from "../indexMeta";
 import type { HelpArticle, HelpArticleMeta } from "../types";
 
@@ -356,7 +357,11 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
               "Open **Donations → Page settings**, turn on **Include nonprofit tax-deductible acknowledgment in thank-you emails**, add your legal name, Tax ID / EIN, and 501(c)(3) wording, and save. Customize the **Donation Thank-You** template under **Communications → Templates**.",
             action: {
               label: "Edit Thank-You Template",
-              target: { kind: "feature", featureId: "communications", query: "tab=templates" },
+              target: {
+                kind: "feature",
+                featureId: "communications",
+                query: `tab=templates&templateId=${systemCommunicationTemplateIds.donationThankYou}`,
+              },
             },
           },
           {

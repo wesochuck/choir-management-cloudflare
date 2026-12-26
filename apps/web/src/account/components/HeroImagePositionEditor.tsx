@@ -100,7 +100,7 @@ export function HeroImagePositionEditor({
         }}
         onKeyDown={moveKey}
         style={{
-          backgroundImage: `url(${imageUrl})`,
+          backgroundImage: `url(${JSON.stringify(imageUrl)})`,
           backgroundPosition: `${String(position.x)}% ${String(position.y)}%`,
         }}
       >

@@ -192,7 +192,10 @@ export function CommerceReport({
       ) : (
         <>
           <fieldset className="reports-summary-fieldset">
-            <legend>Transaction summary</legend>
+            <legend className="sr-only">Transaction summary</legend>
+            <header className="panel-card-header panel-card-header--flush">
+              <h3>Transaction summary</h3>
+            </header>
             <div className="reports-kpi-grid reports-kpi-grid--commerce">
               <div className="reports-kpi">
                 <strong>{rows.length}</strong>

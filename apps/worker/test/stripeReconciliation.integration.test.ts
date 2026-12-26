@@ -1298,4 +1298,95 @@ describe("Platform Stripe Reconciliation", () => {
     expect(afterSummary.processorFeeCents).toBe(423);
     expect(afterSummary.netProceedsCents).toBe(7077);
   });
+
+  it("isolates per-candidate exceptions inside stripe-reconciliation/apply and reports status='failed' (R3 #13)", async () => {
+    const { orgId, stub } = await seedTestOrganization();
+    await seedInvitedUser();
+    const sessionCookie = await signInInvitedUser();
+    await grantPlatformAdministratorForCurrentSession();
+    const sessionRow = await testEnv.CONTROL_DB.prepare(
+      "SELECT id FROM session WHERE userId = 'user-invited-member' LIMIT 1",
+    ).first<{ id: string }>();
+    await grantPlatformElevation(orgId, sessionRow?.id ?? "");
+    await seedConnectedStripe(stub, orgId, "acct_recon_fail_test");
+
+    const now = new Date().toISOString();
+    const futureEventIso = new Date(Date.now() + 30 * 86_400_000).toISOString();
+    await runInDurableObject(stub, (_instance: unknown, state: DurableObjectState) => {
+      state.storage.sql.exec(
+        `INSERT INTO ticket_purchases
+          (id, checkout_request_id, event_id, event_title, event_starts_at, event_timezone,
+           buyer_name, buyer_email, quantity, unit_price_cents, fee_cents, amount_paid_cents,
+           currency, provider_session_id, provider_payment_id, status, created_at, updated_at)
+         VALUES
+           ('tp_1', 'cr_1', 'ev_1', 'Concert', ?, 'America/New_York',
+            'Buyer', 'buyer@test.org', 1, 5000, 0, 5000, 'usd', 'cs_live_1', 'pi_live_1', 'paid', ?, ?)`,
+        futureEventIso,
+        now,
+        now,
+      );
+      state.storage.sql.exec(
+        `INSERT INTO payment_attempts
+          (id, payment_type, resource_id, checkout_request_id, amount_cents, status,
+           provider_session_id, provider_payment_id, created_at, updated_at)
+         VALUES
+           ('pa_1', 'ticket', 'tp_1', 'cr_1', 5000, 'paid', 'cs_live_1', 'pi_live_1', ?, ?)`,
+        now,
+        now,
+      );
+      return null;
+    });
+
+    vi.spyOn(stripeConnect, "retrieveStripePaymentReconciliationSnapshot").mockResolvedValueOnce({
+      amountChargedCents: 5000,
+      amountRefundedCents: 5000,
+      chargeId: "ch_live_1",
+      currency: "usd",
+      fullyRefunded: true,
+      processorFeeCents: 175,
+      providerBalanceTransactionId: "txn_live_1",
+      providerPaymentId: "pi_live_1",
+      refundCompletedAt: now,
+    });
+    const realStub = testEnv.ORGANIZATION_STORE.getByName(orgId);
+    const wrappedStore = {
+      getByName: () => ({
+        applyHistoricalStripeReconciliation: () =>
+          Promise.reject(new Error("Unexpected DO apply crash")),
+        commerceRpc: (call: Parameters<typeof realStub.commerceRpc>[0]) =>
+          realStub.commerceRpc(call),
+        listStripePaymentReconciliationCandidates: (
+          args: Parameters<typeof realStub.listStripePaymentReconciliationCandidates>[0],
+        ) => realStub.listStripePaymentReconciliationCandidates(args),
+      }),
+    };
+
+    const applyRes = await fetchWorker(
+      authRequest(`/api/platform/organizations/${orgId}/stripe-reconciliation/apply`, {
+        body: JSON.stringify({
+          confirm: true,
+          paymentAttemptIds: ["pa_1"],
+          reason: "Testing per-candidate exception isolation",
+        }),
+        headers: { cookie: sessionCookie },
+        method: "POST",
+      }),
+      {
+        ...testEnv,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only DO namespace stub
+        ORGANIZATION_STORE: wrappedStore as unknown as typeof testEnv.ORGANIZATION_STORE,
+      },
+    );
+    expect(applyRes.status).toBe(200);
+    const body = platformStripeReconciliationApplyResponseSchema.parse(await applyRes.json());
+    expect(body.failedCount).toBe(1);
+    expect(body.results).toEqual([
+      {
+        actionsApplied: [],
+        message: "Unexpected DO apply crash",
+        providerPaymentId: "pi_live_1",
+        status: "failed",
+      },
+    ]);
+  });
 });

@@ -193,8 +193,13 @@ export async function reviewDonationPublications(parameters: {
   publicationId?: string;
   filter?: string;
 }) {
+  const query = new URLSearchParams();
+  if (parameters.cursor) query.set("cursor", parameters.cursor);
+  if (parameters.publicationId) query.set("publicationId", parameters.publicationId);
+  if (parameters.filter) query.set("filter", parameters.filter);
+  const qs = query.toString();
   return requestJson(
-    "/api/organization/donation-publication-review?" + new URLSearchParams(parameters).toString(),
+    `/api/organization/donation-publication-review${qs ? `?${qs}` : ""}`,
     donationPublicationReviewResponseSchema,
   );
 }

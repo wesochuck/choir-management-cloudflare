@@ -436,11 +436,15 @@ export function AuditionManager({ enabled }: Props) {
             <QRCodeShareCard
               asFieldset
               description={signupShareDescription(settings, performerLabelPlural)}
+              headingInside
               path="/auditions"
               title={isOpenInquiry ? "Public signup page" : "Public audition signup page"}
             />
             <fieldset className="ticket-dashboard__will-call audition-inquiries__panel">
-              <legend>{inquiriesPanelLegend(isOpenInquiry)}</legend>
+              <legend className="sr-only">{inquiriesPanelLegend(isOpenInquiry)}</legend>
+              <header className="panel-card-header panel-card-header--flush">
+                <h3>{inquiriesPanelLegend(isOpenInquiry)}</h3>
+              </header>
               <div className="ticket-dashboard__filters">
                 <label className="field">
                   Search

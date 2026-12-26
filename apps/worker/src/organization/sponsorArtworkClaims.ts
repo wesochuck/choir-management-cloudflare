@@ -124,7 +124,9 @@ export function reservePendingSponsorArtworkInStore(
         row.sizeBytes === input.sizeBytes &&
         row.fileName === input.fileName &&
         row.contentType === input.contentType &&
-        (contentHash === "" || row.contentHash === "" || row.contentHash === contentHash),
+        contentHash !== "" &&
+        row.contentHash !== "" &&
+        row.contentHash === contentHash,
     );
     if (reusable?.fileName && reusable.contentType) {
       storage.sql.exec(

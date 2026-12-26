@@ -24,6 +24,7 @@ export function SharePanel({
         <QRCodeShareCard
           asFieldset
           description="Share this page so your audience can see available performances and buy tickets."
+          headingInside
           path="/tickets"
           title="All ticketing"
         />
@@ -33,6 +34,7 @@ export function SharePanel({
             <QRCodeShareCard
               asFieldset
               description={`Tickets for ${event.title}.`}
+              headingInside
               key={event.id}
               path={ticketSalesPath(event)}
               title={event.title}
@@ -44,6 +46,7 @@ export function SharePanel({
             <QRCodeShareCard
               asFieldset
               description={`${money(bundle.priceCents)} bundle covering ${String(bundle.eventIds.length)} performance${bundle.eventIds.length === 1 ? "" : "s"}.`}
+              headingInside
               key={bundle.id}
               path={ticketSalesPath(bundle, "bundle")}
               title={bundle.title}

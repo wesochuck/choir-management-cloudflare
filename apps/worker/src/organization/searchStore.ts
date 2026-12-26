@@ -73,14 +73,14 @@ function searchRosterProfiles(
           .exec<ProfileRow>(
             `SELECT id, display_name AS displayName, voice_part AS voicePart, global_status AS globalStatus, hidden
              FROM profiles
-             WHERE (display_name LIKE ? OR voice_part LIKE ? OR phone LIKE ? OR id IN (${profileIds.map(() => "?").join(", ")}))
+             WHERE (display_name LIKE ? ESCAPE '\\' OR voice_part LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\' OR id IN (SELECT value FROM json_each(?)))
                ${hiddenFilter}
              ORDER BY display_name ASC
              LIMIT ?`,
             likePattern,
             likePattern,
             likePattern,
-            ...profileIds,
+            JSON.stringify(profileIds),
             limit,
           )
           .toArray()
@@ -88,7 +88,7 @@ function searchRosterProfiles(
           .exec<ProfileRow>(
             `SELECT id, display_name AS displayName, voice_part AS voicePart, global_status AS globalStatus, hidden
              FROM profiles
-             WHERE (display_name LIKE ? OR voice_part LIKE ? OR phone LIKE ?)
+             WHERE (display_name LIKE ? ESCAPE '\\' OR voice_part LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\')
                ${hiddenFilter}
              ORDER BY display_name ASC
              LIMIT ?`,
@@ -122,7 +122,7 @@ function searchEvents(
     .exec<EventRow>(
       `SELECT id, title, type, starts_at AS startsAt, location
        FROM events
-       WHERE is_archived = 0 AND (title LIKE ? OR location LIKE ? OR type LIKE ?)
+       WHERE is_archived = 0 AND (title LIKE ? ESCAPE '\\' OR location LIKE ? ESCAPE '\\' OR type LIKE ? ESCAPE '\\')
        ORDER BY starts_at DESC
        LIMIT ?`,
       likePattern,
@@ -155,7 +155,7 @@ function searchMusicPieces(
     .exec<MusicRow>(
       `SELECT id, title, composer, arranger
        FROM music_pieces
-       WHERE title LIKE ? OR composer LIKE ? OR arranger LIKE ?
+       WHERE title LIKE ? ESCAPE '\\' OR composer LIKE ? ESCAPE '\\' OR arranger LIKE ? ESCAPE '\\'
        ORDER BY title ASC
        LIMIT ?`,
       likePattern,
@@ -193,7 +193,7 @@ function searchPolls(
     .exec<PollRow>(
       `SELECT id, title, expires_at AS expiresAt
        FROM polls
-       WHERE archived_at = '' AND title LIKE ?
+       WHERE archived_at = '' AND title LIKE ? ESCAPE '\\'
        ORDER BY created_at DESC
        LIMIT ?`,
       likePattern,
@@ -235,7 +235,8 @@ export function searchOrganizationEntitiesFromStore(
     return Response.json({ results: [] });
   }
 
-  const likePattern = `%${cleanQuery}%`;
+  const escapedQuery = cleanQuery.replace(/[\\%_]/g, "\\$&");
+  const likePattern = `%${escapedQuery}%`;
   const limit = Math.min(Math.max(options.limit ?? 20, 1), 50);
   const results: SearchResultItem[] = [];
 

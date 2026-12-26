@@ -199,8 +199,8 @@ export function ownedFailureRows(rows, baselineIds, organizationId) {
 async function runOrganizationMaintenance(cookie) {
   const result = await request(
     `${organizationHost}/api/platform/maintenance/run`,
-    "GET",
-    undefined,
+    "POST",
+    {},
     cookie,
   );
   if (

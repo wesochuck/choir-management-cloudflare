@@ -59,8 +59,9 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
       const saved = await updateOrganizationDonationSettings(newSettings);
       queryClient.setQueryData(queryKeys.organization.donationSettings, saved);
       setMessage("Donation settings saved.");
-    } catch {
+    } catch (err: unknown) {
       setMessage("The donation settings could not be saved.");
+      throw err;
     } finally {
       setBusy(false);
     }
@@ -103,6 +104,8 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
     checkoutDonationPresets,
     portalButtonText,
     portalDescription,
+    portalSaveError,
+    portalSaving,
     portalThankYouMessage,
     savePortalSettings,
     setCheckoutDonationDescription,
@@ -332,8 +335,8 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
           id="donation-history-panel"
           value="history"
         >
-          <PublicationReview />
           <DonationHistoryTab
+            afterSummary={<PublicationReview />}
             busy={busy}
             donationState={donationState}
             onOpenManualModal={() => {
@@ -414,7 +417,7 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
             <PublicationSettings />
           </div>
           <DonationPageSettingsTab
-            busy={busy}
+            busy={busy || portalSaving}
             checkoutDonationDescription={checkoutDonationDescription}
             checkoutDonationEnabled={checkoutDonationEnabled}
             checkoutDonationError={checkoutDonationError}
@@ -423,6 +426,7 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
             donationsPaymentActive={paymentSettingsQuery.data?.activations.donations}
             portalButtonText={portalButtonText}
             portalDescription={portalDescription}
+            portalSaveError={portalSaveError}
             portalThankYouMessage={portalThankYouMessage}
             savePortalSettings={savePortalSettings}
             setCheckoutDonationDescription={setCheckoutDonationDescription}

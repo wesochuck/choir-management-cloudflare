@@ -209,6 +209,16 @@ function parseHistorySearch(search: string | undefined) {
   return communicationHistorySearchSchema.parse(search ?? "");
 }
 
+function normalizeHistoryStatus(status: string | null | undefined): string {
+  const lowered = (status ?? "all").toLowerCase();
+  return lowered.length > 0 ? lowered : "all";
+}
+
+function parseHistoryLimit(limit: string | number | null | undefined): number {
+  const rawLimit = Number(limit ?? 50);
+  return Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 50;
+}
+
 export function queryCommunicationHistoryFromStore(
   storage: DurableObjectStorage,
   input: {
@@ -229,19 +239,19 @@ export function queryCommunicationHistoryFromStore(
   const timezone = storage.sql
     .exec<{ readonly timezone: string }>("SELECT timezone FROM organization_metadata LIMIT 1")
     .one().timezone;
+  const normalizedStatus = normalizeHistoryStatus(input.status);
   const projected =
     input.includePreviews === false ||
     input.origin === "manual" ||
-    (input.status && !["all", "scheduled"].includes(input.status))
+    !["all", "scheduled"].includes(normalizedStatus)
       ? []
       : upcomingCommunications(storage, input.organizationId, now);
-  const ascending = input.status === "scheduled";
-  const rawLimit = Number(input.limit ?? 50);
-  const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 50;
+  const ascending = normalizedStatus === "scheduled";
+  const limit = parseHistoryLimit(input.limit);
   const cursor = parseHistoryCursor(input.cursor ?? null);
   const { bindings, whereSql } = buildHistoryWhere(
     input.origin,
-    input.status,
+    normalizedStatus,
     cursor,
     ascending,
     parseHistorySearch(input.search),

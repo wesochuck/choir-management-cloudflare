@@ -21,6 +21,12 @@ const internalSearchResponseSchema = z.object({
   results: z.array(searchResultItemSchema),
 });
 
+const searchLimitSchema = z.coerce.number().int().min(1).max(50).default(20);
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
 async function findEmailMatchedProfileIds(
   database: D1Database,
   organizationId: string,
@@ -29,13 +35,14 @@ async function findEmailMatchedProfileIds(
 ): Promise<readonly string[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
-  const emailLike = `%${trimmed}%`;
+  const emailLike = `%${escapeLikePattern(trimmed)}%`;
   const emailRows = await database
     .prepare(
       `SELECT m.profileId AS profileId
        FROM member m
        JOIN user u ON u.id = m.userId
-       WHERE m.organizationId = ? AND m.profileId IS NOT NULL AND (u.email LIKE ? OR u.name LIKE ?)
+       WHERE m.organizationId = ? AND m.profileId IS NOT NULL
+         AND (u.email LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\')
        LIMIT ?`,
     )
     .bind(organizationId, emailLike, emailLike, limit)
@@ -104,7 +111,18 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     const categoryParsed = searchCategorySchema.optional().safeParse(context.req.query("category"));
     const category = categoryParsed.success ? categoryParsed.data : undefined;
     const limitParam = context.req.query("limit");
-    const limit = limitParam ? Number(limitParam) : 20;
+    const parsedLimit = searchLimitSchema.safeParse(limitParam === "" ? undefined : limitParam);
+    if (!parsedLimit.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "Search limit must be an integer between 1 and 50.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    const limit = parsedLimit.data;
     const includeHidden = context.req.query("includeHidden") === "true";
 
     try {

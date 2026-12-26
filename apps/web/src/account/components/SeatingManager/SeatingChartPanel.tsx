@@ -34,6 +34,19 @@ function ChartStatusNotice({
   return null;
 }
 
+function seatingChartPanelFlags(
+  eventIsLoaded: boolean,
+  chartCount: number,
+  viewMode: SeatingManagerModel["viewMode"],
+) {
+  const hasCharts = chartCount > 0;
+  return {
+    hasNoCharts: !hasCharts,
+    isGridView: hasCharts && viewMode === "grid",
+    isListView: eventIsLoaded && hasCharts && (viewMode === "list" || viewMode === "index"),
+  };
+}
+
 export function SeatingChartPanel({
   model,
   navigate,
@@ -124,9 +137,11 @@ export function SeatingChartPanel({
     importOpen,
   ].some(Boolean);
   const eventIsLoaded = model.loadedEventId === eventId && !loading;
-  const hasNoCharts = charts.length === 0;
-  const isListView = charts.length > 0 && (viewMode === "list" || viewMode === "index");
-  const isGridView = charts.length > 0 && viewMode === "grid";
+  const { hasNoCharts, isGridView, isListView } = seatingChartPanelFlags(
+    eventIsLoaded,
+    charts.length,
+    viewMode,
+  );
 
   return (
     <div className="seating-chart-content">
@@ -207,12 +222,14 @@ export function SeatingChartPanel({
           </button>
         </div>
       ) : null}
-      <AccessibleSeatingLegend
-        assignments={chart.assignments}
-        profilesById={profilesById}
-        showUnassigned={isGridView}
-        unassignedProfiles={unassignedProfiles}
-      />
+      {eventIsLoaded ? (
+        <AccessibleSeatingLegend
+          assignments={chart.assignments}
+          profilesById={profilesById}
+          showUnassigned={isGridView}
+          unassignedProfiles={unassignedProfiles}
+        />
+      ) : null}
       {isListView ? (
         <>
           <p className="seating-mode-hint no-print">

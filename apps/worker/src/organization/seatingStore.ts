@@ -169,15 +169,14 @@ function chartReferencesAreValid(storage: DurableObjectStorage, operation: Chart
   }
   const assignedIds = Object.values(operation.chart.assignments);
   if (assignedIds.length === 0) return true;
-  const placeholders = assignedIds.map(() => "?").join(",");
   const eligible = storage.sql
     .exec<{ readonly id: string }>(
       `SELECT p.id FROM profiles p
        JOIN event_rosters r ON r.profile_id = p.id AND r.event_id = ?
-       WHERE p.id IN (${placeholders}) AND p.global_status = 'Active'
+       WHERE p.id IN (SELECT value FROM json_each(?)) AND p.global_status = 'Active'
          AND p.voice_part <> '' AND r.rsvp = 'Yes'`,
       operation.eventId,
-      ...assignedIds,
+      JSON.stringify(assignedIds),
     )
     .toArray();
   return eligible.length === assignedIds.length;
@@ -315,8 +314,8 @@ export function readSingerSeatingFromStore(
             readonly voicePart: string;
           }>(
             `SELECT id, display_name AS displayName, voice_part AS voicePart
-             FROM profiles WHERE id IN (${profileIds.map(() => "?").join(",")})`,
-            ...profileIds,
+             FROM profiles WHERE id IN (SELECT value FROM json_each(?))`,
+            JSON.stringify(profileIds),
           )
           .toArray();
   return Response.json({ charts, profiles, selfProfileId: profileId.data });

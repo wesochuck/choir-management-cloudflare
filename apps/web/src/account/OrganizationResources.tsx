@@ -535,7 +535,10 @@ export function OrganizationResources({
 
   return (
     <fieldset className="surface-card organization-settings-panel organization-resources">
-      <legend>Resources</legend>
+      <legend className="sr-only">Resources</legend>
+      <header className="panel-card-header">
+        <h3>Resources</h3>
+      </header>
       {error && !dialogOpen ? (
         <p className="notice notice--error" role="alert">
           {error}

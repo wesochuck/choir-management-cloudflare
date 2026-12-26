@@ -10,7 +10,7 @@ import type {
 import { summarizeInboundAliasTarget } from "@choir/domain";
 import { DataTable, useConfirmation, type DataTableColumn } from "@choir/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { AuthApiError } from "../../../api/client";
 import {
@@ -103,6 +103,15 @@ export function InboundEmailAliasesPanel({
     readonly type: "error" | "success";
   } | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const aliasesQuery = useQuery({
     enabled,
@@ -193,13 +202,21 @@ export function InboundEmailAliasesPanel({
     rotateMutation.isPending ||
     deleteMutation.isPending;
 
-  function copyAddress(alias: InboundEmailAlias) {
+  async function copyAddress(alias: InboundEmailAlias): Promise<void> {
     if (!alias.emailAddress) return;
-    void navigator.clipboard.writeText(alias.emailAddress);
-    setCopiedId(alias.id);
-    window.setTimeout(() => {
-      setCopiedId((current) => (current === alias.id ? null : current));
-    }, 2000);
+    try {
+      await navigator.clipboard.writeText(alias.emailAddress);
+      setCopiedId(alias.id);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopiedId((current) => (current === alias.id ? null : current));
+      }, 2000);
+    } catch {
+      setFeedback({ message: "Could not copy address to clipboard.", type: "error" });
+    }
   }
 
   async function handleRotate(alias: InboundEmailAlias) {
@@ -254,7 +271,7 @@ export function InboundEmailAliasesPanel({
               <button
                 className="button button--secondary button--xs"
                 onClick={() => {
-                  copyAddress(alias);
+                  void copyAddress(alias);
                 }}
                 type="button"
               >
@@ -402,9 +419,8 @@ export function InboundEmailAliasesPanel({
         <div className="inbound-email-panel__heading">
           <h2>Email-in group addresses</h2>
           <p className="field-help">
-            Email an Event RSVP list or Roster Group directly from your verified administrator email
-            client—no login required. Safe attachments are forwarded, member replies go back to you,
-            and you receive a confirmation receipt.
+            Email an Event RSVP list or Roster Group from your verified email—no login needed. Safe
+            attachments forward, replies come to you, and you get a receipt.
           </p>
         </div>
         <button

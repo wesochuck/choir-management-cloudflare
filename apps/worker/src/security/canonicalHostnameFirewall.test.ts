@@ -91,6 +91,13 @@ describe("readDesiredCanonicalHostnames", () => {
 
     const stagingHosts = await readDesiredCanonicalHostnames(mockDb, "musicsite.org", "staging");
     expect(stagingHosts).toEqual(["active2.staging.musicsite.org"]);
+
+    const stagingPrefixedBaseHosts = await readDesiredCanonicalHostnames(
+      mockDb,
+      "staging.musicsite.org",
+      "staging",
+    );
+    expect(stagingPrefixedBaseHosts).toEqual(["active2.staging.musicsite.org"]);
   });
 
   it("excludes apex domains from canonical allowlist", async () => {
@@ -143,6 +150,15 @@ describe("buildCanonicalHostnameWafExpression", () => {
       productBaseDomain: "musicsite.org",
     });
     expect(expr).toBe(
+      '(http.host wildcard "*.staging.musicsite.org" and not lower(http.host) in {"alpha.staging.musicsite.org"})',
+    );
+
+    const prefixedExpr = buildCanonicalHostnameWafExpression({
+      appEnv: "staging",
+      hostnames: ["alpha.staging.musicsite.org"],
+      productBaseDomain: "staging.musicsite.org",
+    });
+    expect(prefixedExpr).toBe(
       '(http.host wildcard "*.staging.musicsite.org" and not lower(http.host) in {"alpha.staging.musicsite.org"})',
     );
   });

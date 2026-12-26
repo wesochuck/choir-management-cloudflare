@@ -1,5 +1,6 @@
 import { organizationIdSchema, requestIdSchema } from "@choir/contracts";
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
+import { NonRetryableError } from "cloudflare:workflows";
 import { z } from "zod";
 
 import type { Env } from "../env";
@@ -23,6 +24,32 @@ const customDomainParamsSchema = z.object({
 
 export type CustomDomainParams = z.infer<typeof customDomainParamsSchema>;
 
+function isCustomDomainProviderErrorLike(
+  error: unknown,
+): { readonly message: string; readonly retryable: boolean } | null {
+  if (error instanceof CustomDomainProviderError) {
+    return { message: error.message, retryable: error.retryable };
+  }
+  if (typeof error !== "object" || error === null) return null;
+  const nameDesc = Object.getOwnPropertyDescriptor(error, "name");
+  if (nameDesc?.value !== "CustomDomainProviderError") return null;
+  const messageDesc = Object.getOwnPropertyDescriptor(error, "message");
+  const retryableDesc = Object.getOwnPropertyDescriptor(error, "retryable");
+  return {
+    message:
+      typeof messageDesc?.value === "string" && messageDesc.value.length > 0
+        ? messageDesc.value
+        : "Custom-hostname reconciliation failed.",
+    retryable: typeof retryableDesc?.value === "boolean" ? retryableDesc.value : false,
+  };
+}
+
+function isNonRetryableWorkflowError(error: unknown): error is Error {
+  if (error instanceof NonRetryableError) return true;
+  if (typeof error !== "object" || error === null) return false;
+  return Object.getOwnPropertyDescriptor(error, "name")?.value === "NonRetryableError";
+}
+
 export class CustomDomainWorkflow extends WorkflowEntrypoint<Env, CustomDomainParams> {
   override async run(event: WorkflowEvent<CustomDomainParams>, step: WorkflowStep): Promise<void> {
     const params = customDomainParamsSchema.parse(event.payload);
@@ -33,17 +60,29 @@ export class CustomDomainWorkflow extends WorkflowEntrypoint<Env, CustomDomainPa
       if (!domain || domain.status === "disabled") return;
 
       try {
-        const providerState = await step.do(`reconcile custom hostname ${String(attempt)}`, () =>
-          ensureCustomHostname(this.env, {
-            hostname: domain.hostname,
-            providerHostnameId: domain.providerHostnameId,
-          }),
+        const providerState = await step.do(
+          `reconcile custom hostname ${String(attempt)}`,
+          async () => {
+            try {
+              const state = await ensureCustomHostname(this.env, {
+                hostname: domain.hostname,
+                providerHostnameId: domain.providerHostnameId,
+              });
+              if (state.providerStatus === "error") {
+                throw new NonRetryableError(
+                  "Cloudflare reported an error for this custom hostname.",
+                );
+              }
+              return state;
+            } catch (error: unknown) {
+              const providerError = isCustomDomainProviderErrorLike(error);
+              if (providerError && !providerError.retryable) {
+                throw new NonRetryableError(providerError.message);
+              }
+              throw error;
+            }
+          },
         );
-        if (providerState.providerStatus === "error") {
-          throw new CustomDomainProviderError(
-            "Cloudflare reported an error for this custom hostname.",
-          );
-        }
         const updated = await step.do(`record custom hostname ${String(attempt)}`, () =>
           recordCustomDomainProviderState(this.env, {
             actorUserId: params.actorUserId,
@@ -58,8 +97,11 @@ export class CustomDomainWorkflow extends WorkflowEntrypoint<Env, CustomDomainPa
           return;
         }
       } catch (error: unknown) {
-        const message =
-          error instanceof CustomDomainProviderError
+        const providerError = isCustomDomainProviderErrorLike(error);
+        const nonRetryable = isNonRetryableWorkflowError(error);
+        const message = providerError
+          ? providerError.message
+          : nonRetryable && error.message
             ? error.message
             : "Custom-hostname reconciliation failed.";
         await step.do(`record custom hostname error ${String(attempt)}`, () =>
@@ -72,7 +114,7 @@ export class CustomDomainWorkflow extends WorkflowEntrypoint<Env, CustomDomainPa
             requestId: params.requestId,
           }),
         );
-        if (!(error instanceof CustomDomainProviderError) || !error.retryable) return;
+        if (!providerError?.retryable) return;
       }
 
       if (attempt < MAX_RECONCILIATION_ATTEMPTS) {

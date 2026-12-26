@@ -21,7 +21,10 @@ import {
   clearCapturedPlatformEmailsForTest,
   readCapturedPlatformEmailsForTest,
 } from "../src/auth/platformEmail";
-import { repairPendingProfileReconciliations } from "../src/control/profileReconciliationService";
+import {
+  executeProfileReconciliation,
+  repairPendingProfileReconciliations,
+} from "../src/control/profileReconciliationService";
 import { organizationStoreStub } from "../src/organization/rpc/client";
 
 const ADMIN_EMAIL = "admin.reconcile@example.test";
@@ -750,5 +753,323 @@ describe("Profile Reconciliation Integration", () => {
       .bind(recId)
       .first<{ state: string }>();
     expect(recRow?.state).toBe("completed");
+  });
+
+  it("does not corrupt enrollment links or emit audit events on member CAS mismatch, and adopts competing row on UNIQUE race (R2 #8, #9)", async () => {
+    const adminCookie = await signInAdmin();
+    const now = Date.now();
+
+    const targetRes = await fetchWorker(
+      apiRequest("alpha.localhost", "/api/organization/profiles", adminCookie, {
+        body: JSON.stringify({
+          displayName: "CAS Target",
+          doNotEmail: false,
+          globalStatus: "Active",
+          notes: "",
+          phone: "",
+          showInDirectory: true,
+          voicePart: "Soprano 1",
+        }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      }),
+    );
+    const target = organizationProfileResponseSchema.parse(await targetRes.json());
+
+    const sourceRes = await fetchWorker(
+      apiRequest("alpha.localhost", "/api/organization/profiles", adminCookie, {
+        body: JSON.stringify({
+          displayName: "CAS Source",
+          doNotEmail: false,
+          globalStatus: "Active",
+          notes: "",
+          phone: "",
+          showInDirectory: true,
+          voicePart: "Soprano 1",
+        }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      }),
+    );
+    const source = organizationProfileResponseSchema.parse(await sourceRes.json());
+
+    const otherProfileRes = await fetchWorker(
+      apiRequest("alpha.localhost", "/api/organization/profiles", adminCookie, {
+        body: JSON.stringify({
+          displayName: "CAS Other",
+          doNotEmail: false,
+          globalStatus: "Active",
+          notes: "",
+          phone: "",
+          showInDirectory: true,
+          voicePart: "Soprano 1",
+        }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      }),
+    );
+    const otherProfile = organizationProfileResponseSchema.parse(await otherProfileRes.json());
+
+    await seedAuthUser(controlDatabase, "user-cas", "cas@example.test", "CAS Singer");
+    const membershipId = "mem-cas-1";
+    await controlDatabase
+      .prepare(
+        `INSERT INTO member (id, organizationId, userId, role, profileId, createdAt)
+         VALUES (?, 'organization-alpha', 'user-cas', 'member', ?, ?)`,
+      )
+      .bind(membershipId, source.id, now)
+      .run();
+
+    await controlDatabase
+      .prepare(
+        `INSERT INTO organization_roster_invite_links
+          (id, organization_id, label, created_by_user_id, created_at, expires_at, nonce)
+         VALUES ('link-cas', 'organization-alpha', 'CAS Link', 'user-admin', ?, ?, 'nonce-cas')`,
+      )
+      .bind(now, now + 86_400_000)
+      .run();
+
+    await controlDatabase
+      .prepare(
+        `INSERT INTO organization_roster_invite_enrollments
+          (id, organization_id, link_id, user_id, profile_id, profile_mode, membership_id,
+           idempotency_key, request_digest, state, reservation_lease_expires_at, created_at, updated_at)
+         VALUES ('enr-cas', 'organization-alpha', 'link-cas', 'user-cas', ?, 'new', ?,
+                 'enr-cas-key', 'digest', 'completed', ?, ?, ?)`,
+      )
+      .bind(source.id, membershipId, now + 60_000, now, now)
+      .run();
+
+    const previewRes = await fetchWorker(
+      apiRequest(
+        "alpha.localhost",
+        "/api/organization/profile-reconciliations/preview",
+        adminCookie,
+        {
+          body: JSON.stringify({ membershipId, targetProfileId: target.id }),
+          headers: { "Content-Type": "application/json" },
+          method: "POST",
+        },
+      ),
+    );
+    const previewData = profileReconciliationPreviewResponseSchema.parse(await previewRes.json());
+
+    const forwardReflect = (target: object, prop: string | symbol): unknown => {
+      const value: unknown = Reflect.get(target, prop, target);
+      if (typeof value !== "function") return value;
+      return (...args: readonly unknown[]): unknown => Reflect.apply(value, target, args);
+    };
+
+    // Simulate concurrent member modification right after preflight validation via a wrapped D1
+    const basePrepare = controlDatabase.prepare.bind(controlDatabase);
+    let flipped = false;
+    const racingDb = new Proxy(controlDatabase, {
+      get(target, prop) {
+        if (prop === "prepare") {
+          return (query: string) => {
+            const prepared = basePrepare(query);
+            if (!flipped && query.includes("INSERT INTO organization_profile_reconciliations")) {
+              flipped = true;
+              return new Proxy(prepared, {
+                get(pTarget, pProp) {
+                  if (pProp === "bind") {
+                    return (...values: readonly unknown[]) => {
+                      const boundStmt = pTarget.bind(...values);
+                      return new Proxy(boundStmt, {
+                        get(bTarget, bProp) {
+                          if (bProp === "run") {
+                            return async () => {
+                              await basePrepare("UPDATE member SET profileId = ? WHERE id = ?")
+                                .bind(otherProfile.id, membershipId)
+                                .run();
+                              return bTarget.run();
+                            };
+                          }
+                          return forwardReflect(bTarget, bProp);
+                        },
+                      });
+                    };
+                  }
+                  return forwardReflect(pTarget, pProp);
+                },
+              });
+            }
+            return prepared;
+          };
+        }
+        return forwardReflect(target, prop);
+      },
+    });
+
+    const casResult = await executeProfileReconciliation(
+      { ...env, CONTROL_DB: racingDb },
+      {
+        actorUserId: "user-admin",
+        confirmedSamePerson: true,
+        expectedSourceProfileId: source.id,
+        fieldChoices: { notes: "keep_target", phone: "keep_target" },
+        idempotencyKey: "cas-race-idem",
+        membershipId,
+        organizationId: "organization-alpha",
+        previewRevision: previewData.previewRevision,
+        requestId: crypto.randomUUID(),
+        targetProfileId: target.id,
+      },
+    );
+    expect(casResult.ok).toBe(false);
+    if (!casResult.ok) {
+      expect(casResult.error.code).toBe("conflict");
+    }
+
+    const enrollmentRow = await controlDatabase
+      .prepare(
+        "SELECT canonical_profile_id FROM organization_roster_invite_enrollments WHERE id = 'enr-cas'",
+      )
+      .first<{ canonical_profile_id: string | null }>();
+    expect(enrollmentRow?.canonical_profile_id).toBeNull();
+
+    const auditCount = await controlDatabase
+      .prepare(
+        `SELECT COUNT(*) AS count FROM platform_audit_events
+         WHERE target_id = ? AND action = 'organization.membership.profile_reconciled'`,
+      )
+      .bind(membershipId)
+      .first<{ count: number }>();
+    expect(auditCount?.count).toBe(0);
+
+    // R2 #9: Verify non-UNIQUE D1 errors on reserveReconciliationInD1 are rethrown (not swallowed)
+    const brokenDb = new Proxy(controlDatabase, {
+      get(target, prop) {
+        if (prop === "prepare") {
+          return (query: string) => {
+            const prepared = basePrepare(query);
+            if (query.includes("INSERT INTO organization_profile_reconciliations")) {
+              return new Proxy(prepared, {
+                get(pTarget, pProp) {
+                  if (pProp === "bind") {
+                    return (...values: readonly unknown[]) => {
+                      const boundStmt = pTarget.bind(...values);
+                      return new Proxy(boundStmt, {
+                        get(bTarget, bProp) {
+                          if (bProp === "run") {
+                            return () => Promise.reject(new Error("D1_INTERNAL_UNAVAILABLE"));
+                          }
+                          return forwardReflect(bTarget, bProp);
+                        },
+                      });
+                    };
+                  }
+                  return forwardReflect(pTarget, pProp);
+                },
+              });
+            }
+            return prepared;
+          };
+        }
+        return forwardReflect(target, prop);
+      },
+    });
+    await basePrepare("UPDATE member SET profileId = ? WHERE id = ?")
+      .bind(source.id, membershipId)
+      .run();
+    await expect(
+      executeProfileReconciliation(
+        { ...env, CONTROL_DB: brokenDb },
+        {
+          actorUserId: "user-admin",
+          confirmedSamePerson: true,
+          expectedSourceProfileId: source.id,
+          fieldChoices: { notes: "keep_target", phone: "keep_target" },
+          idempotencyKey: "rethrow-idem",
+          membershipId,
+          organizationId: "organization-alpha",
+          previewRevision: previewData.previewRevision,
+          requestId: crypto.randomUUID(),
+          targetProfileId: target.id,
+        },
+      ),
+    ).rejects.toThrow("D1_INTERNAL_UNAVAILABLE");
+
+    // R2 #9: Verify UNIQUE race adopts competing row's id and state
+    const existingRecId = "competing-rec-id";
+    const digest = `${source.id}->${target.id}:${previewData.previewRevision}`;
+    await basePrepare(
+      `INSERT INTO organization_profile_reconciliations
+        (id, organization_id, membership_id, source_profile_id, target_profile_id,
+         idempotency_key, state, preview_revision, request_digest, actor_user_id,
+         field_choices_json, created_at, updated_at)
+       VALUES (?, 'organization-alpha', ?, ?, ?, 'unique-race-idem', 'reserved', ?, ?, 'user-admin', ?, ?, ?)`,
+    )
+      .bind(
+        existingRecId,
+        membershipId,
+        source.id,
+        target.id,
+        previewData.previewRevision,
+        digest,
+        JSON.stringify({ notes: "keep_target", phone: "keep_target" }),
+        now,
+        now,
+      )
+      .run();
+
+    // Force initial SELECT in executeProfileReconciliation to return null so INSERT hits UNIQUE race
+    let skippedInitialSelect = false;
+    const uniqueRaceDb = new Proxy(controlDatabase, {
+      get(target, prop) {
+        if (prop === "prepare") {
+          return (query: string) => {
+            const prepared = basePrepare(query);
+            if (
+              !skippedInitialSelect &&
+              query.includes("FROM organization_profile_reconciliations") &&
+              query.includes("idempotency_key = ?")
+            ) {
+              skippedInitialSelect = true;
+              return new Proxy(prepared, {
+                get(pTarget, pProp) {
+                  if (pProp === "bind") {
+                    return (...values: readonly unknown[]) => {
+                      const boundStmt = pTarget.bind(...values);
+                      return new Proxy(boundStmt, {
+                        get(bTarget, bProp) {
+                          if (bProp === "first") {
+                            return () => Promise.resolve(null);
+                          }
+                          return forwardReflect(bTarget, bProp);
+                        },
+                      });
+                    };
+                  }
+                  return forwardReflect(pTarget, pProp);
+                },
+              });
+            }
+            return prepared;
+          };
+        }
+        return forwardReflect(target, prop);
+      },
+    });
+    const racedResult = await executeProfileReconciliation(
+      { ...env, CONTROL_DB: uniqueRaceDb },
+      {
+        actorUserId: "user-admin",
+        confirmedSamePerson: true,
+        expectedSourceProfileId: source.id,
+        fieldChoices: { notes: "keep_target", phone: "keep_target" },
+        idempotencyKey: "unique-race-idem",
+        membershipId,
+        organizationId: "organization-alpha",
+        previewRevision: previewData.previewRevision,
+        requestId: crypto.randomUUID(),
+        targetProfileId: target.id,
+      },
+    );
+    expect(racedResult.ok).toBe(true);
+    if (racedResult.ok) {
+      expect(racedResult.value.id).toBe(existingRecId);
+      expect(racedResult.value.status).toBe("completed");
+    }
   });
 });

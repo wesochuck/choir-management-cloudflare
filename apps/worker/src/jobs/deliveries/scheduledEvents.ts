@@ -18,17 +18,12 @@ import type { DeliveryJob } from "../contracts";
 import type { JobConsumerEnv } from "./shared";
 import {
   attendanceReportJobResponseSchema,
+  deliveryOrigin,
   scheduledEventJobResponseSchema,
   scheduledEventTemplateIds,
   scheduledReportMemberSchema,
 } from "./shared";
 import type { z } from "zod";
-
-function scheduledEventOrigin(env: JobConsumerEnv): string {
-  return env.PRODUCT_BASE_DOMAIN === "localhost"
-    ? "http://localhost"
-    : `https://${env.PRODUCT_BASE_DOMAIN}`;
-}
 
 async function readScheduledEventJob(
   env: JobConsumerEnv,
@@ -153,7 +148,7 @@ export async function deliverScheduledEventCommunication(
     {
       actorUserId: "system:scheduler",
       organizationId: job.organizationId,
-      organizationOrigin: scheduledEventOrigin(env),
+      organizationOrigin: await deliveryOrigin(env, job.organizationId, { unsubscribeUrl: null }),
       requestId: job.jobId,
     },
     {
@@ -314,7 +309,7 @@ export async function deliverAttendanceReportJob(
     {
       actorUserId: "system:scheduler",
       organizationId: job.organizationId,
-      organizationOrigin: scheduledEventOrigin(env),
+      organizationOrigin: await deliveryOrigin(env, job.organizationId, { unsubscribeUrl: null }),
       requestId: job.jobId,
     },
     {

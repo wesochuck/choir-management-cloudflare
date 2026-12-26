@@ -227,52 +227,58 @@ export async function retryPlatformJobDeadLetter(
 
   const requestId = context.get("requestId");
   const requestedAt = new Date().toISOString();
-  if (existingAction?.actionStatus === "retry_failed") {
-    await context.env.CONTROL_DB.prepare(
-      `UPDATE job_dead_letter_actions
-       SET status = 'retry_requested', reason = ?, error_detail = '',
-           actor_user_id = ?, action_at = ?, retry_attempt = NULL,
-           retry_job_id = NULL, retry_idempotency_key = NULL
-       WHERE dead_letter_id = ? AND status = 'retry_failed'`,
-    )
-      .bind(reason, authorization.userId, requestedAt, deadLetterId)
-      .run();
-  } else {
-    await context.env.CONTROL_DB.prepare(
-      `INSERT OR IGNORE INTO job_dead_letter_actions
-        (dead_letter_id, status, reason, error_detail, actor_user_id, action_at)
-       VALUES (?, 'retry_requested', ?, '', ?, ?)`,
-    )
-      .bind(deadLetterId, reason, authorization.userId, requestedAt)
-      .run();
-  }
+  const claimToken = crypto.randomUUID();
+  const claimResult =
+    existingAction?.actionStatus === "retry_failed"
+      ? await context.env.CONTROL_DB.prepare(
+          `UPDATE job_dead_letter_actions
+           SET status = 'retry_requested', reason = ?, error_detail = '',
+               actor_user_id = ?, action_at = ?, retry_attempt = NULL,
+               retry_job_id = NULL, retry_idempotency_key = ?
+           WHERE dead_letter_id = ? AND status = 'retry_failed'`,
+        )
+          .bind(reason, authorization.userId, requestedAt, claimToken, deadLetterId)
+          .run()
+      : await context.env.CONTROL_DB.prepare(
+          `INSERT OR IGNORE INTO job_dead_letter_actions
+            (dead_letter_id, status, reason, error_detail, actor_user_id, action_at, retry_idempotency_key)
+           VALUES (?, 'retry_requested', ?, '', ?, ?, ?)`,
+        )
+          .bind(deadLetterId, reason, authorization.userId, requestedAt, claimToken)
+          .run();
 
   const claimedAction = await readDeadLetterAction(context.env.CONTROL_DB, deadLetterId);
-  if (claimedAction?.actionStatus !== "retry_requested") {
-    return claimedAction
-      ? actionResponse(
-          context,
-          deadLetterId,
-          claimedAction.actionStatus,
-          claimedAction.retryAttempt,
-          200,
-        )
-      : context.json(
-          {
-            code: "job_dead_letter_action_unavailable",
-            message: "The queue failure action could not be claimed. Refresh and try again.",
-            requestId,
-          } satisfies ProblemDetails,
-          409,
-        );
-  }
-  if (claimedAction.actionAt !== requestedAt && existingAction?.actionStatus !== "retry_failed") {
-    return actionResponse(
-      context,
-      deadLetterId,
-      claimedAction.actionStatus,
-      claimedAction.retryAttempt,
-      202,
+  if (
+    claimResult.meta.changes !== 1 ||
+    claimedAction?.actionStatus !== "retry_requested" ||
+    claimedAction.retryIdempotencyKey !== claimToken
+  ) {
+    if (claimedAction?.actionStatus === "dismissed") {
+      return context.json(
+        {
+          code: "job_dead_letter_dismissed",
+          message: "This queue failure has already been dismissed.",
+          requestId,
+        } satisfies ProblemDetails,
+        409,
+      );
+    }
+    if (claimedAction) {
+      return actionResponse(
+        context,
+        deadLetterId,
+        claimedAction.actionStatus,
+        claimedAction.retryAttempt,
+        claimedAction.actionStatus === "retry_requested" ? 202 : 200,
+      );
+    }
+    return context.json(
+      {
+        code: "job_dead_letter_action_unavailable",
+        message: "The queue failure action could not be claimed. Refresh and try again.",
+        requestId,
+      } satisfies ProblemDetails,
+      409,
     );
   }
 

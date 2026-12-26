@@ -459,7 +459,7 @@ export function MemberPracticeView({ enabled }: { readonly enabled: boolean }) {
         </p>
       ) : null}
 
-      {loaded && pieces.length === 0 ? (
+      {loaded && !error && pieces.length === 0 ? (
         <p className="empty-state">No learning tracks are available yet.</p>
       ) : null}
 

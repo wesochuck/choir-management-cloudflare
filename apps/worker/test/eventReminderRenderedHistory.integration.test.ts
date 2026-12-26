@@ -169,6 +169,20 @@ describe("Event reminder rendered Communications history (#172)", () => {
     expect(stored.subject).not.toContain("{eventTitle}");
     expect(stored.contentMarkdown).toContain("Fall Concert Rehearsal");
 
+    const storedUnsubscribeUrl = await runInDurableObject<OrganizationStore, string | null>(
+      alphaStub,
+      (_instance, state) =>
+        state.storage.sql
+          .exec<{ readonly unsubscribeUrl: string | null }>(
+            `SELECT unsubscribe_url AS unsubscribeUrl
+             FROM communication_deliveries
+             ORDER BY created_at DESC LIMIT 1`,
+          )
+          .toArray()
+          .at(0)?.unsubscribeUrl ?? null,
+    );
+    expect(storedUnsubscribeUrl).toMatch(/^https:\/\/alpha\.localhost\/unsubscribe\?token=/);
+
     // 4. Query Communications history API
     const historyRes = await exports.default.fetch(
       api("alpha.localhost", "/api/organization/communications/history", cookie),

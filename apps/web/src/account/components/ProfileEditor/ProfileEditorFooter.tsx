@@ -10,7 +10,13 @@ export interface ProfileEditorFooterProps {
   readonly saveLabel?: string | undefined;
 }
 
-const INDEPENDENT_TABS: readonly ProfileTab[] = ["performance", "dues", "folders", "messages"];
+const INDEPENDENT_TABS: readonly ProfileTab[] = [
+  "activity",
+  "performance",
+  "dues",
+  "folders",
+  "messages",
+];
 
 export function ProfileEditorFooter({
   activeTab,

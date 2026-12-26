@@ -281,7 +281,7 @@ function resolveIssueCapabilities(
       canEditEmail: baseEditable,
       recipientStatus: archived
         ? "profile_archived"
-        : primaryContact?.email === null
+        : primaryContact?.email == null
           ? "email_removed"
           : "active",
     };

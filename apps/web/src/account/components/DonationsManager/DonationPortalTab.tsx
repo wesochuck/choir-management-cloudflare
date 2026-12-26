@@ -11,11 +11,14 @@ export function DonationPortalTab({
     return <p className="notice notice--error">Donation settings could not be loaded.</p>;
   }
   return (
-    <QRCodeShareCard
-      asFieldset
-      description="Share this page with supporters so they can choose a donation level or enter a custom amount."
-      path="/donate"
-      title="Public donation page"
-    />
+    <div className="donation-portal-card">
+      <QRCodeShareCard
+        asFieldset
+        description="Share this page with supporters so they can choose a donation level or enter a custom amount."
+        headingInside
+        path="/donate"
+        title="Public donation page"
+      />
+    </div>
   );
 }

@@ -230,12 +230,12 @@
 
   .music-credits__toolbar {
     display: flex;
-    align-items: end;
-    margin-bottom: var(--spacing-md);
+    align-items: center;
+    margin-bottom: var(--spacing-sm);
   }
 
   .music-credits__toolbar .field {
-    width: min(100%, 28rem);
+    width: 100%;
   }
 
   .music-catalog-toolbar .field,

@@ -70,7 +70,6 @@ export async function submitPublicAuditionInquiry(
   if (edgeLimit) return edgeLimit;
 
   try {
-    await assertEmailProviderRecipientAvailable(env.CONTROL_DB, body.email);
     const stub = organizationStoreStub(env, organizationId);
     const settingsUrl = new URL("https://organization.internal/internal/audition/settings");
     settingsUrl.searchParams.set("organizationId", organizationId);
@@ -117,6 +116,19 @@ export async function submitPublicAuditionInquiry(
       }
       throw new Error("rate_limit_unavailable");
     }
+    try {
+      await assertEmailProviderRecipientAvailable(env.CONTROL_DB, body.email);
+    } catch (error: unknown) {
+      if (error instanceof EmailRecipientSuppressedError) {
+        // Silently accept after settings and rate-limit checks pass so unauthenticated callers
+        // cannot probe the global email suppression list across organizations.
+        return Response.json(
+          { id: crypto.randomUUID(), message: "Your audition inquiry has been received." },
+          { status: 201 },
+        );
+      }
+      throw error;
+    }
     const response = await invokeOrganizationRpc(
       stub,
       "https://organization.internal/internal/audition/create",
@@ -154,17 +166,7 @@ export async function submitPublicAuditionInquiry(
       { id: createdId, message: "Your audition inquiry has been received." },
       { status: 201 },
     );
-  } catch (error: unknown) {
-    if (error instanceof EmailRecipientSuppressedError) {
-      return Response.json(
-        {
-          code: error.code,
-          message: error.message,
-          requestId: requestIdValue,
-        } satisfies ProblemDetails,
-        { status: error.status },
-      );
-    }
+  } catch {
     return Response.json(
       {
         code: "service_unavailable",

@@ -117,4 +117,34 @@ describe("OrganizationEmailSettingsPanel DNS table", () => {
     );
     expect(copyButton).toHaveTextContent("Copied!");
   });
+
+  it("surfaces clipboard errors instead of showing Copied! when writeText rejects", async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: vi.fn().mockRejectedValue(new Error("Permission denied")),
+      },
+    });
+
+    render(<OrganizationEmailSettingsPanel />);
+
+    await waitFor(() => {
+      expect(screen.getByText("DNS Authentication Records")).toBeInTheDocument();
+    });
+
+    const dnsPanel = document.querySelector(".dns-checklist-panel");
+    if (!(dnsPanel instanceof HTMLElement)) throw new Error("dnsPanel missing");
+    const table = dnsPanel.querySelector("table.data-table");
+    if (!(table instanceof HTMLElement)) throw new Error("table missing");
+    const copyButton = within(table).getByRole("button", {
+      name: "Copy value for TXT record mail._domainkey.choir.example.com",
+    });
+
+    await user.click(copyButton);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not copy DNS record value to clipboard.",
+    );
+    expect(copyButton).toHaveTextContent("Copy");
+  });
 });

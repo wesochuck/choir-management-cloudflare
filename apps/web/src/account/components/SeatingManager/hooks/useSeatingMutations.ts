@@ -102,6 +102,7 @@ export function useSeatingMutations({
   const [copyChartId, setCopyChartId] = useState("");
   const [copyBusy, setCopyBusy] = useState(false);
   const copying = useRef(false);
+  const copyChartsRequestId = useRef(0);
   const [profileDialog, setProfileDialog] = useState<"add" | "lookup" | null>(null);
   const [profileForm, setProfileForm] = useState<OrganizationProfileRequest>(emptyProfile);
   const [lookupQuery, setLookupQuery] = useState("");
@@ -205,25 +206,27 @@ export function useSeatingMutations({
     applyChart({ ...chart, formationId, sectionSuggestions: {} });
   }
   async function loadCopyCharts(nextPerformanceId: string): Promise<void> {
+    const requestId = ++copyChartsRequestId.current;
     setCopyPerformanceId(nextPerformanceId);
     setCopyChartId("");
     setError(null);
-    if (!nextPerformanceId) {
+    if (!nextPerformanceId || nextPerformanceId === "__templates__") {
       setCopyCharts([]);
-      return;
-    }
-    if (nextPerformanceId === "__templates__") {
-      setCopyCharts([]);
+      setCopyBusy(false);
       return;
     }
     setCopyBusy(true);
     try {
       const loaded = await listOrganizationSeatingCharts(nextPerformanceId);
+      if (copyChartsRequestId.current !== requestId) return;
       setCopyCharts(loaded.filter(({ venueId }) => venueId === chart.venueId));
     } catch (caught: unknown) {
+      if (copyChartsRequestId.current !== requestId) return;
       setError(caught instanceof Error ? caught.message : "Source charts could not be loaded.");
     } finally {
-      setCopyBusy(false);
+      if (copyChartsRequestId.current === requestId) {
+        setCopyBusy(false);
+      }
     }
   }
   function copySelectedChart(): void {
@@ -390,6 +393,7 @@ export function useSeatingMutations({
   }
   async function createChart(): Promise<void> {
     if (!eventId || !resources) return;
+    if (!(await flushSave())) return;
     const rowCounts = distributeSeatsAcrossRows(newChartSingerCount, newChartRowCount);
     if (rowCounts.length === 0) {
       setError(

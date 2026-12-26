@@ -55,6 +55,11 @@ function createRealSqliteStorage(organizationId: string): {
         query: string,
         ...bindings: readonly unknown[]
       ) {
+        if (bindings.length > 100) {
+          throw new Error(
+            `Durable Object SQL permits at most 100 bindings; got ${String(bindings.length)}.`,
+          );
+        }
         const stmt = db.prepare(query);
         const params = bindings.map(toSupportedValue);
         const rawRows = stmt.all(...params);
@@ -366,5 +371,56 @@ describe("searchOrganizationEntitiesFromStore with real SQLite", () => {
         ).toBe(true);
       }
     }
+  });
+
+  it("R2 #19 & R3: handles >100 profileIds via json_each and escapes LIKE wildcards", async () => {
+    const { db, storage } = createRealSqliteStorage("org-1");
+    seedTestData(db);
+    const now = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO profiles
+         (id, display_name, phone, voice_part, global_status, hidden, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'Active', 0, ?, ?)`,
+    ).run("prof-literal", "100% Singer_A\\B", "555-0100", "Soprano 1", now, now);
+
+    // Searching "%" must NOT act as wildcard matching Jane/John; only matches prof-literal
+    const percentRes = searchOrganizationEntitiesFromStore(storage, {
+      category: "roster",
+      organizationId: "org-1",
+      query: "%",
+    });
+    const percentParsed = storeSearchResponseSchema.parse(await percentRes.json());
+    expect(percentParsed.results.map((r) => r.id)).toEqual(["roster-prof-literal"]);
+
+    // Searching "_" must NOT match every single character
+    const underscoreRes = searchOrganizationEntitiesFromStore(storage, {
+      category: "roster",
+      organizationId: "org-1",
+      query: "_",
+    });
+    const underscoreParsed = storeSearchResponseSchema.parse(await underscoreRes.json());
+    expect(underscoreParsed.results.map((r) => r.id)).toEqual(["roster-prof-literal"]);
+
+    // Searching "\" matches literal backslash
+    const slashRes = searchOrganizationEntitiesFromStore(storage, {
+      category: "roster",
+      organizationId: "org-1",
+      query: "\\",
+    });
+    const slashParsed = storeSearchResponseSchema.parse(await slashRes.json());
+    expect(slashParsed.results.map((r) => r.id)).toEqual(["roster-prof-literal"]);
+
+    // >100 profileIds stays well under 100 SQLite bindings
+    const manyIds = Array.from({ length: 150 }, (_, i) => `extra-prof-${String(i)}`);
+    manyIds.push("prof-jane");
+    const manyRes = searchOrganizationEntitiesFromStore(storage, {
+      category: "roster",
+      organizationId: "org-1",
+      profileIds: manyIds,
+      query: "unmatched-text",
+    });
+    expect(manyRes.status).toBe(200);
+    const manyParsed = storeSearchResponseSchema.parse(await manyRes.json());
+    expect(manyParsed.results.map((r) => r.id)).toEqual(["roster-prof-jane"]);
   });
 });

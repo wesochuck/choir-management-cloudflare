@@ -26,6 +26,7 @@ export function AccountSecurity() {
 
   const [passkeys, setPasskeys] = useState<PasskeyItem[]>([]);
   const [passkeysLoading, setPasskeysLoading] = useState(true);
+  const [passkeysLoadError, setPasskeysLoadError] = useState(false);
   const [passkeyError, setPasskeyError] = useState<string | null>(null);
   const [passkeySuccess, setPasskeySuccess] = useState<string | null>(null);
   const [addingPasskey, setAddingPasskey] = useState(false);
@@ -55,11 +56,13 @@ export function AccountSecurity() {
       .then((items) => {
         if (active) {
           setPasskeys(items);
+          setPasskeysLoadError(false);
           setPasskeysLoading(false);
         }
       })
       .catch(() => {
         if (active) {
+          setPasskeysLoadError(true);
           setPasskeysLoading(false);
         }
       });
@@ -77,6 +80,7 @@ export function AccountSecurity() {
       if (result.success) {
         const items = await listPasskeys();
         setPasskeys(items);
+        setPasskeysLoadError(false);
         setPasskeySuccess("Passkey added to your account.");
       } else if (result.error && !result.canceled) {
         setPasskeyError(result.error);
@@ -191,7 +195,11 @@ export function AccountSecurity() {
           </p>
         ) : null}
 
-        {passkeys.length === 0 && !passkeysLoading ? (
+        {passkeysLoadError && !passkeysLoading ? (
+          <p className="notice notice--error" role="alert">
+            Passkeys could not be loaded. Refresh the page and try again.
+          </p>
+        ) : passkeys.length === 0 && !passkeysLoading ? (
           <p className="notice notice--info" role="status">
             No passkeys registered yet. Make sign-in faster next time by adding a passkey.
           </p>

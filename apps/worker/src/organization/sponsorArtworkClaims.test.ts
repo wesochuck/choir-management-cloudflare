@@ -363,6 +363,54 @@ describe("sponsorArtworkClaims store and index plans (SEC-06)", () => {
       }),
     ).toEqual({ deleted: true });
   });
+
+  it("R3: never reuses existing claims when contentHash is empty", () => {
+    const { storage } = setupSponsorClaimDb();
+    const nowIso = "2026-06-01T12:00:00.000Z";
+    const checkoutId = crypto.randomUUID();
+    const firstFileId = crypto.randomUUID();
+    const secondFileId = crypto.randomUUID();
+
+    const first = reservePendingSponsorArtworkInStore(storage, {
+      checkoutRequestId: checkoutId,
+      contentHash: "",
+      contentType: "image/png",
+      fileId: firstFileId,
+      fileName: "ad.png",
+      levelId: "level-gold",
+      nowIso,
+      organizationId: DEFAULT_CONTACT_TEST_ORG_ID,
+      sizeBytes: 120,
+      ttlMs: 60_000,
+    });
+    expect(first).toEqual({
+      fileId: firstFileId,
+      ok: true,
+      reused: false,
+      supersededFileIds: [],
+    });
+    seedReadyFile(storage, firstFileId, 120);
+
+    // Same metadata & checkoutRequestId, but empty contentHash must NOT reuse
+    const second = reservePendingSponsorArtworkInStore(storage, {
+      checkoutRequestId: checkoutId,
+      contentHash: "",
+      contentType: "image/png",
+      fileId: secondFileId,
+      fileName: "ad.png",
+      levelId: "level-gold",
+      nowIso,
+      organizationId: DEFAULT_CONTACT_TEST_ORG_ID,
+      sizeBytes: 120,
+      ttlMs: 60_000,
+    });
+    expect(second).toEqual({
+      fileId: secondFileId,
+      ok: true,
+      reused: false,
+      supersededFileIds: [firstFileId],
+    });
+  });
 });
 
 describe("Public donation artwork bounded streaming caps (SEC-05)", () => {

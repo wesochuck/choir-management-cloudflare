@@ -75,6 +75,24 @@ describe("DropdownMenu interaction", () => {
     expect(docsItem).toHaveAttribute("href", "/docs");
   });
 
+  it("renders disabled link items as disabled buttons without an href", async () => {
+    const user = userEvent.setup();
+    render(
+      <DropdownMenu
+        accessibleLabel="Row actions"
+        items={[{ label: "Disabled link", href: "/blocked", disabled: true }]}
+        trigger={<button type="button">Actions</button>}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Row actions" }));
+    const disabledLink = await screen.findByRole("menuitem", { name: "Disabled link" });
+    expect(disabledLink.tagName).toBe("BUTTON");
+    expect(disabledLink).not.toHaveAttribute("href");
+    expect(disabledLink).toBeDisabled();
+    expect(disabledLink).toHaveAttribute("aria-disabled", "true");
+  });
+
   it("dismisses on Escape and restores focus to the trigger", async () => {
     const user = userEvent.setup();
     const onEdit = vi.fn();

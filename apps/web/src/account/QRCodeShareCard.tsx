@@ -1,10 +1,11 @@
 import { timestampedExportFilename } from "@choir/domain";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { resolveShareBaseOrigin, useOrganizationPublicOrigin } from "./publicOriginContext";
 
 interface QRCodeShareCardProps {
   readonly asFieldset?: boolean;
   readonly description: string;
+  readonly headingInside?: boolean;
   readonly origin?: string | null;
   readonly path: string;
   readonly title: string;
@@ -19,11 +20,40 @@ function safeFileName(title: string): string {
   );
 }
 
+function ShareCardContainer({
+  asFieldset,
+  children,
+  headingInside,
+  title,
+}: {
+  readonly asFieldset: boolean;
+  readonly children: ReactNode;
+  readonly headingInside: boolean;
+  readonly title: string;
+}) {
+  if (!asFieldset) {
+    return <article className="public-link-share">{children}</article>;
+  }
+  return (
+    <fieldset
+      className={
+        headingInside
+          ? "public-link-share public-link-share--inside"
+          : "public-link-share public-link-share--fieldset"
+      }
+    >
+      <legend className={headingInside ? "sr-only" : undefined}>{title}</legend>
+      {children}
+    </fieldset>
+  );
+}
+
 import { generateQRCodeDataUrl } from "../shared/qrCode";
 
 export function QRCodeShareCard({
   asFieldset = false,
   description,
+  headingInside = false,
   origin,
   path,
   title,
@@ -84,10 +114,12 @@ export function QRCodeShareCard({
     link.remove();
   }
 
-  const cardContent = (
-    <>
+  const showInnerHeading = !asFieldset || headingInside;
+
+  return (
+    <ShareCardContainer asFieldset={asFieldset} headingInside={headingInside} title={title}>
       <div className="public-link-share__details">
-        {asFieldset ? null : <h3>{title}</h3>}
+        {showInnerHeading ? <h3>{title}</h3> : null}
         <p>{description}</p>
 
         <div className="public-link-share__url-row">
@@ -120,15 +152,6 @@ export function QRCodeShareCard({
           <p className="field-help">Generating QR code…</p>
         )}
       </div>
-    </>
-  );
-
-  return asFieldset ? (
-    <fieldset className="public-link-share public-link-share--fieldset">
-      <legend>{title}</legend>
-      {cardContent}
-    </fieldset>
-  ) : (
-    <article className="public-link-share">{cardContent}</article>
+    </ShareCardContainer>
   );
 }

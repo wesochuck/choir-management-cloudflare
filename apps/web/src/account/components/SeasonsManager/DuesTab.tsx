@@ -1,4 +1,5 @@
 import type { DuesRecord, OrganizationProfile } from "@choir/contracts";
+import { systemCommunicationTemplateHref } from "@choir/domain";
 import { DataTable } from "@choir/ui";
 import { useState } from "react";
 
@@ -91,6 +92,14 @@ export function DuesTab({
             </select>
           </label>
         </div>
+      </div>
+      <div className="button-row mb-4">
+        <a className="text-button" href={systemCommunicationTemplateHref("duesPaymentNotice")}>
+          Edit dues payment notice template
+        </a>
+        <a className="text-button" href={systemCommunicationTemplateHref("duesConfirmation")}>
+          Edit dues payment receipt template
+        </a>
       </div>
       {duesState.dues.length === 0 ? (
         <div className="empty-state">

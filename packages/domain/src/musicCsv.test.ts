@@ -197,6 +197,15 @@ describe("music CSV", () => {
     expect(() => parseMusicCsv("Title,Duration\nBad,4:99")).toThrow(
       "Duration minutes and seconds must be below 60.",
     );
+    expect(() => parseMusicCsv("Title,Duration\nBad,:05")).toThrow(
+      "Duration must contain whole non-negative numbers.",
+    );
+    expect(() => parseMusicCsv("Title,Duration\nBad,0x1:05")).toThrow(
+      "Duration must contain whole non-negative numbers.",
+    );
+    expect(() => parseMusicCsv("Title,Duration\nBad,1.0:05")).toThrow(
+      "Duration must contain whole non-negative numbers.",
+    );
     expect(() => parseMusicCsv("Composer\nHandel")).toThrow('CSV must contain a "Title" column.');
   });
 

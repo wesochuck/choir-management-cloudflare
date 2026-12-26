@@ -197,8 +197,8 @@ async function main() {
   if (runMaintenance) {
     const maintenance = await request(
       `${organizationUrl}/api/platform/maintenance/run`,
-      "GET",
-      undefined,
+      "POST",
+      {},
       cookie,
     );
     const maintenancePassed =
@@ -225,8 +225,8 @@ async function main() {
         if (repeatMaintenance) {
           const repeated = await request(
             `${organizationUrl}/api/platform/maintenance/run`,
-            "GET",
-            undefined,
+            "POST",
+            {},
             cookie,
           );
           const repeatPassed =
@@ -259,8 +259,8 @@ async function main() {
 
     const productMaintenance = await request(
       `${productUrl}/api/platform/maintenance/run`,
-      "GET",
-      undefined,
+      "POST",
+      {},
       cookie,
     );
     const boundaryPassed = productMaintenance.status === 404;

@@ -118,6 +118,33 @@ export async function publishOrganization(
   return key;
 }
 
+async function cancelBodySafely(object: R2ObjectBody | null): Promise<void> {
+  if (object) {
+    await object.body.cancel().catch(() => undefined);
+  }
+}
+
+async function readProjectionObject(
+  object: R2ObjectBody | null,
+  organizationId: string,
+  expectedVersion?: number,
+): Promise<ReadPublishedProjection | null> {
+  if (!object || object.size > MAX_PUBLISHED_PROJECTION_BYTES) {
+    await cancelBodySafely(object);
+    return null;
+  }
+  const projectionValue: unknown = await object.json().catch(() => null);
+  const projection = publishedOrganizationProjectionSchema.safeParse(projectionValue);
+  if (
+    !projection.success ||
+    projection.data.organizationId !== organizationId ||
+    (expectedVersion !== undefined && projection.data.version !== expectedVersion)
+  ) {
+    return null;
+  }
+  return { httpEtag: object.httpEtag, projection: projection.data };
+}
+
 export async function readPublishedOrganization(
   env: PublicationEnv,
   organizationId: string,
@@ -130,15 +157,7 @@ export async function readPublishedOrganization(
   const currentKey = publishedCurrentKey(parsedOrganizationId.data);
   const currentObject = await env.ORGANIZATION_FILES.get(currentKey);
   if (currentObject !== null) {
-    if (currentObject.size > MAX_PUBLISHED_PROJECTION_BYTES) {
-      return null;
-    }
-    const projectionValue: unknown = await currentObject.json().catch(() => null);
-    const projection = publishedOrganizationProjectionSchema.safeParse(projectionValue);
-    if (!projection.success || projection.data.organizationId !== parsedOrganizationId.data) {
-      return null;
-    }
-    return { httpEtag: currentObject.httpEtag, projection: projection.data };
+    return readProjectionObject(currentObject, parsedOrganizationId.data);
   }
 
   const pointerValue: unknown = await env.ROUTING_CACHE.get(
@@ -154,19 +173,7 @@ export async function readPublishedOrganization(
     return null;
   }
   const object = await env.ORGANIZATION_FILES.get(expectedKey);
-  if (!object || object.size > MAX_PUBLISHED_PROJECTION_BYTES) {
-    return null;
-  }
-  const projectionValue: unknown = await object.json().catch(() => null);
-  const projection = publishedOrganizationProjectionSchema.safeParse(projectionValue);
-  if (
-    !projection.success ||
-    projection.data.organizationId !== parsedOrganizationId.data ||
-    projection.data.version !== pointer.data.version
-  ) {
-    return null;
-  }
-  return { httpEtag: object.httpEtag, projection: projection.data };
+  return readProjectionObject(object, parsedOrganizationId.data, pointer.data.version);
 }
 
 export async function readPublishedOrganizationMedia(
@@ -196,6 +203,7 @@ export async function readPublishedOrganizationMedia(
     object.customMetadata.version !== String(version) ||
     object.customMetadata.fileId !== fileId
   ) {
+    await cancelBodySafely(object);
     return null;
   }
   return object;

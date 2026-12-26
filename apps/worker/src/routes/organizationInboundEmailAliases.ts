@@ -272,10 +272,14 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
 
     const baseAddress = inboundBaseAddressFromEnv(context.env.INBOUND_EMAIL_BASE_ADDRESS);
     const requestId = context.get("requestId");
-    const updated = await organizationStoreStub(
-      context.env,
-      authorization.organizationId,
-    ).updateInboundEmailAlias({
+    const stub = organizationStoreStub(context.env, authorization.organizationId);
+    const beforeList = await stub.listInboundEmailAliases({
+      baseAddress,
+      eventId: null,
+      organizationId: authorization.organizationId,
+    });
+    const priorAlias = beforeList.aliases.find((alias) => alias.id === parsedId.data);
+    const updated = await stub.updateInboundEmailAlias({
       actorUserId: authorization.userId,
       aliasId: parsedId.data,
       baseAddress,
@@ -294,12 +298,41 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       );
     }
 
-    await upsertInboundAliasRoute(context.env.CONTROL_DB, {
+    const routeSync = await upsertInboundAliasRoute(context.env.CONTROL_DB, {
       aliasId: updated.alias.id,
       organizationId: authorization.organizationId,
       routingTag: updated.alias.routingTag,
       status: updated.alias.enabled ? "active" : "disabled",
     });
+    if (!routeSync.ok) {
+      if (priorAlias) {
+        await stub.updateInboundEmailAlias({
+          actorUserId: authorization.userId,
+          aliasId: parsedId.data,
+          baseAddress,
+          organizationId: authorization.organizationId,
+          request: {
+            contactListId: priorAlias.contactListId,
+            enabled: priorAlias.enabled,
+            ...(priorAlias.globalStatuses.length > 0
+              ? { globalStatuses: [...priorAlias.globalStatuses] }
+              : {}),
+            label: priorAlias.label,
+            ...(priorAlias.kind === "event_rsvp" ? { rsvpFilter: priorAlias.rsvpFilter } : {}),
+            voiceParts: [...priorAlias.voiceParts],
+          },
+          requestId,
+        });
+      }
+      return context.json(
+        {
+          code: routeSync.code,
+          message: errorMessageForCode(routeSync.code),
+          requestId,
+        },
+        409,
+      );
+    }
 
     return context.json(
       inboundEmailAliasResponseSchema.parse({

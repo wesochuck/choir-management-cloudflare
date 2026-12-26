@@ -497,4 +497,72 @@ describe("Platform Administrator Stripe Connect recovery", () => {
     expect(afterResetStatus.eligibleForReset).toBe(false);
     expect(afterResetStatus.status).toBe("not_started");
   });
+
+  it("preserves D1 stripe_accounts routing row when DO reset rejects or fails (R2 #13)", async () => {
+    const { orgId, stub } = await seedTestOrganization();
+    await seedInvitedUser();
+    const sessionCookie = await signInInvitedUser();
+    await grantPlatformAdministratorForCurrentSession();
+
+    const accountId = "acct_preserveOnDoFail";
+    await seedConnectedStripe(stub, orgId, accountId, {
+      donations: true,
+      dues: true,
+      tickets: true,
+    });
+
+    const wrappedNamespace = {
+      getByName(name: string) {
+        const realStub = testEnv.ORGANIZATION_STORE.getByName(name);
+        return new Proxy(realStub, {
+          get(target, prop) {
+            if (prop === "commerceRpc") {
+              return async (call: Parameters<typeof target.commerceRpc>[0]) => {
+                if (call.path === "/internal/stripe-connect/reset") {
+                  return {
+                    error: {
+                      body: { code: "do_reset_rejected" },
+                      code: "do_reset_rejected",
+                      headers: {},
+                      status: 503,
+                    },
+                    headers: {},
+                    ok: false,
+                  };
+                }
+                return target.commerceRpc(call);
+              };
+            }
+            const value: unknown = Reflect.get(target, prop, target);
+            if (typeof value !== "function") return value;
+            return (...args: readonly unknown[]): unknown => Reflect.apply(value, target, args);
+          },
+        });
+      },
+    };
+
+    const failResponse = await fetchWorker(
+      authRequest(`/api/platform/organizations/${orgId}/stripe-connect/reset`, {
+        body: JSON.stringify({
+          confirm: true,
+          expectedAccountId: accountId,
+          reason: "DO reset failure should not drop D1 routing",
+        }),
+        headers: { cookie: sessionCookie },
+        method: "POST",
+      }),
+      {
+        ...testEnv,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only DO namespace proxy
+        ORGANIZATION_STORE: wrappedNamespace as unknown as typeof testEnv.ORGANIZATION_STORE,
+      },
+    );
+    expect(failResponse.status).toBe(503);
+
+    const routingAfterFailure = await resolveOrganizationForStripeAccount(
+      testEnv.CONTROL_DB,
+      accountId,
+    );
+    expect(routingAfterFailure?.organizationId).toBe(orgId);
+  });
 });

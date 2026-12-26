@@ -161,12 +161,12 @@ function readOtherEventRecipients(
     }
     const conditions: string[] = [];
     if (voiceParts.length > 0) {
-      conditions.push(`p.voice_part IN (${voiceParts.map(() => "?").join(", ")})`);
-      params.push(...voiceParts);
+      conditions.push("p.voice_part IN (SELECT value FROM json_each(?))");
+      params.push(JSON.stringify(voiceParts));
     }
     if (profileIds.length > 0) {
-      conditions.push(`p.id IN (${profileIds.map(() => "?").join(", ")})`);
-      params.push(...profileIds);
+      conditions.push("p.id IN (SELECT value FROM json_each(?))");
+      params.push(JSON.stringify(profileIds));
     }
     audienceClause = `AND (${conditions.join(" OR ")})`;
   }

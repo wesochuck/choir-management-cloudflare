@@ -148,9 +148,10 @@ function recordScan(
       credentialMatches &&
       storage.sql
         .exec(
-          "SELECT id FROM ticket_scan_events WHERE purchase_id = ? AND credential_nonce = ? LIMIT 1",
+          "SELECT id FROM ticket_scan_events WHERE purchase_id = ? AND credential_nonce = ? AND event_id = ? AND result = 'valid' LIMIT 1",
           operation.purchaseId,
           operation.scanNonce,
+          operation.eventId,
         )
         .toArray().length > 0;
     storage.sql.exec(

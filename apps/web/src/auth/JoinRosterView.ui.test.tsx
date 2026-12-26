@@ -278,4 +278,40 @@ describe("JoinRosterView UI", () => {
     ).toBeInTheDocument();
     expect(api.getRosterInviteOptions).toHaveBeenCalledTimes(2);
   });
+
+  it("transitions to an error screen with retry when loadOptionsAndProceed fails", async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { hash: "#token=valid-test-token-123", search: "" },
+    });
+    vi.mocked(api.previewRosterInvite).mockResolvedValue({
+      expiresAt: new Date(Date.now() + 86400000).toISOString(),
+      logoFileId: null,
+      organizationName: "City Chamber Choir",
+      organizationSlug: "city-choir",
+      requestId: "req-preview",
+    });
+    vi.mocked(api.getCurrentSession).mockResolvedValue(signedInSession);
+    vi.mocked(api.getRosterInviteOptions)
+      .mockRejectedValueOnce(new Error("Temporary server error"))
+      .mockResolvedValueOnce(matchedOptions);
+
+    render(<JoinRosterView />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Could not load registration options" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Could not load choir registration options.",
+    );
+    expect(screen.queryByText("Verifying invite link…")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(
+      await screen.findByText(/connect your account to your existing roster profile/i),
+    ).toBeInTheDocument();
+    expect(api.getRosterInviteOptions).toHaveBeenCalledTimes(2);
+  });
 });

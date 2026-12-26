@@ -2,12 +2,13 @@ import type { EmailProviderEventRow, NormalizedEmailProviderEvent } from "./cont
 import { logEmailFeedback } from "./parser";
 
 export function suppressesFutureEmail(event: EmailProviderEventRow): boolean {
-  if (event.eventType === "bounced" || event.eventType === "complained") return true;
-  return (
-    event.eventType === "rejected" &&
-    event.rejectionParty === "recipient" &&
-    /blocked|disabled|invalid|mailbox|recipient|spam|suppress|unknown/i.test(event.reason)
-  );
+  if (event.eventType === "bounced") return event.bounceType !== "soft";
+  if (event.eventType === "complained") return true;
+  if (event.eventType !== "rejected" || event.rejectionParty !== "recipient") {
+    return false;
+  }
+  const detail = event.reason.replace(/^rejection_party=[^:]+(?::\s*|$)/i, "");
+  return /blocked|disabled|invalid|mailbox|recipient|spam|suppress|unknown/i.test(detail);
 }
 
 export async function recordGlobalSuppression(

@@ -85,7 +85,7 @@ export async function manageMusicInStore(
   storage: DurableObjectStorage,
   request: Request,
 ): Promise<Response> {
-  const operation = musicOperationSchema.safeParse(await request.json());
+  const operation = musicOperationSchema.safeParse(await request.json().catch(() => null));
   if (!operation.success) {
     return Response.json({ code: "invalid_music_operation" }, { status: 400 });
   }

@@ -7,7 +7,6 @@ import {
 import {
   identityMatches,
   musicFolderReportDetailRowSchema,
-  placeholders,
   profileDetailRequestSchema,
   queryRequestSchema,
 } from "./types.js";
@@ -33,9 +32,9 @@ export function selectedPerformanceRows(
          is_canceled AS isCanceled,
          is_archived AS isArchived
        FROM events
-       WHERE type = 'Performance' AND id IN (${placeholders(eventIds)})
+       WHERE type = 'Performance' AND id IN (SELECT value FROM json_each(?))
        ORDER BY starts_at DESC, id DESC`,
-      ...eventIds,
+      JSON.stringify(eventIds),
     )
     .toArray();
 }
@@ -90,8 +89,8 @@ export function folderRowsForEvents(
        FROM event_rosters r
        JOIN events e ON e.id = r.event_id AND e.type = 'Performance'
        JOIN profiles p ON p.id = r.profile_id
-       WHERE e.id IN (${placeholders(eventIds)})`,
-      ...eventIds,
+       WHERE e.id IN (SELECT value FROM json_each(?))`,
+      JSON.stringify(eventIds),
     )
     .toArray();
 }
@@ -114,10 +113,8 @@ export function profileRows(
   if (profileIds.length === 0) return [];
   return storage.sql
     .exec<ProfileRow>(
-      "SELECT id AS profileId, display_name AS displayName, global_status AS globalStatus FROM profiles WHERE id IN (" +
-        placeholders(profileIds) +
-        ")",
-      ...profileIds,
+      "SELECT id AS profileId, display_name AS displayName, global_status AS globalStatus FROM profiles WHERE id IN (SELECT value FROM json_each(?))",
+      JSON.stringify(profileIds),
     )
     .toArray();
 }
@@ -191,8 +188,8 @@ export function currentFolderRows(
          END AS returnedAt,
          updated_at AS updatedAt
        FROM event_rosters
-       WHERE event_id IN (${placeholders(eventIds)})`,
-      ...eventIds,
+       WHERE event_id IN (SELECT value FROM json_each(?))`,
+      JSON.stringify(eventIds),
     )
     .toArray();
 }

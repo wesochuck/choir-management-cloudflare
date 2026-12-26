@@ -266,6 +266,7 @@ function isAlarmWakePath(pathname: string): boolean {
   // it here would deliberately wake the same operation twice.
   return (
     pathname === "/internal/audition/create" ||
+    pathname === "/internal/audition/message" ||
     pathname === "/internal/audition/update" ||
     pathname === "/internal/donations/manage" ||
     pathname === "/internal/export/create" ||

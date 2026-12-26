@@ -1,4 +1,4 @@
-import type { SyntheticEvent } from "react";
+import { useRef, type SyntheticEvent } from "react";
 
 import { formatTrackKey, updateMediaSessionPosition } from "../format";
 import type { PlayerPlaylistItem, ResolvedTrack } from "../types";
@@ -52,6 +52,7 @@ export function PlayerAudio({
   startAt,
   wantPlayingRef,
 }: PlayerAudioProps) {
+  const resumedOffsetRef = useRef<number | null>(null);
   if (!currentItem || !currentTrack) return null;
   return (
     <audio
@@ -67,6 +68,7 @@ export function PlayerAudio({
           resumeTimeRef.current !== null
             ? Math.min(resumeTimeRef.current, nextDuration)
             : Math.min(startAt, nextDuration);
+        resumedOffsetRef.current = resumeTimeRef.current !== null ? targetTime : null;
         resumeTimeRef.current = null;
         isReloadingRef.current = false;
         setDuration(nextDuration);
@@ -101,7 +103,13 @@ export function PlayerAudio({
         currentTimeRef.current = time;
         setCurrentTime(time);
         updateMediaSessionPosition(time, duration, event.currentTarget);
-        if (time > 0) {
+        const resumedOffset = resumedOffsetRef.current;
+        if (resumedOffset !== null) {
+          if (time > resumedOffset) {
+            resumedOffsetRef.current = null;
+            retryCountRef.current = 0;
+          }
+        } else if (time > 0) {
           retryCountRef.current = 0;
         }
       }}

@@ -142,7 +142,7 @@ export const probePlan = new Map([
   ["POST /api/webhook/stripe", { expected: 400, kind: "fail-closed" }],
 
   // Require Platform Administrator elevation or interactive context
-  ["GET /api/platform/maintenance/run", { kind: "skip-elevation" }],
+  ["POST /api/platform/maintenance/run", { kind: "skip-elevation" }],
   ["GET /api/platform/queue-settings", { kind: "skip-elevation" }],
   ["POST /api/platform/queue-settings/generate", { kind: "skip-elevation" }],
   ["GET /api/platform/reconciliation-report", { kind: "skip-elevation" }],

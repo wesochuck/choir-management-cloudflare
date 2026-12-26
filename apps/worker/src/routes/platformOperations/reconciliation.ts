@@ -305,7 +305,7 @@ async function fetchReconciliationSnapshot(
       };
     }
     return {
-      lookupError: { message: err instanceof Error ? err.message : String(err) },
+      lookupError: { message: "Stripe payment lookup failed." },
       snapshot: null,
     };
   }
@@ -803,16 +803,26 @@ export function registerPlatformReconciliationRoutes(router: Hono<WorkerHonoEnvi
       const results: PlatformStripeReconciliationApplyResult[] = await mapConcurrent(
         targetCandidates,
         4,
-        async (candidate) =>
-          applyReconciliationToCandidate({
-            accountId,
-            adminUserId: elevation.adminUserId,
-            candidate,
-            organizationId: organizationId.data,
-            reason: parsedBody.data.reason,
-            secretKey,
-            stub,
-          }),
+        async (candidate) => {
+          try {
+            return await applyReconciliationToCandidate({
+              accountId,
+              adminUserId: elevation.adminUserId,
+              candidate,
+              organizationId: organizationId.data,
+              reason: parsedBody.data.reason,
+              secretKey,
+              stub,
+            });
+          } catch (err: unknown) {
+            return {
+              actionsApplied: [],
+              message: err instanceof Error ? err.message : "Reconciliation failed.",
+              providerPaymentId: candidate.providerPaymentId,
+              status: "failed",
+            };
+          }
+        },
       );
 
       const appliedCount = results.filter((r) => r.status === "applied").length;

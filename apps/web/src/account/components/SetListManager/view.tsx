@@ -10,7 +10,6 @@ import { BulkPracticeTrackImportDialog } from "../MusicCatalog/bulkTrackImport";
 import {
   displayEvent,
   groupSetListForPresentation,
-  normalizeItems,
   printTimeOnly,
   setListHasLearningTrack,
   setListItemLinkStatus,
@@ -130,18 +129,15 @@ export function SetListManagerView({
     setCustomNotes,
     setCustomTitle,
     setCustomType,
-    setDefaultTransitionSeconds,
-    setDirty,
     setDragIndex,
     setEditingItem,
     setError,
-    setItems,
     setMessage,
     setMusicQuery,
-    setSelectedEventId,
     setShowNotes,
     showNotes,
     songsDuration,
+    switchEvent,
     timezone,
     updateDefaultTransitionSeconds,
     updateDraftItems,
@@ -459,17 +455,9 @@ export function SetListManagerView({
               setPrintDialogOpen(true);
             }}
             onSelectEvent={(eventId) => {
-              const nextEvent = performances.find(({ id }) => id === eventId);
-              setSelectedEventId(nextEvent?.id ?? "");
-              setItems(normalizeItems(nextEvent?.setList ?? []));
-              setApproved(nextEvent?.setListApproved ?? false);
-              setDefaultTransitionSeconds(nextEvent?.setListDefaultTransitionSeconds ?? 0);
-              setDirty(false);
-              setMusicQuery("");
-              setCopyEventId("");
-              setActiveFilter("all");
-              setError(null);
-              setMessage(null);
+              void switchEvent(eventId, () => {
+                setActiveFilter("all");
+              });
             }}
             onToggleApproved={() => {
               setApproved(!approved);

@@ -910,4 +910,91 @@ describe("communication delivery issue visibility and resolution", () => {
       ]),
     );
   });
+
+  it("R2 #21: retryMessage clears stale provider_status and provider_reason when resetting failed deliveries", async () => {
+    const cookie = await signIn();
+    const stub = stores.getByName("organization-alpha");
+    const messageId = crypto.randomUUID();
+    const deliveryId = crypto.randomUUID();
+    const profileId = crypto.randomUUID();
+    const now = new Date().toISOString();
+
+    await runInDurableObject<OrganizationStore, undefined>(stub, (_instance, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO profiles (id, display_name, created_at, updated_at) VALUES (?, 'Retry Singer', ?, ?)",
+        profileId,
+        now,
+        now,
+      );
+      state.storage.sql.exec(
+        `INSERT INTO communication_messages
+          (id, channel, status, subject, content_markdown, audience_json, reach_json, created_by, created_at, updated_at)
+         VALUES (?, 'Email', 'Failed', 'Retry Subject', 'Body', ?, ?, 'user-1', ?, ?)`,
+        messageId,
+        JSON.stringify(audience),
+        JSON.stringify({ both: 0, email: 1, sms: 0, total: 1, unreachable: 0 }),
+        now,
+        now,
+      );
+      state.storage.sql.exec(
+        `INSERT INTO communication_deliveries
+          (id, message_id, profile_id, recipient_name, channel, destination, status,
+           failure_detail, provider_message_id, provider_status, provider_event_id,
+           provider_event_at, provider_reason, provider_smtp_status_code,
+           provider_smtp_enhanced_status_code, created_at, updated_at)
+         VALUES (?, ?, ?, 'Retry Singer', 'email', 'retry@example.test', 'failed',
+                 'Bounced', 'pm-stale', 'bounced', 'evt-stale', ?, '550 Unknown', '550', '5.1.1', ?, ?)`,
+        deliveryId,
+        messageId,
+        profileId,
+        now,
+        now,
+        now,
+      );
+      return undefined;
+    });
+
+    const retryRes = await jsonWrite(
+      "alpha.localhost",
+      `/api/organization/communications/${messageId}/retry-failed`,
+      "POST",
+      {},
+      cookie,
+    );
+    expect(retryRes.status).toBe(200);
+
+    await runInDurableObject<OrganizationStore, undefined>(stub, (_instance, state) => {
+      const row = state.storage.sql
+        .exec<{
+          readonly providerEventAt: string | null;
+          readonly providerEventId: string | null;
+          readonly providerMessageId: string | null;
+          readonly providerReason: string;
+          readonly providerStatus: string | null;
+          readonly smtpCode: string;
+          readonly smtpEnhancedCode: string;
+          readonly status: string;
+        }>(
+          `SELECT status, provider_message_id AS providerMessageId,
+                  provider_status AS providerStatus, provider_event_id AS providerEventId,
+                  provider_event_at AS providerEventAt, provider_reason AS providerReason,
+                  provider_smtp_status_code AS smtpCode,
+                  provider_smtp_enhanced_status_code AS smtpEnhancedCode
+           FROM communication_deliveries WHERE id = ?`,
+          deliveryId,
+        )
+        .one();
+      expect(row).toEqual({
+        providerEventAt: null,
+        providerEventId: null,
+        providerMessageId: null,
+        providerReason: "",
+        providerStatus: null,
+        smtpCode: "",
+        smtpEnhancedCode: "",
+        status: "queued",
+      });
+      return undefined;
+    });
+  });
 });

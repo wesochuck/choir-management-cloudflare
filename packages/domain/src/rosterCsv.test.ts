@@ -18,6 +18,11 @@ describe("roster CSV", () => {
     const csv = renderRosterCsv(profiles);
     expect(csv).toContain("'+12025550123");
     expect(parseRosterCsv(csv)).toEqual(profiles);
+
+    const dotted = parseRosterCsv(
+      "Name,Email,Phone,Performer,Status\nDot Phone,dot@example.test,'+1.202.555.0123,,Active",
+    );
+    expect(dotted[0]?.phone).toBe("+1.202.555.0123");
   });
 
   it("preserves field order, Idle status, escaping, and the section-leader block", () => {

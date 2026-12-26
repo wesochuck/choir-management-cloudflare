@@ -95,14 +95,24 @@ const ALLOWED_RETURN_PREFIXES = [
 
 export function sanitizeEventsReturnTo(returnTo: string | null | undefined): string | null {
   if (!returnTo) return null;
-  if (!returnTo.startsWith("/") || returnTo.startsWith("//") || returnTo.includes("\\")) {
+  if (
+    !returnTo.startsWith("/") ||
+    returnTo.startsWith("//") ||
+    /[\p{Cc}\\]/u.test(returnTo) ||
+    /%5c/i.test(returnTo)
+  ) {
     return null;
   }
-  const isAllowed = ALLOWED_RETURN_PREFIXES.some(
-    (prefix) =>
-      returnTo === prefix || returnTo.startsWith(`${prefix}?`) || returnTo.startsWith(`${prefix}/`),
-  );
-  return isAllowed ? returnTo : null;
+  try {
+    const parsed = new URL(returnTo, "https://return.invalid");
+    if (parsed.origin !== "https://return.invalid") return null;
+    const isAllowed = ALLOWED_RETURN_PREFIXES.some(
+      (prefix) => parsed.pathname === prefix || parsed.pathname.startsWith(`${prefix}/`),
+    );
+    return isAllowed ? `${parsed.pathname}${parsed.search}${parsed.hash}` : null;
+  } catch {
+    return null;
+  }
 }
 
 export function safeAdminReturnPath(search: string): string | null {

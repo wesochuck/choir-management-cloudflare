@@ -134,7 +134,10 @@ function OrganizationPolicy(props: PolicyProps) {
   }
   return (
     <fieldset className="organization-policy">
-      <legend>Organization MFA policy</legend>
+      <legend className="sr-only">Organization MFA policy</legend>
+      <header className="panel-card-header">
+        <h3>Organization MFA policy</h3>
+      </header>
       {control}
       {props.context.mfaRequired && !props.context.mfaSatisfied ? (
         <p className="section-description">
@@ -433,10 +436,13 @@ export function OrganizationAccess() {
         context: {
           ...accessState.context,
           mfaRequired: result.mfaRequired,
+          mfaSatisfied: !result.mfaRequired,
+          mfaSatisfiedBy: null,
           mfaVerifiedUntil: null,
         },
         status: "ready",
       });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.access });
       setConfirmDisable(false);
       setSuccessMessage(
         result.mfaRequired
@@ -551,7 +557,12 @@ export function OrganizationAccess() {
         return;
       }
       setAccessState({
-        context: { ...accessState.context, mfaVerifiedUntil: result.expiresAt },
+        context: {
+          ...accessState.context,
+          mfaSatisfied: true,
+          mfaSatisfiedBy: verificationMethod,
+          mfaVerifiedUntil: result.expiresAt,
+        },
         status: "ready",
       });
       setVerificationCode("");

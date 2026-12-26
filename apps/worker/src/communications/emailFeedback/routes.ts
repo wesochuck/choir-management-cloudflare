@@ -289,8 +289,8 @@ export async function backfillEmailProviderRoutes(
           )
           .run();
       }
-      hasMore = parsed.data.nextOffset !== null;
-      if (parsed.data.nextOffset !== null) offset = parsed.data.nextOffset;
+      hasMore = parsed.data.nextOffset !== null && parsed.data.nextOffset > offset;
+      if (hasMore && parsed.data.nextOffset !== null) offset = parsed.data.nextOffset;
     }
   }
   const lastOrganizationId = organizations.results.at(-1)?.organizationId ?? null;

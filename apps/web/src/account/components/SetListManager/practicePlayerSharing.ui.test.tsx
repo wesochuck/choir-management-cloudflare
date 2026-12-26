@@ -438,4 +438,49 @@ describe("SetListManager Practice Player sharing and link stability", () => {
     expect(screen.getByRole("menuitem", { name: "Player QR code" })).toBeDisabled();
     expect(screen.getByRole("menuitem", { name: "Preview practice player" })).toBeDisabled();
   });
+
+  it("surfaces QR generation and clipboard failures inside PracticePlayerShareDialog without false copied state", async () => {
+    vi.mocked(api.getPublicPlayerLinkStatus).mockResolvedValue({
+      active: true,
+      eventId: testEvent.id,
+      expiresAt: activeExpiresAt,
+      issuedAt: activeIssuedAt,
+      status: "active",
+    });
+    vi.mocked(api.generatePublicPlayerToken).mockResolvedValue({
+      expiresAt: activeExpiresAt,
+      issuedAt: activeIssuedAt,
+      token: "token-123",
+      url: "/player?mode=set-list&token=token-123",
+    });
+
+    render(<SetListManager enabled initialEventId={testEvent.id} />);
+    await flushAsync();
+
+    await openShareMenu();
+    act(() => {
+      fireEvent.click(screen.getByRole("menuitem", { name: "Player QR code" }));
+    });
+    await flushAsync();
+
+    // Fail copyPlainTextUrl inside share dialog
+    vi.mocked(copyPlainTextUrl).mockRejectedValueOnce(new Error("Clipboard failed"));
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Copy player link" }));
+    });
+    await flushAsync();
+    const dialog = screen.getByRole("dialog", { name: "Practice Player QR Code" });
+    expect(dialog).toHaveTextContent("Could not copy practice player link to clipboard.");
+    expect(screen.queryByRole("button", { name: "✓ Copied!" })).not.toBeInTheDocument();
+
+    // Fail QR generation inside share dialog
+    vi.mocked(qrCodeModule.generateQRCodeDataUrl).mockRejectedValueOnce(
+      new Error("QR generation failed"),
+    );
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Download QR code" }));
+    });
+    await flushAsync();
+    expect(dialog).toHaveTextContent("Could not generate QR code image. Please try again.");
+  });
 });

@@ -710,13 +710,13 @@
 
   .rsvp-manager__table-heading {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: flex-end;
     gap: var(--spacing-md);
-    margin: var(--spacing-md) 0 var(--spacing-xs);
+    margin: var(--spacing-xs) 0;
   }
 
-  .rsvp-manager__mobile-select-all {
+  label.checkbox-label.rsvp-manager__mobile-select-all {
     display: none;
   }
 
@@ -938,7 +938,7 @@
       margin: var(--spacing-sm) 0 var(--spacing-xs);
     }
 
-    .rsvp-manager__mobile-select-all {
+    label.checkbox-label.rsvp-manager__mobile-select-all {
       display: inline-flex;
       align-items: center;
       gap: var(--spacing-xs);

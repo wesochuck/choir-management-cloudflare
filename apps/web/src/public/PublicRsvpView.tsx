@@ -637,20 +637,25 @@ export function PublicRsvpView() {
   const [pageStatus, setPageStatus] = useState<PageStatus>(() => ({
     type: token ? "loading" : params.isSample ? "sample" : "no_token",
   }));
+  const requestSeqRef = useRef(0);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
-    if (!token) return;
-    let active = true;
-    void fetchRsvpDetails(token).then((result) => {
-      if (!active) return;
-      if (result.ok) {
-        setPageStatus({ type: "ready", details: result.details });
-      } else {
-        setPageStatus({ type: result.reason });
-      }
-    });
+    mountedRef.current = true;
+    const requestId = ++requestSeqRef.current;
+    if (token) {
+      void fetchRsvpDetails(token).then((result) => {
+        if (!mountedRef.current || requestId !== requestSeqRef.current) return;
+        if (result.ok) {
+          setPageStatus({ type: "ready", details: result.details });
+        } else {
+          setPageStatus({ type: result.reason });
+        }
+      });
+    }
     return () => {
-      active = false;
+      mountedRef.current = false;
+      requestSeqRef.current += 1;
     };
   }, [token]);
 
@@ -661,6 +666,7 @@ export function PublicRsvpView() {
     const details = pageStatus.details;
     setPageStatus({ type: "submitting", details });
     void submitRsvp(token, rsvpValue, rsvpNote, emergencyCancel).then((errorMessage) => {
+      if (!mountedRef.current) return;
       if (errorMessage !== null) {
         setPageStatus({ type: "submit_error", details, message: errorMessage });
         return;
@@ -677,8 +683,10 @@ export function PublicRsvpView() {
 
   function handleRetry() {
     if (!token) return;
+    const requestId = ++requestSeqRef.current;
     setPageStatus({ type: "loading" });
     void fetchRsvpDetails(token).then((result) => {
+      if (!mountedRef.current || requestId !== requestSeqRef.current) return;
       if (result.ok) {
         setPageStatus({ type: "ready", details: result.details });
       } else {

@@ -287,15 +287,11 @@ function computeEligibility(
   const nowIso = new Date().toISOString();
 
   const countQuery = (sql: string, ...params: (string | number)[]) => {
-    try {
-      const res = storage.sql
-        .exec<{ readonly count: number }>(sql, ...params)
-        .toArray()
-        .at(0);
-      return res?.count ?? 0;
-    } catch {
-      return 0;
-    }
+    const res = storage.sql
+      .exec<{ readonly count: number }>(sql, ...params)
+      .toArray()
+      .at(0);
+    return res?.count ?? 0;
   };
 
   const realPaidTickets = countQuery(

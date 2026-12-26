@@ -24,6 +24,43 @@
     font-weight: var(--font-weight-semibold);
   }
 
+  .public-link-share--inside {
+    align-items: start;
+    min-width: 0;
+    padding: var(--spacing-md);
+    background: var(--color-surface);
+  }
+
+  .public-link-share--inside .public-link-share__details {
+    gap: var(--spacing-sm);
+  }
+
+  .signed-in-shell .public-link-share--inside .public-link-share__details h3 {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--font-size-body);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .public-link-share--inside .public-link-share__details p {
+    margin: calc(-1 * var(--spacing-xs)) 0 0;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+  }
+
+  .public-link-share--inside .public-link-share__url-row {
+    gap: var(--spacing-sm);
+  }
+
+  .public-link-share--inside .public-link-share__url-row a {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .public-link-share--inside .public-link-share__details > .button {
+    justify-self: start;
+  }
+
   .public-link-share__details {
     display: grid;
     min-width: 0;

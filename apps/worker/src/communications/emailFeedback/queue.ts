@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Env } from "../../env";
 import { recordDatabaseCost } from "../../observability/databaseCost";
 import { invokeOrganizationRpc, organizationStoreStub } from "../../organization/rpc/client";
+import { readOrganizationStore } from "../../organization/rpc/repository";
 import {
   MAX_ATTEMPTS,
   organizationEmailProviderSourceKindSchema,
@@ -314,6 +315,68 @@ export async function reconcileEmailProviderEvents(
   }
 }
 
+async function isAuthorizedEmailFeedbackSourceDomain(
+  env: Pick<Env, "CONTROL_DB" | "ORGANIZATION_STORE"> & Partial<Pick<Env, "PLATFORM_EMAIL_FROM">>,
+  parsed: NormalizedEmailProviderEvent,
+): Promise<boolean> {
+  const platformDomain = emailDomain(env.PLATFORM_EMAIL_FROM);
+  if (!platformDomain) {
+    return true;
+  }
+  if (parsed.sourceDomain === platformDomain) {
+    return true;
+  }
+  const route = await env.CONTROL_DB.prepare(
+    `SELECT organization_id AS organizationId
+     FROM email_provider_routes
+     WHERE provider = 'cloudflare_email' AND provider_message_id = ? LIMIT 1`,
+  )
+    .bind(parsed.messageId)
+    .first<{ readonly organizationId: string | null }>();
+  if (!route?.organizationId) {
+    return false;
+  }
+  const domainRow = await env.CONTROL_DB.prepare(
+    `SELECT 1 AS matched
+     FROM organization_email_domains
+     WHERE organization_id = ? AND domain = ? AND status IN ('active', 'degraded')
+     LIMIT 1`,
+  )
+    .bind(route.organizationId, parsed.sourceDomain)
+    .first<{ readonly matched: number }>();
+  if (domainRow) {
+    return true;
+  }
+  try {
+    const response = await readOrganizationStore(
+      env,
+      route.organizationId,
+      "/internal/email-settings",
+    );
+    if (!response.ok) return false;
+    const raw: unknown = await response.json();
+    const settings = z
+      .object({
+        settings: z
+          .object({
+            customDomain: z.string().nullable().optional(),
+            customDomainStatus: z.string().nullable().optional(),
+          })
+          .optional(),
+      })
+      .safeParse(raw);
+    if (!settings.success || !settings.data.settings) return false;
+    const { customDomain, customDomainStatus } = settings.data.settings;
+    if (customDomainStatus !== "active" && customDomainStatus !== "degraded") {
+      return false;
+    }
+    const normalizedCustomDomain = customDomain?.trim().toLowerCase().replace(/\.+$/, "") ?? "";
+    return normalizedCustomDomain !== "" && normalizedCustomDomain === parsed.sourceDomain;
+  } catch {
+    return false;
+  }
+}
+
 export async function processEmailProviderQueue(
   batch: MessageBatch,
   env: Pick<Env, "CONTROL_DB" | "ORGANIZATION_STORE"> & Partial<Pick<Env, "PLATFORM_EMAIL_FROM">>,
@@ -321,7 +384,12 @@ export async function processEmailProviderQueue(
   for (const message of batch.messages) {
     let parsed: NormalizedEmailProviderEvent | null = null;
     try {
-      parsed = parseCloudflareEmailEvent(message.body, emailDomain(env.PLATFORM_EMAIL_FROM));
+      parsed = parseCloudflareEmailEvent(message.body);
+      if (!(await isAuthorizedEmailFeedbackSourceDomain(env, parsed))) {
+        throw new Error(
+          "The Cloudflare email event source domain was not configured for this Worker.",
+        );
+      }
       await ingestEmailProviderEvent(env.CONTROL_DB, parsed);
       await processEmailProviderEventById(env, parsed.eventId);
       message.ack();
@@ -353,7 +421,7 @@ export async function processEmailProviderDeadLetterBatch(
     let eventId: string | null = null;
     let providerMessageId: string | null = null;
     try {
-      const event = parseCloudflareEmailEvent(message.body, emailDomain(env.PLATFORM_EMAIL_FROM));
+      const event = parseCloudflareEmailEvent(message.body);
       eventId = event.eventId;
       providerMessageId = event.messageId;
     } catch {

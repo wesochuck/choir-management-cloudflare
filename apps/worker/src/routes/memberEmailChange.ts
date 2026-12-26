@@ -6,6 +6,7 @@ import {
 
 import { beginEmailChange, confirmEmailChange, EmailChangeError } from "../auth/emailChange";
 import { validateStartupConfig } from "../env";
+import { evaluateEdgeRateLimit } from "../security/edgeRateLimit";
 import { linkedOrganizationProfileId } from "../tenancy/linkedOrganizationProfile";
 
 import type { Context, Hono } from "hono";
@@ -51,6 +52,15 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         authorization.status,
       );
     }
+    const edgeLimit = await evaluateEdgeRateLimit({
+      clientIp: context.req.header("cf-connecting-ip")?.trim() ?? "unknown",
+      env: context.env,
+      limiterName: "PUBLIC_MUTATION_RATE_LIMITER",
+      operation: "member_email_change",
+      organizationId: authorization.organizationId,
+      requestId: context.get("requestId"),
+    });
+    if (edgeLimit) return edgeLimit;
     const body = memberEmailChangeRequestSchema.safeParse(
       await context.req.json<unknown>().catch(() => null),
     );

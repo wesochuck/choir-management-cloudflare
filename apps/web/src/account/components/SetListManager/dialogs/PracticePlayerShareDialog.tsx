@@ -1,7 +1,7 @@
 import { timestampedExportFilename } from "@choir/domain";
 import type { OrganizationEvent } from "@choir/contracts";
 import { Dialog, DialogClose } from "@choir/ui";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { PublicPlayerLinkStatus } from "../../../../api/player";
 import { QRCodeImage } from "../../../../shared/QRCodeImage";
@@ -21,7 +21,7 @@ export interface PracticePlayerShareDialogProps {
   readonly event: OrganizationEvent | null;
   readonly linkStatus: PublicPlayerLinkStatus | null;
   readonly onClose: () => void;
-  readonly onCopyLink: () => Promise<void>;
+  readonly onCopyLink: (() => Promise<boolean>) | (() => Promise<void>);
   readonly open: boolean;
   readonly url: string;
 }
@@ -36,12 +36,23 @@ export function PracticePlayerShareDialog({
 }: PracticePlayerShareDialogProps) {
   const [downloading, setDownloading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   if (!event || !open || !url) return null;
 
   async function handleDownload(): Promise<void> {
     if (!event || downloading) return;
     setDownloading(true);
+    setActionError(null);
     try {
       const dataUrl = await generateQRCodeDataUrl({
         errorCorrectionLevel: "H",
@@ -58,17 +69,32 @@ export function PracticePlayerShareDialog({
       document.body.appendChild(link);
       link.click();
       link.remove();
+    } catch {
+      setActionError("Could not generate QR code image. Please try again.");
     } finally {
       setDownloading(false);
     }
   }
 
   async function handleCopy(): Promise<void> {
-    await onCopyLink();
-    setCopied(true);
-    window.setTimeout(() => {
-      setCopied(false);
-    }, 2000);
+    setActionError(null);
+    try {
+      const result = await onCopyLink();
+      if (result === false) {
+        setActionError("Could not copy practice player link to clipboard.");
+        return;
+      }
+      setCopied(true);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopied(false);
+      }, 2000);
+    } catch {
+      setActionError("Could not copy practice player link to clipboard.");
+    }
   }
 
   const expirationText = formatPracticePlayerExpiration(linkStatus);
@@ -90,6 +116,11 @@ export function PracticePlayerShareDialog({
           />
         </div>
         <p className="field-help practice-player-share-dialog__expiration">{expirationText}</p>
+        {actionError ? (
+          <p className="notice notice--error" role="alert">
+            {actionError}
+          </p>
+        ) : null}
         <div className="dialog__actions">
           <DialogClose asChild>
             <button className="button button--secondary" type="button">

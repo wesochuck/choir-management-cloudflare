@@ -125,6 +125,12 @@ export function requestFrom(
     ...(settings.externalNavigationLinks !== undefined
       ? { externalNavigationLinks: settings.externalNavigationLinks }
       : {}),
+    ...(settings.externalWebsiteUrl !== undefined
+      ? { externalWebsiteUrl: settings.externalWebsiteUrl }
+      : {}),
+    ...(settings.navigationOrder !== undefined
+      ? { navigationOrder: settings.navigationOrder }
+      : {}),
     ...(settings.socialLinks !== undefined ? { socialLinks: settings.socialLinks } : {}),
     expectedDraftRevision: settings.draftRevision ?? 0,
     pageLabels: settings.pageLabels ?? {},

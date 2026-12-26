@@ -5,7 +5,7 @@ import {
   parseInboundRecipientTag,
   summarizeInboundAliasTarget,
 } from "@choir/domain";
-import PostalMime, { type Email as ParsedPostalMimeEmail } from "postal-mime";
+import PostalMime, { addressParser, type Email as ParsedPostalMimeEmail } from "postal-mime";
 
 import type { Env } from "../env";
 import {
@@ -144,6 +144,14 @@ async function parseAndAuthorizeInboundMessage(
   }
 
   const parsed = await PostalMime.parse(rawBuffer);
+  const fromHeaders = parsed.headers.filter((header) => header.key === "from");
+  if (fromHeaders.length !== 1) {
+    message.setReject("Message must have exactly one From header.");
+    return null;
+  }
+  const parsedFromAddresses = addressParser(fromHeaders[0]?.value ?? "", { flatten: true })
+    .map((entry) => entry.address)
+    .filter((address): address is string => Boolean(address && address.trim().length > 0));
   // Per Cloudflare Email Workers guidance, inspect only the first Authentication-Results
   // header in raw MIME order rather than message.headers.get(), which joins repeated fields.
   const firstAuthenticationResults =
@@ -153,7 +161,7 @@ async function parseAndAuthorizeInboundMessage(
     autoSubmittedHeader: message.headers.get("auto-submitted"),
     envelopeFrom: message.from,
     inboundBaseAddress: baseAddress,
-    parsedFromAddresses: parsed.from?.address ? [parsed.from.address] : [],
+    parsedFromAddresses,
     platformFromAddress: env.PLATFORM_EMAIL_FROM,
     precedenceHeader: message.headers.get("precedence"),
   });

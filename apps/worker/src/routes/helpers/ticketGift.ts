@@ -24,7 +24,10 @@ export async function ticketGift(context: Context<WorkerHonoEnvironment>) {
   const missing = () =>
     context.json({ code: "gift_unavailable", message: "This gift is unavailable." }, 404);
   const resolved = await resolveOrganization(new URL(context.req.url), context.env);
-  if (!resolved.ok || !context.req.header("content-type")?.startsWith("application/json"))
+  if (
+    !resolved.ok ||
+    !context.req.header("content-type")?.toLowerCase().startsWith("application/json")
+  )
     return missing();
   const request = giftRequest.safeParse(await context.req.json<unknown>().catch(() => null));
   if (!request.success) return missing();

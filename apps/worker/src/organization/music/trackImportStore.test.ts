@@ -444,6 +444,70 @@ describe("track import uploads", () => {
     expect(retry.alreadyUploaded).toBe(false);
     expect(retry.superseded).toBeNull();
   });
+
+  it("R2 #20: makes finalize idempotent and refuses to flip ready items to upload_failed", () => {
+    const pieceId = uuidFor(10);
+    seedPiece(fixture.db, { id: pieceId });
+    const created = createSession({ items: [manifestItem({ pieceId })] });
+    const claim = claimMusicTrackImportUploadInStore(fixture.storage, {
+      actorUserId: ACTOR_ID,
+      clientFileId: "file-1",
+      contentType: "audio/mpeg",
+      expectedSizeBytes: 1024,
+      fileName: "file-1.mp3",
+      now: NOW,
+      organizationId: ORG_ID,
+      requestId: uuidFor(4),
+      sessionId: created.sessionId,
+    });
+    const firstFinalize = finalizeMusicTrackImportUploadInStore(fixture.storage, {
+      actorUserId: ACTOR_ID,
+      clientFileId: "file-1",
+      fileId: claim.fileId,
+      now: NOW,
+      organizationId: ORG_ID,
+      receivedSizeBytes: 1024,
+      requestId: uuidFor(5),
+      sessionId: created.sessionId,
+    });
+    expect(firstFinalize).toEqual({ fileId: claim.fileId, status: "uploaded" });
+
+    // Replaying finalize (e.g. after RPC retry) is idempotent
+    const secondFinalize = finalizeMusicTrackImportUploadInStore(fixture.storage, {
+      actorUserId: ACTOR_ID,
+      clientFileId: "file-1",
+      fileId: claim.fileId,
+      now: NOW,
+      organizationId: ORG_ID,
+      receivedSizeBytes: 1024,
+      requestId: uuidFor(6),
+      sessionId: created.sessionId,
+    });
+    expect(secondFinalize).toEqual({ fileId: claim.fileId, status: "uploaded" });
+
+    // Late failMusicTrackImportUploadInStore after ready must preserve ready file & uploaded item
+    const failure = failMusicTrackImportUploadInStore(fixture.storage, {
+      actorUserId: ACTOR_ID,
+      clientFileId: "file-1",
+      errorCode: "finalize_failed",
+      fileId: claim.fileId,
+      now: NOW,
+      organizationId: ORG_ID,
+      requestId: uuidFor(7),
+      sessionId: created.sessionId,
+    });
+    expect(failure).toEqual({ superseded: null });
+    const detail = getMusicTrackImportSessionInStore(fixture.storage, {
+      actorUserId: ACTOR_ID,
+      now: NOW,
+      organizationId: ORG_ID,
+      sessionId: created.sessionId,
+    });
+    expect(detail.items[0]?.status).toBe("uploaded");
+    expect(
+      countFor(fixture.db, "SELECT COUNT(*) AS count FROM private_files WHERE status = 'ready'"),
+    ).toBe(1);
+  });
 });
 
 describe("track import assignments and commits", () => {

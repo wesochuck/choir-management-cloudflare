@@ -262,4 +262,92 @@ describe("ProfilePhotoEditor", () => {
     unmount();
     expect(onRegisterSave).toHaveBeenLastCalledWith(null);
   });
+
+  it("ignores stale upload completion when profile changes mid-flight and cleans up the orphaned upload", async () => {
+    const user = userEvent.setup();
+    let resolveUpload:
+      | ((value: {
+          contentType: string;
+          fileName: string;
+          id: string;
+          requestId: string;
+          sizeBytes: number;
+          uploadedAt: string;
+        }) => void)
+      | undefined;
+    vi.mocked(filesApi.uploadPrivateOrganizationFile).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveUpload = resolve;
+        }),
+    );
+    vi.mocked(filesApi.deletePrivateOrganizationFile).mockResolvedValue(undefined);
+
+    const onChanged = vi.fn();
+    const otherProfile: ProfilePhotoTarget = {
+      displayName: "Taylor Alto",
+      id: "99999999-9999-4999-8999-999999999999",
+      photoFileId: null,
+    };
+
+    const { rerender } = render(
+      <ProfilePhotoEditor onChanged={onChanged} profile={defaultProfile} />,
+    );
+
+    const fileInput = document.querySelector('input[type="file"]');
+    if (!fileInput || !(fileInput instanceof HTMLInputElement)) {
+      throw new Error("Missing file input");
+    }
+    await user.upload(fileInput, new File(["pic"], "pic.jpg", { type: "image/jpeg" }));
+    await user.click(screen.getByRole("button", { name: "Upload photo" }));
+
+    // Switch profile while upload is in-flight
+    rerender(<ProfilePhotoEditor onChanged={onChanged} profile={otherProfile} />);
+
+    await act(async () => {
+      resolveUpload?.({
+        contentType: "image/jpeg",
+        fileName: "pic.jpg",
+        id: "orphan-file-1",
+        requestId: "req-orphan",
+        sizeBytes: 3,
+        uploadedAt: new Date().toISOString(),
+      });
+      await Promise.resolve();
+    });
+
+    expect(profilesApi.setOrganizationProfilePhoto).not.toHaveBeenCalled();
+    expect(filesApi.deletePrivateOrganizationFile).toHaveBeenCalledWith("orphan-file-1");
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it("ignores stale photo removal callback after unmount", async () => {
+    const user = userEvent.setup();
+    let resolveDelete: (() => void) | undefined;
+    vi.mocked(profilesApi.deleteOrganizationProfilePhoto).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveDelete = resolve;
+        }),
+    );
+    const onChanged = vi.fn();
+    const { unmount } = render(
+      <ProfilePhotoEditor
+        onChanged={onChanged}
+        profile={{ ...defaultProfile, photoFileId: "photo-1" }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Remove photo" }));
+    await user.click(await screen.findByRole("button", { name: "Remove photo" }));
+
+    unmount();
+
+    await act(async () => {
+      resolveDelete?.();
+      await Promise.resolve();
+    });
+
+    expect(onChanged).not.toHaveBeenCalled();
+  });
 });

@@ -1,4 +1,6 @@
+import { ORGANIZATION_LOGO_RENDER_TOKEN } from "@choir/domain";
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import {
   configuredPlatformEmailSender,
@@ -422,5 +424,155 @@ describe("Organization communication provider", () => {
     expect(renderCommunicationText(markdown)).toBe(
       "Spring Concert\n- Location: Main Hall\n- Notes: Arrive at 6:00 PM\n  Wear concert black\n\n  Park in the east lot.",
     );
+  });
+
+  it("renders ORGANIZATION_LOGO_RENDER_TOKEN safely post-Markdown-escape in email HTML and as organizationName in plain text and SMS", async () => {
+    const email = platformEmailBinding();
+    await deliverOrganizationCommunication(
+      {
+        EXTERNAL_EFFECTS_MODE: "sandbox",
+        PLATFORM_EMAIL: email,
+        PLATFORM_EMAIL_FROM: "communications@mail.staging.example.com",
+        PLATFORM_EMAIL_MODE: "sandbox",
+      },
+      {
+        ...delivery,
+        contentMarkdown: `${ORGANIZATION_LOGO_RENDER_TOKEN}\n\nWelcome <Singer>!`,
+        organizationLogoUrl: "https://alpha.example.test/api/public/logo?v=1&fmt=png",
+        organizationName: 'A & B "Choir"',
+      },
+    );
+
+    const sent = email.send.mock.calls[0]?.[0];
+    expect(sent?.html).toContain(
+      '<img src="https://alpha.example.test/api/public/logo?v=1&amp;fmt=png" alt="A &amp; B &quot;Choir&quot;" style="max-width:200px;height:auto;display:block;" />',
+    );
+    expect(sent?.html).toContain("Welcome &lt;Singer&gt;!");
+    expect(sent?.html).not.toContain(ORGANIZATION_LOGO_RENDER_TOKEN);
+    expect(sent?.text).toContain('A & B "Choir"\n\nWelcome <Singer>!');
+    expect(sent?.text).not.toContain("<img");
+    expect(sent?.text).not.toContain(ORGANIZATION_LOGO_RENDER_TOKEN);
+
+    const unsafeEmail = platformEmailBinding();
+    await deliverOrganizationCommunication(
+      {
+        EXTERNAL_EFFECTS_MODE: "sandbox",
+        PLATFORM_EMAIL: unsafeEmail,
+        PLATFORM_EMAIL_FROM: "communications@mail.staging.example.com",
+        PLATFORM_EMAIL_MODE: "sandbox",
+      },
+      {
+        ...delivery,
+        contentMarkdown: ORGANIZATION_LOGO_RENDER_TOKEN,
+        organizationLogoUrl: "javascript:alert(1)",
+        organizationName: "Alpha <Choir>",
+      },
+    );
+    const unsafeSent = unsafeEmail.send.mock.calls[0]?.[0];
+    expect(unsafeSent?.html).not.toContain("javascript:");
+    expect(unsafeSent?.html).toContain(
+      '<span style="font-size:18px;font-weight:bold;color:#1b4d3e;">Alpha &lt;Choir&gt;</span>',
+    );
+
+    const smsFetcher = vi.fn<(input: string, request: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(Response.json({ messageId: 456 }, { status: 201 })),
+    );
+    await deliverOrganizationCommunication(
+      {
+        BREVO_API_KEY: "sandbox-key",
+        BREVO_SMS_ALLOWED_RECIPIENTS: "+15550000001",
+        BREVO_SMS_SENDER: "MusicSite",
+        EXTERNAL_EFFECTS_MODE: "sandbox",
+      },
+      {
+        ...delivery,
+        channel: "sms",
+        contentMarkdown: `${ORGANIZATION_LOGO_RENDER_TOKEN}: Rehearsal at 7pm`,
+        destination: "+15550000001",
+        organizationName: "Alpha Choir",
+        unsubscribeUrl: null,
+      },
+      smsFetcher,
+    );
+    const rawBody = smsFetcher.mock.calls[0]?.[1].body;
+    expect(typeof rawBody).toBe("string");
+    const smsBody = z
+      .object({ content: z.string() })
+      .parse(JSON.parse(typeof rawBody === "string" ? rawBody : "{}"));
+    expect(smsBody.content).toBe("Alpha Choir: Rehearsal at 7pm");
+  });
+
+  it("substitutes {organizationLogo} and {{organizationLogo}} in non-pre-rendered email and SMS while leaving preRenderedBodyHtml untouched", async () => {
+    const email = platformEmailBinding();
+    await deliverOrganizationCommunication(
+      {
+        EXTERNAL_EFFECTS_MODE: "sandbox",
+        PLATFORM_EMAIL: email,
+        PLATFORM_EMAIL_FROM: "communications@mail.staging.example.com",
+        PLATFORM_EMAIL_MODE: "sandbox",
+      },
+      {
+        ...delivery,
+        contentMarkdown: "{organizationLogo}\n\nThank you!\n\n{{organizationLogo}}",
+        organizationLogoUrl: "https://alpha.example.test/api/public/logo",
+        organizationName: "Alpha Choir",
+      },
+    );
+    const sent = email.send.mock.calls[0]?.[0];
+    const expectedImg =
+      '<img src="https://alpha.example.test/api/public/logo" alt="Alpha Choir" style="max-width:200px;height:auto;display:block;" />';
+    expect(sent?.html.split(expectedImg).length - 1).toBe(2);
+    expect(sent?.html).not.toContain("{organizationLogo}");
+    expect(sent?.html).not.toContain("{{organizationLogo}}");
+    expect(sent?.text).toContain("Alpha Choir\n\nThank you!\n\nAlpha Choir");
+    expect(sent?.text).not.toContain("{organizationLogo}");
+
+    const preRenderedEmail = platformEmailBinding();
+    await deliverOrganizationCommunication(
+      {
+        EXTERNAL_EFFECTS_MODE: "sandbox",
+        PLATFORM_EMAIL: preRenderedEmail,
+        PLATFORM_EMAIL_FROM: "communications@mail.staging.example.com",
+        PLATFORM_EMAIL_MODE: "sandbox",
+      },
+      {
+        ...delivery,
+        contentMarkdown: "Literal {organizationLogo} and {{organizationLogo}}",
+        organizationLogoUrl: "https://alpha.example.test/api/public/logo",
+        organizationName: "Alpha Choir",
+        preRenderedBodyHtml: "<p>Literal {organizationLogo} and {{organizationLogo}}</p>",
+      },
+    );
+    const preRenderedSent = preRenderedEmail.send.mock.calls[0]?.[0];
+    expect(preRenderedSent?.html).toContain(
+      "<p>Literal {organizationLogo} and {{organizationLogo}}</p>",
+    );
+    expect(preRenderedSent?.text).toContain("Literal {organizationLogo} and {{organizationLogo}}");
+
+    const smsFetcher = vi.fn<(input: string, request: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(Response.json({ messageId: 789 }, { status: 201 })),
+    );
+    await deliverOrganizationCommunication(
+      {
+        BREVO_API_KEY: "sandbox-key",
+        BREVO_SMS_ALLOWED_RECIPIENTS: "+15550000001",
+        BREVO_SMS_SENDER: "MusicSite",
+        EXTERNAL_EFFECTS_MODE: "sandbox",
+      },
+      {
+        ...delivery,
+        channel: "sms",
+        contentMarkdown: "{organizationLogo} & {{organizationLogo}} reminder",
+        destination: "+15550000001",
+        organizationName: "Alpha Choir",
+        unsubscribeUrl: null,
+      },
+      smsFetcher,
+    );
+    const rawSmsBody = smsFetcher.mock.calls[0]?.[1].body;
+    const smsBody = z
+      .object({ content: z.string() })
+      .parse(JSON.parse(typeof rawSmsBody === "string" ? rawSmsBody : "{}"));
+    expect(smsBody.content).toBe("Alpha Choir & Alpha Choir reminder");
   });
 });

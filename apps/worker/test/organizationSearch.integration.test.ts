@@ -215,4 +215,22 @@ describe("Organization search integration", () => {
     expect(galaData.results.some((r) => r.id === `event-${ALPHA_EVENT_ID}`)).toBe(true);
     expect(galaData.results.some((r) => r.id === `event-${BRAVO_EVENT_ID}`)).toBe(false);
   });
+
+  it("validates search limit bounds and escapes SQLite LIKE wildcards in email lookup (R3 #4)", async () => {
+    const cookie = await signInAlpha();
+
+    for (const invalidLimit of ["0", "51", "abc", "-5"]) {
+      const invalidRes = await exports.default.fetch(
+        api("alpha.localhost", `/api/organization/search?q=Alpha&limit=${invalidLimit}`, cookie),
+      );
+      expect(invalidRes.status).toBe(400);
+    }
+
+    const wildcardRes = await exports.default.fetch(
+      api("alpha.localhost", "/api/organization/search?q=%25&limit=10", cookie),
+    );
+    expect(wildcardRes.status).toBe(200);
+    const wildcardData = adminSearchQueryResponseSchema.parse(await wildcardRes.json());
+    expect(wildcardData.results.some((r) => r.id === `roster-${ALPHA_PROFILE_ID}`)).toBe(false);
+  });
 });

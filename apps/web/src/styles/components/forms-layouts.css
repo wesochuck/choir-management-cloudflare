@@ -279,6 +279,49 @@
     justify-content: space-between;
   }
 
+  /* === Shared inside-card header (used across admin tabs & settings panels) === */
+  .panel-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+    margin-bottom: var(--spacing-sm);
+  }
+
+  .panel-card-header > div:first-child {
+    flex: 1 1 20rem;
+    min-width: 0;
+  }
+
+  /* Specificity (0,2,1) intentionally exceeds .signed-in-shell h2/h3 (0,1,1) in
+   * usability-themes.css so inside-card headings stay uniform across tabs. */
+  .signed-in-shell .panel-card-header :is(h2, h3) {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--font-size-body);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .panel-card-header p {
+    margin: var(--spacing-3xs) 0 0;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+  }
+
+  .panel-card-header__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+    flex-shrink: 0;
+    min-width: 0;
+  }
+
+  .panel-card-header--flush {
+    margin-bottom: 0;
+  }
+
   /* === Sticky Form Actions Bar === */
   .sticky-form-actions {
     position: sticky;

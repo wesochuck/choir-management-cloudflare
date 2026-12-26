@@ -8,7 +8,7 @@ const revokeObjectURL = vi.fn<(url: string) => void>();
 
 beforeEach(() => {
   revokeObjectURL.mockClear();
-  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
   vi.setSystemTime(new Date("2026-10-03T20:43:07Z"));
   vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:export");
   vi.spyOn(URL, "revokeObjectURL").mockImplementation(revokeObjectURL);
@@ -69,5 +69,6 @@ it.each([
   });
   download();
   expect(filename).toBe(`${base}_2026-Oct-03_04-43-07-PM-EDT.csv`);
+  vi.advanceTimersByTime(1000);
   expect(revokeObjectURL).toHaveBeenCalledWith("blob:export");
 });

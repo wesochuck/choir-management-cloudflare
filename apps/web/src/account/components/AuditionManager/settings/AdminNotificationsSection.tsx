@@ -32,17 +32,22 @@ export function AdminNotificationsSection({
 
   return (
     <fieldset className="surface-card organization-settings-panel form-stack">
-      <legend ref={heading} tabIndex={-1}>
-        Audition notifications
-      </legend>
-      <p className="field-help">
-        To receive new inquiry alerts, an active profile needs a contact email and “Audition
-        notices” enabled under{" "}
-        <a className="text-link underline" href="/admin/roster">
-          Roster
-        </a>{" "}
-        → Email &amp; notifications.
-      </p>
+      <legend className="sr-only">Audition notifications</legend>
+      <header className="panel-card-header">
+        <div>
+          <h3 ref={heading} tabIndex={-1}>
+            Audition notifications
+          </h3>
+          <p>
+            To receive new inquiry alerts, an active profile needs a contact email and “Audition
+            notices” enabled under{" "}
+            <a className="text-link underline" href="/admin/roster">
+              Roster
+            </a>{" "}
+            → Email &amp; notifications.
+          </p>
+        </div>
+      </header>
       {migrationReviews.length > 0 ? (
         <div className="notice notice--warning form-stack">
           <p>

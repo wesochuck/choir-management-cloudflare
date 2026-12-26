@@ -59,7 +59,7 @@ export function OrganizationContactSignupCard({ enabled }: { readonly enabled: b
         <button
           aria-busy={busy}
           className={signupEnabled ? "button button--secondary" : "button button--primary"}
-          disabled={busy || settingsQuery.isLoading}
+          disabled={busy || settingsQuery.isLoading || settingsQuery.isError || !settingsQuery.data}
           onClick={() => {
             void toggleEnabled(!signupEnabled);
           }}
@@ -156,6 +156,27 @@ function ListSignupLinkContent({
   );
 }
 
+function useListDialogFeedback(listId: string | null) {
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [prevListId, setPrevListId] = useState(listId);
+  if (listId !== prevListId) {
+    setPrevListId(listId);
+    if (error !== null) setError(null);
+    if (notice !== null) setNotice(null);
+  }
+  return { error, notice, setError, setNotice };
+}
+
+function listDialogMeta(list: ContactList | null) {
+  return {
+    description: list
+      ? `Share a QR code or link so people can sign up for “${list.name}”. Signups are also added to Marketing Opt-In.`
+      : "Share a signup link for this contact list.",
+    title: list ? `Signup link for ${list.name}` : "List signup link",
+  };
+}
+
 export function ContactListSignupLinkDialog({
   list,
   onClose,
@@ -165,8 +186,7 @@ export function ContactListSignupLinkDialog({
 }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { error, notice, setError, setNotice } = useListDialogFeedback(list?.id ?? null);
   const queryListId = list && !list.systemManaged ? list.id : null;
 
   const linkQuery = useQuery({
@@ -202,9 +222,7 @@ export function ContactListSignupLinkDialog({
 
   const link = linkQuery.data;
   const isActive = Boolean(link?.enabled && link.token);
-  const description = list
-    ? `Share a QR code or link so people can sign up for “${list.name}”. Signups are also added to Marketing Opt-In.`
-    : "Share a signup link for this contact list.";
+  const { description, title } = listDialogMeta(list);
 
   return (
     <Dialog
@@ -213,7 +231,7 @@ export function ContactListSignupLinkDialog({
         if (!busy) onClose();
       }}
       open={list !== null}
-      title={list ? `Signup link for ${list.name}` : "List signup link"}
+      title={title}
     >
       <div className="form-stack">
         {error ? (

@@ -61,15 +61,12 @@ router.use("*", requestId());
 router.use("*", async (context, next) => {
   const method = context.req.method.toUpperCase();
   const cookie = context.req.header("cookie") ?? "";
-  const authorization = context.req.header("authorization") ?? "";
   const hasSessionCookie =
     /(?:^|;\s*)(?:__Secure-)?choir-management(?:-staging)?\.session_token=/.test(cookie);
-  const isBearerClient = /^Bearer\s+/i.test(authorization);
   const path = new URL(context.req.url).pathname;
   if (
     ["POST", "PUT", "PATCH", "DELETE"].includes(method) &&
     hasSessionCookie &&
-    !isBearerClient &&
     !path.startsWith("/api/auth/")
   ) {
     const origin = context.req.header("origin");
@@ -148,6 +145,7 @@ const NO_REFERRER_EXACT_PATHS = new Set([
 function requiresNoReferrerHeader(responsePath: string): boolean {
   return (
     NO_REFERRER_EXACT_PATHS.has(responsePath) ||
+    responsePath.startsWith("/api/calendar/feed/") ||
     responsePath.startsWith("/api/public/door/") ||
     responsePath.startsWith("/api/public/checkout-reminders/") ||
     responsePath.startsWith("/checkout/")

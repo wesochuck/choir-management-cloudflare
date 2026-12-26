@@ -283,8 +283,8 @@ function readCandidateRows(
         : input.resourceIds !== undefined
           ? "pa.resource_id"
           : "pa.provider_payment_id";
-    paginationFilter = `AND ${selectionColumn} IN (${requestedIds.map(() => "?").join(", ")})`;
-    queryParameters.push(...requestedIds);
+    paginationFilter = `AND ${selectionColumn} IN (SELECT value FROM json_each(?))`;
+    queryParameters.push(JSON.stringify(requestedIds));
   } else if (input.cursor !== undefined) {
     paginationFilter = `AND (pa.created_at, pa.id) < (?, ?)`;
     queryParameters.push(input.cursor.createdAt, input.cursor.paymentAttemptId);

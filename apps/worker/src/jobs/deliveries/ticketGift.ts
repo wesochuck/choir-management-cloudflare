@@ -69,7 +69,13 @@ function buildGiftRecipientContent(
   const subject = renderCommunicationTemplate(
     template.subject,
     gift.recipientName,
-    { ...values, giftSenderName: gift.sender.replace(/[\r\n]/g, " ") },
+    {
+      ...values,
+      eventTitle: gift.title.replace(/[\r\n]/g, " "),
+      giftMessage: gift.message.replace(/[\r\n]/g, " "),
+      giftSenderName: gift.sender.replace(/[\r\n]/g, " "),
+      venueName: gift.venue.replace(/[\r\n]/g, " "),
+    },
     { field: "subject" },
   ).replace(/[\r\n]/g, " ");
   return { contentMarkdown, subject };

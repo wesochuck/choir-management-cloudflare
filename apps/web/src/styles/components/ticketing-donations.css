@@ -15,11 +15,126 @@
     gap: var(--spacing-sm);
   }
 
+  #donation-history-panel:not([hidden]),
+  #donation-page-settings-panel:not([hidden]),
+  .donation-page-settings-form {
+    display: grid;
+    gap: var(--spacing-sm);
+  }
+
+  .donation-page-settings-form > .button {
+    justify-self: start;
+  }
+
+  .donation-section-card {
+    display: grid;
+    gap: var(--spacing-sm);
+    min-width: 0;
+    width: 100%;
+    margin: 0;
+    padding: var(--spacing-md);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+
+  .donation-section-card__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+  }
+
+  .donation-section-card__header > div:first-child {
+    flex: 1 1 20rem;
+    min-width: 0;
+  }
+
+  .donation-section-card > .donation-section-card__header :is(h2, h3) {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--font-size-body);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .donation-section-card > .donation-section-card__header p {
+    margin: var(--spacing-3xs) 0 0;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+  }
+
+  .donation-section-card__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+    flex-shrink: 0;
+    min-width: 0;
+  }
+
+  .donation-section-card > .empty-state {
+    margin: 0;
+    padding: var(--spacing-lg) var(--spacing-md);
+  }
+
+  .donation-publication-filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--spacing-sm);
+  }
+
+  @media (max-width: 48rem) {
+    .donation-publication-filters {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .donation-portal-card .public-link-share {
+    align-items: start;
+    min-width: 0;
+    margin: 0;
+    padding: var(--spacing-md);
+    background: var(--color-surface);
+  }
+
+  .donation-portal-card .public-link-share__details {
+    gap: var(--spacing-sm);
+  }
+
+  .donation-portal-card .public-link-share__details h3 {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--font-size-body);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .donation-portal-card .public-link-share__details p {
+    margin: calc(-1 * var(--spacing-xs)) 0 0;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+  }
+
+  .donation-portal-card .public-link-share__url-row {
+    gap: var(--spacing-sm);
+  }
+
+  .donation-portal-card .public-link-share__url-row a {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .donation-portal-card .public-link-share__details > .button {
+    justify-self: start;
+  }
+
   .donation-dashboard,
   .donation-register,
   .donation-history .ticket-dashboard,
   .donation-history .ticket-dashboard__will-call {
     margin-top: 0;
+    padding: var(--spacing-md);
+    gap: var(--spacing-sm);
   }
 
   .donation-register {

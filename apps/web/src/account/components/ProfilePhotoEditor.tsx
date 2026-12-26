@@ -47,6 +47,21 @@ export function ProfilePhotoEditor({
   const pendingPreviewRef = useRef<string | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const mountedRef = useRef(true);
+  const profileIdRef = useRef(profile.id);
+
+  const isStaleTarget = useCallback(
+    (targetProfileId: string): boolean =>
+      !mountedRef.current || profileIdRef.current !== targetProfileId,
+    [],
+  );
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const stopCamera = useCallback((): void => {
     streamRef.current?.getTracks().forEach((track) => {
@@ -65,11 +80,18 @@ export function ProfilePhotoEditor({
 
   const profileId = profile.id;
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset pending photo when the target Profile changes.
+    profileIdRef.current = profileId;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset pending photo and close modals when the target Profile changes.
     setPendingFile(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
     setMessage(null);
-  }, [profileId, setPendingFile]);
+    stopCamera();
+    setCameraReady(false);
+    setCameraOpen(false);
+    setCameraError(null);
+    setCameraLoading(false);
+    setViewerOpen(false);
+  }, [profileId, setPendingFile, stopCamera]);
 
   useEffect(() => {
     if (!cameraOpen) {
@@ -189,12 +211,20 @@ export function ProfilePhotoEditor({
       setMessage("Profile photos may not exceed 5 MB.");
       return false;
     }
+    const targetProfileId = profile.id;
     setBusy(true);
     setMessage(null);
     let uploadedFileId: string | null = null;
     try {
       uploadedFileId = (await uploadPrivateOrganizationFile(file)).id;
-      await setOrganizationProfilePhoto(profile.id, uploadedFileId);
+      if (isStaleTarget(targetProfileId)) {
+        await deletePrivateOrganizationFile(uploadedFileId).catch(() => undefined);
+        return false;
+      }
+      await setOrganizationProfilePhoto(targetProfileId, uploadedFileId);
+      if (isStaleTarget(targetProfileId)) {
+        return false;
+      }
       setPendingFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       setMessage("Profile photo was updated.");
@@ -204,14 +234,18 @@ export function ProfilePhotoEditor({
       if (uploadedFileId) {
         await deletePrivateOrganizationFile(uploadedFileId).catch(() => undefined);
       }
-      setMessage(
-        error instanceof AuthApiError ? error.message : "The Profile photo could not be updated.",
-      );
+      if (!isStaleTarget(targetProfileId)) {
+        setMessage(
+          error instanceof AuthApiError ? error.message : "The Profile photo could not be updated.",
+        );
+      }
       return false;
     } finally {
-      setBusy(false);
+      if (!isStaleTarget(targetProfileId)) {
+        setBusy(false);
+      }
     }
-  }, [file, onChanged, profile.id, setPendingFile]);
+  }, [file, isStaleTarget, onChanged, profile.id, setPendingFile]);
 
   const hasPendingPhoto = file !== null;
 
@@ -269,9 +303,13 @@ export function ProfilePhotoEditor({
       side,
       side,
     );
+    const targetProfileId = profile.id;
     const blob = await new Promise<Blob | null>((resolve) => {
       canvas.toBlob(resolve, "image/jpeg", 0.92);
     });
+    if (isStaleTarget(targetProfileId)) {
+      return;
+    }
     if (!blob) {
       setCameraError("The camera photo could not be prepared. Choose a photo file instead.");
       return;
@@ -296,6 +334,7 @@ export function ProfilePhotoEditor({
 
   async function removePhoto(): Promise<void> {
     if (!profile.photoFileId) return;
+    const targetProfileId = profile.id;
     if (
       !(await confirm({
         confirmLabel: "Remove photo",
@@ -306,18 +345,28 @@ export function ProfilePhotoEditor({
     ) {
       return;
     }
+    if (isStaleTarget(targetProfileId)) {
+      return;
+    }
     setBusy(true);
     setMessage(null);
     try {
-      await deleteOrganizationProfilePhoto(profile.id);
+      await deleteOrganizationProfilePhoto(targetProfileId);
+      if (isStaleTarget(targetProfileId)) {
+        return;
+      }
       setMessage("Profile photo was removed.");
       onChanged(null);
     } catch (error: unknown) {
-      setMessage(
-        error instanceof AuthApiError ? error.message : "The Profile photo could not be removed.",
-      );
+      if (!isStaleTarget(targetProfileId)) {
+        setMessage(
+          error instanceof AuthApiError ? error.message : "The Profile photo could not be removed.",
+        );
+      }
     } finally {
-      setBusy(false);
+      if (!isStaleTarget(targetProfileId)) {
+        setBusy(false);
+      }
     }
   }
 

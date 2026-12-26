@@ -185,6 +185,9 @@ describe("renderOrganizationPage routing and aliases", () => {
     expect(sanitizeEventsReturnTo("https://evil.com")).toBeNull();
     expect(sanitizeEventsReturnTo("//evil.com")).toBeNull();
     expect(sanitizeEventsReturnTo("/\\evil.com")).toBeNull();
+    expect(sanitizeEventsReturnTo("/admin/tickets%5cevil")).toBeNull();
+    expect(sanitizeEventsReturnTo("/admin/tickets\nevil")).toBeNull();
+    expect(sanitizeEventsReturnTo("/admin/tickets/../other")).toBeNull();
     expect(sanitizeEventsReturnTo("/admin/other")).toBeNull();
     expect(sanitizeEventsReturnTo("/admin/rsvp-evil")).toBeNull();
     expect(sanitizeEventsReturnTo("")).toBeNull();

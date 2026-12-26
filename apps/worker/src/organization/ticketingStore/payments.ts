@@ -130,6 +130,13 @@ export function refundFakePurchase(
         )
         .toArray().length > 0;
     if (!transition.changed) return;
+    storage.sql.exec(
+      `UPDATE payment_attempts SET status = 'refunded', refunded_at = ?, updated_at = ?
+       WHERE payment_type IN ('ticket', 'bundle') AND resource_id = ? AND status = 'paid'`,
+      occurredAt,
+      occurredAt,
+      operation.purchaseId,
+    );
     refundLinkedTicketDonation(storage, row.id, occurredAt);
     suppressRefundedTicketNotifications(storage, row.id, occurredAt);
     storage.sql.exec(
@@ -239,8 +246,8 @@ export function completeStripeTicketPurchase(
       );
       storage.sql.exec(
         `UPDATE discount_code_redemptions
-         SET status = 'confirmed', confirmed_at = ?, updated_at = ?
-         WHERE purchase_id = ? AND status = 'pending'`,
+         SET status = 'confirmed', confirmed_at = ?, released_at = NULL, updated_at = ?
+         WHERE purchase_id = ? AND status IN ('pending', 'released')`,
         occurredAt,
         occurredAt,
         row.id,

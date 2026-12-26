@@ -222,10 +222,9 @@ export async function claimPrivateFileReclamation(
     if (privateFileIsReferenced(storage, parsed.data.fileId)) return false;
     return (
       storage.sql.exec(
-        `UPDATE private_files SET status = 'pending', uploaded_by = ?, request_id = ?
+        `UPDATE private_files SET status = 'pending', request_id = ?
        WHERE id = ? AND storage_key = ? AND status = 'ready'
          AND (? = 0 OR (website_upload = 1 AND uploaded_by = ?))`,
-        parsed.data.actorUserId,
         parsed.data.requestId,
         parsed.data.fileId,
         storageKey,
@@ -250,11 +249,10 @@ export async function finishPrivateFileReclamation(
     const deleted =
       storage.sql
         .exec(
-          `DELETE FROM private_files WHERE id = ? AND storage_key = ? AND uploaded_by = ?
+          `DELETE FROM private_files WHERE id = ? AND storage_key = ?
        AND request_id = ? AND status = 'pending' RETURNING id`,
           parsed.data.fileId,
           parsed.data.storageKey,
-          parsed.data.actorUserId,
           parsed.data.requestId,
         )
         .toArray().length === 1;
@@ -289,11 +287,10 @@ export async function abortPrivateFileReclamation(
   }
   storage.sql.exec(
     `UPDATE private_files SET status = 'ready'
-     WHERE id = ? AND storage_key = ? AND uploaded_by = ? AND request_id = ?
+     WHERE id = ? AND storage_key = ? AND request_id = ?
        AND status = 'pending'`,
     parsed.data.fileId,
     parsed.data.storageKey,
-    parsed.data.actorUserId,
     parsed.data.requestId,
   );
   return Response.json({ aborted: true });

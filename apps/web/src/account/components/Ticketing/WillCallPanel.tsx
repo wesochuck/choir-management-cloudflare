@@ -582,26 +582,27 @@ function WillCallChecklistHeader({
       ? "Updates automatically every 5 seconds."
       : "Loading updates…";
   return (
-    <div className="ticket-dashboard__section-heading">
+    <div className="ticketing-section-card__header">
       <div>
+        <h3>Will call checklist</h3>
         <p>
           {boxOfficeOnly
             ? "Search ticket buyers, confirm payment status, and resend confirmations."
             : "Search ticket buyers, confirm payment status, and process refunds."}
         </p>
       </div>
-      <div className="form-actions">
+      <div className="ticketing-section-card__actions">
+        <span className="field-help" role="status">
+          {liveStatusText}
+        </span>
         <button
-          className="button button--secondary"
+          className="button button--secondary button--sm"
           disabled={busy || refreshingOrders}
           onClick={onRefresh}
           type="button"
         >
           {refreshingOrders ? "Refreshing…" : "Refresh status"}
         </button>
-        <span className="field-help" role="status">
-          {liveStatusText}
-        </span>
       </div>
     </div>
   );
@@ -779,8 +780,11 @@ export function WillCallPanel({
         >
           Jump to checklist
         </button>
-        <fieldset className="ticket-dashboard">
-          <legend>Performance summary</legend>
+        <fieldset className="ticket-dashboard ticketing-section-card">
+          <legend className="sr-only">Performance summary</legend>
+          <header className="ticketing-section-card__header">
+            <h3>Performance summary</h3>
+          </header>
           <WillCallPerformanceSelector
             activeTab={activeTab}
             boxOfficeOnly={boxOfficeOnly}
@@ -813,8 +817,12 @@ export function WillCallPanel({
           </p>
         </fieldset>
       </div>
-      <fieldset ref={checklist} tabIndex={-1} className="ticket-dashboard__will-call">
-        <legend>Will call checklist</legend>
+      <fieldset
+        ref={checklist}
+        tabIndex={-1}
+        className="ticket-dashboard__will-call ticketing-section-card"
+      >
+        <legend className="sr-only">Will call checklist</legend>
         <WillCallMobileLiveStrip
           busy={busy}
           displayedOrderCount={displayedOrders.length}

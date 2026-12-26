@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { paletteEligibility } from "./eligibility";
 import { addRecentSearch, clearRecentSearches, getRecentSearches } from "./recents";
 
 interface MockLocalStorage {
@@ -124,5 +125,84 @@ describe("Command Palette Recents", () => {
     clearRecentSearches(hostname, "member");
     expect(getRecentSearches(hostname, "member")).toEqual([]);
     expect(getRecentSearches(hostname, "organization")).toHaveLength(1);
+  });
+
+  it("rejects unsafe hrefs from recents storage, addRecentSearch, and eligibility", () => {
+    const unsafeHrefs = [
+      "javascript:alert(1)",
+      "//evil.example.com/phish",
+      "https://evil.example.com/login",
+      "/admin\\evil",
+      "/admin\u0000evil",
+    ];
+
+    for (const unsafeHref of unsafeHrefs) {
+      addRecentSearch(hostname, {
+        category: "roster",
+        href: unsafeHref,
+        id: "unsafe-1",
+        title: "Unsafe",
+      });
+    }
+    expect(getRecentSearches(hostname)).toEqual([]);
+
+    window.localStorage.setItem(
+      `choir-admin-search-recents:${hostname}:organization`,
+      JSON.stringify([
+        {
+          category: "roster",
+          href: "javascript:alert(1)",
+          id: "tampered-js",
+          timestamp: Date.now(),
+          title: "Tampered JS",
+        },
+        {
+          category: "roster",
+          href: "//evil.test/redirect",
+          id: "tampered-proto-rel",
+          timestamp: Date.now(),
+          title: "Tampered Protocol-Relative",
+        },
+        {
+          category: "roster",
+          href: "/admin/roster?profileId=safe",
+          id: "safe-1",
+          timestamp: Date.now(),
+          title: "Safe Entry",
+        },
+      ]),
+    );
+
+    const recents = getRecentSearches(hostname, "organization");
+    expect(recents).toHaveLength(1);
+    expect(recents[0]?.id).toBe("safe-1");
+
+    const eligibility = paletteEligibility("organization", ["roster"], true);
+    expect(
+      eligibility.allowed({
+        category: "roster",
+        href: "javascript:alert(1)",
+        id: "roster-bad",
+        timestamp: Date.now(),
+        title: "Bad",
+      }),
+    ).toBe(false);
+    expect(
+      eligibility.allowed({
+        category: "roster",
+        href: "//evil.test/foo",
+        id: "roster-bad-2",
+        timestamp: Date.now(),
+        title: "Bad 2",
+      }),
+    ).toBe(false);
+    const resolved = eligibility.resolveRecent({
+      category: "roster",
+      href: "javascript:alert(1)",
+      id: "roster-bad",
+      timestamp: Date.now(),
+      title: "Bad",
+    });
+    expect(resolved.href).toBeUndefined();
   });
 });

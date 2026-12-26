@@ -636,7 +636,12 @@ async function readRsvpHistory(cookie, eventId) {
 }
 
 async function runMaintenance(cookie) {
-  const result = await request(`${organizationHost}/api/platform/maintenance/run`, "GET", cookie);
+  const result = await request(
+    `${organizationHost}/api/platform/maintenance/run`,
+    "POST",
+    cookie,
+    {},
+  );
   if (
     result.response.status !== 200 ||
     result.body?.success !== true ||

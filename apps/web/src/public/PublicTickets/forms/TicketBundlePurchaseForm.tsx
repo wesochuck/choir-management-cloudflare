@@ -259,7 +259,7 @@ export function TicketBundlePurchaseForm({
         </div>
         <TicketCheckoutFooter
           busy={busy}
-          disabled={busy || !checkoutAmountSupported}
+          disabled={busy || discount.quoteBusy || !checkoutAmountSupported}
           totalCents={displayedQuote.totalCents}
         />
       </form>

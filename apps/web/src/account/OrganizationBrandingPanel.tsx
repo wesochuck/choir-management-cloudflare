@@ -234,13 +234,16 @@ export function OrganizationBrandingPanel() {
 
   return (
     <fieldset className="surface-card organization-settings-panel">
-      <legend id="branding-settings-title">Organization Branding & Identity</legend>
-      <div className="section-heading section-heading--compact">
-        <p className="section-description">
-          Manage your Organization logo and official physical postal address. These represent the
-          Organization across member interfaces and outbound communication footers.
-        </p>
-      </div>
+      <legend className="sr-only">Organization Branding &amp; Identity</legend>
+      <header className="panel-card-header">
+        <div>
+          <h3 id="branding-settings-title">Organization Branding &amp; Identity</h3>
+          <p className="section-description">
+            Manage your Organization logo and official physical postal address. These represent the
+            Organization across member interfaces and outbound communication footers.
+          </p>
+        </div>
+      </header>
 
       {effectiveError ? (
         <div className="notice notice--error" role="alert">

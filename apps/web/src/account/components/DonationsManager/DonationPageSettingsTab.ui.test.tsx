@@ -129,6 +129,10 @@ describe("DonationPageSettingsTab", () => {
       "href",
       "/admin/communications?tab=templates&templateId=5f0ca4a5-7e4c-4e1a-9a1c-000000000021",
     );
+    expect(screen.getByRole("link", { name: "Edit payment receipt template" })).toHaveAttribute(
+      "href",
+      "/admin/communications?tab=templates&templateId=5f0ca4a5-7e4c-4e1a-9a1c-000000000013",
+    );
 
     fireEvent.click(
       screen.getByLabelText("Include nonprofit tax-deductible acknowledgment in thank-you emails"),

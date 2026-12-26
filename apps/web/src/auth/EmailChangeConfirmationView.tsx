@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { confirmMemberEmailChange } from "../api/profiles";
 
@@ -11,24 +11,44 @@ function validEmailChangeToken(value: string | null): value is string {
 }
 
 export function EmailChangeConfirmationView({ token }: { readonly token: string | null }) {
+  const [initialToken] = useState(() => token);
   const [email, setEmail] = useState<string | null>(null);
   const [state, setState] = useState<ConfirmationState>(
-    validEmailChangeToken(token) ? "processing" : "invalid",
+    validEmailChangeToken(initialToken) ? "processing" : "invalid",
   );
+  const submissionRef = useRef<{
+    readonly promise: Promise<{ readonly email: string }>;
+    readonly token: string;
+  } | null>(null);
 
   useEffect(() => {
     window.history.replaceState(null, "", "/confirm-email-change");
-    if (!validEmailChangeToken(token)) return;
-    const currentToken = token;
-    confirmMemberEmailChange(currentToken)
-      .then(({ email: confirmedEmail }) => {
+    if (!validEmailChangeToken(initialToken)) return;
+
+    let active = true;
+    if (submissionRef.current?.token !== initialToken) {
+      submissionRef.current = {
+        promise: confirmMemberEmailChange(initialToken),
+        token: initialToken,
+      };
+    }
+
+    void submissionRef.current.promise.then(
+      ({ email: confirmedEmail }) => {
+        if (!active) return;
         setEmail(confirmedEmail);
         setState("success");
-      })
-      .catch(() => {
+      },
+      () => {
+        if (!active) return;
         setState("error");
-      });
-  }, [token]);
+      },
+    );
+
+    return () => {
+      active = false;
+    };
+  }, [initialToken]);
 
   return (
     <main className="auth-layout">

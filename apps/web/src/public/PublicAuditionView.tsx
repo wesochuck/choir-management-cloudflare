@@ -829,9 +829,11 @@ export function PublicAuditionView({
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
     if (!token) {
       fetchAuditionSettings()
         .then((settings) => {
+          if (cancelled) return;
           const isClosed =
             !settings.enabled ||
             (settings.mode === "audition" &&
@@ -850,16 +852,20 @@ export function PublicAuditionView({
           setPageStatus({ settings, type: "ready_form" });
         })
         .catch(() => {
+          if (cancelled) return;
           setPageStatus({
             message: "Audition settings could not be loaded. Please try again later.",
             type: "settings_error",
           });
         });
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
 
     Promise.all([fetchAuditionDetails(token), fetchAuditionSettings().catch(() => null)])
       .then(([details, settings]) => {
+        if (cancelled) return;
         setPageStatus({
           details,
           sections: settings?.sections ?? [],
@@ -867,8 +873,12 @@ export function PublicAuditionView({
         });
       })
       .catch(() => {
+        if (cancelled) return;
         setPageStatus({ type: "not_found" });
       });
+    return () => {
+      cancelled = true;
+    };
   }, [token, retryCount]);
 
   function handleInquirySubmit(data: {

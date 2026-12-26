@@ -1,5 +1,5 @@
 import type { PlatformStripeConnectStatusResponse } from "@choir/contracts";
-import { Dialog } from "@choir/ui";
+import { Dialog, DialogClose } from "@choir/ui";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -104,14 +104,11 @@ function StripeResetConfirmDialog({
         </label>
 
         <div className="dialog__actions">
-          <button
-            className="button button--secondary"
-            disabled={busy}
-            onClick={onClose}
-            type="button"
-          >
-            Cancel
-          </button>
+          <DialogClose asChild>
+            <button className="button button--secondary" disabled={busy} type="button">
+              Cancel
+            </button>
+          </DialogClose>
           <button
             className="button button--danger"
             disabled={

@@ -71,7 +71,7 @@ describe("route staging qualification and evidence plan", () => {
       ["GET", "/api/calendar/feed/:filename"],
       ["POST", "/api/account/email-change/confirm"],
       ["GET", "/api/platform/reconciliation-report"],
-      ["GET", "/api/platform/maintenance/run"],
+      ["POST", "/api/platform/maintenance/run"],
       ["GET", "/api/platform/organization-context"],
       ["POST", "/api/platform/elevations"],
       ["DELETE", "/api/platform/elevations/:elevationId"],

@@ -135,7 +135,13 @@ async function sendTicketLookupEmail(params: {
     readTicketLookupTemplate(env, organizationId),
   ]);
   const displayOrg = emailContext.branding.organizationName || organizationName;
-  const recipientName = orders[0]?.buyerName ?? buyerEmail;
+  const firstOrder = orders[0];
+  const rawRecipientName = firstOrder
+    ? firstOrder.recipientMatch
+      ? (firstOrder.recipientName ?? "").trim()
+      : firstOrder.buyerName.trim()
+    : "";
+  const recipientName = rawRecipientName.length > 0 ? rawRecipientName : buyerEmail;
   const { contentMarkdown, subject } = await buildLookupEmailMarkdown({
     env,
     orders,

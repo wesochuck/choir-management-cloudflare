@@ -184,24 +184,39 @@ async function prepareAndRelink(
     input.expectedSourceProfileId,
   );
 
+  const updateRecStmt = env.CONTROL_DB.prepare(
+    `UPDATE organization_profile_reconciliations
+     SET state = 'relinked', updated_at = ?
+     WHERE id = ? AND state IN ('reserved', 'prepared') AND changes() = 1`,
+  ).bind(timestamp, reconciliationId);
+
   const updateEnrollmentStmt = env.CONTROL_DB.prepare(
     `UPDATE organization_roster_invite_enrollments
      SET canonical_profile_id = ?, updated_at = ?
-     WHERE organization_id = ? AND user_id = ? AND profile_id = ?`,
+     WHERE organization_id = ? AND user_id = ? AND profile_id = ?
+       AND EXISTS (
+         SELECT 1 FROM organization_profile_reconciliations
+         WHERE id = ? AND state = 'relinked'
+       )`,
   ).bind(
     input.targetProfileId,
     timestamp,
     input.organizationId,
     member.userId,
     input.expectedSourceProfileId,
+    reconciliationId,
   );
 
   const auditStmt = env.CONTROL_DB.prepare(
     `INSERT INTO platform_audit_events
       (id, actor_user_id, organization_id, action, target_type, target_id,
        request_id, change_summary, occurred_at)
-     VALUES (?, ?, ?, 'organization.membership.profile_reconciled',
-       'organization_membership', ?, ?, ?, ?)`,
+     SELECT ?, ?, ?, 'organization.membership.profile_reconciled',
+       'organization_membership', ?, ?, ?, ?
+     WHERE EXISTS (
+       SELECT 1 FROM organization_profile_reconciliations
+       WHERE id = ? AND state = 'relinked'
+     )`,
   ).bind(
     crypto.randomUUID(),
     input.actorUserId,
@@ -214,19 +229,14 @@ async function prepareAndRelink(
       reconciliationId,
     }),
     isoDate,
+    reconciliationId,
   );
-
-  const updateRecStmt = env.CONTROL_DB.prepare(
-    `UPDATE organization_profile_reconciliations
-     SET state = 'relinked', updated_at = ?
-     WHERE id = ?`,
-  ).bind(timestamp, reconciliationId);
 
   const batchResults = await env.CONTROL_DB.batch([
     updateMemberStmt,
+    updateRecStmt,
     updateEnrollmentStmt,
     auditStmt,
-    updateRecStmt,
   ]);
 
   const memberUpdateResult = batchResults[0];
@@ -254,7 +264,7 @@ async function reserveReconciliationInD1(
   reconciliationId: string,
   requestDigest: string,
   timestamp: number,
-): Promise<DomainResult<void>> {
+): Promise<DomainResult<{ readonly id: string; readonly state: D1ReconciliationRow["state"] }>> {
   try {
     await env.CONTROL_DB.prepare(
       `INSERT INTO organization_profile_reconciliations
@@ -278,18 +288,21 @@ async function reserveReconciliationInD1(
         timestamp,
       )
       .run();
-    return success(undefined);
-  } catch {
+    return success({ id: reconciliationId, state: "reserved" });
+  } catch (error: unknown) {
     const raced = await env.CONTROL_DB.prepare(
       `SELECT ${PROFILE_RECONCILIATION_COLUMNS} FROM organization_profile_reconciliations
        WHERE organization_id = ? AND idempotency_key = ? LIMIT 1`,
     )
       .bind(input.organizationId, input.idempotencyKey)
       .first<D1ReconciliationRow>();
-    if (raced && raced.request_digest !== requestDigest) {
+    if (!raced) {
+      throw error;
+    }
+    if (raced.request_digest !== requestDigest) {
       return failure("conflict", "Idempotency key was previously used with different parameters.");
     }
-    return success(undefined);
+    return success({ id: raced.id, state: raced.state });
   }
 }
 
@@ -395,7 +408,8 @@ export async function executeProfileReconciliation(
   }
   const { member } = validationResult;
 
-  const reconciliationId = existing?.id ?? crypto.randomUUID();
+  let reconciliationId = existing?.id ?? crypto.randomUUID();
+  let reconciliationState: D1ReconciliationRow["state"] = existing?.state ?? "reserved";
   const requestDigest = `${input.expectedSourceProfileId}->${input.targetProfileId}:${input.previewRevision}`;
 
   // 3. Reserve reconciliation in D1 if not existing
@@ -410,12 +424,31 @@ export async function executeProfileReconciliation(
     if (!reserveResult.ok) {
       return reserveResult;
     }
+    reconciliationId = reserveResult.value.id;
+    reconciliationState = reserveResult.value.state;
   }
 
   // 4 & 5. Call DO prepare and perform conditional D1 CAS update if not already relinked
   const stub = organizationStoreStub(env, input.organizationId);
 
-  if (existing?.state !== "relinked" && !validationResult.alreadyRelinked) {
+  if (reconciliationState === "completed") {
+    const doStatus = await stub.getProfileReconciliationStatus(reconciliationId);
+    if (doStatus.ok && doStatus.state === "completed") {
+      return success({
+        canonicalProfileId: input.targetProfileId,
+        id: reconciliationId,
+        membershipId: input.membershipId,
+        message: "Profiles successfully consolidated.",
+        occurredAt: isoDate,
+        requestId: input.requestId,
+        sourceProfileId: input.expectedSourceProfileId,
+        status: "completed",
+        targetProfileId: input.targetProfileId,
+      });
+    }
+  }
+
+  if (reconciliationState !== "relinked" && !validationResult.alreadyRelinked) {
     const relinkResult = await prepareAndRelink(
       env,
       input,
@@ -485,7 +518,7 @@ export async function repairPendingProfileReconciliations(
       if (!storedChoices) {
         await env.CONTROL_DB.prepare(
           `UPDATE organization_profile_reconciliations
-            SET last_error_code = 'missing_field_choices', updated_at = ?
+            SET state = 'failed', last_error_code = 'missing_field_choices', updated_at = ?
             WHERE id = ?`,
         )
           .bind(timestamp, row.id)
@@ -523,12 +556,21 @@ export async function repairPendingProfileReconciliations(
         ]);
         repaired++;
       } else {
+        const errorCode = commitResult.error?.code ?? "commit_failed";
+        const isTerminal =
+          errorCode === "missing_field_choices" ||
+          errorCode === "stale_preview" ||
+          errorCode === "unresolved_conflicts";
         await env.CONTROL_DB.prepare(
-          `UPDATE organization_profile_reconciliations
-           SET last_error_code = ?, updated_at = ?
-           WHERE id = ?`,
+          isTerminal
+            ? `UPDATE organization_profile_reconciliations
+               SET state = 'failed', last_error_code = ?, updated_at = ?
+               WHERE id = ?`
+            : `UPDATE organization_profile_reconciliations
+               SET last_error_code = ?, updated_at = ?
+               WHERE id = ?`,
         )
-          .bind(commitResult.error?.code ?? "commit_failed", timestamp, row.id)
+          .bind(errorCode, timestamp, row.id)
           .run();
         failed++;
       }

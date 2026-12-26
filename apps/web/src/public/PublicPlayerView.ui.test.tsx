@@ -565,6 +565,139 @@ describe("PublicPlayerView UI & Branding", () => {
       expect(playSpy).toHaveBeenCalled();
       expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
     });
+
+    it("ignores MediaSession pause when already paused and caps offline stall retries until advancing past resumed offset", async () => {
+      vi.useFakeTimers();
+      try {
+        const actionHandlers = new Map<string, () => void>();
+        Object.defineProperty(navigator, "mediaSession", {
+          configurable: true,
+          value: {
+            metadata: null,
+            playbackState: "none",
+            setActionHandler: vi.fn((action: string, handler: (() => void) | null) => {
+              if (handler) {
+                actionHandlers.set(action, handler);
+              } else {
+                actionHandlers.delete(action);
+              }
+            }),
+            setPositionState: vi.fn(),
+          },
+        });
+        const playSpy = vi
+          .spyOn(window.HTMLMediaElement.prototype, "play")
+          .mockImplementation(function (this: HTMLMediaElement) {
+            this.dispatchEvent(new Event("play"));
+            return Promise.resolve();
+          });
+        const pauseSpy = vi
+          .spyOn(window.HTMLMediaElement.prototype, "pause")
+          .mockImplementation(function (this: HTMLMediaElement) {
+            this.dispatchEvent(new Event("pause"));
+          });
+        const loadSpy = vi
+          .spyOn(window.HTMLMediaElement.prototype, "load")
+          .mockImplementation(() => undefined);
+
+        vi.spyOn(usePlayerOfflineModule, "useOfflineAudio").mockReturnValue({
+          contentVersion: null,
+          url: "blob:offline-file-tutti",
+        });
+
+        const { container } = render(
+          <PublicPracticePlayer
+            details={multiTrackDetails}
+            source={createTokenTrackSource("token-123")}
+          />,
+        );
+        const audioElement = container.querySelector("audio");
+        if (!audioElement) throw new Error("Audio element not found");
+        Object.defineProperty(audioElement, "duration", { value: 180, writable: true });
+        fireEvent.loadedMetadata(audioElement);
+
+        // MediaSession pause while paused must NOT start playback
+        const onPause = actionHandlers.get("pause");
+        expect(onPause).toBeDefined();
+        act(() => {
+          onPause?.();
+        });
+        expect(playSpy).not.toHaveBeenCalled();
+
+        // Start playing and advance to 30s
+        fireEvent.click(screen.getByRole("button", { name: "Play" }));
+        await act(async () => {
+          await Promise.resolve();
+        });
+        expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+
+        Object.defineProperty(audioElement, "currentTime", { value: 30, writable: true });
+        fireEvent.timeUpdate(audioElement);
+
+        // Pausing clears autoplayRef so subsequent loadedMetadata does not auto-play
+        fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+        expect(pauseSpy).toHaveBeenCalled();
+        playSpy.mockClear();
+        fireEvent.loadedMetadata(audioElement);
+        expect(playSpy).not.toHaveBeenCalled();
+
+        // Resume playing, then trigger repeated offline stalls
+        fireEvent.click(screen.getByRole("button", { name: "Play" }));
+        await act(async () => {
+          await Promise.resolve();
+        });
+        loadSpy.mockClear();
+
+        for (const delay of [300, 1000, 2500]) {
+          act(() => {
+            fireEvent.stalled(audioElement);
+          });
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(delay);
+          });
+          // Simulate browser firing loadedMetadata and timeUpdate at the resumed offset (30s)
+          // before playback advances past 30s: retryCountRef must NOT reset here.
+          act(() => {
+            fireEvent.loadedMetadata(audioElement);
+            fireEvent.timeUpdate(audioElement);
+          });
+        }
+
+        expect(loadSpy).toHaveBeenCalledTimes(3);
+
+        // 4th stall exhausts MAX_STREAM_RETRIES -> stops reloading and shows blocked notice
+        act(() => {
+          fireEvent.stalled(audioElement);
+        });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(5000);
+        });
+        expect(loadSpy).toHaveBeenCalledTimes(3);
+        expect(screen.getByRole("button", { name: "Retry audio" })).toBeInTheDocument();
+
+        // Once playback advances past resumed offset (31 > 30), retry count resets
+        fireEvent.click(screen.getByRole("button", { name: "Retry audio" }));
+        await act(async () => {
+          await Promise.resolve();
+        });
+        Object.defineProperty(audioElement, "currentTime", { value: 31, writable: true });
+        act(() => {
+          fireEvent.loadedMetadata(audioElement);
+          fireEvent.timeUpdate(audioElement);
+        });
+        loadSpy.mockClear();
+        act(() => {
+          fireEvent.stalled(audioElement);
+        });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(300);
+        });
+        expect(loadSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+      }
+    });
   });
 });
 

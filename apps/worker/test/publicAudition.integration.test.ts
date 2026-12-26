@@ -737,4 +737,96 @@ describe("public audition signed flow", () => {
     const updatedBody: unknown = await updatedResponse.json();
     expect(updatedBody).toMatchObject({ name: "Existing Singer Updated" });
   });
+
+  it("validates settings and rate limits before suppression checks and silently accepts suppressed recipients (R3 #3)", async () => {
+    const suppressedEmail = "suppressed.applicant@example.test";
+    const nowIso = new Date().toISOString();
+    await database
+      .prepare(
+        `INSERT INTO email_recipient_suppressions
+          (email_normalized, reason, source_event_id, provider_message_id, detail, active, created_at, updated_at)
+         VALUES (?, 'bounce', 'evt-suppressed', 'msg-suppressed', 'hard_bounce', 1, ?, ?)`,
+      )
+      .bind(suppressedEmail, nowIso, nowIso)
+      .run();
+
+    // 1. When auditions are closed, suppressed email must receive 409 auditions_closed (not a suppression oracle)
+    await runInDurableObject<OrganizationStore, null>(
+      stores.get(stores.idFromName(ALPHA_ORG)),
+      (_instance, state) => {
+        state.storage.sql.exec(
+          "UPDATE organization_metadata SET audition_settings_json = ?",
+          JSON.stringify({
+            adminNotifyEnabled: false,
+            adminNotifyUsers: [],
+            confirmationMessage: "Closed",
+            defaultPerformanceId: null,
+            enabled: false,
+            slots: [],
+          }),
+        );
+        return null;
+      },
+    );
+    const closedRes = await exports.default.fetch(
+      api("alpha.localhost", "/api/public/audition-inquiry", {
+        body: JSON.stringify({ email: suppressedEmail, name: "Suppressed Singer" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    );
+    expect(closedRes.status).toBe(409);
+    expect(await closedRes.json()).toMatchObject({ code: "auditions_closed" });
+
+    // 2. When auditions are open and within rate limits, suppressed email returns silent 201 without creating a DB row
+    await runInDurableObject<OrganizationStore, null>(
+      stores.get(stores.idFromName(ALPHA_ORG)),
+      (_instance, state) => {
+        state.storage.sql.exec(
+          "UPDATE organization_metadata SET audition_settings_json = ?",
+          JSON.stringify({
+            adminNotifyEnabled: false,
+            adminNotifyUsers: [],
+            confirmationMessage: "Open",
+            defaultPerformanceId: null,
+            enabled: true,
+            slots: [],
+          }),
+        );
+        return null;
+      },
+    );
+    const send = () =>
+      exports.default.fetch(
+        api("alpha.localhost", "/api/public/audition-inquiry", {
+          body: JSON.stringify({ email: suppressedEmail, name: "Suppressed Singer" }),
+          headers: {
+            "cf-connecting-ip": "198.51.100.77",
+            "content-type": "application/json",
+          },
+          method: "POST",
+        }),
+      );
+    for (let i = 0; i < 3; i += 1) {
+      const silentRes = await send();
+      expect(silentRes.status).toBe(201);
+    }
+
+    // 3. 4th request must hit DO rate limit (429), not suppression
+    const rateLimitedRes = await send();
+    expect(rateLimitedRes.status).toBe(429);
+    expect(await rateLimitedRes.json()).toMatchObject({ code: "public_rate_limit_exceeded" });
+
+    const createdCount = await runInDurableObject<OrganizationStore, number>(
+      stores.get(stores.idFromName(ALPHA_ORG)),
+      (_instance, state) =>
+        state.storage.sql
+          .exec<{ readonly count: number }>(
+            "SELECT COUNT(*) AS count FROM auditions WHERE email = ?",
+            suppressedEmail,
+          )
+          .one().count,
+    );
+    expect(createdCount).toBe(0);
+  });
 });

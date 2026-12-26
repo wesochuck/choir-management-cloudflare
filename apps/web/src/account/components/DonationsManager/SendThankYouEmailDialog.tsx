@@ -1,5 +1,5 @@
 import type { DonationRecord, DonationThankYouPreviewResponse } from "@choir/contracts";
-import { DONATION_THANK_YOU_TEMPLATE_ID, hasDonationThankYouEmailProblem } from "@choir/domain";
+import { hasDonationThankYouEmailProblem, systemCommunicationTemplateHref } from "@choir/domain";
 import { Dialog, DialogClose } from "@choir/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
@@ -11,7 +11,7 @@ import { renderCommunicationMarkdownPreview } from "../../communicationMarkdown"
 import { MarkdownToolbar } from "../MarkdownToolbar";
 import { money } from "./types";
 
-const TEMPLATE_EDIT_HREF = `/admin/communications?tab=templates&templateId=${DONATION_THANK_YOU_TEMPLATE_ID}`;
+const TEMPLATE_EDIT_HREF = systemCommunicationTemplateHref("donationThankYou");
 
 interface SendThankYouEmailDialogProps {
   readonly busy: boolean;

@@ -837,4 +837,70 @@ describe("Seat assignment candidate picker", () => {
       screen.getByRole("button", { name: /Seat 3, assigned to Carol Caller/ }),
     ).toBeInTheDocument();
   });
+
+  it("flushes active chart edits before creating a new chart and aborts if flush fails", async () => {
+    vi.mocked(api.updateOrganizationSeatingChart).mockRejectedValueOnce(
+      new Error("Flush before create failed"),
+    );
+    render(<SeatingManager enabled />);
+    await flushLoad();
+
+    const dialog = await openSeat("Seat 3, empty");
+    fireEvent.click(within(dialog).getByRole("button", { name: /Carol Caller/ }));
+
+    fireEvent.click(screen.getByRole("button", { name: "New" }));
+    const createDialog = await screen.findByRole("dialog", { name: "New seating chart" });
+    fireEvent.click(within(createDialog).getByRole("button", { name: "Create chart" }));
+
+    await waitFor(() => {
+      expect(api.updateOrganizationSeatingChart).toHaveBeenCalledTimes(1);
+    });
+    expect(api.createOrganizationSeatingChart).not.toHaveBeenCalled();
+
+    fireEvent.click(within(createDialog).getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Flush before create failed");
+  });
+
+  it("saves edits to the original chartId when switching charts before completion", async () => {
+    const chartB = chart("chart-b", pickerEventId, "Second Chart");
+    vi.mocked(api.listOrganizationSeatingCharts).mockResolvedValue([chartA, chartB]);
+    let resolveSave: ((saved: OrganizationSeatingChart) => void) | undefined;
+    vi.mocked(api.updateOrganizationSeatingChart).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+
+    render(<SeatingManager enabled />);
+    await flushLoad();
+
+    const dialog = await openSeat("Seat 3, empty");
+    fireEvent.click(within(dialog).getByRole("button", { name: /Carol Caller/ }));
+
+    // Switch to chartB while chartA has a pending debounced edit
+    fireEvent.change(screen.getByLabelText("Select seating chart"), {
+      target: { value: "chart-b" },
+    });
+    await waitFor(() => {
+      expect(api.updateOrganizationSeatingChart).toHaveBeenCalledWith(
+        pickerEventId,
+        "chart-a",
+        expect.objectContaining({ assignments: { "0-0": aliceId, "0-1": bobId, "0-2": carolId } }),
+      );
+    });
+
+    await act(async () => {
+      resolveSave?.({
+        ...chartA,
+        assignments: { "0-0": aliceId, "0-1": bobId, "0-2": carolId },
+      });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Select seating chart")).toHaveValue("chart-b");
+    });
+    expect(api.updateOrganizationSeatingChart).toHaveBeenCalledTimes(1);
+  });
 });

@@ -45,6 +45,11 @@ export async function saveTicketBundleRoute(
     );
     return context.json({ ...saved, requestId: context.get("requestId") });
   } catch (error: unknown) {
+    const status =
+      error instanceof TicketingError &&
+      (error.status === 400 || error.status === 404 || error.status === 409)
+        ? error.status
+        : 503;
     return context.json(
       {
         code: error instanceof TicketingError ? error.code : "ticket_bundle_unavailable",
@@ -52,7 +57,7 @@ export async function saveTicketBundleRoute(
           error instanceof TicketingError ? error.message : "The ticket bundle could not be saved.",
         requestId: context.get("requestId"),
       } satisfies ProblemDetails,
-      error instanceof TicketingError && error.status === 409 ? 409 : 503,
+      status,
     );
   }
 }

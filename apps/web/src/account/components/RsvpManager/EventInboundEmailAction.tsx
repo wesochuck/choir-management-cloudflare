@@ -4,7 +4,7 @@ import type {
   OrganizationRosterConfiguration,
 } from "@choir/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { AuthApiError } from "../../../api/client";
 import {
@@ -32,6 +32,16 @@ export function EventInboundEmailAction({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const aliasesQuery = useQuery({
     enabled: !event.isCanceled,
@@ -86,12 +96,23 @@ export function EventInboundEmailAction({
           <button
             className="button button--secondary button--control-height"
             onClick={() => {
-              if (!activeAlias.emailAddress) return;
-              void navigator.clipboard.writeText(activeAlias.emailAddress);
-              setCopiedId(activeAlias.id);
-              window.setTimeout(() => {
-                setCopiedId((current) => (current === activeAlias.id ? null : current));
-              }, 2000);
+              void (async () => {
+                if (!activeAlias.emailAddress) return;
+                setCopyError(null);
+                try {
+                  await navigator.clipboard.writeText(activeAlias.emailAddress);
+                  setCopiedId(activeAlias.id);
+                  if (copyTimerRef.current !== null) {
+                    window.clearTimeout(copyTimerRef.current);
+                  }
+                  copyTimerRef.current = window.setTimeout(() => {
+                    copyTimerRef.current = null;
+                    setCopiedId((current) => (current === activeAlias.id ? null : current));
+                  }, 2000);
+                } catch {
+                  setCopyError("Could not copy email-in address to clipboard.");
+                }
+              })();
             }}
             title={activeAlias.emailAddress}
             type="button"
@@ -129,6 +150,12 @@ export function EventInboundEmailAction({
           Create email-in address
         </button>
       )}
+
+      {copyError ? (
+        <p className="notice notice--error" role="alert">
+          {copyError}
+        </p>
+      ) : null}
 
       <InboundEmailAliasDialog
         busy={createMutation.isPending || updateMutation.isPending}

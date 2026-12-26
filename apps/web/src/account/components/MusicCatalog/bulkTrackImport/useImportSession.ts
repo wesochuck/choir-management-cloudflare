@@ -351,10 +351,8 @@ export function useImportSession() {
     [],
   );
 
-  const startRun = useCallback(
+  const runStartInternal = useCallback(
     async (planned: readonly PlannedImportFile[]): Promise<ImportRunResult | null> => {
-      if (runningRef.current) return null;
-      runningRef.current = true;
       setPhase("running");
       setErrorMessage(null);
       setCommitSummary(null);
@@ -377,37 +375,57 @@ export function useImportSession() {
         setErrorMessage(friendlyUploadError(error));
         setPhase("awaiting_action");
         return null;
-      } finally {
-        runningRef.current = false;
       }
     },
     [commitCurrent, ensureSession, uploadAllSettled],
   );
 
-  const retryUploads = useCallback(
-    async (snapshots?: readonly ImportFileState[]): Promise<boolean> => {
-      if (!sessionId || runningRef.current) return false;
+  const startRun = useCallback(
+    async (planned: readonly PlannedImportFile[]): Promise<ImportRunResult | null> => {
+      if (runningRef.current) return null;
       runningRef.current = true;
+      try {
+        return await runStartInternal(planned);
+      } finally {
+        runningRef.current = false;
+      }
+    },
+    [runStartInternal],
+  );
+
+  const retryUploadsInternal = useCallback(
+    async (snapshots?: readonly ImportFileState[]): Promise<boolean> => {
+      if (!sessionId) return false;
       setPhase("running");
       setErrorMessage(null);
       try {
-        const allUploaded = await uploadAllSettled(sessionId, snapshots ?? files);
+        const allUploaded = await uploadAllSettled(sessionId, snapshots ?? filesRef.current);
         setPhase(allUploaded ? "running" : "awaiting_action");
         return allUploaded;
       } catch (error: unknown) {
         setErrorMessage(friendlyUploadError(error));
         setPhase("awaiting_action");
         return false;
+      }
+    },
+    [sessionId, uploadAllSettled],
+  );
+
+  const retryUploads = useCallback(
+    async (snapshots?: readonly ImportFileState[]): Promise<boolean> => {
+      if (!sessionId || runningRef.current) return false;
+      runningRef.current = true;
+      try {
+        return await retryUploadsInternal(snapshots);
       } finally {
         runningRef.current = false;
       }
     },
-    [files, sessionId, uploadAllSettled],
+    [retryUploadsInternal, sessionId],
   );
 
-  const retryCommit = useCallback(async (): Promise<ImportRunResult | null> => {
-    if (!sessionId || runningRef.current) return null;
-    runningRef.current = true;
+  const retryCommitInternal = useCallback(async (): Promise<ImportRunResult | null> => {
+    if (!sessionId) return null;
     setPhase("running");
     setErrorMessage(null);
     try {
@@ -421,10 +439,18 @@ export function useImportSession() {
       setErrorMessage(friendlyUploadError(error));
       setPhase("awaiting_action");
       return null;
+    }
+  }, [commitCurrent, sessionId]);
+
+  const retryCommit = useCallback(async (): Promise<ImportRunResult | null> => {
+    if (!sessionId || runningRef.current) return null;
+    runningRef.current = true;
+    try {
+      return await retryCommitInternal();
     } finally {
       runningRef.current = false;
     }
-  }, [commitCurrent, sessionId]);
+  }, [retryCommitInternal, sessionId]);
 
   const discardSession = useCallback(async (): Promise<void> => {
     if (!sessionId) {
@@ -448,8 +474,8 @@ export function useImportSession() {
   }, [sessionId]);
 
   const reconfirmAssignments = useCallback(
-    async (planned: readonly PlannedImportFile[]): Promise<boolean> => {
-      if (!sessionId) return false;
+    async (planned: readonly PlannedImportFile[]): Promise<ImportFileState[] | null> => {
+      if (!sessionId) return null;
       const detail = await getMusicTrackImportSession(sessionId);
       const serverTargets = new Map(
         detail.items.map((item) => [
@@ -465,20 +491,18 @@ export function useImportSession() {
       if (changed.length === 0) {
         setManifestRevision(detail.manifestRevision);
         const statusById = new Map(detail.items.map((item) => [item.clientFileId, item.status]));
-        setFiles((current) =>
-          current.map((file) => ({
-            ...file,
-            error:
-              statusById.get(file.clientFileId) === "conflict"
-                ? "The destination slot is occupied by another track."
-                : file.error,
-            status:
-              statusById.get(file.clientFileId) === "conflict"
-                ? ("conflict" as const)
-                : file.status,
-          })),
-        );
-        return true;
+        const nextFiles: ImportFileState[] = filesRef.current.map((file) => ({
+          ...file,
+          error:
+            statusById.get(file.clientFileId) === "conflict"
+              ? "The destination slot is occupied by another track."
+              : file.error,
+          status:
+            statusById.get(file.clientFileId) === "conflict" ? ("conflict" as const) : file.status,
+        }));
+        filesRef.current = nextFiles;
+        setFiles(nextFiles);
+        return nextFiles;
       }
       const updated = await updateMusicTrackImportAssignments(sessionId, {
         assignments: changed.map((file) => ({
@@ -497,7 +521,8 @@ export function useImportSession() {
         new Map(
           planned.map((file) => [
             file.clientFileId,
-            files.find((current) => current.clientFileId === file.clientFileId)?.sha256Hex ?? "",
+            filesRef.current.find((current) => current.clientFileId === file.clientFileId)
+              ?.sha256Hex ?? "",
           ]),
         ),
       );
@@ -505,24 +530,24 @@ export function useImportSession() {
         localFilesByClientIdRef.current.set(file.clientFileId, file.file);
       }
       const statusById = new Map(updated.items.map((item) => [item.clientFileId, item.status]));
-      setFiles((current) =>
-        current.map((file) => ({
-          ...file,
-          error:
-            statusById.get(file.clientFileId) === "conflict"
-              ? "The destination slot is occupied by another track."
-              : null,
-          status:
-            statusById.get(file.clientFileId) === "conflict"
-              ? ("conflict" as const)
-              : file.status === "conflict"
-                ? ("pending" as const)
-                : file.status,
-        })),
-      );
-      return true;
+      const nextFiles: ImportFileState[] = filesRef.current.map((file) => ({
+        ...file,
+        error:
+          statusById.get(file.clientFileId) === "conflict"
+            ? "The destination slot is occupied by another track."
+            : null,
+        status:
+          statusById.get(file.clientFileId) === "conflict"
+            ? ("conflict" as const)
+            : file.status === "conflict"
+              ? ("pending" as const)
+              : file.status,
+      }));
+      filesRef.current = nextFiles;
+      setFiles(nextFiles);
+      return nextFiles;
     },
-    [files, persistContext, sessionId],
+    [persistContext, sessionId],
   );
 
   /**
@@ -534,26 +559,42 @@ export function useImportSession() {
   const confirmPlanned = useCallback(
     async (planned: readonly PlannedImportFile[]): Promise<ImportRunResult | null> => {
       if (runningRef.current) return null;
-      const plannedIds = new Set(planned.map((file) => file.clientFileId));
-      const current = filesRef.current;
-      const sessionIds = new Set(current.map((file) => file.clientFileId));
-      const sameMembership =
-        sessionId !== null &&
-        plannedIds.size === sessionIds.size &&
-        [...plannedIds].every((id) => sessionIds.has(id));
-      if (sessionId && !sameMembership) {
-        await discardSession();
+      runningRef.current = true;
+      try {
+        const plannedIds = new Set(planned.map((file) => file.clientFileId));
+        const current = filesRef.current;
+        const sessionIds = new Set(current.map((file) => file.clientFileId));
+        const sameMembership =
+          sessionId !== null &&
+          plannedIds.size === sessionIds.size &&
+          [...plannedIds].every((id) => sessionIds.has(id));
+        if (sessionId && !sameMembership) {
+          await discardSession();
+        }
+        if (sessionId !== null && sameMembership) {
+          const reconciled = await reconfirmAssignments(planned);
+          if (!reconciled) return null;
+          const allUploaded = await retryUploadsInternal(reconciled);
+          if (!allUploaded) return null;
+          return await retryCommitInternal();
+        }
+        return await runStartInternal(planned);
+      } catch (error: unknown) {
+        setErrorMessage(friendlyUploadError(error));
+        setPhase("awaiting_action");
+        return null;
+      } finally {
+        runningRef.current = false;
       }
-      if (sessionId !== null && sameMembership) {
-        const reconciled = await reconfirmAssignments(planned);
-        if (!reconciled) return null;
-        const allUploaded = await retryUploads();
-        if (!allUploaded) return null;
-        return retryCommit();
-      }
-      return startRun(planned);
     },
-    [discardSession, reconfirmAssignments, retryCommit, retryUploads, sessionId, startRun],
+    [
+      discardSession,
+      reconfirmAssignments,
+      retryCommitInternal,
+      retryUploadsInternal,
+      runStartInternal,
+      sessionId,
+    ],
   );
 
   /**

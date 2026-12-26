@@ -431,7 +431,7 @@ export function renderCommunicationMarkdownPreview(
   // Only this known placeholder may inject generated markup; all authored content is escaped.
   const logoMarker = "@@ORGANIZATIONLOGOPREVIEW@@";
   const hasLogo = Object.hasOwn(replacements, "{organizationLogo}");
-  const organizationName = escapeHtml(replacements["{organizationName}"] ?? "Example Choir");
+  const organizationName = replacements["{organizationName}"] ?? "Example Choir";
   const logoHtml = renderOrganizationLogoPlaceholder({
     channel: options.channel === "SMS" ? "sms" : "email",
     logoUrl: options.branding?.logoFileId
@@ -439,10 +439,11 @@ export function renderCommunicationMarkdownPreview(
       : null,
     organizationName,
   });
+  const safeLogoHtml = options.channel === "SMS" ? escapeHtml(logoHtml) : logoHtml;
   const source = hasLogo
     ? value.replace(/\{\{organizationLogo\}\}|\{organizationLogo\}/g, logoMarker)
     : value;
   const rendered = renderPreviewLines(populateCommunicationPreview(source, replacements));
-  const finalHtml = hasLogo ? rendered.replaceAll(logoMarker, logoHtml) : rendered;
+  const finalHtml = hasLogo ? rendered.replaceAll(logoMarker, safeLogoHtml) : rendered;
   return restoreMarkdownEscapedHtml(finalHtml);
 }

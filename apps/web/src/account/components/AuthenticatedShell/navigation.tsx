@@ -189,11 +189,7 @@ export function RailGroup({
         onToggle={(event) => {
           const native = event.nativeEvent;
           if ("newState" in native && typeof native.newState === "string") {
-            const isOpen = native.newState === "open";
-            setOpen(isOpen);
-            if (!isOpen) {
-              trigger.current?.focus();
-            }
+            setOpen(native.newState === "open");
           }
         }}
         onKeyDown={(event) => {

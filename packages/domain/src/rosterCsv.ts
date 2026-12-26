@@ -193,7 +193,7 @@ export function parseRosterCsv(
         leaders.has(profileKey(displayName, email)),
       notes: valueAt(row, notesIndex),
       // Undo only the export safety prefix on a telephone number; formulas stay escaped on export.
-      phone: valueAt(row, phoneIndex).replace(/^'(?=\+[\d ()-]+$)/, ""),
+      phone: valueAt(row, phoneIndex).replace(/^'(?=\+[\d ().-]+$)/, ""),
       voicePart,
     };
   });

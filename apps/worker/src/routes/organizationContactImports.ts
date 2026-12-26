@@ -14,6 +14,7 @@ import type { Context, Hono } from "hono";
 import type { WorkerHonoEnvironment } from "./helpers";
 
 import { authorizeCalendarRoute } from "./helpers";
+import { readBoundedBody } from "./helpers/routeContracts";
 
 /**
  * Phase 5 staged CSV contact-import API surface.
@@ -216,8 +217,18 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       );
     }
     try {
-      const csv = await context.req.text();
-      if (new TextEncoder().encode(csv).byteLength > CONTACT_IMPORT_MAX_BYTES) {
+      if (!context.req.raw.body) {
+        return context.json(
+          { ...validationProblem("A CSV upload body is required.", context.get("requestId")) },
+          400,
+        );
+      }
+      const bodyBuffer = await readBoundedBody(
+        context.req.raw.body,
+        CONTACT_IMPORT_MAX_BYTES,
+        "contact_import_body_too_large",
+      );
+      if (!bodyBuffer) {
         return context.json(
           {
             code: "validation_failed",
@@ -225,6 +236,20 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
             requestId: context.get("requestId"),
           } satisfies ProblemDetails,
           413,
+        );
+      }
+      let csv: string;
+      try {
+        csv = new TextDecoder("utf-8", { fatal: true }).decode(bodyBuffer);
+      } catch {
+        return context.json(
+          {
+            ...validationProblem(
+              "Contact CSV files must be valid UTF-8.",
+              context.get("requestId"),
+            ),
+          },
+          400,
         );
       }
       // Step 1 upload validation + Step 2 analysis share one safe parse so the
@@ -235,7 +260,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       const importId = crypto.randomUUID();
       const created = await stub.createContactImport({
         actorUserId: authorization.userId,
-        byteCount: new TextEncoder().encode(csv).byteLength,
+        byteCount: bodyBuffer.byteLength,
         fileName: sanitizeFileName(requestUrl.searchParams.get("filename")),
         headers: [...parsed.headers],
         importId,

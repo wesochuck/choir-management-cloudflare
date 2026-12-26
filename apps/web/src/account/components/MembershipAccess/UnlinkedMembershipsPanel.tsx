@@ -188,13 +188,16 @@ export function UnlinkedMembershipsPanel({ memberships, profiles }: UnlinkedMemb
 
   return (
     <fieldset className="surface-card organization-settings-panel organization-pending-invitations">
-      <legend>Unlinked portal accounts</legend>
-      <div className="section-heading section-heading--compact">
-        <p className="section-description">
-          Invitations whose verified email matches a Roster Profile link automatically. Any portal
-          accounts that still need a Profile link appear here.
-        </p>
-      </div>
+      <legend className="sr-only">Unlinked portal accounts</legend>
+      <header className="panel-card-header">
+        <div>
+          <h3>Unlinked portal accounts</h3>
+          <p className="section-description">
+            Invitations whose verified email matches a Roster Profile link automatically. Any portal
+            accounts that still need a Profile link appear here.
+          </p>
+        </div>
+      </header>
       {message ? (
         <p className="notice notice--info" role="status">
           {message}

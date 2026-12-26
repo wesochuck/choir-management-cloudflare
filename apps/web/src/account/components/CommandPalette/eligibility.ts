@@ -14,6 +14,7 @@ import { isArticleVisibleToViewer } from "../../help/contextMatcher";
 import { interpolateHelpText } from "../../help/terminology";
 import type { HelpViewerContext } from "../../help/types";
 import { helpPaletteItems, otherNavigationItems } from "./navigationIndex";
+import { isSafeRelativePath } from "./recents";
 import type { CommandPaletteAction, CommandPaletteWorkspace, RecentItem } from "./types";
 
 const entityModules: Partial<Record<SearchCategory, ModuleId>> = {
@@ -78,6 +79,7 @@ export function paletteEligibility(
   ];
   const staticById = new Map(available.map((item) => [item.id, item]));
   const allowed = (item: SearchResultItem | RecentItem): boolean => {
+    if (item.href !== undefined && !isSafeRelativePath(item.href)) return false;
     const registered = staticById.get(item.id);
     if (registered) {
       if (registered.badge === "Help") return registered.workspaces?.includes(workspace) === true;
@@ -91,9 +93,15 @@ export function paletteEligibility(
     allowed,
     resolveRecent: (item: RecentItem): RecentItem => {
       const current = staticById.get(item.id);
-      return current
-        ? { ...item, title: current.title, subtitle: current.subtitle, href: current.href }
-        : item;
+      if (current) {
+        const safeHref =
+          current.href !== undefined && isSafeRelativePath(current.href) ? current.href : undefined;
+        return { ...item, title: current.title, subtitle: current.subtitle, href: safeHref };
+      }
+      if (item.href !== undefined && !isSafeRelativePath(item.href)) {
+        return { ...item, href: undefined };
+      }
+      return item;
     },
   };
 }

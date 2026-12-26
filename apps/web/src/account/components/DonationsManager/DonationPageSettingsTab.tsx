@@ -1,10 +1,11 @@
-import { DONATION_THANK_YOU_TEMPLATE_ID } from "@choir/domain";
+import { systemCommunicationTemplateHref } from "@choir/domain";
 import { useRef, type SyntheticEvent } from "react";
 
 import { MarkdownToolbar } from "../MarkdownToolbar";
 import type { DonationSettingsState } from "./types";
 
-const THANK_YOU_TEMPLATE_HREF = `/admin/communications?tab=templates&templateId=${DONATION_THANK_YOU_TEMPLATE_ID}`;
+const THANK_YOU_TEMPLATE_HREF = systemCommunicationTemplateHref("donationThankYou");
+const RECEIPT_TEMPLATE_HREF = systemCommunicationTemplateHref("donationConfirmation");
 
 function TaxAcknowledgmentSettingsFieldset({
   enabled,
@@ -26,17 +27,25 @@ function TaxAcknowledgmentSettingsFieldset({
   readonly taxId: string;
 }) {
   return (
-    <fieldset className="surface-card form-stack donation-page-settings">
-      <legend>Thank-you email &amp; nonprofit tax acknowledgment</legend>
-      <div className="section-heading section-heading--actions">
-        <p className="section-description">
-          Configure your nonprofit tax-deductible acknowledgment details included in emailed
-          donation thank-yous.
-        </p>
-        <a className="button button--secondary" href={THANK_YOU_TEMPLATE_HREF}>
-          Edit thank-you email template
-        </a>
-      </div>
+    <fieldset className="donation-section-card donation-page-settings">
+      <legend className="sr-only">Thank-you email &amp; nonprofit tax acknowledgment</legend>
+      <header className="donation-section-card__header">
+        <div>
+          <h3>Thank-you email &amp; nonprofit tax acknowledgment</h3>
+          <p>
+            Configure your nonprofit tax-deductible acknowledgment details included in emailed
+            donation thank-yous.
+          </p>
+        </div>
+        <div className="donation-section-card__actions">
+          <a className="button button--secondary button--sm" href={THANK_YOU_TEMPLATE_HREF}>
+            Edit thank-you email template
+          </a>
+          <a className="button button--secondary button--sm" href={RECEIPT_TEMPLATE_HREF}>
+            Edit payment receipt template
+          </a>
+        </div>
+      </header>
       <label className="checkbox-row">
         <input
           checked={enabled}
@@ -122,12 +131,17 @@ function CheckoutDonationSettingsFieldset({
   readonly presets: string;
 }) {
   return (
-    <fieldset className="surface-card form-stack donation-page-settings">
-      <legend>Ticket checkout donation</legend>
-      <p>
-        Offer ticket buyers an optional add-on donation during single-performance and bundle
-        checkout. Requires online Donations payments to be activated.
-      </p>
+    <fieldset className="donation-section-card donation-page-settings">
+      <legend className="sr-only">Ticket checkout donation</legend>
+      <header className="donation-section-card__header">
+        <div>
+          <h3>Ticket checkout donation</h3>
+          <p>
+            Offer ticket buyers an optional add-on donation during single-performance and bundle
+            checkout. Requires online Donations payments to be activated.
+          </p>
+        </div>
+      </header>
       <label className="checkbox-row">
         <input
           checked={enabled}
@@ -195,6 +209,15 @@ function CheckoutDonationSettingsFieldset({
   );
 }
 
+function PortalSaveErrorNotice({ error }: { readonly error: string | null | undefined }) {
+  if (!error) return null;
+  return (
+    <p className="notice notice--error" role="alert">
+      {error}
+    </p>
+  );
+}
+
 export function DonationPageSettingsTab(props: {
   readonly busy: boolean;
   readonly checkoutDonationDescription?: string;
@@ -205,6 +228,7 @@ export function DonationPageSettingsTab(props: {
   readonly donationsPaymentActive?: boolean | undefined;
   readonly portalButtonText: string;
   readonly portalDescription: string;
+  readonly portalSaveError?: string | null | undefined;
   readonly portalThankYouMessage: string;
   readonly savePortalSettings: (event: SyntheticEvent<HTMLFormElement>) => Promise<void>;
   readonly setCheckoutDonationDescription?: (value: string) => void;
@@ -242,12 +266,18 @@ export function DonationPageSettingsTab(props: {
     return <p className="notice notice--error">Donation settings could not be loaded.</p>;
   }
   return (
-    <form onSubmit={(event) => void savePortalSettings(event)}>
-      <fieldset className="surface-card form-stack donation-page-settings">
-        <legend>Donation page settings</legend>
-        <div>
-          <p>Customize the headline and explanation shown to donors before checkout.</p>
-        </div>
+    <form
+      className="donation-page-settings-form"
+      onSubmit={(event) => void savePortalSettings(event)}
+    >
+      <fieldset className="donation-section-card donation-page-settings">
+        <legend className="sr-only">Donation page settings</legend>
+        <header className="donation-section-card__header">
+          <div>
+            <h3>Donation page settings</h3>
+            <p>Customize the headline and explanation shown to donors before checkout.</p>
+          </div>
+        </header>
         <div className="field">
           <label htmlFor="donation-portal-cta-heading">Call-to-action heading</label>
           <input
@@ -327,6 +357,7 @@ export function DonationPageSettingsTab(props: {
           taxId={props.taxAcknowledgmentTaxId ?? ""}
         />
       ) : null}
+      <PortalSaveErrorNotice error={props.portalSaveError} />
       <button className="button button--primary" disabled={busy} type="submit">
         {busy ? "Saving…" : "Save page settings"}
       </button>

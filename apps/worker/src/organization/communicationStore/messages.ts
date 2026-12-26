@@ -327,7 +327,12 @@ export async function retryMessage(
     return Response.json({ code: "communication_has_no_failed_deliveries" }, { status: 409 });
   storage.transactionSync(() => {
     storage.sql.exec(
-      `UPDATE communication_deliveries SET status = 'queued', delivery_job_id = NULL, failure_detail = '', updated_at = ?
+      `UPDATE communication_deliveries
+       SET status = 'queued', delivery_job_id = NULL, failure_detail = '',
+           provider_message_id = NULL, provider_status = NULL,
+           provider_event_id = NULL, provider_event_at = NULL, provider_reason = '',
+           provider_smtp_status_code = '', provider_smtp_enhanced_status_code = '',
+           updated_at = ?
        WHERE message_id = ? AND status = 'failed'`,
       now,
       operation.messageId,
@@ -556,7 +561,7 @@ export function recordDeliveryResults(
   if (!messageId) return Response.json({ code: "communication_job_invalid" }, { status: 409 });
   storage.transactionSync(() => {
     for (const result of operation.results) {
-      storage.sql.exec(
+      const updated = storage.sql.exec(
         `UPDATE communication_deliveries
          SET status = ?, attempts = attempts + 1, provider_message_id = ?,
            provider_status = CASE
@@ -579,10 +584,12 @@ export function recordDeliveryResults(
         messageId,
         operation.jobId,
       );
-      if (result.status === "sent") {
-        markDeliveredContactEmailPreference(storage, result.deliveryId, now);
+      if (updated.rowsWritten > 0) {
+        if (result.status === "sent") {
+          markDeliveredContactEmailPreference(storage, result.deliveryId, now);
+        }
+        recordCommunicationEmailActivity(storage, messageId, result, now);
       }
-      recordCommunicationEmailActivity(storage, messageId, result, now);
     }
     const hasStatus = (statuses: readonly string[]) =>
       storage.sql

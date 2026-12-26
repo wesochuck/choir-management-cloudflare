@@ -103,15 +103,14 @@ interface PollResponseOptionRow {
 
 function attachOptionTallies(storage: DurableObjectStorage, polls: readonly PollSummaryRow[]) {
   if (polls.length === 0) return [];
-  const pollIds = polls.map((p) => p.id);
-  const placeholders = pollIds.map(() => "?").join(", ");
+  const pollIdsJson = JSON.stringify(polls.map((p) => p.id));
   const options = storage.sql
     .exec<PollOptionRow>(
       `SELECT id, poll_id AS pollId, label, sort_order AS sortOrder
        FROM poll_options
-       WHERE poll_id IN (${placeholders})
+       WHERE poll_id IN (SELECT value FROM json_each(?))
        ORDER BY sort_order, id`,
-      ...pollIds,
+      pollIdsJson,
     )
     .toArray();
 
@@ -119,8 +118,8 @@ function attachOptionTallies(storage: DurableObjectStorage, polls: readonly Poll
     .exec<PollResponseOptionRow>(
       `SELECT poll_id AS pollId, option_ids AS optionIds
        FROM poll_responses
-       WHERE poll_id IN (${placeholders})`,
-      ...pollIds,
+       WHERE poll_id IN (SELECT value FROM json_each(?))`,
+      pollIdsJson,
     )
     .toArray();
 
@@ -558,12 +557,11 @@ export async function managePollInStore(
       }
       const uniqueOptionIds = new Set(response.optionIds);
       const dedupedOptionIds = [...uniqueOptionIds];
-      const placeholders = dedupedOptionIds.map(() => "?").join(", ");
       const ownedOptions = storage.sql
         .exec<{ id: string }>(
-          `SELECT id FROM poll_options WHERE poll_id = ? AND id IN (${placeholders})`,
+          `SELECT id FROM poll_options WHERE poll_id = ? AND id IN (SELECT value FROM json_each(?))`,
           pollId,
-          ...dedupedOptionIds,
+          JSON.stringify(dedupedOptionIds),
         )
         .toArray();
       if (ownedOptions.length !== uniqueOptionIds.size) {

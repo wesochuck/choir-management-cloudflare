@@ -208,9 +208,10 @@ export function bulkUpdateEventRsvp(
     .exec<{
       readonly [column: string]: SqlStorageValue;
       readonly isCanceled: number;
+      readonly otherEventRsvpMode: "off" | "optional" | "response_requested" | null;
       readonly type: "Performance" | "Rehearsal" | "Other";
     }>(
-      "SELECT type, is_canceled AS isCanceled FROM events WHERE id = ? AND is_archived = 0 LIMIT 1",
+      "SELECT type, is_canceled AS isCanceled, other_event_rsvp_mode AS otherEventRsvpMode FROM events WHERE id = ? AND is_archived = 0 LIMIT 1",
       bulkRsvpOperation.eventId,
     )
     .toArray()
@@ -218,6 +219,9 @@ export function bulkUpdateEventRsvp(
   if (!event) return Response.json({ code: "event_not_found" }, { status: 404 });
   if (event.isCanceled === 1) {
     return Response.json({ code: "event_canceled" }, { status: 409 });
+  }
+  if (event.type === "Other" && event.otherEventRsvpMode === "off") {
+    return Response.json({ code: "rsvp_closed" }, { status: 409 });
   }
   const profileIds = new Set(bulkRsvpOperation.updates.map(({ profileId }) => profileId));
   if (profileIds.size !== bulkRsvpOperation.updates.length) {

@@ -11,7 +11,7 @@ export type OrganizationId = z.infer<typeof organizationIdSchema>;
 export const requestIdSchema = z.uuid();
 
 /** The canonical email validator shared by CSV/domain parsing and API contracts. */
-export const emailAddressSchema = z.email();
+export const emailAddressSchema = z.email().max(320);
 
 export const healthResponseSchema = z.object({
   baseHostname: z.string().min(1).max(255).optional(),

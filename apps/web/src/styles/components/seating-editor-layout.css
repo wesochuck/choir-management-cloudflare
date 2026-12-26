@@ -91,10 +91,10 @@
   .seating-default-formation {
     min-width: 0;
     margin: 0;
-    padding: clamp(var(--spacing-md), 2vw, var(--spacing-lg));
+    padding: var(--spacing-md);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-control);
-    background: var(--color-surface-raised);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
     display: grid;
     gap: var(--spacing-sm);
   }
@@ -102,12 +102,16 @@
   .seating-formation {
     min-width: 0;
     margin: 0;
-    padding: clamp(var(--spacing-md), 2vw, var(--spacing-lg));
+    padding: var(--spacing-md);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-control);
-    background: var(--color-surface-raised);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
     display: grid;
-    gap: var(--spacing-md);
+    gap: var(--spacing-sm);
+  }
+
+  .seating-formations__list {
+    gap: var(--spacing-sm);
   }
 
   .seating-default-formation legend,
@@ -1541,7 +1545,12 @@
   }
 
   .seating-formations--focused {
-    margin-top: var(--spacing-3xs);
+    display: grid;
+    gap: var(--spacing-sm);
+    margin-top: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
   }
 
   @media (max-width: 64rem) {

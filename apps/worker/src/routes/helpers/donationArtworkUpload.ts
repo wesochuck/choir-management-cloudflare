@@ -130,6 +130,7 @@ async function prepareStreamingArtworkBody(
   }
 
   let chunkIndex = 0;
+  let totalBytesRead = peekedBytes;
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
       if (chunkIndex < peekedChunks.length) {
@@ -148,6 +149,13 @@ async function prepareStreamingArtworkBody(
         streamDone = true;
         reader.releaseLock();
         controller.close();
+        return;
+      }
+      totalBytesRead += next.value.byteLength;
+      if (totalBytesRead > maxBytes) {
+        await reader.cancel("artwork_body_too_large").catch(() => undefined);
+        reader.releaseLock();
+        controller.error(new Error("artwork_body_too_large"));
         return;
       }
       controller.enqueue(next.value);

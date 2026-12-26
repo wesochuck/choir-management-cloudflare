@@ -206,7 +206,13 @@ export function MarkdownToolbar({
           onManage={
             onManageDocuments
               ? async () => {
-                  if (await onManageDocuments()) setDocumentSelection(null);
+                  setInsertionError(null);
+                  try {
+                    if (await onManageDocuments()) setDocumentSelection(null);
+                  } catch {
+                    setInsertionError("Could not open document management. Please try again.");
+                    setDocumentSelection(null);
+                  }
                 }
               : undefined
           }
