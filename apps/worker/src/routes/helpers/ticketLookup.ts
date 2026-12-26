@@ -3,7 +3,11 @@ import {
   publicTicketLookupResponseSchema,
   type ProblemDetails,
 } from "@choir/contracts";
-import { formatCommunicationEventDate } from "@choir/domain";
+import {
+  formatCommunicationEventDate,
+  renderCommunicationTemplate,
+  systemCommunicationTemplateRegistry,
+} from "@choir/domain";
 import type { Context } from "hono";
 
 import {
@@ -16,6 +20,7 @@ import {
 } from "../../communications/organizationEmailDispatch";
 import { validateStartupConfig } from "../../env";
 import { organizationStoreStub } from "../../organization/rpc/client";
+import { readOrganizationCommunicationTemplate } from "../../organization/organizationCommunications";
 import type { LookupTicketOrder } from "../../organization/ticketLookupStore";
 import { evaluateEdgeRateLimit } from "../../security/edgeRateLimit";
 import { issueSignedLink } from "../../security/signedLinks";
@@ -30,13 +35,28 @@ function sanitizeMarkdownText(value: string): string {
   return value.replace(/[[\]*_`~\\]/g, "\\$&").trim();
 }
 
+async function readTicketLookupTemplate(
+  env: WorkerHonoEnvironment["Bindings"],
+  organizationId: string,
+): Promise<{ readonly contentMarkdown: string; readonly subject: string }> {
+  const fallback = systemCommunicationTemplateRegistry.ticketLookup;
+  try {
+    return await readOrganizationCommunicationTemplate(env, organizationId, fallback.id);
+  } catch {
+    return fallback;
+  }
+}
+
 async function buildLookupEmailMarkdown(params: {
   readonly env: WorkerHonoEnvironment["Bindings"];
   readonly orders: readonly LookupTicketOrder[];
   readonly organizationId: string;
+  readonly organizationName: string;
   readonly origin: string;
-}): Promise<string> {
-  const { env, orders, organizationId, origin } = params;
+  readonly recipientName: string;
+  readonly template: { readonly contentMarkdown: string; readonly subject: string };
+}): Promise<{ readonly contentMarkdown: string; readonly subject: string }> {
+  const { env, orders, organizationId, organizationName, origin, recipientName, template } = params;
   const issuedAt = Math.floor(Date.now() / 1_000);
   const lines = await Promise.all(
     orders.map(async (order) => {
@@ -74,13 +94,22 @@ async function buildLookupEmailMarkdown(params: {
       return `- **${sanitizeMarkdownText(order.eventTitle)}** (${admitsLabel}) — ${nextDate}${venueSuffix} — [View ticket / QR code](${link})`;
     }),
   );
-  return [
-    "Here are your upcoming ticket receipts. Open any link below to view your QR code, print your ticket, or add it to Apple Wallet or Google Wallet:",
-    "",
-    ...lines,
-    "",
-    "Didn't request this? You can safely ignore this email.",
-  ].join("\n");
+  const lookupList = lines.join("\n");
+  const values: Readonly<Record<string, string>> = {
+    organizationName,
+  };
+  const renderedBody = renderCommunicationTemplate(
+    template.contentMarkdown,
+    recipientName,
+    values,
+  ).trim();
+  const contentMarkdown = /\{\{TICKET_LOOKUP_LIST\}\}/i.test(renderedBody)
+    ? renderedBody.replace(/\{\{TICKET_LOOKUP_LIST\}\}/gi, () => lookupList)
+    : `${renderedBody}\n\n${lookupList}`;
+  const subject = renderCommunicationTemplate(template.subject, recipientName, values, {
+    field: "subject",
+  }).replace(/[\r\n]/g, " ");
+  return { contentMarkdown, subject };
 }
 
 async function sendTicketLookupEmail(params: {
@@ -98,21 +127,25 @@ async function sendTicketLookupEmail(params: {
     if (error instanceof EmailRecipientSuppressedError) return;
     throw error;
   }
-  const [emailContext, customPublicOrigin] = await Promise.all([
+  const [emailContext, customPublicOrigin, template] = await Promise.all([
     loadOrganizationEmailContext(env, organizationId, {
       fallbackOrigin: requestOrigin,
     }),
     resolveActiveCustomPublicOrigin(env.CONTROL_DB, organizationId),
+    readTicketLookupTemplate(env, organizationId),
   ]);
-  const contentMarkdown = await buildLookupEmailMarkdown({
+  const displayOrg = emailContext.branding.organizationName || organizationName;
+  const recipientName = orders[0]?.buyerName ?? buyerEmail;
+  const { contentMarkdown, subject } = await buildLookupEmailMarkdown({
     env,
     orders,
     organizationId,
+    organizationName: displayOrg,
     origin: customPublicOrigin ?? emailContext.origin,
+    recipientName,
+    template,
   });
-  const displayOrg = emailContext.branding.organizationName || organizationName;
   const deliveryId = crypto.randomUUID();
-  const subject = `Your tickets for ${displayOrg}`;
   await dispatchOrganizationEmail(env, {
     automatic: true,
     category: "commerce",
@@ -124,7 +157,7 @@ async function sendTicketLookupEmail(params: {
     messageId: deliveryId,
     organizationId,
     organizationName: displayOrg || undefined,
-    recipientName: orders[0]?.buyerName ?? buyerEmail,
+    recipientName,
     recordActivity: "rpc",
     sourceId: deliveryId,
     sourceKind: "ticket_lookup",

@@ -1,7 +1,9 @@
-# ADR 0076: Organization Owner and Administrator Profile Requirement and Notification Inbox Expansion
+# ADR 0090: Organization Owner and Administrator Profile Requirement and Notification Inbox Expansion
 
 - Status: Accepted
 - Date: 2026-11-05
+- Note: Renumbered from `0076` to resolve a numbering collision with
+  `0076-year-round-donor-recognition-queue.md`.
 
 ## Context
 

@@ -4,14 +4,11 @@ import type {
   DonationThankYouEmailSendRequest,
   DonationThankYouPreviewRequest,
 } from "@choir/contracts";
-import {
-  DONATION_THANK_YOU_TEMPLATE_ID,
-  donationThankYouTemplate,
-  renderDonationThankYouEmail,
-} from "@choir/domain";
+import { renderDonationThankYouEmail } from "@choir/domain";
 
 import { storedDonationSettings } from "../donationSettingsStore";
 import { insertPaymentNotificationRecord } from "../paymentNotificationStore";
+import { readSystemCommunicationTemplate } from "../systemCommunicationTemplates";
 import { donationById, donationResult, donationResults } from "./queries";
 import { type DonationRow, donationSelect } from "./types";
 
@@ -51,31 +48,13 @@ function readOrganizationThankYouContext(
 }
 
 function readDonationThankYouTemplate(storage: DurableObjectStorage): StoredThankYouTemplate {
-  const row = storage.sql
-    .exec<{
-      readonly [column: string]: SqlStorageValue;
-      readonly contentMarkdown: string;
-      readonly subject: string;
-    }>(
-      `SELECT subject, content_markdown AS contentMarkdown
-       FROM communication_templates
-       WHERE id = ? AND is_system = 1 AND channel = 'Email'
-       LIMIT 1`,
-      DONATION_THANK_YOU_TEMPLATE_ID,
-    )
-    .toArray()
-    .at(0);
-  if (!row) {
-    return {
-      contentMarkdown: donationThankYouTemplate.contentMarkdown,
-      id: donationThankYouTemplate.id,
-      subject: donationThankYouTemplate.subject,
-    };
-  }
+  const template = readSystemCommunicationTemplate(storage, "donationThankYou", {
+    channel: "Email",
+  });
   return {
-    contentMarkdown: row.contentMarkdown,
-    id: DONATION_THANK_YOU_TEMPLATE_ID,
-    subject: row.subject,
+    contentMarkdown: template.contentMarkdown,
+    id: template.id,
+    subject: template.subject,
   };
 }
 

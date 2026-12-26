@@ -1,7 +1,7 @@
 import type { CheckoutRecoveryChoices, CheckoutReminderSettings } from "@choir/contracts";
-import { checkoutReminderTemplates } from "@choir/domain";
 import { checkoutRecoveryChoicesSchema } from "@choir/contracts";
 import { upsertEmailActivityInStore } from "./emailActivityStore";
+import { readSystemCommunicationTemplate } from "./systemCommunicationTemplates";
 import {
   CHECKOUT_REMINDER_COOLDOWN_MS,
   CHECKOUT_REMINDER_RETENTION_MS,
@@ -197,15 +197,10 @@ export function claimCheckoutReminder(
       new Date(expiresAt).toISOString(),
       row.id,
     );
-    const fallback = checkoutReminderTemplates.find((template) => template.kind === choices.kind);
-    if (!fallback) throw new Error("checkout_reminder_template_missing");
-    const template =
-      storage.sql
-        .exec<{ subject: string; contentMarkdown: string }>(
-          "SELECT subject,content_markdown AS contentMarkdown FROM communication_templates WHERE id = ? AND is_system = 1",
-          fallback.id,
-        )
-        .toArray()[0] ?? fallback;
+    const template = readSystemCommunicationTemplate(
+      storage,
+      choices.kind === "ticket" ? "checkoutReminderTicket" : "checkoutReminderDonation",
+    );
     const metadata = reminderMetadata(storage, choices);
     return {
       ...metadata,

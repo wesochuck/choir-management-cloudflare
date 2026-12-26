@@ -1,4 +1,10 @@
-import { renderCommunicationTemplate } from "@choir/domain";
+import {
+  renderCommunicationTemplate,
+  systemCommunicationTemplateRegistry,
+  type SystemCommunicationTemplateKey,
+} from "@choir/domain";
+
+import { readSystemCommunicationTemplate } from "./systemCommunicationTemplates";
 
 export type PaymentMessageTemplateKind = "donation_confirmation" | "dues_confirmation";
 
@@ -11,25 +17,28 @@ interface PaymentMessageTemplate {
   readonly title: string;
 }
 
+const paymentTemplateKeys: Readonly<
+  Record<PaymentMessageTemplateKind, SystemCommunicationTemplateKey>
+> = {
+  donation_confirmation: "donationConfirmation",
+  dues_confirmation: "duesConfirmation",
+};
+
+function toPaymentMessageTemplate(kind: PaymentMessageTemplateKind): PaymentMessageTemplate {
+  const template = systemCommunicationTemplateRegistry[paymentTemplateKeys[kind]];
+  return {
+    channel: "Email",
+    contentMarkdown: template.contentMarkdown,
+    id: template.id,
+    kind,
+    subject: template.subject,
+    title: template.title,
+  };
+}
+
 export const paymentMessageTemplates: readonly PaymentMessageTemplate[] = [
-  {
-    channel: "Email",
-    contentMarkdown:
-      "Hi {recipientName},\n\n## Thank you for your donation\n\nYour gift to {organizationName} was received.\n\n**Donation receipt**\n\n- **Donation amount:** {paymentAmount}\n- **Payment status:** {paymentStatus}\n\nPlease keep this email for your records.",
-    id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000013",
-    kind: "donation_confirmation",
-    subject: "Donation receipt from {organizationName}",
-    title: "Donation Payment Receipt",
-  },
-  {
-    channel: "Email",
-    contentMarkdown:
-      "Hi {recipientName},\n\n## Dues payment received\n\nYour seasonal dues payment to {organizationName} is confirmed.\n\n- **Amount:** {paymentAmount}\n- **Status:** {paymentStatus}\n\nPlease keep this receipt for your records.",
-    id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000014",
-    kind: "dues_confirmation",
-    subject: "Dues payment receipt from {organizationName}",
-    title: "Dues Payment Receipt",
-  },
+  toPaymentMessageTemplate("donation_confirmation"),
+  toPaymentMessageTemplate("dues_confirmation"),
 ] as const;
 
 const previousDonationConfirmationTemplate = {
@@ -39,48 +48,25 @@ const previousDonationConfirmationTemplate = {
   title: "Donation Payment Receipt",
 } as const;
 
-function paymentMessageTemplateFor(kind: PaymentMessageTemplateKind): PaymentMessageTemplate {
-  const template = paymentMessageTemplates.find((candidate) => candidate.kind === kind);
-  if (!template) throw new Error(`Unknown payment message template: ${kind}`);
-  return template;
-}
-
 function readPaymentMessageTemplate(
   storage: DurableObjectStorage,
   kind: PaymentMessageTemplateKind,
 ): { readonly hasCanonicalReceiptBody: boolean; readonly template: PaymentMessageTemplate } {
-  const fallback = paymentMessageTemplateFor(kind);
-  const row = storage.sql
-    .exec<{
-      readonly [column: string]: SqlStorageValue;
-      readonly contentMarkdown: string;
-      readonly subject: string;
-      readonly title: string;
-    }>(
-      `SELECT content_markdown AS contentMarkdown, subject, title
-       FROM communication_templates
-       WHERE id = ? AND is_system = 1 AND channel = 'Email'
-       LIMIT 1`,
-      fallback.id,
-    )
-    .toArray()
-    .at(0);
-  if (!row) {
-    return {
-      hasCanonicalReceiptBody: kind === "donation_confirmation",
-      template: fallback,
-    };
-  }
+  const key = paymentTemplateKeys[kind];
+  const fallback = systemCommunicationTemplateRegistry[key];
+  const stored = readSystemCommunicationTemplate(storage, key, { channel: "Email" });
   return {
     hasCanonicalReceiptBody:
       kind === "donation_confirmation" &&
-      (row.contentMarkdown === fallback.contentMarkdown ||
-        row.contentMarkdown === previousDonationConfirmationTemplate.contentMarkdown),
+      (stored.contentMarkdown === fallback.contentMarkdown ||
+        stored.contentMarkdown === previousDonationConfirmationTemplate.contentMarkdown),
     template: {
-      ...fallback,
-      contentMarkdown: row.contentMarkdown,
-      subject: row.subject,
-      title: row.title,
+      channel: "Email",
+      contentMarkdown: stored.contentMarkdown,
+      id: stored.id,
+      kind,
+      subject: stored.subject,
+      title: stored.title,
     },
   };
 }
@@ -141,7 +127,7 @@ export function refreshUnmodifiedPaymentMessageTemplates(sql: SqlStorage): void 
 }
 
 export function refreshUnmodifiedDonationConfirmationTemplate(sql: SqlStorage): void {
-  const template = paymentMessageTemplateFor("donation_confirmation");
+  const template = systemCommunicationTemplateRegistry.donationConfirmation;
   const now = new Date().toISOString();
   sql.exec(
     `UPDATE communication_templates

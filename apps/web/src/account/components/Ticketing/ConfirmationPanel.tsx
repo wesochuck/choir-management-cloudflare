@@ -1,4 +1,5 @@
 import type { CommunicationTemplate, TicketConfirmationSettings } from "@choir/contracts";
+import { systemCommunicationTemplateIds } from "@choir/domain";
 import { Dialog, DialogClose } from "@choir/ui";
 import {
   useEffect,
@@ -13,12 +14,15 @@ import {
 } from "../../../api/communications";
 import { SystemTemplateResetAction } from "../SystemTemplateResetAction";
 
-const TICKET_TEMPLATE_IDS = new Set([
-  "5f0ca4a5-7e4c-4e1a-9a1c-000000000007",
-  "5f0ca4a5-7e4c-4e1a-9a1c-000000000008",
-  "5f0ca4a5-7e4c-4e1a-9a1c-000000000009",
-  "5f0ca4a5-7e4c-4e1a-9a1c-000000000017",
-  "5f0ca4a5-7e4c-4e1a-9a1c-000000000018",
+const TICKET_TEMPLATE_IDS = new Set<string>([
+  systemCommunicationTemplateIds.ticketConfirmation,
+  systemCommunicationTemplateIds.ticketBundleConfirmation,
+  systemCommunicationTemplateIds.ticketGiftConfirmation,
+  systemCommunicationTemplateIds.ticketGiftRecipient,
+  systemCommunicationTemplateIds.ticketLookup,
+  systemCommunicationTemplateIds.ticketReminder,
+  systemCommunicationTemplateIds.ticketRefund,
+  systemCommunicationTemplateIds.ticketBundleRefund,
 ]);
 
 const PLACEHOLDER_GUIDE = [
@@ -39,6 +43,17 @@ const PLACEHOLDER_GUIDE = [
   { code: "{refundDate}", desc: "Refund processed date and time (for refund messages)" },
   { code: "{{TICKET_LINK}}", desc: "Link to online receipt and admission QR code" },
   { code: "{{TICKET_ORDER_LINK}}", desc: "Refund-safe link to order details" },
+  {
+    code: "{{GIFT_TICKET_LINK}}",
+    desc: "Link for a gift recipient to open their concert tickets",
+  },
+  {
+    code: "{{TICKET_LOOKUP_LIST}}",
+    desc: "Upcoming ticket orders and links for Find My Tickets lookup emails",
+  },
+  { code: "{giftSenderName}", desc: "Sender name on a gift ticket order" },
+  { code: "{giftRecipientName}", desc: "Recipient name on a gift ticket order" },
+  { code: "{giftMessage}", desc: "Optional personal message included with a gift" },
   {
     code: "{{TICKET_EVENT_LIST}}",
     desc: "Included concerts in date order, with each title, date and time, venue, and address or event-location fallback",

@@ -28,6 +28,7 @@ import {
   refreshUnmodifiedSystemCommunicationTemplates,
   seedAuditionSystemCommunicationTemplates,
   seedDonationThankYouSystemCommunicationTemplate,
+  seedGiftTicketAndLookupTemplates,
   seedPlayerSystemCommunicationTemplates,
   seedRsvpSystemCommunicationTemplates,
   seedScheduledEventSystemCommunicationTemplates,
@@ -3196,6 +3197,21 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
     // Backfill runs after v177 because applyOrganizationMigration executes apply() before statements.
     version: 178,
     apply: backfillEmailActivityInMigration,
+    statements: [],
+  },
+  {
+    // Contract migration completing ADR 0089 retirement of transactional_email_logs.
+    version: 179,
+    statements: [
+      "DROP INDEX IF EXISTS transactional_email_overview_sent",
+      "DROP INDEX IF EXISTS transactional_email_overview_failed",
+      "DROP TABLE IF EXISTS transactional_email_logs",
+    ],
+  },
+  {
+    // Seed patron-facing gift ticket and Find My Tickets lookup templates.
+    version: 180,
+    apply: seedGiftTicketAndLookupTemplates,
     statements: [],
   },
 ] as const;

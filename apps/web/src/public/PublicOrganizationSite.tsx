@@ -523,7 +523,7 @@ export function PublicPerformancesContent({
   const { upcoming, past } = usePublicPerformanceSchedule(performances);
 
   return (
-    <section className="public-section">
+    <section className="public-section public-section--performances">
       <h1>{publicPageHeading(settings, "performances", "Performances")}</h1>
       <p className="public-performances-intro">
         Join us at an upcoming event, or explore performances from past seasons.

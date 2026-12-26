@@ -356,6 +356,7 @@
      views: match the landing page's tighter top spacing so content sits closer
      to the Organization header. Bottom padding and all in-form spacing stay
      exactly as before. */
+  .public-section--performances,
   .public-section--ticket-checkout,
   .ticket-confirmation-section,
   .ticket-refund-receipt,
@@ -788,6 +789,7 @@
       padding-top: var(--spacing-md);
     }
 
+    .public-section--performances,
     .public-section--tickets,
     .public-section--ticket-checkout,
     .public-donation-section,

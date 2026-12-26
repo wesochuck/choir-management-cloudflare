@@ -171,6 +171,23 @@ describe("gift buyer confirmation email", () => {
     expect(snapshot).toContain("[View gift order & share link](#)");
   });
 
+  it("renders customized gift buyer confirmation templates and preserves the order link", () => {
+    const email = buildGiftBuyerConfirmationEmail(
+      {
+        ...baseGiftNotification,
+        giftMode: "email",
+      },
+      {
+        contentMarkdown: "Thanks {recipientName} for gifting {eventTitle} to {giftRecipientName}.",
+        subject: "Custom gift receipt: {eventTitle}",
+      },
+    );
+    expect(email.subject).toBe("Custom gift receipt: 2026 Christmas Concert");
+    expect(email.contentMarkdown).toBe(
+      "Thanks Wes Buyer for gifting 2026 Christmas Concert to Alex Recipient.\n\n{{TICKET_ORDER_LINK}}",
+    );
+  });
+
   it("defaults omitted gift fields in ticketNotificationJobSchema for older payloads", () => {
     const legacy = ticketNotificationJobSchema.parse(notification);
     expect(legacy.giftMode).toBeNull();

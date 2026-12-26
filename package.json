@@ -29,6 +29,8 @@
     "check:routes": "node scripts/check-routes.mjs",
     "check:contracts:exports": "node scripts/check-contract-exports.mjs",
     "check:do-runtime": "node scripts/check-do-runtime-boundaries.mjs",
+    "check:email-transport": "node scripts/check-email-transport-boundaries.mjs",
+    "check:date-fixtures": "node scripts/check-date-fixtures.mjs",
     "check:spacing": "node scripts/check-spacing.mjs",
     "check:control-alignment": "node scripts/check-control-alignment.mjs",
     "deploy:production": "node scripts/deploy-production-local.mjs",

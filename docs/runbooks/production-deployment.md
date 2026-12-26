@@ -112,7 +112,7 @@ Apply all forward-only D1 migrations against the production database:
 npx wrangler d1 migrations apply CONTROL_DB --env production --remote
 ```
 
-Verify that all migrations (`0001` through `0015+`) apply cleanly.
+Verify that all pending migrations in `apps/worker/src/control/migrations` apply cleanly.
 
 ---
 

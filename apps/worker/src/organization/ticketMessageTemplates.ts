@@ -1,5 +1,17 @@
+import {
+  systemCommunicationTemplateRegistry,
+  type SystemCommunicationTemplateKey,
+} from "@choir/domain";
+
+import { readSystemCommunicationTemplate } from "./systemCommunicationTemplates";
+
 export type TicketMessageTemplateKind =
-  "bundle_confirmation" | "bundle_refund" | "confirmation" | "refund" | "reminder";
+  | "bundle_confirmation"
+  | "bundle_refund"
+  | "confirmation"
+  | "gift_confirmation"
+  | "refund"
+  | "reminder";
 
 export interface TicketMessageTemplate {
   readonly channel: "Email";
@@ -10,82 +22,52 @@ export interface TicketMessageTemplate {
   readonly title: string;
 }
 
-export const ticketMessageTemplates: readonly TicketMessageTemplate[] = [
-  {
-    channel: "Email",
-    contentMarkdown:
-      "Hi {recipientName},\n\n## Your ticket order is confirmed\n\n- **Event:** {eventTitle}\n- **Date:** {eventDate}\n- **Venue:** {venueName}\n- **Address:** {venueAddress}\n- **Tickets:** {ticketQuantity}\n- **Total paid:** {ticketAmount}\n\n{{TICKET_LINK}}\n\nOpen your ticket to display the QR code for admission. Keep this confirmation for your records. We look forward to seeing you.",
-    id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000007",
-    kind: "confirmation",
-    subject: "Tickets confirmed: {eventTitle}",
-    title: "Ticket Confirmation",
-  },
-  {
-    channel: "Email",
-    contentMarkdown:
-      "Hi {recipientName},\n\n## Your ticket bundle is confirmed\n\n- **Bundle:** {ticketBundleName}\n- **Tickets:** {ticketQuantity}\n- **Total paid:** {ticketAmount}\n\n### Included concerts\n\n{{TICKET_EVENT_LIST}}\n\n{{TICKET_LINK}}\n\nOpen your ticket to display the QR code for admission. Keep this confirmation for your records. We look forward to seeing you.",
-    id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000008",
-    kind: "bundle_confirmation",
-    subject: "Ticket bundle confirmed: {ticketBundleName}",
-    title: "Bundle Ticket Confirmation",
-  },
-  {
-    channel: "Email",
-    contentMarkdown:
-      "Hi {recipientName},\n\n## Your event is coming up\n\n- **Event:** {eventTitle}\n- **Date:** {eventDate}\n- **Venue:** {venueName}\n- **Address:** {venueAddress}\n- **Tickets:** {ticketQuantity}\n\n{{TICKET_LINK}}\n\nOpen your ticket to display the QR code for admission. We look forward to seeing you.",
-    id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000009",
-    kind: "reminder",
-    subject: "Reminder: {eventTitle}",
-    title: "Ticket Concert Reminder",
-  },
-  {
-    channel: "Email",
-    contentMarkdown:
-      "Hi {recipientName},\n\n## Your ticket refund has been processed\n\n- **Event:** {eventTitle}\n- **Date:** {eventDate}\n- **Tickets:** {ticketQuantity}\n- **Refund amount:** {refundAmount}\n- **Refund processed:** {refundDate}\n\nReview your order details and refund status using the link below:\n\n{{TICKET_ORDER_LINK}}\n\nYour refund has been processed by the organization. Your bank or card provider may take additional time to post the credit to your account.",
-    id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000017",
-    kind: "refund",
-    subject: "Refund processed: {eventTitle}",
-    title: "Ticket Refund Confirmation",
-  },
-  {
-    channel: "Email",
-    contentMarkdown:
-      "Hi {recipientName},\n\n## Your ticket bundle refund has been processed\n\n- **Bundle:** {ticketBundleName}\n- **Tickets:** {ticketQuantity}\n- **Refund amount:** {refundAmount}\n- **Refund processed:** {refundDate}\n\n### Included concerts\n\n{{TICKET_EVENT_LIST}}\n\nReview your order details and refund status using the link below:\n\n{{TICKET_ORDER_LINK}}\n\nYour refund has been processed by the organization. Your bank or card provider may take additional time to post the credit to your account.",
-    id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000018",
-    kind: "bundle_refund",
-    subject: "Refund processed: {ticketBundleName}",
-    title: "Bundle Ticket Refund Confirmation",
-  },
-] as const;
+const ticketTemplateKeys: Readonly<
+  Record<TicketMessageTemplateKind, SystemCommunicationTemplateKey>
+> = {
+  bundle_confirmation: "ticketBundleConfirmation",
+  bundle_refund: "ticketBundleRefund",
+  confirmation: "ticketConfirmation",
+  gift_confirmation: "ticketGiftConfirmation",
+  refund: "ticketRefund",
+  reminder: "ticketReminder",
+};
 
-function ticketMessageTemplateFor(kind: TicketMessageTemplateKind): TicketMessageTemplate {
-  const template = ticketMessageTemplates.find((candidate) => candidate.kind === kind);
-  if (!template) throw new Error(`Unknown ticket message template: ${kind}`);
-  return template;
+function toTicketMessageTemplate(kind: TicketMessageTemplateKind): TicketMessageTemplate {
+  const template = systemCommunicationTemplateRegistry[ticketTemplateKeys[kind]];
+  return {
+    channel: "Email",
+    contentMarkdown: template.contentMarkdown,
+    id: template.id,
+    kind,
+    subject: template.subject,
+    title: template.title,
+  };
 }
+
+export const ticketMessageTemplates: readonly TicketMessageTemplate[] = [
+  toTicketMessageTemplate("confirmation"),
+  toTicketMessageTemplate("bundle_confirmation"),
+  toTicketMessageTemplate("gift_confirmation"),
+  toTicketMessageTemplate("reminder"),
+  toTicketMessageTemplate("refund"),
+  toTicketMessageTemplate("bundle_refund"),
+] as const;
 
 export function readTicketMessageTemplate(
   storage: DurableObjectStorage,
   kind: TicketMessageTemplateKind,
 ): TicketMessageTemplate {
-  const fallback = ticketMessageTemplateFor(kind);
-  const row = storage.sql
-    .exec<{
-      readonly [column: string]: SqlStorageValue;
-      readonly contentMarkdown: string;
-      readonly id: string;
-      readonly subject: string;
-      readonly title: string;
-    }>(
-      `SELECT id, title, subject, content_markdown AS contentMarkdown
-       FROM communication_templates WHERE id = ? LIMIT 1`,
-      fallback.id,
-    )
-    .toArray()
-    .at(0);
-  return row
-    ? { ...fallback, contentMarkdown: row.contentMarkdown, subject: row.subject, title: row.title }
-    : fallback;
+  const key = ticketTemplateKeys[kind];
+  const stored = readSystemCommunicationTemplate(storage, key, { requireSystem: false });
+  return {
+    channel: "Email",
+    contentMarkdown: stored.contentMarkdown,
+    id: stored.id,
+    kind,
+    subject: stored.subject,
+    title: stored.title,
+  };
 }
 
 export function refreshUnmodifiedTicketRefundTemplates(sql: SqlStorage): void {
@@ -110,7 +92,7 @@ export function refreshUnmodifiedTicketRefundTemplates(sql: SqlStorage): void {
 /** Add optional event details only to the built-in admission emails, preserving customized bodies. */
 export function withDefaultTicketDoorsOpenTime(
   contentMarkdown: string,
-  kind: "confirmation" | "reminder" | "refund",
+  kind: "confirmation" | "gift_confirmation" | "reminder" | "refund",
   doorsOpenTime: string,
 ): string {
   if (!doorsOpenTime || kind === "refund") return contentMarkdown;

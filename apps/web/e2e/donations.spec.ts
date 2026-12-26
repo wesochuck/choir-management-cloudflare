@@ -1079,7 +1079,7 @@ test.describe("public donation checkout", () => {
     // Verify summary card contains donation, processing fee, total, and complete button
     const summary = page.locator(".public-donation-summary");
     await expect(summary.getByText("Donation summary")).toBeVisible();
-    await expect(summary.getByRole("button", { name: "Complete donation" })).toBeVisible();
+    await expect(summary.getByRole("button", { name: /^Donate \$/ })).toBeVisible();
   });
 
   test("reveals conditional tribute fields and submits donation checkout", async ({ page }) => {
@@ -1148,7 +1148,7 @@ test.describe("public donation checkout", () => {
         response.request().method() === "POST" &&
         response.url().includes("/api/public/donations/checkout"),
     );
-    await page.getByRole("button", { name: "Complete donation" }).click();
+    await page.getByRole("button", { name: "Donate $26.06" }).click();
     await checkoutResponsePromise;
 
     expect(checkoutPayload).toMatchObject({

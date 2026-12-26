@@ -6,6 +6,7 @@ import {
   formatCommunicationEventDate,
   renderCommunicationTemplate,
   resolveProgramRecognitionWindow,
+  systemCommunicationTemplateRegistry,
 } from "@choir/domain";
 import { deliverOrganizationCommunication } from "../../communications/provider";
 import { invokeOrganizationRpc, organizationStoreStub } from "../../organization/rpc/client";
@@ -39,23 +40,40 @@ function formatDoorsOpenTime(doorsOpenTime: string): string {
   return `${String(hour % 12 || 12)}:${minutes} ${hour >= 12 ? "PM" : "AM"}`;
 }
 
-export function buildGiftBuyerConfirmationEmail(notification: {
-  readonly amountPaidCents: number;
-  readonly buyerName: string;
-  readonly currency: string;
-  readonly doorsOpenTime: string;
-  readonly eventLocation: string;
-  readonly eventStartsAt: string;
-  readonly eventTitle: string;
-  readonly giftMessage: string;
-  readonly giftMode: "email" | "share";
-  readonly quantity: number;
-  readonly recipientEmail: string;
-  readonly recipientName: string;
-  readonly timezone: string;
-  readonly venueAddress: string;
-  readonly venueName: string;
-}): {
+function normalizeRenderedMarkdown(markdown: string): string {
+  return markdown
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .filter((line) => !/^- \*\*[^*]+:\*\*\s*$/.test(line.trim()))
+    .map((line) => line.replace(/[ \t]+$/g, ""))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+export function buildGiftBuyerConfirmationEmail(
+  notification: {
+    readonly amountPaidCents: number;
+    readonly buyerName: string;
+    readonly currency: string;
+    readonly doorsOpenTime: string;
+    readonly eventLocation: string;
+    readonly eventStartsAt: string;
+    readonly eventTitle: string;
+    readonly giftMessage: string;
+    readonly giftMode: "email" | "share";
+    readonly quantity: number;
+    readonly recipientEmail: string;
+    readonly recipientName: string;
+    readonly timezone: string;
+    readonly venueAddress: string;
+    readonly venueName: string;
+  },
+  template: {
+    readonly contentMarkdown: string;
+    readonly subject: string;
+  } = systemCommunicationTemplateRegistry.ticketGiftConfirmation,
+): {
   readonly contentMarkdown: string;
   readonly orderLinkLabel: string;
   readonly subject: string;
@@ -68,43 +86,57 @@ export function buildGiftBuyerConfirmationEmail(notification: {
         : "Emailed to recipient"
       : "Shareable gift link (ready to copy on your order page)";
   const venue = notification.venueName.trim() || notification.eventLocation.trim();
-  const detailLines = [
-    `- **Gift for:** ${escapeMarkdown(recipientDisplay)}`,
-    `- **Delivery:** ${deliverySummary}`,
-    `- **Event:** ${escapeMarkdown(notification.eventTitle)}`,
-    `- **Date:** ${formatCommunicationEventDate(notification.eventStartsAt, notification.timezone)}`,
-    ...(notification.doorsOpenTime
-      ? [`- **Doors open:** ${escapeMarkdown(formatDoorsOpenTime(notification.doorsOpenTime))}`]
-      : []),
-    ...(venue ? [`- **Venue:** ${escapeMarkdown(venue)}`] : []),
-    ...(notification.venueAddress.trim()
-      ? [`- **Address:** ${escapeMarkdown(notification.venueAddress.trim())}`]
-      : []),
-    `- **Tickets:** ${String(notification.quantity)}`,
-    `- **Total paid:** ${money(notification.amountPaidCents, notification.currency)}`,
-  ];
-  const messageSection = notification.giftMessage.trim()
+  const giftMessageSection = notification.giftMessage.trim()
     ? `**Your gift message:** ${escapeMarkdown(notification.giftMessage.trim())}`
-    : null;
-  const deliveryNote =
+    : "";
+  const giftDeliveryNote =
     notification.giftMode === "share"
       ? `Open your gift order page to copy and share the private gift link with ${escapeMarkdown(recipientDisplay)}. They won't see the price.`
       : `We've emailed ${escapeMarkdown(recipientDisplay)} their gift tickets separately without showing the price.`;
   const orderLinkLabel =
     notification.giftMode === "share" ? "View gift order & share link" : "View gift order receipt";
-  const sections = [
-    `Hi ${escapeMarkdown(notification.buyerName)},`,
-    "## Your gift ticket order is confirmed",
-    detailLines.join("\n"),
-    ...(messageSection ? [messageSection] : []),
-    deliveryNote,
-    "{{TICKET_ORDER_LINK}}",
-    "Keep this receipt for your records.",
-  ];
+  const values: Readonly<Record<string, string>> = {
+    eventDate: formatCommunicationEventDate(notification.eventStartsAt, notification.timezone),
+    eventLocation: escapeMarkdown(notification.eventLocation.trim()),
+    eventTitle: escapeMarkdown(notification.eventTitle),
+    giftDeliveryNote,
+    giftDeliverySummary: deliverySummary,
+    giftMessage: escapeMarkdown(notification.giftMessage.trim()),
+    giftMessageSection,
+    giftRecipientName: escapeMarkdown(recipientDisplay),
+    ticketAmount: money(notification.amountPaidCents, notification.currency),
+    ticketQuantity: String(notification.quantity),
+    venueAddress: escapeMarkdown(notification.venueAddress.trim()),
+    venueName: escapeMarkdown(venue),
+  };
+  const bodyWithDoors = withDefaultTicketDoorsOpenTime(
+    template.contentMarkdown,
+    "gift_confirmation",
+    notification.doorsOpenTime
+      ? escapeMarkdown(formatDoorsOpenTime(notification.doorsOpenTime))
+      : "",
+  );
+  const renderedBody = normalizeRenderedMarkdown(
+    renderCommunicationTemplate(bodyWithDoors, escapeMarkdown(notification.buyerName), values),
+  );
+  const hasOrderLink =
+    /\{\{TICKET_ORDER_LINK\}\}|\{ticketOrderLink\}|\{\{TICKET_LINK\}\}|\{ticketLink\}/i.test(
+      renderedBody,
+    );
+  const contentMarkdown = hasOrderLink ? renderedBody : `${renderedBody}\n\n{{TICKET_ORDER_LINK}}`;
+  const subject = renderCommunicationTemplate(
+    template.subject,
+    notification.buyerName,
+    {
+      ...values,
+      eventTitle: notification.eventTitle.replace(/[\r\n]/g, " "),
+    },
+    { field: "subject" },
+  ).replace(/[\r\n]/g, " ");
   return {
-    contentMarkdown: sections.join("\n\n"),
+    contentMarkdown,
     orderLinkLabel,
-    subject: `Gift ticket receipt: ${notification.eventTitle.replace(/[\r\n]/g, " ")}`,
+    subject,
   };
 }
 
@@ -118,23 +150,29 @@ function resolveTicketNotificationContent(
   readonly templatedContent: string;
 } {
   if (notification.kind === "confirmation" && notification.giftMode !== null) {
-    const giftEmail = buildGiftBuyerConfirmationEmail({
-      amountPaidCents: notification.amountPaidCents,
-      buyerName: notification.buyerName,
-      currency: notification.currency,
-      doorsOpenTime: notification.doorsOpenTime,
-      eventLocation: notification.eventLocation,
-      eventStartsAt: notification.eventStartsAt,
-      eventTitle: notification.eventTitle,
-      giftMessage: notification.giftMessage,
-      giftMode: notification.giftMode,
-      quantity: notification.quantity,
-      recipientEmail: notification.recipientEmail,
-      recipientName: notification.recipientName,
-      timezone: notification.timezone,
-      venueAddress: notification.venueAddress,
-      venueName: notification.venueName,
-    });
+    const giftEmail = buildGiftBuyerConfirmationEmail(
+      {
+        amountPaidCents: notification.amountPaidCents,
+        buyerName: notification.buyerName,
+        currency: notification.currency,
+        doorsOpenTime: notification.doorsOpenTime,
+        eventLocation: notification.eventLocation,
+        eventStartsAt: notification.eventStartsAt,
+        eventTitle: notification.eventTitle,
+        giftMessage: notification.giftMessage,
+        giftMode: notification.giftMode,
+        quantity: notification.quantity,
+        recipientEmail: notification.recipientEmail,
+        recipientName: notification.recipientName,
+        timezone: notification.timezone,
+        venueAddress: notification.venueAddress,
+        venueName: notification.venueName,
+      },
+      {
+        contentMarkdown: notification.contentMarkdown,
+        subject: notification.subject,
+      },
+    );
     return {
       orderLinkLabel: giftEmail.orderLinkLabel,
       subject: giftEmail.subject,

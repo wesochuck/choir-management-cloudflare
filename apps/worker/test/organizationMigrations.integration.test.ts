@@ -2,15 +2,13 @@ import { env } from "cloudflare:workers";
 import { reset, runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { getSystemCommunicationTemplateDefault } from "@choir/domain";
 import { ticketMessageTemplates } from "../src/organization/ticketMessageTemplates";
 import { paymentMessageTemplates } from "../src/organization/paymentMessageTemplates";
 import type { OrganizationStore } from "../src/organization/OrganizationStore";
 import { applyOrganizationMigration } from "../src/organization/migrations";
 import { organizationSchemaMigrations } from "../src/organization/schema";
-import {
-  getSystemCommunicationTemplateDefault,
-  refreshUnmodifiedSystemCommunicationTemplates,
-} from "../src/organization/schema/templates";
+import { refreshUnmodifiedSystemCommunicationTemplates } from "../src/organization/schema/templates";
 
 function requireBinding<T>(binding: T | undefined, name: string): T {
   if (binding === undefined) throw new Error(`The ${name} integration-test binding is missing.`);
@@ -1270,6 +1268,68 @@ const populatedUpgrades = [
           subject: "Tonight at 7pm",
         },
       ]);
+    },
+  },
+  {
+    version: 179,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      const now = "2026-12-24T12:00:00.000Z";
+      sql.exec(
+        `INSERT INTO transactional_email_logs
+          (id, kind, subject, status, recipient_count, href, automatic, sent_at, created_at, updated_at)
+         VALUES ('11111111-1111-4111-8111-111111111790', 'ticket_lookup', 'Retired log', 'sent', 1, '/admin/tickets', 1, ?, ?, ?)`,
+        now,
+        now,
+        now,
+      );
+      upgrade();
+      expect(
+        sql
+          .exec<{ readonly name: string }>(
+            `SELECT name FROM sqlite_master
+             WHERE name IN (
+               'transactional_email_logs',
+               'transactional_email_overview_sent',
+               'transactional_email_overview_failed'
+             )`,
+          )
+          .toArray(),
+      ).toEqual([]);
+    },
+  },
+  {
+    version: 180,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      const existingTicket = sql
+        .exec<{ readonly subject: string }>(
+          "SELECT subject FROM communication_templates WHERE id = '5f0ca4a5-7e4c-4e1a-9a1c-000000000007'",
+        )
+        .one();
+      upgrade();
+      expect(
+        sql
+          .exec<{ readonly id: string; readonly is_system: number }>(
+            `SELECT id, is_system FROM communication_templates
+             WHERE id IN (
+               '5f0ca4a5-7e4c-4e1a-9a1c-000000000023',
+               '5f0ca4a5-7e4c-4e1a-9a1c-000000000024',
+               '5f0ca4a5-7e4c-4e1a-9a1c-000000000025'
+             )
+             ORDER BY id`,
+          )
+          .toArray(),
+      ).toEqual([
+        { id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000023", is_system: 1 },
+        { id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000024", is_system: 1 },
+        { id: "5f0ca4a5-7e4c-4e1a-9a1c-000000000025", is_system: 1 },
+      ]);
+      expect(
+        sql
+          .exec<{ readonly subject: string }>(
+            "SELECT subject FROM communication_templates WHERE id = '5f0ca4a5-7e4c-4e1a-9a1c-000000000007'",
+          )
+          .one(),
+      ).toEqual(existingTicket);
     },
   },
 ];

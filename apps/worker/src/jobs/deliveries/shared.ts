@@ -3,6 +3,7 @@ import {
   CommunicationRenderLimitError,
   DEFAULT_COMMUNICATION_RENDER_BODY_LIMIT,
   replaceBoundedPattern,
+  systemCommunicationTemplateIds,
 } from "@choir/domain";
 import { z } from "zod";
 import type { Env } from "../../env";
@@ -296,12 +297,12 @@ const auditionLinkPlaceholderPattern = /\{\{AUDITION_LINK\}\}|\{auditionLink\}/i
 const auditionLinkPlaceholderReplacementPattern = /\{\{AUDITION_LINK\}\}|\{auditionLink\}/gi;
 
 export const scheduledEventTemplateIds = {
-  attendanceReport: "5f0ca4a5-7e4c-4e1a-9a1c-000000000016",
-  eventRsvpFollowUp: "5f0ca4a5-7e4c-4e1a-9a1c-000000000015",
-  otherEventReminder: "5f0ca4a5-7e4c-4e1a-9a1c-000000000019",
-  performanceReminder: "5f0ca4a5-7e4c-4e1a-9a1c-000000000006",
-  rehearsalReminder: "5f0ca4a5-7e4c-4e1a-9a1c-000000000005",
-  ticketCloseout: "5f0ca4a5-7e4c-4e1a-9a1c-000000000020",
+  attendanceReport: systemCommunicationTemplateIds.attendanceReport,
+  eventRsvpFollowUp: systemCommunicationTemplateIds.eventRsvpFollowUp,
+  otherEventReminder: systemCommunicationTemplateIds.otherEventReminder,
+  performanceReminder: systemCommunicationTemplateIds.performanceReminder,
+  rehearsalReminder: systemCommunicationTemplateIds.rehearsalReminder,
+  ticketCloseout: systemCommunicationTemplateIds.ticketCloseout,
 } as const;
 
 function formatNoLoginActionLink(label: string, url: string): string {

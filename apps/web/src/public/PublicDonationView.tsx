@@ -14,7 +14,7 @@ import {
   rsvpDeadlineFromDate,
   transactionProcessingFeeCents,
 } from "@choir/domain";
-import { useEffect, useState, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 
 import {
   checkoutPublicDonation,
@@ -51,6 +51,8 @@ const DEFAULT_TRANSACTION_FEE_SETTINGS: TransactionFeeSettings = {
   percentage: 2.9,
 };
 
+const QUICK_AMOUNT_CENTS = [2_500, 5_000, 10_000, 25_000] as const;
+
 const TRIBUTE_OPTIONS: readonly {
   readonly label: string;
   readonly value: DonationTributeInput;
@@ -80,6 +82,8 @@ export function PublicDonationView({
   const [amountCents, setAmountCents] = useState(DEFAULT_SETTINGS.levels[0]?.amountCents ?? 2_500);
   const [customAmount, setCustomAmount] = useState("");
   const [useCustom, setUseCustom] = useState(false);
+  const [customChipMode, setCustomChipMode] = useState(false);
+  const customAmountInputRef = useRef<HTMLInputElement | null>(null);
   const [sponsorName, setSponsorName] = useState("");
   const [uploadedArtwork, setUploadedArtwork] = useState<{
     readonly fileId: string;
@@ -179,6 +183,7 @@ export function PublicDonationView({
   function selectLevel(levelId: string, cents: number): void {
     setSelectedLevelId(levelId);
     setUseCustom(false);
+    setCustomChipMode(false);
     setAmountCents(cents);
     const targetLevel = settings.levels.find((l) => l.id === levelId);
     if (!targetLevel?.includesProgramAd) {
@@ -187,9 +192,36 @@ export function PublicDonationView({
     }
   }
 
+  function selectQuickAmount(cents: number): void {
+    setSelectedLevelId("custom");
+    setUseCustom(true);
+    setCustomChipMode(false);
+    setAmountCents(cents);
+    setCustomAmount((cents / 100).toFixed(2));
+    setUploadedArtwork(null);
+    setArtworkError(null);
+  }
+
+  function selectOtherAmount(): void {
+    setSelectedLevelId("custom");
+    setUseCustom(true);
+    setCustomChipMode(true);
+    setUploadedArtwork(null);
+    setArtworkError(null);
+    customAmountInputRef.current?.focus();
+    customAmountInputRef.current?.select();
+  }
+
   const feeCents = transactionFeeSettings.passFeeToDonor
     ? transactionProcessingFeeCents(amountCents, transactionFeeSettings)
     : 0;
+  const totalCents = amountCents + feeCents;
+  const hasPresetLevels = visibleLevels.length > 0;
+  const submitLabel = busy
+    ? "Completing donation…"
+    : amountCents >= 100
+      ? `Donate ${formatDonationMoney(totalCents)}`
+      : "Complete donation";
 
   function handleCustomChange(value: string) {
     setCustomAmount(value);
@@ -197,8 +229,13 @@ export function PublicDonationView({
     setUploadedArtwork(null);
     setArtworkError(null);
     const parsed = Number(value.replace(/[^0-9.]/g, ""));
-    if (Number.isFinite(parsed) && parsed > 0) {
-      setAmountCents(Math.round(parsed * 100));
+    if (value.trim() !== "" && Number.isFinite(parsed) && parsed > 0) {
+      const nextCents = Math.round(parsed * 100);
+      setAmountCents(nextCents);
+      setCustomChipMode(!QUICK_AMOUNT_CENTS.some((chipCents) => chipCents === nextCents));
+    } else {
+      setAmountCents(0);
+      setCustomChipMode(value.trim() !== "");
     }
   }
 
@@ -302,72 +339,138 @@ export function PublicDonationView({
           benefits, and publication terms before continuing.
         </p>
       ) : null}
-      <form className="panel public-donation-form" onSubmit={(formEvent) => void submit(formEvent)}>
+      <form className="public-donation-form" onSubmit={(formEvent) => void submit(formEvent)}>
         {error ? (
           <p className="notice notice--error" id="donation-form-error" role="alert">
             {error}
           </p>
         ) : null}
-        <fieldset className="field public-donation-level-fieldset">
-          <legend>Select a donation level</legend>
-          <div className="donation-level-grid">
-            {visibleLevels.map((level) => (
-              <button
-                className={`donation-level-option ${!useCustom && selectedLevelId === level.id ? "is-selected" : ""}`}
-                disabled={busy}
-                key={level.id}
-                onClick={() => {
-                  selectLevel(level.id, level.amountCents);
-                }}
-                type="button"
-              >
-                <span>
-                  <strong>{level.label}</strong>
-                  {level.benefit ? <small>{level.benefit}</small> : null}
-                </span>
-                <strong className="donation-level-amount">
-                  {formatDonationMoney(level.amountCents)}
-                </strong>
-              </button>
-            ))}
-            <button
-              className={`donation-level-option ${useCustom ? "is-selected" : ""}`}
-              disabled={busy}
-              onClick={() => {
-                setUseCustom(true);
-                setSelectedLevelId("custom");
-              }}
-              type="button"
-            >
-              <strong>Custom amount</strong>
-            </button>
-          </div>
-          {useCustom ? (
-            <label className="field public-donation-custom-field">
-              Custom amount
-              <input
-                aria-describedby={error ? "donation-form-error" : undefined}
-                aria-invalid={Boolean(error && amountCents < 100)}
-                inputMode="decimal"
-                maxLength={10}
-                min="0"
-                onChange={(e) => {
-                  handleCustomChange(e.target.value);
-                }}
-                placeholder="0.00"
-                step="0.01"
-                type="text"
-                value={customAmount}
-              />
-            </label>
-          ) : null}
-        </fieldset>
 
         <div className="public-donation-body">
           <div className="public-donation-main">
+            <fieldset
+              aria-labelledby="donation-gift-heading"
+              className="field public-donation-card public-donation-level-fieldset"
+            >
+              <div className="public-donation-card__header">
+                <h2 id="donation-gift-heading">
+                  {hasPresetLevels ? "Select a donation level" : "Gift amount"}
+                </h2>
+                <span className="public-donation-card__meta">One-time contribution</span>
+              </div>
+              {hasPresetLevels ? (
+                <div className="donation-level-grid">
+                  {visibleLevels.map((level) => (
+                    <button
+                      className={`donation-level-option ${!useCustom && selectedLevelId === level.id ? "is-selected" : ""}`}
+                      disabled={busy}
+                      key={level.id}
+                      onClick={() => {
+                        selectLevel(level.id, level.amountCents);
+                      }}
+                      type="button"
+                    >
+                      <span>
+                        <strong>{level.label}</strong>
+                        {level.benefit ? <small>{level.benefit}</small> : null}
+                      </span>
+                      <strong className="donation-level-amount">
+                        {formatDonationMoney(level.amountCents)}
+                      </strong>
+                    </button>
+                  ))}
+                  <button
+                    className={`donation-level-option ${useCustom ? "is-selected" : ""}`}
+                    disabled={busy}
+                    onClick={() => {
+                      setUseCustom(true);
+                      setSelectedLevelId("custom");
+                    }}
+                    type="button"
+                  >
+                    <strong>Custom amount</strong>
+                  </button>
+                </div>
+              ) : (
+                <div
+                  aria-label="Suggested donation amounts"
+                  className="public-donation-quick-amounts"
+                  role="group"
+                >
+                  {QUICK_AMOUNT_CENTS.map((chipCents) => {
+                    const selected = !customChipMode && amountCents === chipCents;
+                    return (
+                      <button
+                        aria-pressed={selected}
+                        className={`public-donation-amount-chip ${selected ? "is-selected" : ""}`}
+                        disabled={busy}
+                        key={chipCents}
+                        onClick={() => {
+                          selectQuickAmount(chipCents);
+                        }}
+                        type="button"
+                      >
+                        {formatDonationMoney(chipCents).replace(/\.00$/, "")}
+                      </button>
+                    );
+                  })}
+                  <button
+                    aria-pressed={customChipMode}
+                    className={`public-donation-amount-chip ${customChipMode ? "is-selected" : ""}`}
+                    disabled={busy}
+                    onClick={selectOtherAmount}
+                    type="button"
+                  >
+                    Other
+                  </button>
+                </div>
+              )}
+              {useCustom || !hasPresetLevels ? (
+                <div className="public-donation-custom-field">
+                  <label className="sr-only" htmlFor="donation-custom-amount">
+                    Custom amount
+                  </label>
+                  <div className="public-donation-currency-input">
+                    <span aria-hidden="true" className="public-donation-currency-prefix">
+                      $
+                    </span>
+                    <input
+                      aria-describedby={error ? "donation-form-error" : "donation-amount-hint"}
+                      aria-invalid={Boolean(error && amountCents < 100)}
+                      disabled={busy}
+                      id="donation-custom-amount"
+                      inputMode="decimal"
+                      maxLength={10}
+                      min="0"
+                      onChange={(e) => {
+                        handleCustomChange(e.target.value);
+                      }}
+                      placeholder="0.00"
+                      ref={customAmountInputRef}
+                      step="0.01"
+                      type="text"
+                      value={customAmount}
+                    />
+                    <span aria-hidden="true" className="public-donation-currency-suffix">
+                      USD
+                    </span>
+                  </div>
+                  <p className="public-donation-amount-hint" id="donation-amount-hint">
+                    Minimum donation $1.00
+                  </p>
+                </div>
+              ) : null}
+            </fieldset>
+
             {isAdLevel && selectedLevel ? (
-              <fieldset className="field public-donation-sponsor-fieldset" id="sponsor-section">
-                <legend>Program advertisement</legend>
+              <fieldset
+                aria-labelledby="donation-sponsor-heading"
+                className="field public-donation-card public-donation-sponsor-fieldset"
+                id="sponsor-section"
+              >
+                <div className="public-donation-card__header">
+                  <h2 id="donation-sponsor-heading">Program advertisement</h2>
+                </div>
                 {selectedLevel.artworkInstructions ? (
                   <div className="public-donation-artwork-instructions notice notice--info">
                     <p className="public-donation-artwork-instructions-title">
@@ -468,8 +571,13 @@ export function PublicDonationView({
               </fieldset>
             ) : null}
 
-            <fieldset className="field public-donation-tribute-fieldset">
-              <legend>Tribute (optional)</legend>
+            <fieldset
+              aria-labelledby="donation-tribute-heading"
+              className="field public-donation-card public-donation-tribute-fieldset"
+            >
+              <div className="public-donation-card__header">
+                <h2 id="donation-tribute-heading">Tribute (optional)</h2>
+              </div>
               <div
                 aria-label="Tribute (optional)"
                 className="donation-tribute-options"
@@ -521,10 +629,15 @@ export function PublicDonationView({
               ) : null}
             </fieldset>
 
-            <fieldset className="field public-donation-info-fieldset">
-              <legend>Your information</legend>
+            <fieldset
+              aria-labelledby="donation-info-heading"
+              className="field public-donation-card public-donation-info-fieldset"
+            >
+              <div className="public-donation-card__header">
+                <h2 id="donation-info-heading">Your information</h2>
+              </div>
               <div className="public-donation-contact-grid">
-                <label className="field">
+                <label className="field public-donation-contact-name">
                   Name
                   <input
                     aria-describedby={error ? "donation-form-error" : undefined}
@@ -532,6 +645,7 @@ export function PublicDonationView({
                     onChange={(e) => {
                       setBuyerName(e.target.value);
                     }}
+                    placeholder="Jordan Taylor"
                     required
                     value={buyerName}
                   />
@@ -543,6 +657,7 @@ export function PublicDonationView({
                     onChange={(e) => {
                       setBuyerEmail(e.target.value);
                     }}
+                    placeholder="you@example.com"
                     required
                     type="email"
                     value={buyerEmail}
@@ -556,6 +671,7 @@ export function PublicDonationView({
                     onChange={(e) => {
                       setConfirmEmail(e.target.value);
                     }}
+                    placeholder="you@example.com"
                     required
                     type="email"
                     value={confirmEmail}
@@ -564,10 +680,15 @@ export function PublicDonationView({
               </div>
             </fieldset>
 
-            {isRecognitionEligible ? (
-              <fieldset className="field public-donation-recognition-fieldset">
-                <legend>Program recognition</legend>
-                <div className="public-donation-preferences choice-group">
+            <fieldset
+              aria-labelledby="donation-preferences-heading"
+              className="field public-donation-card public-donation-preferences-fieldset"
+            >
+              <div className="public-donation-card__header">
+                <h2 id="donation-preferences-heading">Recognition &amp; updates</h2>
+              </div>
+              <div className="public-donation-preferences-list">
+                {isRecognitionEligible ? (
                   <label className="choice-field choice-field--large public-donation-checkbox-label">
                     <input
                       checked={recognitionOptIn}
@@ -583,24 +704,15 @@ export function PublicDonationView({
                           ? `List my name in the ${recognitionWindow.publication.name}`
                           : "List my name in the next available program"}
                       </strong>
-                      {recognitionHelperCopy(recognitionWindow) ? (
-                        <small>{recognitionHelperCopy(recognitionWindow)}</small>
-                      ) : null}
-                      {recognitionOptIn ? (
-                        <small>Listed as: {buyerName.trim() || "Your name"}</small>
-                      ) : null}
+                      <small>
+                        {recognitionOptIn
+                          ? `Listed as: ${buyerName.trim() || "Your name"}`
+                          : (recognitionHelperCopy(recognitionWindow) ??
+                            "Unchecked gifts remain anonymous in printed programs.")}
+                      </small>
                     </span>
                   </label>
-                </div>
-                <p className="field-help">
-                  Leave this unchecked if you don’t want your name listed.
-                </p>
-              </fieldset>
-            ) : null}
-
-            <fieldset className="field public-donation-preferences-fieldset">
-              <legend>Preferences</legend>
-              <div className="public-donation-preferences choice-group">
+                ) : null}
                 <label className="choice-field choice-field--large public-donation-checkbox-label">
                   <input
                     checked={marketingConsent}
@@ -627,7 +739,7 @@ export function PublicDonationView({
               />
               <div className="public-donation-summary-rows">
                 <div className="public-donation-summary-row">
-                  <span>Donation</span>
+                  <span>{selectedLevel ? `Donation (${selectedLevel.label})` : "Donation"}</span>
                   <strong>{formatDonationMoney(amountCents)}</strong>
                 </div>
                 {isAdLevel ? (
@@ -638,7 +750,7 @@ export function PublicDonationView({
                 ) : null}
                 <div className="public-donation-summary-row">
                   <span>Processing fee</span>
-                  <span>
+                  <span className="public-donation-summary-fee">
                     {transactionFeeSettings.passFeeToDonor
                       ? formatDonationMoney(feeCents)
                       : "Covered by the Organization"}
@@ -647,16 +759,35 @@ export function PublicDonationView({
                 <hr className="public-donation-summary-divider" />
                 <div className="public-donation-summary-row public-donation-summary-total">
                   <strong>Total</strong>
-                  <strong>{formatDonationMoney(amountCents + feeCents)}</strong>
+                  <strong>{formatDonationMoney(totalCents)}</strong>
                 </div>
               </div>
-              <button
-                className="button button--primary public-donation-submit"
-                disabled={busy}
-                type="submit"
-              >
-                {busy ? "Completing donation…" : "Complete donation"}
-              </button>
+              <div className="public-donation-summary-actions">
+                <button
+                  className="button button--primary public-donation-submit"
+                  disabled={busy}
+                  type="submit"
+                >
+                  {submitLabel}
+                </button>
+                <p className="public-donation-summary-trust">
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    height="14"
+                    stroke="currentColor"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    viewBox="0 0 24 24"
+                    width="14"
+                  >
+                    <rect height="11" rx="2" ry="2" width="18" x="3" y="11" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  </svg>
+                  <span>Secure checkout · Receipt sent by email</span>
+                </p>
+              </div>
             </div>
           </aside>
         </div>
@@ -694,7 +825,7 @@ function recognitionHelperCopy(
       : "We’ll hold your name for the next available program.";
   }
   if (window.status === "no_program") {
-    return "We’ll hold your name for the next available program.";
+    return "Unchecked gifts remain anonymous in printed programs.";
   }
   if (window.publication?.recognitionDate) {
     const deadlineAt = rsvpDeadlineFromDate(

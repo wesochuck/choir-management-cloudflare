@@ -92,7 +92,7 @@ test.describe("Year-round donor recognition", () => {
     await optIn.check();
     await expect(page.getByText("Listed as: Jamie Rivera")).toBeVisible();
 
-    await page.getByRole("button", { name: "Complete donation" }).click();
+    await page.getByRole("button", { name: "Donate $25.00" }).click();
     await expect
       .poll(() => checkoutPayload)
       .toMatchObject({

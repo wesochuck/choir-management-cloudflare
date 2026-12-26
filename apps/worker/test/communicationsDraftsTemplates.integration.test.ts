@@ -141,7 +141,10 @@ describe("Organization communications drafts and templates", () => {
       "Dues Payment Receipt",
       "Event RSVP Follow-up",
       "Event RSVP Invitation",
+      "Find My Tickets Lookup",
       "General Announcement",
+      "Gift Ticket Confirmation",
+      "Gift Ticket Delivery",
       "Incomplete donation checkout reminder",
       "Incomplete ticket checkout reminder",
       "Open Inquiry Thanks",
@@ -173,7 +176,10 @@ describe("Organization communications drafts and templates", () => {
       "Dues Payment Receipt",
       "Event RSVP Follow-up",
       "Event RSVP Invitation",
+      "Find My Tickets Lookup",
       "General Announcement",
+      "Gift Ticket Confirmation",
+      "Gift Ticket Delivery",
       "Incomplete donation checkout reminder",
       "Incomplete ticket checkout reminder",
       "Open Inquiry Thanks",
@@ -189,7 +195,7 @@ describe("Organization communications drafts and templates", () => {
     const systemEmailTemplates = templates.templates.filter(
       ({ channel, isSystem }) => isSystem && channel === "Email",
     );
-    expect(systemEmailTemplates).toHaveLength(23);
+    expect(systemEmailTemplates).toHaveLength(26);
     for (const systemTemplate of systemEmailTemplates) {
       expect(systemTemplate.contentMarkdown, systemTemplate.title).toMatch(/^## |\n## /);
       expect(systemTemplate.subject, systemTemplate.title).not.toMatch(/^[A-Z\s!]+:/);

@@ -6,15 +6,12 @@ import {
 import {
   areAuditionDatesPassed,
   defaultRosterConfiguration,
+  getSystemCommunicationTemplateByKey,
   renderCommunicationTemplate,
 } from "@choir/domain";
 
-import { auditionSystemCommunicationTemplates } from "../schema";
-import {
-  AUDITION_REMINDER_LEAD_MS,
-  defaultAuditionSettings,
-  type AuditionSystemCommunicationTemplate,
-} from "./contracts";
+import { readSystemCommunicationTemplateById } from "../systemCommunicationTemplates";
+import { AUDITION_REMINDER_LEAD_MS, defaultAuditionSettings } from "./contracts";
 
 export function parseRequestedSlots(value: string): string[] {
   try {
@@ -119,20 +116,11 @@ export function publicAuditionRosterOptions(storage: DurableObjectStorage): {
 function readAuditionSystemCommunicationTemplate(
   storage: DurableObjectStorage,
   templateId: string,
-): AuditionSystemCommunicationTemplate {
-  const stored = storage.sql
-    .exec<AuditionSystemCommunicationTemplate>(
-      `SELECT content_markdown AS contentMarkdown, subject
-       FROM communication_templates
-       WHERE id = ? AND is_system = 1 AND channel = 'Email'
-       LIMIT 1`,
-      templateId,
-    )
-    .toArray()
-    .at(0);
-  if (stored) return stored;
-  const fallback = auditionSystemCommunicationTemplates.find(({ id }) => id === templateId);
-  return fallback ?? auditionSystemCommunicationTemplates[0];
+): { readonly contentMarkdown: string; readonly subject: string } {
+  const template =
+    readSystemCommunicationTemplateById(storage, templateId, { channel: "Email" }) ??
+    getSystemCommunicationTemplateByKey("auditionSubmission");
+  return { contentMarkdown: template.contentMarkdown, subject: template.subject };
 }
 
 export function auditionTemplateValues(
@@ -186,7 +174,7 @@ export function renderAuditionSystemCommunication(
   templateId: string,
   recipientName: string,
   values: Readonly<Record<string, string>> = {},
-): AuditionSystemCommunicationTemplate {
+): { readonly contentMarkdown: string; readonly subject: string } {
   const template = readAuditionSystemCommunicationTemplate(storage, templateId);
   return {
     contentMarkdown: renderCommunicationTemplate(template.contentMarkdown, recipientName, values),

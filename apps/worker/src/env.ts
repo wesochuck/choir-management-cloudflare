@@ -14,6 +14,7 @@ const startupConfigSchema = z.object({
     .enum(["cloudflare-inline", "disabled", "fake"])
     .default("fake"),
   CUSTOM_DOMAIN_PROVIDER_MODE: z.enum(["cloudflare", "disabled", "fake"]),
+  // "sandbox" enables real external provider calls (including in production); there is no "live" enum value.
   EXTERNAL_EFFECTS_MODE: z.enum(["disabled", "fake", "sandbox"]),
   EMAIL_EVENTS_DLQ_NAME: z.string().min(1).max(128),
   EMAIL_EVENTS_QUEUE_NAME: z.string().min(1).max(128),
@@ -23,6 +24,7 @@ const startupConfigSchema = z.object({
   GOOGLE_OAUTH_REDIRECT_URI: z.url().optional(),
   INBOUND_EMAIL_BASE_ADDRESS: z.email().optional(),
   PLATFORM_EMAIL_FROM: z.email(),
+  // "sandbox" enables real Cloudflare Email Sending (including in production); use "capture" or "disabled" locally.
   PLATFORM_EMAIL_MODE: z.enum(["capture", "disabled", "sandbox"]),
   PRODUCT_BASE_DOMAIN: z.string().min(1).max(253),
 });

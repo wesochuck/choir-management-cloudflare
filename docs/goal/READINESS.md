@@ -5,7 +5,43 @@
 **Current status:** The application is standalone and feature-complete on Cloudflare Workers,
 Durable Objects, and D1. Legacy parity tracking has been retired (ADR 0049), and route integrity is
 maintained natively via `scripts/check-routes.mjs` and `scripts/route-probe-plan.mjs`. Permanent
-staging remains the active deployment target; production launch is out of scope.
+staging remains the default deployment target; production promotions require separate explicit
+authorization under [GOAL.md](GOAL.md) and
+[production-deployment.md](../runbooks/production-deployment.md).
+
+## Current operating snapshot — December 24, 2026
+
+- **Architecture & schema:** Control-plane D1 migrations are through
+  `0030_unified_email_routes.sql`; per-Organization Durable Object SQLite migrations are through
+  `version: 179`; accepted ADRs run through `0090` (the former duplicate `0076` on the owner/admin
+  profile requirement ADR was renumbered to `0090`).
+- **Recent major additions since October 21, 2026 (ADRs 0071–0089):** public website content pages,
+  inline images, Google Ads tag, Website Editor access, and visual section builder; notification
+  inbox; donation publication history, soft deadlines, year-round donor recognition queue, thank-you
+  emails, and checkout add-on donations; readable practice player share links; Box Office access and
+  Door Access QR; large communication campaigns; email-in group aliases; and unified Organization
+  email dispatch, provider feedback, and the `email_activity` ledger (ADR 0089).
+- **Production promotion history:** Authorized staging-artifact promotions are recorded in
+  [GOAL.md](GOAL.md) (through `89289dcd00eda50a6dc445196f2e63fe84cbd102` on December 12, 2026).
+  Production continues to use the existing Stripe configuration without a separate
+  `STRIPE_V2_EVENT_DESTINATION_SECRET`.
+- **Static CI guards:** `scripts/check-email-transport-boundaries.mjs` and
+  `scripts/check-date-fixtures.mjs` are now wired into `scripts/check-ci.mjs` and `package.json`.
+- **Open operational follow-ups:**
+  1. In-repo error reporting, DLQ/cron alerting, and external uptime/SLO monitoring.
+  2. D1 / Durable Object / R2 backup-and-restore disaster-recovery runbook (Organization deletion
+     and whole-archive restore remain excluded from v1 per `CONTEXT.md` and ADR 0015).
+  3. Separate live `STRIPE_V2_EVENT_DESTINATION_SECRET` for production (currently falling back to
+     `STRIPE_WEBHOOK_SECRET`).
+  4. Review `CANONICAL_HOSTNAME_FIREWALL_MODE` (`disabled` in production, `fake` in staging) and
+     verify whether enforcement should be enabled.
+
+`transactional_email_logs` and `transactionalEmailLogStore.ts` were retired in contract migration
+`version: 179` (completing ADR 0089).
+
+---
+
+_Historical log entries follow below._
 
 ## Issue 277 practice loudness delivery — October 21, 2026
 
@@ -2858,32 +2894,23 @@ provision or access.
 Run the full current gate again after each material identity/tenancy expansion and before syncing or
 committing.
 
-## Current completion backlog: Milestone 6 staging gate
+## Current completion backlog: ongoing operations & hardening
 
-The following work remains before the goal contract can be marked complete:
+Legacy parity-matrix tracking (`docs/parity/feature-matrix.yaml`) was retired by ADR 0049; do not
+add or promote legacy parity entries. Active follow-ups are tracked against current contracts, ADRs,
+and staging/production qualification suites:
 
-1. Qualify the 16 parity entries that remain `implemented`, including the remaining API families,
-   signed-link flows, file behaviors, record hooks, background tasks, and domain workflows. Promote
-   entries to `verified` only after successful and failure-path evidence is captured.
-2. The isolated Stripe Connect test credentials and signed webhook secret are now configured, and
-   the LCC Tickets, Donations, and Dues modules are enabled after manager confirmation. Obtain
-   action-time authorization for the controlled sandbox checkout, then qualify capacity, webhook
-   replay/idempotency, refunds, disputes, reconciliation, reminders, and failure/rollback behavior.
-   Do not record credentials here.
-3. Supply isolated Brevo test credentials, verified sender identities, and the approved SMS test
-   number, then qualify delivery, suppression, retry, partial-failure, redaction, and provider
-   feedback behavior. Keep the staging recipient allowlist narrow.
-4. Complete permanent-staging qualification at the planned scale envelope: 500 Profiles, 10,000
-   operational/commercial records, and 25 concurrent authenticated/public requests. Verify queue
-   redelivery, idempotency, dead-letter retry/dismissal, scheduled alarms, workflow resume, and
-   fleet migration behavior.
-5. Validate independently attached public domains, apex and `www` behavior, public projections,
-   signed links, and cross-Organization isolation on the deployed staging resources.
-6. Complete the remaining export-byte and checksum assertions in the local/Workerd evidence and,
-   when the browser tool permits safe byte inspection, recheck the authorized staging download.
-7. Finish the staging security, dependency, observability, migration-rehearsal, rollback, and
-   runbook evidence. The final gate must have no unresolved critical or high security finding and
-   must leave production isolated and unlaunched.
+1. Keep permanent-staging qualification (`npm run qualify:staging:all`) green for each release
+   candidate, including scale, queue redelivery/DLQ, scheduler alarms, workflows, custom domains,
+   and Organization exports.
+2. Decide whether to provision a dedicated live `STRIPE_V2_EVENT_DESTINATION_SECRET` in production
+   (currently falling back to `STRIPE_WEBHOOK_SECRET`).
+3. Confirm Brevo test credentials and narrow recipient allowlists before running live SMS/campaign
+   provider checks in staging.
+4. Add alerting/error-tracking for Worker errors, queue dead letters, and cron failures, plus a
+   D1/Durable Object/R2 backup-and-restore disaster-recovery runbook.
+5. Review `CANONICAL_HOSTNAME_FIREWALL_MODE` in staging and production (`fake` / `disabled`) and
+   decide when to move to enforcement.
 
 ## Secure and external prerequisites
 
@@ -2911,24 +2938,21 @@ The following work remains before the goal contract can be marked complete:
 - Platform transactional email uses native Cloudflare Email Sending in staging sandbox mode from
   `auth@mail.staging.musicsite.org`, restricted to an explicit recipient allowlist. Local capture
   remains the local/preview mode. Production email remains unconfigured.
-- Production reservation: `musicsite.org` and `{slug}.musicsite.org`; production remains isolated,
-  uncreated, and unlaunched. Production launch is outside the current goal.
+- Production reservation: `musicsite.org` and `{slug}.musicsite.org`. Production remains isolated
+  from staging; authorized promotions use the exact staging-qualified artifact and lockfile under
+  `docs/goal/GOAL.md` and `docs/runbooks/production-deployment.md`.
 - Independently attached Organization domains remain public-only and never receive product auth
   cookies.
 - Whole-archive import/restore is intentionally excluded from v1 by ADR 0015.
 
 ## Resume point
 
-1. Keep the current repository, parity matrix, and historical evidence aligned with the
-   authoritative `main` checkout. Refresh this file after each staging qualification batch rather
-   than replacing historical evidence with older counts.
-2. For each future material release, repeat the local gate and promote only its exact immutable
-   artifact to permanent staging through the release workflow.
-3. Complete the LCC payment activation decision and Stripe qualification; resolve the remaining
-   Brevo prerequisite, then execute the remaining provider, queue, export, domain, scale, scheduler,
-   observability, migration, security, and rollback checks listed above.
-4. Promote the corresponding parity entries from `implemented` to `verified` as evidence is
-   approved.
-5. Do not launch or configure production. Pause only for interactive authorization, secure secret
-   entry, missing external entitlement/permission, or a genuinely product-changing decision not
-   resolved by the rebuild plan and ADRs.
+1. Keep the current repository and this file aligned with the authoritative `main` checkout. Append
+   current operating snapshots and qualification summaries rather than replacing historical logs.
+2. For each material release, run `npm run check:release` on a clean commit and promote the exact
+   immutable artifact to permanent staging via the guarded local release workflow.
+3. Work through the open operational follow-ups listed above (alerting/DR runbook, Stripe v2 webhook
+   secret, and firewall mode review).
+4. Promote to production only with explicit authorization for the exact staging-qualified commit and
+   lockfile. Pause for interactive authorization, secure secret entry, missing external
+   entitlement/permission, or genuinely product-changing decisions not resolved by accepted ADRs.

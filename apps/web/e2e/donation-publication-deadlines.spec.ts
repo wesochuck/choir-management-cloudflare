@@ -63,14 +63,16 @@ for (const state of ["open", "artwork", "both", "unset"] as const) {
     });
     await page.goto("/donate");
     await expect(page.getByRole("heading", { name: "Support our Music" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Complete donation" })).toBeEnabled();
+    await expect(
+      page.getByRole("button", { name: /^(Donate \$|Complete donation)/ }),
+    ).toBeEnabled();
     const adOpen = state === "open" || state === "unset";
     if (adOpen) {
       await expect(page.locator('input[type="file"]')).toBeEnabled();
     } else {
       await expect(page.getByRole("button", { name: /Program sponsor/ })).toHaveCount(0);
     }
-    const grid = page.locator(".donation-level-grid");
+    const grid = page.locator(adOpen ? ".donation-level-grid" : ".public-donation-quick-amounts");
     await expect(grid).not.toContainText(/deadline|cutoff|November|December/);
     if (state === "both") {
       await expect(
@@ -89,7 +91,7 @@ for (const state of ["open", "artwork", "both", "unset"] as const) {
     await page.getByLabel("Name", { exact: true }).fill("Example Donor");
     await page.getByLabel("Email", { exact: true }).fill("donor@example.test");
     await page.getByLabel("Confirm email", { exact: true }).fill("donor@example.test");
-    await page.getByRole("button", { name: "Complete donation" }).click();
+    await page.getByRole("button", { name: /^Donate \$/ }).click();
     await expect.poll(() => payload).toMatchObject({ publicationId: id, publicationRevision: 1 });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

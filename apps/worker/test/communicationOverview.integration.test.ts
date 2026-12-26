@@ -272,14 +272,6 @@ describe("communications overview RPC and routes", () => {
           "payment_overview_issues",
         ],
         [
-          "SELECT id FROM transactional_email_logs INDEXED BY transactional_email_overview_sent WHERE status='sent' ORDER BY sent_at DESC,id DESC LIMIT 6",
-          "transactional_email_overview_sent",
-        ],
-        [
-          "SELECT id FROM transactional_email_logs INDEXED BY transactional_email_overview_failed WHERE status='failed' ORDER BY updated_at DESC,id DESC LIMIT 4",
-          "transactional_email_overview_failed",
-        ],
-        [
           "SELECT job_id FROM scheduled_job_outbox WHERE enqueued_at IS NULL AND due_at > '2026-11-01' AND due_at < '2026-11-08' ORDER BY due_at LIMIT 4",
           "idx_scheduled_job_outbox_pending",
         ],

@@ -280,7 +280,7 @@ describe("PublicDonationView", () => {
     await user.type(screen.getByLabelText("Email"), "alex@example.test");
     await user.type(screen.getByLabelText("Confirm email"), "different@example.test");
 
-    await user.click(screen.getByRole("button", { name: "Complete donation" }));
+    await user.click(screen.getByRole("button", { name: "Donate $25.00" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent("Email addresses must match.");
     expect(api.checkoutPublicDonation).not.toHaveBeenCalled();
@@ -318,7 +318,7 @@ describe("PublicDonationView", () => {
       screen.getByLabelText("I would like to receive updates about future events and programs"),
     );
 
-    await user.click(screen.getByRole("button", { name: "Complete donation" }));
+    await user.click(screen.getByRole("button", { name: "Donate $25.00" }));
 
     expect(api.checkoutPublicDonation).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -440,7 +440,7 @@ describe("PublicDonationView", () => {
     await user.type(screen.getByLabelText("Name"), "Alex Donor");
     await user.type(screen.getByLabelText("Email"), "alex@example.test");
     await user.type(screen.getByLabelText("Confirm email"), "alex@example.test");
-    await user.click(screen.getByRole("button", { name: "Complete donation" }));
+    await user.click(screen.getByRole("button", { name: "Donate $100.00" }));
 
     expect(api.checkoutPublicDonation).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -487,5 +487,41 @@ describe("PublicDonationView", () => {
     }
 
     expect(screen.getByRole("alert")).toHaveTextContent("Artwork file must be at most 20 MB.");
+  });
+
+  it("renders quick-amount chips instead of a lonely custom card when no preset levels exist", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getPublicDonationSettings).mockResolvedValue({
+      ...mockDonationSettings,
+      levels: [],
+      publication: null,
+    });
+    render(<PublicDonationView />);
+
+    await screen.findByRole("heading", { name: "Support our Choir" });
+
+    expect(screen.queryByRole("button", { name: "Custom amount" })).not.toBeInTheDocument();
+    expect(screen.getByText("Gift amount")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Complete donation" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Unchecked gifts remain anonymous in printed programs."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Leave this unchecked if you don’t want your name listed."),
+    ).not.toBeInTheDocument();
+
+    const fiftyChip = screen.getByRole("button", { name: "$50" });
+    await user.click(fiftyChip);
+    expect(fiftyChip).toHaveAttribute("aria-pressed", "true");
+    const customInput = screen.getByLabelText("Custom amount");
+    expect(customInput).toHaveValue("50.00");
+    expect(screen.getByRole("button", { name: "Donate $50.00" })).toBeInTheDocument();
+
+    await user.clear(customInput);
+    expect(screen.getByRole("button", { name: "Complete donation" })).toBeInTheDocument();
+
+    await user.type(customInput, "75");
+    expect(screen.getByRole("button", { name: "Other" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Donate $75.00" })).toBeInTheDocument();
   });
 });

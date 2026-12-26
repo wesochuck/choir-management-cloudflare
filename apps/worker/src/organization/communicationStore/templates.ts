@@ -2,6 +2,7 @@ import {
   checkoutReminderTemplates,
   checkoutReminderPlaceholderTags,
   extractCommunicationPlaceholders,
+  getSystemCommunicationTemplateDefault,
 } from "@choir/domain";
 import { communicationTemplateSchema, type CommunicationTemplate } from "@choir/contracts";
 import type { z } from "zod";
@@ -14,7 +15,6 @@ import type {
   TemplateRow,
 } from "./contracts";
 import { audit } from "./shared";
-import { getSystemCommunicationTemplateDefault } from "../schema/templates";
 
 function readParsedTemplate(
   storage: DurableObjectStorage,

@@ -37,6 +37,18 @@ const steps = [
   },
   {
     job: "static",
+    label: "Check email transport boundaries",
+    command: "node",
+    args: ["scripts/check-email-transport-boundaries.mjs"],
+  },
+  {
+    job: "static",
+    label: "Check expiring date fixtures",
+    command: "node",
+    args: ["scripts/check-date-fixtures.mjs"],
+  },
+  {
+    job: "static",
     label: "Check DO runtime boundaries",
     command: "npm",
     args: ["run", "check:do-runtime"],

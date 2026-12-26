@@ -105,7 +105,7 @@ test.describe("Normalized Responsive Breakpoints (Issue #80)", () => {
         await contactGrid.evaluate(
           (el) => window.getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length,
         ),
-      ).toBe(3);
+      ).toBe(2);
 
       let hasOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth,

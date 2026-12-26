@@ -1,36 +1,80 @@
-import { formatCommunicationEventDate } from "@choir/domain";
+import {
+  formatCommunicationEventDate,
+  renderCommunicationTemplate,
+  systemCommunicationTemplateRegistry,
+} from "@choir/domain";
 import { organizationStoreStub } from "../../organization/rpc/client";
 import {
   dispatchOrganizationEmail,
   loadOrganizationEmailContext,
 } from "../../communications/organizationEmailDispatch";
+import { readOrganizationCommunicationTemplate } from "../../organization/organizationCommunications";
 import { ticketGiftLink } from "../../security/ticketGiftLinks";
 import type { JobConsumerEnv } from "./shared";
 import type { DeliveryJob } from "../contracts";
 
 import { escapeMarkdown } from "../../organization/ticketSaleAlerts";
 import type { readTicketGift } from "../../organization/ticketGiftStore";
+
 type Gift = NonNullable<ReturnType<typeof readTicketGift>>;
+
 function destinationForGift(gift: Gift, verifying: boolean, nonce: string | undefined) {
   if (verifying) return nonce && nonce === gift.nonce ? gift.claimEmail : null;
   return gift.mode === "email" ? gift.email : null;
 }
-function buildTicketGiftContent(gift: Gift, url: string, verifying: boolean): string {
-  if (verifying) {
-    return `Confirm this address for future ticket recovery.\n\n[Verify email](${url})`;
-  }
-  return [
-    `You have ${String(gift.quantity)} concert ${gift.quantity === 1 ? "ticket" : "tickets"} from ${escapeMarkdown(gift.sender)}.`,
-    escapeMarkdown(gift.title),
-    formatCommunicationEventDate(gift.startsAt, gift.timezone),
-    escapeMarkdown(gift.venue),
-    escapeMarkdown(gift.message),
-    `[Open my gift](${url})`,
-    "No account needed. Save this email or use Find my tickets later.",
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+
+function normalizeRenderedMarkdown(markdown: string): string {
+  return markdown
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+$/g, ""))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
+
+async function readGiftRecipientTemplate(
+  env: JobConsumerEnv,
+  organizationId: string,
+): Promise<{ readonly contentMarkdown: string; readonly subject: string }> {
+  const fallback = systemCommunicationTemplateRegistry.ticketGiftRecipient;
+  try {
+    return await readOrganizationCommunicationTemplate(env, organizationId, fallback.id);
+  } catch {
+    return fallback;
+  }
+}
+
+function buildGiftRecipientContent(
+  gift: Gift,
+  url: string,
+  template: { readonly contentMarkdown: string; readonly subject: string },
+): { readonly contentMarkdown: string; readonly subject: string } {
+  const linkMarkdown = `[Open my gift](${url})`;
+  const values: Readonly<Record<string, string>> = {
+    eventDate: formatCommunicationEventDate(gift.startsAt, gift.timezone),
+    eventTitle: escapeMarkdown(gift.title),
+    giftMessage: escapeMarkdown(gift.message),
+    giftSenderName: escapeMarkdown(gift.sender),
+    ticketQuantity: String(gift.quantity),
+    ticketWord: gift.quantity === 1 ? "ticket" : "tickets",
+    venueName: escapeMarkdown(gift.venue),
+  };
+  const renderedBody = normalizeRenderedMarkdown(
+    renderCommunicationTemplate(template.contentMarkdown, gift.recipientName, values),
+  );
+  const contentMarkdown = /\{\{GIFT_TICKET_LINK\}\}/i.test(renderedBody)
+    ? renderedBody.replace(/\{\{GIFT_TICKET_LINK\}\}/gi, () => linkMarkdown)
+    : `${renderedBody}\n\n${linkMarkdown}`;
+  const subject = renderCommunicationTemplate(
+    template.subject,
+    gift.recipientName,
+    { ...values, giftSenderName: gift.sender.replace(/[\r\n]/g, " ") },
+    { field: "subject" },
+  ).replace(/[\r\n]/g, " ");
+  return { contentMarkdown, subject };
+}
+
 export async function deliverTicketGift(env: JobConsumerEnv, job: DeliveryJob) {
   const [kind, purchaseId, nonce] = job.idempotencyKey.split(":");
   if (!purchaseId) throw new Error("Invalid ticket gift job");
@@ -42,7 +86,10 @@ export async function deliverTicketGift(env: JobConsumerEnv, job: DeliveryJob) {
   const verifying = kind === "gift-claim";
   const destination = destinationForGift(gift, verifying, nonce);
   if (!destination) return;
-  const emailContext = await loadOrganizationEmailContext(env, job.organizationId);
+  const [emailContext, template] = await Promise.all([
+    loadOrganizationEmailContext(env, job.organizationId),
+    verifying ? Promise.resolve(null) : readGiftRecipientTemplate(env, job.organizationId),
+  ]);
   const url = await ticketGiftLink(
     env.SIGNED_LINK_SECRET,
     emailContext.origin,
@@ -51,10 +98,16 @@ export async function deliverTicketGift(env: JobConsumerEnv, job: DeliveryJob) {
     gift.startsAt,
     verifying ? nonce : undefined,
   );
-  const contentMarkdown = buildTicketGiftContent(gift, url, verifying);
-  const subject = verifying
-    ? "Verify your gift ticket email"
-    : `${gift.sender.replace(/[\r\n]/g, " ")} sent you concert tickets`;
+  const { contentMarkdown, subject } = verifying
+    ? {
+        contentMarkdown: `Confirm this address for future ticket recovery.\n\n[Verify email](${url})`,
+        subject: "Verify your gift ticket email",
+      }
+    : buildGiftRecipientContent(
+        gift,
+        url,
+        template ?? systemCommunicationTemplateRegistry.ticketGiftRecipient,
+      );
   const result = await dispatchOrganizationEmail(env, {
     automatic: true,
     category: "commerce",

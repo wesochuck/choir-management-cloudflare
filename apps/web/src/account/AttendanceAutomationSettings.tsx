@@ -1,3 +1,4 @@
+import { systemCommunicationTemplateHref } from "@choir/domain";
 import { NumberInput } from "@choir/ui";
 import { useContext } from "react";
 
@@ -111,7 +112,7 @@ function AttendanceAutomationSettingsContent() {
                   <p className="field-help automation-settings__help">
                     <a
                       className="text-primary-strong underline underline-offset-2"
-                      href="/admin/communications?tab=templates&templateId=5f0ca4a5-7e4c-4e1a-9a1c-000000000016"
+                      href={systemCommunicationTemplateHref("attendanceReport")}
                       rel="noopener noreferrer"
                       target="_blank"
                     >

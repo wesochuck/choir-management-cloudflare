@@ -81,7 +81,7 @@ for (const theme of ["light", "dark"] as const) {
       page.getByRole("heading", { name: "Review your unfinished checkout" }),
     ).toBeVisible();
     await expect(page.locator('input[type="email"]').first()).toHaveValue("donor@example.org");
-    await expect(page.getByRole("button", { name: "Complete donation" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Donate $60.00" })).toBeVisible();
     expect(checkouts).toBe(0);
     await page.reload();
     await expect(page.locator('input[type="email"]').first()).toHaveValue("donor@example.org");

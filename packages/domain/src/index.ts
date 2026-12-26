@@ -513,6 +513,18 @@ export * from "./donationRecognition";
 export * from "./donationThankYou";
 export * from "./checkoutReminders";
 export * from "./checkoutReminderTemplates";
+export {
+  getSystemCommunicationTemplateByKey,
+  getSystemCommunicationTemplateDefault,
+  isSystemCommunicationTemplateId,
+  systemCommunicationTemplateDefaults,
+  systemCommunicationTemplateHref,
+  systemCommunicationTemplateIds,
+  systemCommunicationTemplateRegistry,
+  type SystemCommunicationTemplateChannel,
+  type SystemCommunicationTemplateDefault,
+  type SystemCommunicationTemplateKey,
+} from "./systemCommunicationTemplates";
 export { buildVenueMapsUrl } from "./venueMaps";
 export {
   INBOUND_ROUTING_CODE_LENGTH,

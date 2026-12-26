@@ -549,9 +549,10 @@ test("keeps Grid outer gaps compact and edge lens content unclipped", async ({
 });
 
 test("magnifies wide seats consistently across top, middle, and bottom rows", async ({ page }) => {
-  if ((page.viewportSize()?.width ?? 1000) <= 700) {
-    test.skip();
-  }
+  test.skip(
+    (page.viewportSize()?.width ?? 1000) <= 700,
+    "Desktop wide-seat magnification check only.",
+  );
   await page.setViewportSize({ width: 1536, height: 960 });
   const api = await installOrganizationApi(page, { role: "administrator", strict: true });
   const chart = buildSeatingChart({
