@@ -75,7 +75,11 @@ const candidateResponseSchema = z.object({
 // D1 permits at most 100 bound parameters per statement. Each email uses one.
 const EMAIL_SUPPRESSION_LOOKUP_BATCH_SIZE = 100;
 export { CommunicationRepositoryError } from "./communicationRepositoryError";
-export { handleTestEmailDelivery, renderTestEmailPayload } from "./communicationTestEmail";
+export {
+  handleTestEmailDelivery,
+  renderTestEmailPayload,
+  TestEmailValidationError,
+} from "./communicationTestEmail";
 export { deliveryJobResponseSchema } from "./communicationStore/contracts";
 const retryResponseSchema = z.object({
   messageId: z.uuid(),

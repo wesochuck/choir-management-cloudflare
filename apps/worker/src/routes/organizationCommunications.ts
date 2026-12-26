@@ -28,6 +28,7 @@ import {
   listCommunicationHistory,
   listCommunicationRecipients,
   listOrganizationCommunications,
+  TestEmailValidationError,
   listOrganizationEventPromotionMessages,
   listOrganizationScheduledMessages,
   previewCommunicationReach,
@@ -649,6 +650,16 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       );
       return context.json({ requestId: context.get("requestId"), sent: true as const }, 202);
     } catch (error: unknown) {
+      if (error instanceof TestEmailValidationError) {
+        return context.json(
+          {
+            code: error.code,
+            message: error.safeMessage,
+            requestId: context.get("requestId"),
+          } satisfies ProblemDetails,
+          error.status,
+        );
+      }
       const result = communicationProblem(
         error,
         context.get("requestId"),

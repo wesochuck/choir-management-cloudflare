@@ -154,6 +154,17 @@ export function renderTestEmailPayload(options: TestEmailTemplateOptions): {
   };
 }
 
+export class TestEmailValidationError extends Error {
+  constructor(
+    readonly code: string,
+    readonly safeMessage: string,
+    readonly status: 400 = 400,
+  ) {
+    super(safeMessage);
+    this.name = "TestEmailValidationError";
+  }
+}
+
 function assertTestEmailPlaceholdersResolved(subject: string, content: string): void {
   const unresolvedSubjectPlaceholders = extractCommunicationPlaceholders(subject);
   const unresolvedContentPlaceholders = extractCommunicationPlaceholders(content);
@@ -161,7 +172,8 @@ function assertTestEmailPlaceholdersResolved(subject: string, content: string): 
     ...new Set([...unresolvedSubjectPlaceholders, ...unresolvedContentPlaceholders]),
   ];
   if (unresolved.length > 0) {
-    throw new Error(
+    throw new TestEmailValidationError(
+      "unresolved_placeholders",
       `Cannot send test email due to unresolvable placeholders: ${unresolved.join(", ")}`,
     );
   }
