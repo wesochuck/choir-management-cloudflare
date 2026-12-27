@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   isOrganizationHost,
+  resolveCanonicalOrganizationSlug,
   safePlatformContinuation,
   isAuthenticatedRoute,
   isKnownAuthenticatedRoute,
@@ -743,6 +744,27 @@ describe("isOrganizationHost", () => {
     expect(isOrganizationHost("127.0.0.1", null)).toBe(false);
     expect(isOrganizationHost("lmc.musicsite.org", null)).toBe(true);
     expect(isOrganizationHost("musicsite.org", null)).toBe(false);
+  });
+});
+
+describe("resolveCanonicalOrganizationSlug", () => {
+  it("extracts the leading slug label from canonical organization hosts", () => {
+    expect(resolveCanonicalOrganizationSlug("lmc.musicsite.org", "musicsite.org")).toBe("lmc");
+    expect(
+      resolveCanonicalOrganizationSlug(
+        "lancaster-mens.staging.musicsite.org",
+        "staging.musicsite.org",
+      ),
+    ).toBe("lancaster-mens");
+    expect(resolveCanonicalOrganizationSlug("BAYVIEW.localhost", "localhost")).toBe("bayview");
+    expect(resolveCanonicalOrganizationSlug("bayview.localhost", null)).toBe("bayview");
+  });
+
+  it("returns null for apex hosts, nested subdomains, and custom domains", () => {
+    expect(resolveCanonicalOrganizationSlug("musicsite.org", "musicsite.org")).toBeNull();
+    expect(resolveCanonicalOrganizationSlug("a.b.musicsite.org", "musicsite.org")).toBeNull();
+    expect(resolveCanonicalOrganizationSlug("custom.choir.org", "musicsite.org")).toBeNull();
+    expect(resolveCanonicalOrganizationSlug("localhost", null)).toBeNull();
   });
 });
 

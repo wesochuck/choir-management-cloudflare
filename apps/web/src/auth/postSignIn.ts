@@ -80,6 +80,32 @@ export function isOrganizationHost(
   return parts.length > 2;
 }
 
+export function resolveCanonicalOrganizationSlug(
+  hostname: string,
+  baseHostname: string | null | undefined,
+): string | null {
+  const normalizedHost = hostname.trim().toLowerCase().replace(/\.$/, "");
+  if (!normalizedHost) return null;
+  if (baseHostname) {
+    const normalizedBase = baseHostname.trim().toLowerCase().replace(/\.$/, "");
+    const suffix = `.${normalizedBase}`;
+    if (normalizedBase && normalizedHost.endsWith(suffix)) {
+      const label = normalizedHost.slice(0, -suffix.length);
+      if (label && !label.includes(".")) {
+        return label;
+      }
+    }
+    return null;
+  }
+  if (normalizedHost.endsWith(".localhost")) {
+    const label = normalizedHost.slice(0, -".localhost".length);
+    if (label && !label.includes(".")) {
+      return label;
+    }
+  }
+  return null;
+}
+
 /**
  * Typed post-sign-in landing outcome (issue #147). Callers must not collapse
  * `no_access` / `unavailable` into a generic member dashboard: the former

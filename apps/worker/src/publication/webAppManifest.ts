@@ -78,12 +78,14 @@ function defaultManifest(startUrl = "/"): WebAppManifest {
 export function buildWebAppManifest(options: {
   readonly accentColor?: string | undefined;
   readonly orgName?: string | null | undefined;
+  readonly orgSlug?: string | null | undefined;
   readonly publishedName?: string | null | undefined;
   readonly routeKind: "canonical" | "custom_public";
 }): WebAppManifest {
   const startUrl = options.routeKind === "custom_public" ? "/" : "/dashboard";
   const publishedName = options.publishedName?.trim();
   const orgName = options.orgName?.trim();
+  const orgSlug = options.orgSlug?.trim();
   const explicitName =
     publishedName && publishedName.length > 0
       ? publishedName
@@ -91,7 +93,12 @@ export function buildWebAppManifest(options: {
         ? orgName
         : null;
   const resolvedName = (explicitName ?? DEFAULT_APP_NAME).slice(0, 120);
-  const shortName = explicitName ? deriveShortName(resolvedName) : DEFAULT_SHORT_NAME;
+  const shortName =
+    orgSlug && orgSlug.length > 0
+      ? orgSlug
+      : explicitName
+        ? deriveShortName(resolvedName)
+        : DEFAULT_SHORT_NAME;
   const themeColor =
     options.accentColor && HEX_COLOR_PATTERN.test(options.accentColor)
       ? options.accentColor
@@ -151,10 +158,10 @@ export async function handleWebAppManifestRequest(
     if (resolved.ok) {
       const [orgRow, published] = await Promise.all([
         env.CONTROL_DB.prepare(
-          "SELECT name FROM organizations WHERE id = ? AND lifecycle_state = 'active' LIMIT 1",
+          "SELECT name, slug FROM organizations WHERE id = ? AND lifecycle_state = 'active' LIMIT 1",
         )
           .bind(resolved.value.organizationId)
-          .first<{ readonly name: string }>()
+          .first<{ readonly name: string; readonly slug: string }>()
           .catch(() => null),
         readPublishedOrganization(env, resolved.value.organizationId).catch(() => null),
       ]);
@@ -163,6 +170,7 @@ export async function handleWebAppManifestRequest(
         manifest = buildWebAppManifest({
           accentColor: published?.projection.payload.settings.theme?.accentColor,
           orgName: orgRow.name,
+          orgSlug: orgRow.slug,
           publishedName: published?.projection.payload.organizationName,
           routeKind: resolved.value.routeKind,
         });

@@ -85,7 +85,11 @@ function useSyncPlayerDocumentMeta(pageStatus: PageStatus): void {
     );
     const previousAppleTitle = appleTitleMeta?.content ?? null;
     const orgName = pageStatus.details.organizationName?.trim();
-    if (appleTitleMeta && orgName) {
+    if (
+      appleTitleMeta &&
+      orgName &&
+      (!previousAppleTitle || previousAppleTitle === "Choir Portal")
+    ) {
       appleTitleMeta.content = orgName;
     }
     return () => {

@@ -41,6 +41,7 @@ import { readOAuthCompletionState } from "./auth/googleAuth";
 import {
   isAuthenticatedRoute,
   isOrganizationHost,
+  resolveCanonicalOrganizationSlug,
   resolvePostSignInResolution,
   type PostSignInBootstrap,
 } from "./auth/postSignIn";
@@ -383,10 +384,14 @@ export function App() {
         'meta[name="apple-mobile-web-app-title"]',
       );
       if (appleTitleMeta) {
-        appleTitleMeta.content = organizationName;
+        const canonicalSlug = resolveCanonicalOrganizationSlug(
+          window.location.hostname,
+          baseHostname,
+        );
+        appleTitleMeta.content = canonicalSlug ?? organizationName;
       }
     }
-  }, [organizationName]);
+  }, [baseHostname, organizationName]);
 
   const publishedAccentColor = publishedProjection?.payload.settings.theme?.accentColor;
   useEffect(() => {

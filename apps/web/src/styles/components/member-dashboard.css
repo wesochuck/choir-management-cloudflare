@@ -272,6 +272,34 @@
     }
   }
   @media (max-width: 48rem) {
+    .member-concert-hero__right {
+      display: grid;
+      justify-items: stretch;
+      gap: var(--spacing-xs);
+    }
+    .member-concert-hero__right .member-event-card__footer-info {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-xs);
+    }
+    .member-concert-hero__right .member-event-card__footer-info > .schedule-rsvp__note,
+    .member-concert-hero__right .member-event-card__footer-info > .field-help {
+      flex-basis: 100%;
+    }
+    .member-concert-hero__right .member-dashboard__event-actions,
+    .member-concert-hero__right .member-dashboard__rsvp-actions {
+      width: 100%;
+      margin-left: 0;
+    }
+    .member-concert-hero__right
+      .member-dashboard__rsvp-actions:not(.member-dashboard__rsvp-actions--closed)
+      > .button {
+      flex: 1 1 0;
+      justify-content: center;
+      text-align: center;
+    }
     .member-dashboard .member-event-card__buttons > .button,
     .member-dashboard .member-concert-hero__actions > button {
       width: auto;

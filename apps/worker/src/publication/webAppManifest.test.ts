@@ -3,16 +3,17 @@ import { describe, expect, it } from "vitest";
 import { buildWebAppManifest, createWebAppManifestResponse } from "./webAppManifest";
 
 describe("buildWebAppManifest", () => {
-  it("builds an Organization-branded manifest with /dashboard start_url on canonical hosts", () => {
+  it("builds an Organization-branded manifest with /dashboard start_url and slug short_name on canonical hosts", () => {
     const manifest = buildWebAppManifest({
       accentColor: "#225c45",
       orgName: "Fallback Name",
-      publishedName: "Bayview Chamber Choir",
+      orgSlug: "lmc",
+      publishedName: "Lancaster Men's Chorus",
       routeKind: "canonical",
     });
 
-    expect(manifest.name).toBe("Bayview Chamber Choir");
-    expect(manifest.short_name).toBe("Bayview");
+    expect(manifest.name).toBe("Lancaster Men's Chorus");
+    expect(manifest.short_name).toBe("lmc");
     expect(manifest.start_url).toBe("/dashboard");
     expect(manifest.theme_color).toBe("#225c45");
     expect(manifest.display).toBe("standalone");
@@ -23,19 +24,21 @@ describe("buildWebAppManifest", () => {
     const manifest = buildWebAppManifest({
       accentColor: "not-a-hex",
       orgName: "Harmonia",
+      orgSlug: "harmonia",
       publishedName: "Harmonia",
       routeKind: "custom_public",
     });
 
     expect(manifest.name).toBe("Harmonia");
-    expect(manifest.short_name).toBe("Harmonia");
+    expect(manifest.short_name).toBe("harmonia");
     expect(manifest.start_url).toBe("/");
     expect(manifest.theme_color).toBe("#173f5f");
   });
 
-  it("falls back to the D1 Organization name when no published projection name is available", () => {
+  it("falls back to a derived short_name from the D1 Organization name when slug and published name are absent", () => {
     const manifest = buildWebAppManifest({
       orgName: "Northside Voices",
+      orgSlug: "   ",
       publishedName: "   ",
       routeKind: "canonical",
     });

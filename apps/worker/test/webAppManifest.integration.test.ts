@@ -49,7 +49,7 @@ describe("Web app manifest endpoint", () => {
 
     const manifest = await response.json<ManifestPayload>();
     expect(manifest.name).toBe("Bayview Chamber Choir");
-    expect(manifest.short_name).toBe("Bayview");
+    expect(manifest.short_name).toBe("bayview");
     expect(manifest.start_url).toBe("/dashboard");
     expect(manifest.display).toBe("standalone");
     expect(manifest.icons.some((icon) => icon.purpose === "maskable")).toBe(true);
