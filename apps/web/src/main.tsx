@@ -4,8 +4,10 @@ import { createRoot } from "react-dom/client";
 
 import { importWithRetry, installChunkErrorHandling } from "./offline/chunkRecovery";
 import { registerServiceWorker } from "./offline/registerServiceWorker";
+import { initInstallPromptCapture } from "./offline/useInstallPrompt";
 
 installChunkErrorHandling();
+initInstallPromptCapture();
 
 const root = document.querySelector<HTMLDivElement>("#root");
 

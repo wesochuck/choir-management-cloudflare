@@ -7,6 +7,7 @@ import {
 import { doorAccessPathSlug, practiceSharePathSlug } from "@choir/domain";
 import { resolveOrganization } from "./tenancy/resolveOrganization";
 import { readPublishedOrganization } from "./publication/publishOrganization";
+import { handleWebAppManifestRequest } from "./publication/webAppManifest";
 import {
   processEmailProviderDeadLetterBatch,
   processEmailProviderQueue,
@@ -123,6 +124,20 @@ const worker = {
       return loginRedirect;
     }
     const pathname = requestUrl.pathname;
+    if (pathname === "/manifest.webmanifest") {
+      if (request.method === "GET" || request.method === "HEAD") {
+        return handleWebAppManifestRequest(request, requestUrl, env);
+      }
+      const methodNotAllowed = new Response("Method not allowed", {
+        headers: {
+          allow: "GET, HEAD",
+          "cache-control": "no-store",
+        },
+        status: 405,
+      });
+      setSecurityHeaders(methodNotAllowed.headers);
+      return methodNotAllowed;
+    }
     if (
       deniesAmbiguousContentPath(pathname) ||
       deniesPublicHostShell(requestUrl, env.PRODUCT_BASE_DOMAIN)

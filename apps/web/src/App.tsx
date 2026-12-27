@@ -379,8 +379,23 @@ export function App() {
   useEffect(() => {
     if (organizationName) {
       document.title = organizationName;
+      const appleTitleMeta = document.querySelector<HTMLMetaElement>(
+        'meta[name="apple-mobile-web-app-title"]',
+      );
+      if (appleTitleMeta) {
+        appleTitleMeta.content = organizationName;
+      }
     }
   }, [organizationName]);
+
+  const publishedAccentColor = publishedProjection?.payload.settings.theme?.accentColor;
+  useEffect(() => {
+    if (!publishedAccentColor || !/^#[0-9a-fA-F]{6}$/.test(publishedAccentColor)) return;
+    const themeColorMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (themeColorMeta) {
+      themeColorMeta.content = publishedAccentColor;
+    }
+  }, [publishedAccentColor]);
 
   const isOrganization = isOrganizationHost(
     typeof window !== "undefined" ? window.location.hostname : "",

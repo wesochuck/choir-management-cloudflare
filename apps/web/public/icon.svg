@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Choir Management">
+  <rect width="512" height="512" rx="112" fill="#173f5f" />
+  <circle cx="256" cy="256" r="176" fill="#225780" />
+  <g stroke="#ffffff" stroke-opacity="0.35" stroke-width="8" stroke-linecap="round">
+    <line x1="120" y1="176" x2="392" y2="176" />
+    <line x1="120" y1="248" x2="392" y2="248" />
+    <line x1="120" y1="320" x2="392" y2="320" />
+  </g>
+  <g fill="#ffffff">
+    <ellipse cx="184" cy="340" rx="42" ry="31" transform="rotate(-18 184 340)" />
+    <ellipse cx="312" cy="312" rx="42" ry="31" transform="rotate(-18 312 312)" />
+    <rect x="208" y="168" width="22" height="170" rx="11" />
+    <rect x="336" y="140" width="22" height="170" rx="11" />
+    <polygon points="208,160 358,132 358,168 208,196" />
+  </g>
+</svg>

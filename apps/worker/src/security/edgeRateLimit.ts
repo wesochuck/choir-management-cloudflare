@@ -87,6 +87,9 @@ function getRateLimitExceededMessage(operation: string, limiterName: EdgeRateLim
   if (operation.startsWith("door_access_")) {
     return "Too many door access requests. Please try again later.";
   }
+  if (operation === "web_app_manifest") {
+    return "Too many manifest requests. Please try again later.";
+  }
   return "Too many checkout requests. Please try again later.";
 }
 

@@ -7,6 +7,7 @@ import { listOrganizationEvents } from "../api/events";
 import { getMySchedule } from "../api/singer";
 import { AuthApiError } from "../api/client";
 import { listSingerLearningTracks } from "../api/music";
+import { InstallAppCard } from "./components/MemberDashboard/InstallAppCard";
 import {
   PublicPracticePlayer,
   createSessionTrackSource,
@@ -512,6 +513,8 @@ export function MemberPracticeView({ enabled }: { readonly enabled: boolean }) {
           </TabsContent>
         </Tabs>
       ) : null}
+
+      {loaded && pieces.length > 0 ? <InstallAppCard context="practice" /> : null}
     </section>
   );
 }

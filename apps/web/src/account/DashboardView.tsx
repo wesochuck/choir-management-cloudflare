@@ -13,6 +13,7 @@ import {
 import { DashboardDialogs } from "./components/MemberDashboard/DashboardDialogs";
 import { DashboardSchedule } from "./components/MemberDashboard/DashboardSchedule";
 import { DashboardWidgets } from "./components/MemberDashboard/DashboardWidgets";
+import { InstallAppCard } from "./components/MemberDashboard/InstallAppCard";
 
 type DashboardEvent = MemberDashboardResponse["events"][number];
 
@@ -236,6 +237,7 @@ export function DashboardView({
           onSelectBulletin={setSelectedBulletinId}
         />
       </DashboardSchedule>
+      <InstallAppCard />
       <DashboardDialogs
         actionError={actionError}
         busyEventId={busyEventId}

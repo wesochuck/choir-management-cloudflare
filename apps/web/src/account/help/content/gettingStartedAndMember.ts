@@ -227,6 +227,27 @@ export const gettingStartedAndMemberArticles: readonly HelpArticle[] = [
         ],
       },
       {
+        id: "install-as-app",
+        heading: "Add the portal to your home screen",
+        body: [
+          "You can install this choir portal as an app on your phone, tablet, or computer for one-tap access and offline practice playback—no app store download required.",
+        ],
+        steps: [
+          {
+            title: "On iPhone or iPad (Safari)",
+            detail:
+              "Open your choir portal in Safari, tap the **Share** button, then choose **Add to Home Screen** and tap **Add**.",
+          },
+          {
+            title: "On Android or desktop (Chrome, Edge)",
+            detail:
+              "Tap **Install app** when the **Add to your home screen** card appears on your Member Dashboard or Practice page, or use your browser menu's **Install app** / **Add to Home screen** option.",
+          },
+        ],
+        expectedResult:
+          "The portal opens full-screen from your home screen with your choir's name and works offline for saved practice tracks.",
+      },
+      {
         id: "profile-and-directory",
         heading: "Updating your Profile & Directory privacy",
         body: [

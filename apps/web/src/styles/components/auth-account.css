@@ -409,4 +409,67 @@
     padding-block: var(--spacing-3xs);
     line-height: var(--line-height-normal);
   }
+
+  .install-app-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+    margin-top: var(--spacing-md);
+    padding: var(--spacing-sm) var(--spacing-md);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+
+  .install-app-card__content {
+    display: flex;
+    flex: 1 1 14rem;
+    align-items: flex-start;
+    gap: var(--spacing-sm);
+    min-width: 0;
+  }
+
+  .install-app-card__icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: var(--radius-md);
+    background: var(--color-surface-selected);
+    color: var(--color-primary);
+  }
+
+  .install-app-card__copy {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spacing-3xs);
+    min-width: 0;
+  }
+
+  .install-app-card__copy h2,
+  .signed-in-shell .install-app-card__copy h2 {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--font-size-body);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .install-app-card__copy p {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+  }
+
+  .install-app-card__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+    max-width: 100%;
+    min-width: 0;
+  }
 }

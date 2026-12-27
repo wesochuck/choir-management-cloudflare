@@ -1,6 +1,8 @@
 import { practiceShareCodePattern, practiceSharePathSlug } from "@choir/domain";
 import { useEffect, useMemo, useState } from "react";
 
+import { InstallAppCard } from "../account/components/MemberDashboard/InstallAppCard";
+
 import {
   PlayerBrand,
   PlayerHeader,
@@ -61,6 +63,38 @@ export function PublicPlayerView() {
       currentToken={token}
     />
   );
+}
+
+function PlayerInstallCard({ rosterStatus }: { readonly rosterStatus: string }) {
+  if (rosterStatus !== "assigned" && rosterStatus !== "unassigned") return null;
+  return <InstallAppCard context="practice" />;
+}
+
+function useSyncPlayerDocumentMeta(pageStatus: PageStatus): void {
+  useEffect(() => {
+    if (pageStatus.type !== "ready" || typeof document === "undefined") return;
+    const previousTitle = document.title;
+    const parts = [pageStatus.details.eventTitle, pageStatus.details.organizationName].filter(
+      Boolean,
+    );
+    if (parts.length > 0) {
+      document.title = parts.join(" · ");
+    }
+    const appleTitleMeta = document.querySelector<HTMLMetaElement>(
+      'meta[name="apple-mobile-web-app-title"]',
+    );
+    const previousAppleTitle = appleTitleMeta?.content ?? null;
+    const orgName = pageStatus.details.organizationName?.trim();
+    if (appleTitleMeta && orgName) {
+      appleTitleMeta.content = orgName;
+    }
+    return () => {
+      document.title = previousTitle;
+      if (appleTitleMeta && previousAppleTitle !== null) {
+        appleTitleMeta.content = previousAppleTitle;
+      }
+    };
+  }, [pageStatus]);
 }
 
 function PlayerPage({
@@ -131,20 +165,7 @@ function PlayerPage({
     };
   }, [currentToken, isSetListPlayer, retryCount, shareSlug]);
 
-  useEffect(() => {
-    if (pageStatus.type !== "ready") return;
-    if (typeof document === "undefined") return;
-    const previousTitle = document.title;
-    const parts = [pageStatus.details.eventTitle, pageStatus.details.organizationName].filter(
-      Boolean,
-    );
-    if (parts.length > 0) {
-      document.title = parts.join(" · ");
-    }
-    return () => {
-      document.title = previousTitle;
-    };
-  }, [pageStatus]);
+  useSyncPlayerDocumentMeta(pageStatus);
 
   const mediaToken = pageStatus.type === "ready" ? pageStatus.mediaToken : "";
   const source = useMemo(() => createTokenTrackSource(mediaToken), [mediaToken]);
@@ -274,6 +295,7 @@ function PlayerPage({
           rosterProfile={rosterResolution}
           source={source}
         />
+        <PlayerInstallCard rosterStatus={rosterResolution.status} />
       </section>
       {details.activeRosterInvite ? (
         <PlayerRosterInviteModal
