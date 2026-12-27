@@ -10,7 +10,11 @@ import { MemberConcertHero } from "../MemberConcertHero";
 import { AppLink } from "../AuthenticatedShell/navigation";
 import { EventTiming, EventVenue, MemberEventCard, MemberRsvpBadge } from "../../MemberEventCard";
 import { MemberPerformanceSeriesCard } from "../../MemberPerformanceSeriesCard";
-import { groupEventsByPerformanceSeries } from "../../eventSeriesGrouping";
+import {
+  groupEventsByPerformanceSeries,
+  type PerformanceSeriesGroup,
+  type ScheduleListItem,
+} from "../../eventSeriesGrouping";
 import {
   formatEventDateTile,
   formatRsvpDeadline,
@@ -287,6 +291,18 @@ function EventResponse({
   );
 }
 
+function selectFeaturedPerformance(groupedItems: readonly ScheduleListItem[]) {
+  const nextPerformanceItem = groupedItems.find(
+    (item) => item.kind === "series" || item.event.type === "Performance",
+  );
+  return {
+    concert: nextPerformanceItem?.kind === "event" ? nextPerformanceItem.event : undefined,
+    featuredSeries: nextPerformanceItem?.kind === "series" ? nextPerformanceItem : undefined,
+    hasFeaturedPerformance: nextPerformanceItem !== undefined,
+    upcoming: groupedItems.filter((item) => item !== nextPerformanceItem),
+  };
+}
+
 export function DashboardSchedule({
   dashboard,
   children,
@@ -298,18 +314,10 @@ export function DashboardSchedule({
   const { timezone, events } = dashboard;
   const { busyEventId, navigate, onOpenPractice } = controls;
   const [busySeriesId, setBusySeriesId] = useState<string | null>(null);
-  const groupedItems = useMemo(() => groupEventsByPerformanceSeries(events), [events]);
-  const firstSeries = groupedItems.find((item) => item.kind === "series");
-  // When the earliest performance is part of a series, show the full grouped card instead of splitting night 1 into the hero.
-  const concert = firstSeries ? undefined : events.find((event) => event.type === "Performance");
-  const upcomingItems = useMemo(
-    () =>
-      groupedItems.filter((item) =>
-        concert ? !(item.kind === "event" && item.event.id === concert.id) : true,
-      ),
-    [concert, groupedItems],
+  const { concert, featuredSeries, hasFeaturedPerformance, upcoming } = useMemo(
+    () => selectFeaturedPerformance(groupEventsByPerformanceSeries(events)),
+    [events],
   );
-  const upcoming = upcomingItems;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = events.find((event) => event.id === selectedId);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -344,6 +352,25 @@ export function DashboardSchedule({
       View details
     </button>
   );
+  const renderSeriesCard = (group: PerformanceSeriesGroup) => (
+    <MemberPerformanceSeriesCard
+      busy={
+        busySeriesId === group.seriesId || group.events.some((event) => event.id === busyEventId)
+      }
+      group={group}
+      key={`series:${group.seriesId}`}
+      onBulkRsvp={(seriesId, eventIds, rsvp) => {
+        void handleBulkSeriesRsvp(seriesId, eventIds, rsvp);
+      }}
+      onOpenDetails={(event) => {
+        setSelectedId(event.id);
+      }}
+      onSingleRsvp={(event, rsvp) => {
+        controls.onRsvp(event, rsvp);
+      }}
+      timezone={timezone}
+    />
+  );
   return (
     <>
       {concert ? (
@@ -357,37 +384,22 @@ export function DashboardSchedule({
           <DashboardEventHighlights event={concert} />
           <EventResponse event={concert} controls={controls} />
         </MemberConcertHero>
+      ) : featuredSeries ? (
+        <div className="mb-[var(--spacing-md)]">{renderSeriesCard(featuredSeries)}</div>
       ) : null}
       <div className="member-dashboard__layout">
         <div className="member-dashboard__events">
           {concert ? (
             <DashboardEventSetList key={concert.id} event={concert} navigate={navigate} featured />
           ) : null}
-          {upcoming.length || !concert ? (
+          {upcoming.length || !hasFeaturedPerformance ? (
             <section>
               <h2>Upcoming events</h2>
               {!upcoming.length ? <p className="empty-state">No upcoming events.</p> : null}
               <div className="member-dashboard__event-list">
                 {upcoming.map((item) =>
                   item.kind === "series" ? (
-                    <MemberPerformanceSeriesCard
-                      busy={
-                        busySeriesId === item.seriesId ||
-                        item.events.some((event) => event.id === busyEventId)
-                      }
-                      group={item}
-                      key={`series:${item.seriesId}`}
-                      onBulkRsvp={(seriesId, eventIds, rsvp) => {
-                        void handleBulkSeriesRsvp(seriesId, eventIds, rsvp);
-                      }}
-                      onOpenDetails={(event) => {
-                        setSelectedId(event.id);
-                      }}
-                      onSingleRsvp={(event, rsvp) => {
-                        controls.onRsvp(event, rsvp);
-                      }}
-                      timezone={timezone}
-                    />
+                    renderSeriesCard(item)
                   ) : (
                     <MemberEventCard
                       key={item.event.id}

@@ -1057,4 +1057,225 @@ describe("DashboardView", () => {
     expect(within(card).queryByRole("button", { name: "Decline" })).not.toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "Emergency cancellation" })).toBeEnabled();
   });
+
+  it("places the next upcoming performance series at the top above rehearsals and later performances", async () => {
+    const baseEvent = {
+      attendanceWarning: null,
+      callTime: "",
+      details: "",
+      directRsvp: "Pending" as const,
+      durationMinutes: 90,
+      featuredAssignments: [],
+      inheritedFromParent: false,
+      location: "Crossroads Ministry Center",
+      practice: { sourceEventId: null, status: "not_available" as const, trackCount: 0 },
+      resolvedRsvp: "Pending" as const,
+      rsvpDeadlineAt: null,
+      rsvpDeadlineDate: null,
+      rsvpDeadlinePassed: false,
+      rsvpNote: "",
+      rsvpSelfServiceOpen: true,
+      seating: { status: "not_published" as const },
+      setList: [],
+      venueAddress: "",
+      venueName: "Crossroads Ministry Center",
+    };
+
+    const dashboardWithSeries: MemberDashboardResponse = {
+      ...mockDashboard,
+      events: [
+        {
+          ...baseEvent,
+          id: "rehearsal-1",
+          startsAt: "2027-04-26T23:30:00Z",
+          title: "April Rehearsal",
+          type: "Rehearsal",
+          venueName: "Choir Room",
+        },
+        {
+          ...baseEvent,
+          id: "rehearsal-2",
+          startsAt: "2027-05-03T23:30:00Z",
+          title: "Ham & Eggs 2027 Rehearsal",
+          type: "Rehearsal",
+          venueName: "Choir Room",
+        },
+        {
+          ...baseEvent,
+          id: "series-night-1",
+          seriesId: "series-ham-eggs",
+          seriesName: "Ham & Eggs 2027",
+          startsAt: "2027-05-06T23:00:00Z",
+          title: "Ham & Eggs 2027 Night 1",
+          type: "Performance",
+        },
+        {
+          ...baseEvent,
+          id: "series-night-2",
+          seriesId: "series-ham-eggs",
+          seriesName: "Ham & Eggs 2027",
+          startsAt: "2027-05-07T23:00:00Z",
+          title: "Ham & Eggs 2027 Night 2",
+          type: "Performance",
+        },
+        {
+          ...baseEvent,
+          id: "christmas-2027",
+          startsAt: "2027-12-12T20:00:00Z",
+          title: "Christmas Concert 2027",
+          type: "Performance",
+          venueName: "Fairfield Christian Church",
+        },
+      ],
+    };
+
+    vi.spyOn(authApi_memberDashboard, "getMemberDashboard").mockResolvedValueOnce(
+      dashboardWithSeries,
+    );
+
+    render(<DashboardView accessStatus="ready" enabled={true} navigate={vi.fn()} />);
+
+    const seriesCard = await screen.findByRole("article", {
+      name: "Ham & Eggs 2027 performance series",
+    });
+    const upcomingHeading = screen.getByRole("heading", { name: "Upcoming events" });
+    const firstRehearsal = screen.getByText("April Rehearsal");
+    const secondRehearsal = screen.getByText("Ham & Eggs 2027 Rehearsal");
+    const christmasConcert = screen.getByText("Christmas Concert 2027");
+
+    // Series card is featured once at the top above Upcoming events, rehearsals, and Christmas Concert.
+    expect(
+      screen.getAllByRole("article", { name: "Ham & Eggs 2027 performance series" }),
+    ).toHaveLength(1);
+    expect(
+      seriesCard.compareDocumentPosition(upcomingHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      upcomingHeading.compareDocumentPosition(firstRehearsal) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      firstRehearsal.compareDocumentPosition(secondRehearsal) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      secondRehearsal.compareDocumentPosition(christmasConcert) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("features an earlier standalone performance in the hero when a performance series is later", async () => {
+    const baseEvent = {
+      attendanceWarning: null,
+      callTime: "",
+      details: "",
+      directRsvp: "Pending" as const,
+      durationMinutes: 90,
+      featuredAssignments: [],
+      inheritedFromParent: false,
+      location: "Main Hall",
+      practice: { sourceEventId: null, status: "not_available" as const, trackCount: 0 },
+      resolvedRsvp: "Pending" as const,
+      rsvpDeadlineAt: null,
+      rsvpDeadlineDate: null,
+      rsvpDeadlinePassed: false,
+      rsvpNote: "",
+      rsvpSelfServiceOpen: true,
+      seating: { status: "not_published" as const },
+      setList: [],
+      venueAddress: "",
+      venueName: "Main Hall",
+    };
+
+    vi.spyOn(authApi_memberDashboard, "getMemberDashboard").mockResolvedValueOnce({
+      ...mockDashboard,
+      events: [
+        {
+          ...baseEvent,
+          id: "spring-solo",
+          startsAt: "2027-03-15T23:00:00Z",
+          title: "Spring Showcase",
+          type: "Performance",
+        },
+        {
+          ...baseEvent,
+          id: "later-series-1",
+          seriesId: "series-fall",
+          seriesName: "Fall Series",
+          startsAt: "2027-10-10T23:00:00Z",
+          title: "Fall Series Night 1",
+          type: "Performance",
+        },
+        {
+          ...baseEvent,
+          id: "later-series-2",
+          seriesId: "series-fall",
+          seriesName: "Fall Series",
+          startsAt: "2027-10-11T23:00:00Z",
+          title: "Fall Series Night 2",
+          type: "Performance",
+        },
+      ],
+    });
+
+    render(<DashboardView accessStatus="ready" enabled={true} navigate={vi.fn()} />);
+
+    const hero = await screen.findByRole("region", {
+      name: "Featured performance: Spring Showcase",
+    });
+    const seriesCard = screen.getByRole("article", { name: "Fall Series performance series" });
+    expect(
+      hero.compareDocumentPosition(seriesCard) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("omits the empty upcoming events section when the only events are in the featured series", async () => {
+    const baseEvent = {
+      attendanceWarning: null,
+      callTime: "",
+      details: "",
+      directRsvp: "Pending" as const,
+      durationMinutes: 90,
+      featuredAssignments: [],
+      inheritedFromParent: false,
+      location: "Main Hall",
+      practice: { sourceEventId: null, status: "not_available" as const, trackCount: 0 },
+      resolvedRsvp: "Pending" as const,
+      rsvpDeadlineAt: null,
+      rsvpDeadlineDate: null,
+      rsvpDeadlinePassed: false,
+      rsvpNote: "",
+      rsvpSelfServiceOpen: true,
+      seating: { status: "not_published" as const },
+      setList: [],
+      venueAddress: "",
+      venueName: "Main Hall",
+    };
+
+    vi.spyOn(authApi_memberDashboard, "getMemberDashboard").mockResolvedValueOnce({
+      ...mockDashboard,
+      events: [
+        {
+          ...baseEvent,
+          id: "only-series-1",
+          seriesId: "series-only",
+          seriesName: "Summer Series",
+          startsAt: "2027-06-10T23:00:00Z",
+          title: "Summer Series Night 1",
+          type: "Performance",
+        },
+        {
+          ...baseEvent,
+          id: "only-series-2",
+          seriesId: "series-only",
+          seriesName: "Summer Series",
+          startsAt: "2027-06-11T23:00:00Z",
+          title: "Summer Series Night 2",
+          type: "Performance",
+        },
+      ],
+    });
+
+    render(<DashboardView accessStatus="ready" enabled={true} navigate={vi.fn()} />);
+
+    await screen.findByRole("article", { name: "Summer Series performance series" });
+    expect(screen.queryByText("No upcoming events.")).not.toBeInTheDocument();
+  });
 });
