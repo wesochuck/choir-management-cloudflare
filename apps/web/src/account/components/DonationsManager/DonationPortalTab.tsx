@@ -1,15 +1,6 @@
 import { QRCodeShareCard } from "../../QRCodeShareCard";
-import type { DonationSettingsState } from "./types";
 
-export function DonationPortalTab({
-  settingsState,
-}: {
-  readonly settingsState: DonationSettingsState;
-}) {
-  if (settingsState.status === "loading") return <p>Loading donation settings…</p>;
-  if (settingsState.status === "error") {
-    return <p className="notice notice--error">Donation settings could not be loaded.</p>;
-  }
+export function DonationPortalTab() {
   return (
     <div className="donation-portal-card">
       <QRCodeShareCard

@@ -1,5 +1,5 @@
 import { Dialog, DialogClose } from "@choir/ui";
-import { useState, type DragEvent } from "react";
+import { useState, type DragEvent, type ReactNode } from "react";
 
 interface CsvImportDialogProps {
   readonly busy: boolean;
@@ -9,8 +9,10 @@ interface CsvImportDialogProps {
   readonly description: string;
   readonly excludedColumns?: readonly string[];
   readonly error?: string | null;
+  readonly extraContent?: ReactNode;
   readonly file: File | null;
   readonly helpText?: string;
+  readonly importLabel?: string;
   readonly invalid?: boolean;
   readonly mappingOptions?: readonly CsvImportMappingOption[];
   readonly onClose: () => void;
@@ -59,8 +61,10 @@ export function CsvImportDialog({
   description,
   excludedColumns = [],
   error,
+  extraContent,
   file,
   helpText,
+  importLabel,
   invalid = false,
   mappingOptions = [],
   onClose,
@@ -291,6 +295,7 @@ export function CsvImportDialog({
             ) : null}
           </div>
         ) : null}
+        {extraContent}
         <div className="dialog__actions">
           <DialogClose asChild>
             <button className="button button--secondary" disabled={busy} type="button">
@@ -303,11 +308,12 @@ export function CsvImportDialog({
             onClick={onImport}
             type="button"
           >
-            {busy || columnWarnings.length > 0 || hasIgnoredColumns
-              ? busy
-                ? "Importing…"
-                : "Proceed with import"
-              : "Import"}
+            {busy
+              ? "Importing…"
+              : (importLabel ??
+                (columnWarnings.length > 0 || hasIgnoredColumns
+                  ? "Proceed with import"
+                  : "Import"))}
           </button>
         </div>
       </div>

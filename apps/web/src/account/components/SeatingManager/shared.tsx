@@ -272,13 +272,9 @@ export function FormationEditor({
   return (
     <section
       className="seating-formations seating-formations--focused"
-      aria-labelledby="formation-title"
+      aria-label="Reusable formations"
     >
       <header className="panel-card-header panel-card-header--flush">
-        <div>
-          <h2 id="formation-title">Reusable formations</h2>
-          <p>Choose the order and placement strategy used by new charts.</p>
-        </div>
         <div className="panel-card-header__actions">
           <button
             className="button button--secondary button--sm"
@@ -325,7 +321,7 @@ export function FormationEditor({
           <legend className="sr-only">Default formation</legend>
           <header className="panel-card-header panel-card-header--flush">
             <div>
-              <h3>Default formation</h3>
+              <h2>Default formation</h2>
               <p>Applied when a new chart is created without choosing a formation.</p>
             </div>
           </header>
@@ -352,7 +348,7 @@ export function FormationEditor({
           <fieldset className="seating-formation" disabled={busy} key={formation.id}>
             <legend className="sr-only">{`Formation ${String(index + 1)}`}</legend>
             <header className="panel-card-header panel-card-header--flush">
-              <h3>{formation.name.trim() || `Formation ${String(index + 1)}`}</h3>
+              <h2>{formation.name.trim() || `Formation ${String(index + 1)}`}</h2>
             </header>
             <div className="form-grid form-grid--compact">
               <label className="field">

@@ -191,7 +191,7 @@ test.describe("Year-round donor recognition", () => {
     await expect(page.getByText("Supporter").filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText("2 paid gifts").filter({ visible: true }).first()).toBeVisible();
 
-    // Export names does not mark anyone included.
+    // Export names does not mark anyone included and shows a reminder dialog.
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Export names" }).click(),
@@ -200,6 +200,9 @@ test.describe("Year-round donor recognition", () => {
     expect((await readFile(await download.path(), "utf8")).trimEnd()).toMatch(
       /"Export created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (?:AM|PM) E[DS]T \(America\/New_York\)"$/,
     );
+    const exportDialog = page.getByRole("dialog", { name: "Recognition names exported" });
+    await expect(exportDialog).toBeVisible();
+    await exportDialog.getByRole("button", { name: "Got it" }).click();
     await expect(page.getByRole("tab", { name: /In review \(1\)/ })).toBeVisible();
 
     // Mark as included moves Jamie Rivera into Included (1).

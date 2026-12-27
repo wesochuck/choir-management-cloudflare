@@ -84,6 +84,28 @@ describe("DonationsManager saveSettings error propagation", () => {
     });
   });
 
+  it("orders donation tabs from daily activity to setup and embeds the public portal in Page settings", async () => {
+    const user = userEvent.setup();
+    renderWithQueryClient(
+      <SaveCoordinatorProvider>
+        <DonationsManager enabled />
+        <SaveBar />
+      </SaveCoordinatorProvider>,
+    );
+
+    const tabs = await screen.findAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent.trim())).toEqual([
+      "Donation history",
+      "Patron summaries",
+      "Program recognition",
+      "Donor levels",
+      "Page settings",
+    ]);
+
+    await user.click(screen.getByRole("tab", { name: "Page settings" }));
+    expect(await screen.findByRole("group", { name: "Public donation page" })).toBeInTheDocument();
+  });
+
   it("rethrows saveSettings failures, keeps the portal copy draft dirty, and renders the error", async () => {
     const user = userEvent.setup();
     vi.mocked(donationsApi.updateOrganizationDonationSettings).mockRejectedValueOnce(

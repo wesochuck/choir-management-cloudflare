@@ -8,7 +8,7 @@ import type {
 import { utcToZonedLocalDateTime, zonedLocalDateTimeToUtc } from "@choir/domain";
 import { DropdownMenu, Tabs, TabsContent, TabsList, TabsTrigger } from "@choir/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { getOrganizationAuditionSettings } from "../../../api/auditions";
 import { queryKeys } from "../../../api/queryKeys";
 import { AuthApiError } from "../../../api/client";
@@ -58,6 +58,30 @@ import {
 
 import { BulkRehearsalDialog } from "./bulkRehearsals";
 import { CreateSeriesDialog } from "./CreateSeriesDialog";
+
+function suggestSeriesName(
+  events: readonly OrganizationEvent[],
+  fallbackPlaceholder = true,
+): string {
+  const wordsList = events.map((entry) => entry.title.trim().split(/\s+/));
+  const firstWords = wordsList[0] ?? [];
+  const prefix: string[] = [];
+  for (let index = 0; index < firstWords.length; index++) {
+    const word = firstWords[index];
+    if (!word) break;
+    if (wordsList.every((words) => words[index]?.toLowerCase() === word.toLowerCase())) {
+      prefix.push(word);
+    } else {
+      break;
+    }
+  }
+  const suggested = prefix
+    .join(" ")
+    .replace(/[-–—:(]+$/, "")
+    .trim();
+  if (suggested) return suggested;
+  return fallbackPlaceholder ? "Series name…" : "";
+}
 
 function buildEventReturnUrl(returnTo: string, eventId: string): string {
   const [pathname = "", search] = returnTo.split("?");
@@ -160,6 +184,7 @@ export function EventsPage({
   const [eventStart, setEventStart] = useState("");
   const [createSeriesOpen, setCreateSeriesOpen] = useState(false);
   const [groupSeriesName, setGroupSeriesName] = useState("");
+  const groupSeriesNameInputRef = useRef<HTMLInputElement>(null);
   const [renamingSeriesId, setRenamingSeriesId] = useState<string | null>(null);
   const [renamingSeriesName, setRenamingSeriesName] = useState("");
   const [graphicFile, setGraphicFile] = useState<File | null>(null);
@@ -833,6 +858,19 @@ export function EventsPage({
                 Bulk add rehearsals
               </button>
               <button
+                className="button button--secondary"
+                disabled={state.status !== "ready"}
+                onClick={() => {
+                  setError(null);
+                  setSuccess(null);
+                  setCreateSeriesOpen(true);
+                }}
+                title="Create a multi-night run of the same concert (not a full season)"
+                type="button"
+              >
+                New series
+              </button>
+              <button
                 className="button button--primary"
                 disabled={state.status !== "ready"}
                 onClick={openCreate}
@@ -960,14 +998,24 @@ export function EventsPage({
             ? (() => {
                 const seriesSummaryMap = new Map<
                   string,
-                  { id: string; name: string; nightCount: number; rehearsalCount: number }
+                  {
+                    hasUpcomingNight: boolean;
+                    id: string;
+                    name: string;
+                    nightCount: number;
+                    rehearsalCount: number;
+                  }
                 >();
                 for (const entry of readyState.events) {
                   if (entry.type === "Performance" && entry.seriesId) {
+                    const isUpcoming = new Date(entry.startsAt).getTime() >= currentTime;
                     const existing = seriesSummaryMap.get(entry.seriesId);
-                    if (existing) existing.nightCount += 1;
-                    else {
+                    if (existing) {
+                      existing.nightCount += 1;
+                      if (isUpcoming) existing.hasUpcomingNight = true;
+                    } else {
                       seriesSummaryMap.set(entry.seriesId, {
+                        hasUpcomingNight: isUpcoming,
                         id: entry.seriesId,
                         name: entry.seriesName ?? entry.title,
                         nightCount: 1,
@@ -982,7 +1030,9 @@ export function EventsPage({
                     if (target) target.rehearsalCount += 1;
                   }
                 }
-                const seriesList = [...seriesSummaryMap.values()];
+                const seriesList = [...seriesSummaryMap.values()].filter(
+                  (series) => showPastEvents || series.hasUpcomingNight,
+                );
                 if (seriesList.length === 0) return null;
                 return (
                   <div
@@ -1148,6 +1198,20 @@ export function EventsPage({
                   (entry) => entry.type === "Performance" && !entry.seriesId,
                 ) ? (
                   <>
+                    {(() => {
+                      const timestamps = selectedVisibleEvents.map((entry) =>
+                        Date.parse(entry.startsAt),
+                      );
+                      const spanDays =
+                        (Math.max(...timestamps) - Math.min(...timestamps)) / (1000 * 60 * 60 * 24);
+                      if (spanDays <= 14) return null;
+                      return (
+                        <span className="text-xs text-[var(--color-warning)]">
+                          Span is {String(Math.round(spanDays))} days — best for multi-night runs,
+                          not full seasons.
+                        </span>
+                      );
+                    })()}
                     <input
                       aria-label="Series name"
                       className="h-8 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-sm text-[var(--color-text)] w-44"
@@ -1155,14 +1219,24 @@ export function EventsPage({
                       onChange={(change) => {
                         setGroupSeriesName(change.target.value);
                       }}
-                      placeholder="Series name…"
+                      placeholder={suggestSeriesName(selectedVisibleEvents)}
+                      ref={groupSeriesNameInputRef}
                       type="text"
                       value={groupSeriesName}
                     />
                     <button
                       className="button button--primary button--small"
-                      disabled={busy || !groupSeriesName.trim()}
+                      disabled={busy}
                       onClick={() => {
+                        const resolvedName =
+                          groupSeriesName.trim() || suggestSeriesName(selectedVisibleEvents, false);
+                        if (!resolvedName) {
+                          setError(
+                            "Enter a series name before grouping the selected performances.",
+                          );
+                          groupSeriesNameInputRef.current?.focus();
+                          return;
+                        }
                         void (async () => {
                           setBusy(true);
                           setError(null);
@@ -1170,7 +1244,7 @@ export function EventsPage({
                           try {
                             const createdSeries = await groupPerformanceSeries({
                               eventIds: selectedVisibleEvents.map((entry) => entry.id),
-                              name: groupSeriesName.trim(),
+                              name: resolvedName,
                             });
                             await queryClient.invalidateQueries({
                               queryKey: queryKeys.organization.events,

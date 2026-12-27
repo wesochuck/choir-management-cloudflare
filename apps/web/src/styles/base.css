@@ -73,13 +73,35 @@
     color-scheme: inherit;
   }
 
-  /* Native <select> controls in WebKit/iPadOS Safari clip descenders (g, y, p, q)
-   * when line-height is too tight or vertical padding squeezes the inner menulist
-   * box inside a fixed height. Use normal line-height and compact block padding so
-   * labels stay vertically centered without clipping. */
-  :where(select) {
+  /* Use a shared theme-aware chevron inset by --spacing-sm so single-select
+   * dropdowns have consistent arrow spacing across Chromium, WebKit, and iOS
+   * Safari instead of pinning the native arrow near the right border. Preserve
+   * normal line-height and compact block padding so descenders (g, y, p, q) do
+   * not clip inside fixed-height controls. */
+  :where(
+    select:not([multiple]):not([size]):not(.public-player__part-picker-select),
+    select[size="1"]
+  ) {
+    appearance: none;
+    -webkit-appearance: none;
     padding-block: var(--spacing-3xs);
+    padding-inline-end: calc(var(--spacing-sm) + 1.5rem);
     line-height: var(--line-height-normal);
+    background-image: var(--select-chevron-image);
+    background-repeat: no-repeat;
+    background-position: right var(--spacing-sm) center;
+    background-size: 1rem 1rem;
+  }
+
+  @media (forced-colors: active) {
+    :where(
+      select:not([multiple]):not([size]):not(.public-player__part-picker-select),
+      select[size="1"]
+    ) {
+      appearance: auto;
+      -webkit-appearance: auto;
+      background-image: none;
+    }
   }
 
   /* Normalize native date and time inputs so iOS Safari does not render its

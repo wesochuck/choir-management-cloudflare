@@ -162,6 +162,26 @@ describe("ProgramRecognitionPanel", () => {
       expect(screen.getByRole("button", { name: "Mark as included" })).not.toBeDisabled();
     });
 
+    const createObjectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:recognition");
+    const revokeObjectUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const anchorClick = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Export names" }));
+      const exportDialog = await screen.findByRole("dialog", {
+        name: "Recognition names exported",
+      });
+      expect(exportDialog).toHaveTextContent(
+        "Exporting doesn’t mark anyone included — mark names once the program is finalized.",
+      );
+      fireEvent.click(within(exportDialog).getByRole("button", { name: "Got it" }));
+    } finally {
+      createObjectUrl.mockRestore();
+      revokeObjectUrl.mockRestore();
+      anchorClick.mockRestore();
+    }
+
     fireEvent.click(screen.getByRole("button", { name: "Mark as included" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Mark as included" }));

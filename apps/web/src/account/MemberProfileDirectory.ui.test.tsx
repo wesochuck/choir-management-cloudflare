@@ -171,7 +171,7 @@ describe("MemberProfileDirectory reminder preferences", () => {
     await setup();
     expect(screen.getByRole("group", { name: "Email reminder preferences" })).toBeInTheDocument();
     expect(
-      screen.getByText(/currently scheduled about 48 hours before an event/, { exact: false }),
+      screen.getByText(/Sent about 48 hours before events/, { exact: false }),
     ).toBeInTheDocument();
     expect(screen.getByText(/does not change your RSVP/, { exact: false })).toBeInTheDocument();
     const group = screen.getByRole("group", { name: "Email reminder preferences" });

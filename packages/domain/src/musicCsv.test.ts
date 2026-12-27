@@ -31,7 +31,7 @@ describe("music CSV", () => {
     ).toBe(
       [
         musicCsvHeader,
-        '"\'=Hallelujah","Handel","Doe, Jane ""J""","24","CAT-1","1:02:05","","S;A","Classical;Sacred","2026-05-01","Line one\nLine two",""',
+        '"\'=Hallelujah","Handel","Doe, Jane ""J""","24","CAT-1","1:02:05","","S;A","Classical;Sacred","2026-05-01","Line one\nLine two","",""',
       ].join("\n"),
     );
   });
@@ -86,16 +86,17 @@ describe("music CSV", () => {
     ).toBe(
       [
         musicCsvHeader,
-        '"Jesu","Bach","","12","CAT-2","3:00","","All","","","","Tutti;S;A;S1;A2;alto;solo"',
-        '"No Tracks","","","","","","","All","","","",""',
+        '"Jesu","Bach","","12","CAT-2","3:00","","All","","","","Tutti;S;A;S1;A2;alto;solo",""',
+        '"No Tracks","","","","","","","All","","","","",""',
       ].join("\n"),
     );
   });
 
   it("ignores Practice Tracks when importing an exported CSV", () => {
+    const pieceId = "11111111-2222-3333-4444-555555555555";
     const csv = [
       musicCsvHeader,
-      '"Hallelujah","Handel","","10","CAT-1","4:05","","S;A","Sacred","2026-05-01","","Tutti;S;A"',
+      `"Hallelujah","Handel","","10","CAT-1","4:05","","S;A","Sacred","2026-05-01","","Tutti;S;A","${pieceId}"`,
     ].join("\n");
     const inspection = inspectMusicCsv(csv);
     expect(inspection.warnings).toEqual([
@@ -113,10 +114,28 @@ describe("music CSV", () => {
         copies: 10,
         durationSeconds: 245,
         genres: ["Sacred"],
+        id: pieceId,
         notes: "",
         purchaseDate: "2026-05-01",
         sectionBuckets: ["S", "A"],
         title: "Hallelujah",
+      },
+    ]);
+  });
+
+  it("distinguishes ID from Catalog ID and rejects invalid UUIDs", () => {
+    expect(musicCsvColumnForHeader("ID")).toBe("ID");
+    expect(musicCsvColumnForHeader("Piece ID")).toBe("ID");
+    expect(musicCsvColumnForHeader("Catalog ID")).toBe("Catalog ID");
+    expect(musicCsvColumnForHeader("Catalog Number")).toBe("Catalog ID");
+    expect(() => parseMusicCsv("Title,ID\nBad,not-a-uuid")).toThrow("ID must be a valid UUID.");
+    const inspection = inspectMusicCsv("Title,ID\nBad,not-a-uuid");
+    expect(inspection.warnings).toEqual([
+      {
+        header: "ID",
+        message: "ID must be a valid UUID.",
+        rows: [2],
+        sourceIndex: 1,
       },
     ]);
   });

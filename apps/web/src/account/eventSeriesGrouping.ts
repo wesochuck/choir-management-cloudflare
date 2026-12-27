@@ -16,6 +16,7 @@ export interface PerformanceSeriesGroup {
   readonly yesCount: number;
   readonly noCount: number;
   readonly pendingCount: number;
+  readonly openPendingCount: number;
 }
 
 export interface StandaloneScheduleItem {
@@ -34,6 +35,57 @@ function uniformValue<T>(values: readonly T[]): T | null {
     if (values[i] !== first) return null;
   }
   return first;
+}
+
+function buildSeriesGroup(
+  seriesId: string,
+  seriesEvents: readonly SingerEvent[],
+): PerformanceSeriesGroup | null {
+  const sorted = [...seriesEvents].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const first = sorted[0];
+  if (!first) return null;
+
+  const sharedVenueName = uniformValue(sorted.map((e) => e.venueName || e.location));
+  const sharedVenueAddress = uniformValue(sorted.map((e) => e.venueAddress));
+  const sharedDurationMinutes = uniformValue(sorted.map((e) => e.durationMinutes));
+  const sharedRsvpDeadlineDate = uniformValue(sorted.map((e) => e.rsvpDeadlineDate));
+  const sharedRsvpDeadlineAt = uniformValue(sorted.map((e) => e.rsvpDeadlineAt));
+  const sharedRsvpDeadlinePassed = sorted.every((e) => e.rsvpDeadlinePassed);
+
+  let yesCount = 0;
+  let noCount = 0;
+  let pendingCount = 0;
+  let openPendingCount = 0;
+  const openEventIds: string[] = [];
+
+  for (const event of sorted) {
+    if (event.resolvedRsvp === "Yes") yesCount += 1;
+    else if (event.resolvedRsvp === "No") noCount += 1;
+    else {
+      pendingCount += 1;
+      if (event.rsvpSelfServiceOpen) openPendingCount += 1;
+    }
+    if (event.rsvpSelfServiceOpen) openEventIds.push(event.id);
+  }
+
+  return {
+    earliestStartsAt: first.startsAt,
+    events: sorted,
+    kind: "series",
+    noCount,
+    openEventIds,
+    openPendingCount,
+    pendingCount,
+    seriesId,
+    seriesName: first.seriesName ?? first.title,
+    sharedDurationMinutes,
+    sharedRsvpDeadlineAt,
+    sharedRsvpDeadlineDate,
+    sharedRsvpDeadlinePassed,
+    sharedVenueAddress,
+    sharedVenueName,
+    yesCount,
+  };
 }
 
 /**
@@ -66,46 +118,8 @@ export function groupEventsByPerformanceSeries(
       }
       continue;
     }
-    const sorted = [...seriesEvents].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-    const first = sorted[0];
-    if (!first) continue;
-
-    const sharedVenueName = uniformValue(sorted.map((e) => e.venueName || e.location));
-    const sharedVenueAddress = uniformValue(sorted.map((e) => e.venueAddress));
-    const sharedDurationMinutes = uniformValue(sorted.map((e) => e.durationMinutes));
-    const sharedRsvpDeadlineDate = uniformValue(sorted.map((e) => e.rsvpDeadlineDate));
-    const sharedRsvpDeadlineAt = uniformValue(sorted.map((e) => e.rsvpDeadlineAt));
-    const sharedRsvpDeadlinePassed = sorted.every((e) => e.rsvpDeadlinePassed);
-
-    let yesCount = 0;
-    let noCount = 0;
-    let pendingCount = 0;
-    const openEventIds: string[] = [];
-
-    for (const event of sorted) {
-      if (event.resolvedRsvp === "Yes") yesCount += 1;
-      else if (event.resolvedRsvp === "No") noCount += 1;
-      else pendingCount += 1;
-      if (event.rsvpSelfServiceOpen) openEventIds.push(event.id);
-    }
-
-    items.push({
-      earliestStartsAt: first.startsAt,
-      events: sorted,
-      kind: "series",
-      noCount,
-      openEventIds,
-      pendingCount,
-      seriesId,
-      seriesName: first.seriesName ?? first.title,
-      sharedDurationMinutes,
-      sharedRsvpDeadlineAt,
-      sharedRsvpDeadlineDate,
-      sharedRsvpDeadlinePassed,
-      sharedVenueAddress,
-      sharedVenueName,
-      yesCount,
-    });
+    const group = buildSeriesGroup(seriesId, seriesEvents);
+    if (group) items.push(group);
   }
 
   for (const event of standalone) {
@@ -120,8 +134,12 @@ export function formatSeriesAggregateLabel(group: PerformanceSeriesGroup): strin
   const total = group.events.length;
   if (group.yesCount === total) return `ATTENDING ALL ${String(total)}`;
   if (group.noCount === total) return `DECLINED ALL ${String(total)}`;
-  if (group.pendingCount === total) return `${String(total)} PENDING`;
-  if (group.yesCount > 0 && group.pendingCount === 0) {
+  if (group.pendingCount === total) {
+    return group.openPendingCount === 0
+      ? "NO RESPONSE"
+      : `${String(group.openPendingCount)} PENDING`;
+  }
+  if (group.yesCount > 0 && group.openPendingCount === 0) {
     return `ATTENDING ${String(group.yesCount)} OF ${String(total)}`;
   }
   const responded = group.yesCount + group.noCount;

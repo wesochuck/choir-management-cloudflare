@@ -5,6 +5,7 @@ import {
   organizationMusicGenreBatchAddRequestSchema,
   organizationMusicGenreDeleteRequestSchema,
   organizationMusicGenreRenameRequestSchema,
+  organizationMusicImportModeSchema,
   organizationMusicPieceRequestSchema,
   type ProblemDetails,
 } from "@choir/contracts";
@@ -98,6 +99,49 @@ async function readMusicImportCsv(
   }
 }
 
+function parseMusicImportRows(csv: string): {
+  readonly allParseErrors: readonly { readonly reason: string; readonly row: number }[];
+  readonly goodForImport: readonly {
+    readonly existingPieceId?: string;
+    readonly piece: z.infer<typeof organizationMusicPieceRequestSchema>;
+    readonly row: number;
+  }[];
+} {
+  const { errors: parseErrors, pieces: csvPieces } = parseMusicCsvWithRows(csv);
+  const zodErrors: { readonly reason: string; readonly row: number }[] = [];
+  const goodForImport: {
+    readonly existingPieceId?: string;
+    readonly piece: z.infer<typeof organizationMusicPieceRequestSchema>;
+    readonly row: number;
+  }[] = [];
+  for (const { piece, row } of csvPieces) {
+    try {
+      const { id: existingPieceId, ...pieceFields } = piece;
+      if (existingPieceId && !z.uuid().safeParse(existingPieceId).success) {
+        zodErrors.push({ reason: "ID must be a valid UUID.", row });
+        continue;
+      }
+      const parsed = organizationMusicPieceRequestSchema.parse({
+        ...pieceFields,
+        parentId: null,
+        trackFileIds: {},
+      });
+      goodForImport.push({
+        ...(existingPieceId ? { existingPieceId } : {}),
+        piece: parsed,
+        row,
+      });
+    } catch (error: unknown) {
+      const reason =
+        error instanceof z.ZodError
+          ? (error.issues[0]?.message ?? "The music CSV contains invalid values.")
+          : "The music CSV contains invalid values.";
+      zodErrors.push({ reason, row });
+    }
+  }
+  return { allParseErrors: [...parseErrors, ...zodErrors], goodForImport };
+}
+
 export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   router.post("/api/organization/music/import", async (context) => {
     const authorization = await authorizeCalendarRoute(context, true);
@@ -107,45 +151,44 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         authorization.status,
       );
     }
+    const modeParam = context.req.query("mode") ?? "fill_blanks";
+    const parsedMode = organizationMusicImportModeSchema.safeParse(modeParam);
+    if (!parsedMode.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "Import mode must be fill_blanks, overwrite_non_blank, or full_sync.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    const mode = parsedMode.data;
+    const createNew = context.req.query("createNew") !== "false";
+    const dryRun = context.req.query("dryRun") === "true";
+
     const csvResult = await readMusicImportCsv(context);
     if (!csvResult.ok) return csvResult.response;
-    const { csv } = csvResult;
     try {
-      const { errors: parseErrors, pieces: csvPieces } = parseMusicCsvWithRows(csv);
-      const zodErrors: { readonly reason: string; readonly row: number }[] = [];
-      const goodForImport: {
-        readonly piece: z.infer<typeof organizationMusicPieceRequestSchema>;
-        readonly row: number;
-      }[] = [];
-      for (const { piece, row } of csvPieces) {
-        try {
-          const parsed = organizationMusicPieceRequestSchema.parse({
-            ...piece,
-            parentId: null,
-            trackFileIds: {},
-          });
-          goodForImport.push({ piece: parsed, row });
-        } catch (error: unknown) {
-          const reason =
-            error instanceof z.ZodError
-              ? (error.issues[0]?.message ?? "The music CSV contains invalid values.")
-              : "The music CSV contains invalid values.";
-          zodErrors.push({ reason, row });
-        }
-      }
-      const allParseErrors = [...parseErrors, ...zodErrors];
+      const { allParseErrors, goodForImport } = parseMusicImportRows(csvResult.csv);
       if (goodForImport.length === 0) {
         if (allParseErrors.length === 0) {
           throw new MusicCsvError("The CSV contains no music pieces.");
         }
         return context.json(
           {
+            changes: [],
+            created: 0,
+            dryRun,
             errors: [...allParseErrors].sort((a, b) => a.row - b.row),
             imported: 0,
+            mode,
             requestId: context.get("requestId"),
             skipped: allParseErrors.length,
+            unchanged: 0,
+            updated: 0,
           },
-          201,
+          dryRun ? 200 : 201,
         );
       }
       const result = await importOrganizationMusicPieces(
@@ -156,16 +199,17 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
           requestId: context.get("requestId"),
         },
         goodForImport,
+        { createNew, dryRun, mode },
       );
       const combinedErrors = [...allParseErrors, ...result.errors].sort((a, b) => a.row - b.row);
       return context.json(
         {
+          ...result,
           errors: combinedErrors,
-          imported: result.imported,
           requestId: context.get("requestId"),
-          skipped: combinedErrors.length,
+          skipped: result.skipped + allParseErrors.length,
         },
-        201,
+        dryRun ? 200 : 201,
       );
     } catch (error: unknown) {
       const failure = musicImportProblem(error, context.get("requestId"));

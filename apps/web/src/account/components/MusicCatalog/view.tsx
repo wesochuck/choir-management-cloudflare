@@ -1,4 +1,4 @@
-import type { OrganizationMusicPiece } from "@choir/contracts";
+import { organizationMusicImportModeSchema, type OrganizationMusicPiece } from "@choir/contracts";
 import { type CsvColumnMapping, musicCsvColumnOptions, sortMusicMovements } from "@choir/domain";
 import { Dialog, DropdownMenu, Tabs, TabsContent } from "@choir/ui";
 import { ChevronDown, Plus } from "lucide-react";
@@ -75,7 +75,9 @@ export function MusicCatalogView({
     showUncategorized,
     toggleUncategorized,
     handleMusicColumnMap,
+    handleMusicImportCreateNewChange,
     handleMusicImportFile,
+    handleMusicImportModeChange,
     handlePendingTuttiFileChange,
     handlePerformanceChanged,
     handleTrackDurationDetected,
@@ -86,10 +88,15 @@ export function MusicCatalogView({
     lastImportErrors,
     message,
     musicImportConfirmed,
+    musicImportCreateNew,
     musicImportHeaders,
     musicImportInspecting,
     musicImportInspection,
     musicImportMappings,
+    musicImportMode,
+    musicImportPreview,
+    musicImportPreviewing,
+    previewMusicImport,
     pendingTuttiFile,
     personNameOptions,
     piece,
@@ -900,14 +907,107 @@ export function MusicCatalogView({
             key={setListDialogOpen ? "setlist-open" : "setlist-closed"}
           />
           <CsvImportDialog
-            busy={busy || musicImportInspecting}
+            busy={busy || musicImportInspecting || musicImportPreviewing}
             columnMappings={musicImportMappings.map((mapping: CsvColumnMapping) => ({
               ...mapping,
               header: musicImportHeaders[mapping.sourceIndex] ?? "",
             }))}
             confirmed={musicImportConfirmed}
-            description="Import up to 500 works. Existing catalog entries are preserved."
+            description="Import up to 500 works. Keep the ID column to update existing entries without replacing movements, learning tracks, or digital scores."
             error={error}
+            extraContent={
+              importFile && !musicImportInspection?.fatalError ? (
+                <div className="form-stack">
+                  <label className="field">
+                    <span>When a row matches an existing ID</span>
+                    <select
+                      disabled={busy || musicImportPreviewing}
+                      onChange={(event) => {
+                        const parsed = organizationMusicImportModeSchema.safeParse(
+                          event.target.value,
+                        );
+                        if (parsed.success) handleMusicImportModeChange(parsed.data);
+                      }}
+                      value={musicImportMode}
+                    >
+                      <option value="fill_blanks">Fill blanks only (safest)</option>
+                      <option value="overwrite_non_blank">
+                        Overwrite with non-blank CSV values
+                      </option>
+                      <option value="full_sync">Full sync (clear blank fields except Title)</option>
+                    </select>
+                  </label>
+                  <label className="checkbox-row">
+                    <input
+                      checked={musicImportCreateNew}
+                      disabled={busy || musicImportPreviewing}
+                      onChange={(event) => {
+                        handleMusicImportCreateNewChange(event.target.checked);
+                      }}
+                      type="checkbox"
+                    />
+                    Create new pieces for rows without an ID
+                  </label>
+                  <div>
+                    <button
+                      className="button button--secondary"
+                      disabled={busy || musicImportInspecting || musicImportPreviewing}
+                      onClick={() => {
+                        void previewMusicImport();
+                      }}
+                      type="button"
+                    >
+                      {musicImportPreviewing ? "Previewing…" : "Preview changes"}
+                    </button>
+                  </div>
+                  {musicImportPreview ? (
+                    <div className="notice notice--info" role="status">
+                      <strong>
+                        Preview: {String(musicImportPreview.updated)} to update,{" "}
+                        {String(musicImportPreview.created)} to create,{" "}
+                        {String(musicImportPreview.unchanged)} unchanged
+                        {musicImportPreview.skipped > 0
+                          ? `, ${String(musicImportPreview.skipped)} skipped`
+                          : ""}
+                        {musicImportPreview.errors.length > 0
+                          ? `, ${String(musicImportPreview.errors.length)} error(s)`
+                          : ""}
+                        .
+                      </strong>
+                      {musicImportPreview.changes.length > 0 ? (
+                        <ul>
+                          {musicImportPreview.changes.slice(0, 10).map((change) => (
+                            <li key={change.pieceId}>
+                              Row {String(change.row)} — <strong>{change.title}</strong>:{" "}
+                              {change.changedFields.join(", ")}
+                            </li>
+                          ))}
+                          {musicImportPreview.changes.length > 10 ? (
+                            <li>
+                              …and {String(musicImportPreview.changes.length - 10)} more piece(s).
+                            </li>
+                          ) : null}
+                        </ul>
+                      ) : null}
+                      {musicImportPreview.errors.length > 0 ? (
+                        <ul>
+                          {musicImportPreview.errors.slice(0, 5).map((item) => (
+                            <li key={`${String(item.row)}-${item.reason}`}>
+                              Row {String(item.row)}: {item.reason}
+                            </li>
+                          ))}
+                          {musicImportPreview.errors.length > 5 ? (
+                            <li>
+                              …and {String(musicImportPreview.errors.length - 5)} more error(s).
+                            </li>
+                          ) : null}
+                        </ul>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null
+            }
             file={importFile}
             invalid={Boolean(musicImportInspection?.fatalError)}
             mappingOptions={musicCsvColumnOptions.map((value) => ({

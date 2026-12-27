@@ -12,30 +12,32 @@ interface MemberPerformanceSeriesCardProps {
   readonly timezone: string;
 }
 
-type StatusTone = "danger" | "success" | "warning";
+type StatusTone = "danger" | "neutral" | "success" | "warning";
 
 const pillClasses: Readonly<Record<StatusTone, string>> = {
   danger: "pill--danger",
+  neutral: "pill--neutral",
   success: "pill--success",
   warning: "pill--warning",
 };
 
 const dotColors: Readonly<Record<StatusTone, string>> = {
   danger: "var(--color-danger)",
+  neutral: "var(--color-text-muted)",
   success: "var(--color-success)",
   warning: "var(--color-warning)",
 };
 
-function rsvpTone(rsvp: string): StatusTone {
+function rsvpTone(rsvp: string, rsvpSelfServiceOpen: boolean): StatusTone {
   if (rsvp === "Yes") return "success";
   if (rsvp === "No") return "danger";
-  return "warning";
+  return rsvpSelfServiceOpen ? "warning" : "neutral";
 }
 
-function rsvpLabel(rsvp: string): string {
+function rsvpLabel(rsvp: string, rsvpSelfServiceOpen: boolean): string {
   if (rsvp === "Yes") return "Attending";
   if (rsvp === "No") return "Declined";
-  return "Pending";
+  return rsvpSelfServiceOpen ? "Pending" : "No response";
 }
 
 function formatEventStartDate(iso: string, timezone: string): string {
@@ -143,7 +145,10 @@ function SeriesNightRow({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 shrink-0 sm:justify-end">
-        <StatusPill label={rsvpLabel(event.resolvedRsvp)} tone={rsvpTone(event.resolvedRsvp)} />
+        <StatusPill
+          label={rsvpLabel(event.resolvedRsvp, event.rsvpSelfServiceOpen)}
+          tone={rsvpTone(event.resolvedRsvp, event.rsvpSelfServiceOpen)}
+        />
         {event.rsvpSelfServiceOpen ? (
           <div
             aria-label={`RSVP for ${shortDate}`}
@@ -281,7 +286,13 @@ function SeriesBulkControls({
   readonly onBulkRsvp: MemberPerformanceSeriesCardProps["onBulkRsvp"];
   readonly sharedDeadlineLabel: string | null;
 }) {
-  const aggregateTone: StatusTone = allAttending ? "success" : allDeclined ? "danger" : "warning";
+  const aggregateTone: StatusTone = allAttending
+    ? "success"
+    : allDeclined
+      ? "danger"
+      : group.openPendingCount > 0
+        ? "warning"
+        : "neutral";
   return (
     <div className="flex flex-col gap-2 shrink-0 sm:items-end">
       <div className="flex flex-wrap items-center gap-2 sm:justify-end">

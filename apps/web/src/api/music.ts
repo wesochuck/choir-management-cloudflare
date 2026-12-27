@@ -21,6 +21,8 @@ import {
   type OrganizationMusicGenreBatchAddRequest,
   type OrganizationMusicGenreDeleteRequest,
   type OrganizationMusicGenreRenameRequest,
+  type OrganizationMusicImportMode,
+  type OrganizationMusicImportResponse,
   type OrganizationMusicPieceRequest,
   type SingerLearningTrackPiece,
 } from "@choir/contracts";
@@ -169,18 +171,27 @@ export async function deleteOrganizationMusicPiece(
   organizationMusicPieceDeleteResponseSchema.parse(await response.json());
 }
 
-export async function importOrganizationMusicCsv(csv: string): Promise<{
-  readonly errors: readonly { readonly reason: string; readonly row: number }[];
-  readonly imported: number;
-  readonly skipped: number;
-}> {
-  const response = await request("/api/organization/music/import", {
+export async function importOrganizationMusicCsv(
+  csv: string,
+  options: {
+    readonly createNew?: boolean;
+    readonly dryRun?: boolean;
+    readonly mode?: OrganizationMusicImportMode;
+  } = {},
+): Promise<Omit<OrganizationMusicImportResponse, "requestId">> {
+  const params = new URLSearchParams();
+  if (options.mode) params.set("mode", options.mode);
+  if (options.createNew !== undefined) params.set("createNew", String(options.createNew));
+  if (options.dryRun) params.set("dryRun", "true");
+  const query = params.toString();
+  const response = await request(`/api/organization/music/import${query ? `?${query}` : ""}`, {
     body: csv,
     headers: { "content-type": "text/csv; charset=utf-8" },
     method: "POST",
   });
-  const parsed = organizationMusicImportResponseSchema.parse(await response.json());
-  return { errors: parsed.errors, imported: parsed.imported, skipped: parsed.skipped };
+  return organizationMusicImportResponseSchema
+    .omit({ requestId: true })
+    .parse(await response.json());
 }
 
 export async function attachBulkPracticeTracks(

@@ -14,6 +14,8 @@ import {
   type OrganizationMusicGenreBatchAddRequest,
   type OrganizationMusicGenreDeleteRequest,
   type OrganizationMusicGenreRenameRequest,
+  type OrganizationMusicImportMode,
+  type OrganizationMusicImportResponse,
   type OrganizationMusicLibrarySettings,
   type OrganizationMusicPiece,
   type OrganizationMusicPieceRequest,
@@ -299,16 +301,29 @@ export async function importOrganizationMusicPieces(
     readonly organizationId: string;
     readonly requestId: string;
   },
-  pieces: readonly { readonly piece: OrganizationMusicPieceRequest; readonly row: number }[],
-): Promise<{
-  readonly errors: readonly { readonly reason: string; readonly row: number }[];
-  readonly imported: number;
-  readonly skipped: number;
-}> {
+  pieces: readonly {
+    readonly existingPieceId?: string;
+    readonly piece: OrganizationMusicPieceRequest;
+    readonly row: number;
+  }[],
+  options: {
+    readonly createNew?: boolean;
+    readonly dryRun?: boolean;
+    readonly mode?: OrganizationMusicImportMode;
+  } = {},
+): Promise<Omit<OrganizationMusicImportResponse, "requestId">> {
   const response = await mutate(env, context.organizationId, {
     action: "import",
     ...context,
-    pieces: pieces.map(({ piece, row }) => ({ piece, pieceId: crypto.randomUUID(), row })),
+    createNew: options.createNew ?? true,
+    dryRun: options.dryRun ?? false,
+    mode: options.mode ?? "fill_blanks",
+    pieces: pieces.map(({ existingPieceId, piece, row }) => ({
+      ...(existingPieceId ? { existingPieceId } : {}),
+      piece,
+      pieceId: crypto.randomUUID(),
+      row,
+    })),
   });
   return organizationMusicImportResponseSchema
     .omit({ requestId: true })

@@ -329,8 +329,7 @@ function MemberProfileEditor({
           <fieldset className="field" disabled={busy || !draft.showInDirectory}>
             <legend>Directory contact details</legend>
             <p className="field-help">
-              Choose what other Organization members can see in the directory. These settings do not
-              change your sign-in email or how the Organization contacts you.
+              Visible to other members. Does not affect sign-in or Organization emails.
             </p>
             <label className="checkbox-row">
               <input
@@ -356,10 +355,8 @@ function MemberProfileEditor({
           <fieldset className="field" disabled={busy}>
             <legend>Email reminder preferences</legend>
             <p className="field-help" id="reminder-preferences-help">
-              Choose which automatic event reminders you receive, currently scheduled about 48 hours
-              before an event. Turning off a reminder does not change your RSVP or remove the event
-              from your schedule. Organization-wide opt-outs, suppressions, and email bounces still
-              take precedence.
+              Sent about 48 hours before events. Turning these off does not change your RSVP or
+              schedule.
             </p>
             <label className="checkbox-row">
               <input
@@ -370,7 +367,7 @@ function MemberProfileEditor({
                   updateField("receiveRehearsalReminders", event.target.checked);
                 }}
               />
-              Rehearsal reminders — Email me before upcoming rehearsals.
+              Rehearsal reminders
             </label>
             <label className="checkbox-row">
               <input
@@ -381,7 +378,7 @@ function MemberProfileEditor({
                   updateField("receivePerformanceReminders", event.target.checked);
                 }}
               />
-              Performance reminders — Email me before upcoming concerts and performances.
+              Performance reminders
             </label>
             <label className="checkbox-row">
               <input
@@ -392,13 +389,11 @@ function MemberProfileEditor({
                   updateField("receiveOtherEventReminders", event.target.checked);
                 }}
               />
-              Other Event reminders — Email me about Other Events where I am invited to respond or
-              have volunteered.
+              Other Event reminders
             </label>
           </fieldset>
           <p className="field-help">
-            Organization managers control {partLabel.toLowerCase()} assignments and lifecycle
-            status.
+            Managers control {partLabel.toLowerCase()} assignments and status.
           </p>
           {effectiveMessage ? (
             <p

@@ -319,13 +319,32 @@ export const organizationMusicBulkDeleteResponseSchema = z.object({
   requestId: requestIdSchema,
 });
 
+export const organizationMusicImportModeSchema = z.enum([
+  "fill_blanks",
+  "overwrite_non_blank",
+  "full_sync",
+]);
+
+export const organizationMusicImportChangeSchema = z.object({
+  changedFields: z.array(z.string().min(1).max(64)).max(20),
+  pieceId: z.uuid(),
+  row: z.number().int().min(2),
+  title: z.string().max(200),
+});
+
 export const organizationMusicImportResponseSchema = z.object({
+  changes: z.array(organizationMusicImportChangeSchema).max(500).default([]),
+  created: z.number().int().min(0).max(500).default(0),
+  dryRun: z.boolean().default(false),
   errors: z
     .array(z.object({ reason: z.string().min(1).max(500), row: z.number().int().min(2) }))
     .max(500),
   imported: z.number().int().min(0).max(500),
+  mode: organizationMusicImportModeSchema.default("fill_blanks"),
   requestId: requestIdSchema,
   skipped: z.number().int().min(0).max(500),
+  unchanged: z.number().int().min(0).max(500).default(0),
+  updated: z.number().int().min(0).max(500).default(0),
 });
 
 export type OrganizationMusicPieceRequest = z.infer<typeof organizationMusicPieceRequestSchema>;
@@ -351,4 +370,6 @@ export type OrganizationMusicPiece = z.infer<typeof organizationMusicPieceSchema
 export type OrganizationMusicBulkDeleteResponse = z.infer<
   typeof organizationMusicBulkDeleteResponseSchema
 >;
+export type OrganizationMusicImportMode = z.infer<typeof organizationMusicImportModeSchema>;
+export type OrganizationMusicImportChange = z.infer<typeof organizationMusicImportChangeSchema>;
 export type OrganizationMusicImportResponse = z.infer<typeof organizationMusicImportResponseSchema>;

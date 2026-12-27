@@ -232,8 +232,10 @@ and check keyboard interaction and a narrow viewport.
 - Use the existing `--font-size-*`, `--line-height-*`, `--font-weight-*`, `--radius-*`, and
   `--shadow-*` scales. Adjust the nearest shared token when a scale step is genuinely wrong rather
   than adding a one-off raw value.
-- Native `<select>` elements must retain their browser-provided chevron and readable option colors
-  in both themes.
+- Native single-select `<select>` elements use `appearance: none` with the shared theme-aware
+  `--select-chevron-image` inset by `var(--spacing-sm)` (restored to `appearance: auto` under
+  `forced-colors: active`) and readable option colors in both themes. Keep `select[multiple]` and
+  `.public-player__part-picker-select` on native appearance.
 - For custom `<details>` dropdowns, match `.music-genre-filter summary::after`: use `⌃`, rotate it
   180 degrees while closed, and return it to 0 degrees while open.
 - Inline form action buttons placed in the same row as `<input>` or `<select>` controls (such as

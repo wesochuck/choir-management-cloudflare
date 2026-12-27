@@ -165,6 +165,11 @@ export function CreateSeriesDialog({
       title="New performance series"
     >
       <div className="flex flex-col gap-4">
+        <p className="notice notice--info m-0 text-xs" role="status">
+          Use a performance series for a <strong>multi-night run of the same concert</strong> (for
+          example, Thu–Sat). For an entire season of different concerts, keep them as separate
+          performances or use <strong>Seasons</strong>.
+        </p>
         <div className="field">
           <label htmlFor="series-name">Series name *</label>
           <input

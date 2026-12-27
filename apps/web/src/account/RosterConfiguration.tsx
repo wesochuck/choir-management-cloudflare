@@ -143,19 +143,8 @@ export function RosterConfiguration({ enabled }: Props) {
   return (
     <section
       className="account-section account-section--roster-configuration"
-      aria-labelledby="roster-configuration-title"
+      aria-label="Roster settings"
     >
-      <div className="section-heading">
-        <div>
-          <h2 id="roster-configuration-title">
-            {configuration?.rosterStructure === "sections_only" ? "Sections" : "Sections and parts"}
-          </h2>
-        </div>
-      </div>
-      <p className="section-description">
-        Configure the sections and optional parts used by roster assignments, exports, and seating.
-        Assignments used by Profiles are protected until they are moved or cleared.
-      </p>
       {error ? (
         <p className="notice notice--error" role="alert">
           {error}
@@ -173,7 +162,7 @@ export function RosterConfiguration({ enabled }: Props) {
           <fieldset className="surface-card organization-settings-panel" disabled={busy}>
             <legend className="sr-only">Roster structure</legend>
             <header className="panel-card-header">
-              <h3>Roster structure</h3>
+              <h2>Roster structure</h2>
             </header>
             <label className="field">
               Assign members by
@@ -209,7 +198,7 @@ export function RosterConfiguration({ enabled }: Props) {
           <fieldset className="surface-card organization-settings-panel" disabled={busy}>
             <legend className="sr-only">{performerLabel} terminology</legend>
             <header className="panel-card-header">
-              <h3>{performerLabel} terminology</h3>
+              <h2>{performerLabel} terminology</h2>
             </header>
             <div className="field">
               <label htmlFor="roster-performer-label">{performerLabel} label</label>
@@ -235,7 +224,7 @@ export function RosterConfiguration({ enabled }: Props) {
           <fieldset className="surface-card organization-settings-panel" disabled={busy}>
             <legend className="sr-only">Sections</legend>
             <header className="panel-card-header">
-              <h3>Sections</h3>
+              <h2>Sections</h2>
             </header>
             <div className="roster-configuration-list">
               {configuration.sections.map((section, index) => {
@@ -398,7 +387,7 @@ export function RosterConfiguration({ enabled }: Props) {
             <fieldset className="surface-card organization-settings-panel" disabled={busy}>
               <legend className="sr-only">Parts</legend>
               <header className="panel-card-header">
-                <h3>Parts</h3>
+                <h2>Parts</h2>
               </header>
               <div className="roster-performer-list">
                 {configuration.voiceParts.map((voicePart, index) => {

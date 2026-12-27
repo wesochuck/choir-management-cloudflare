@@ -377,7 +377,8 @@ test("enrolls, verifies, and safely manages an Organization MFA policy", async (
     .locator(".rsvp-manager__balance")
     .getByRole("combobox", { name: "Performance" });
   await expect(performanceSelect).toHaveValue("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
-  await expect(performanceSelect).toHaveCSS("appearance", "auto");
+  await expect(performanceSelect).toHaveCSS("appearance", "none");
+  await expect(performanceSelect).toHaveCSS("background-image", /data:image\/svg\+xml/);
   await expect(rsvpPage.locator(".rsvp-manager__roster").getByRole("combobox")).toHaveCount(0);
   await expect(rsvpPage.getByRole("textbox", { name: "Search active singers" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Export CSV" })).toHaveAttribute(

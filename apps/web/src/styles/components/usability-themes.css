@@ -94,9 +94,9 @@
 
   .workspace-switcher select {
     min-height: 2.3rem;
-    padding: var(--spacing-xs) 1.8rem var(--spacing-xs) var(--spacing-sm);
+    padding: var(--spacing-xs) calc(var(--spacing-sm) + 1.5rem) var(--spacing-xs) var(--spacing-sm);
     border-radius: var(--radius-control);
-    background: var(--color-surface);
+    background-color: var(--color-surface);
     color: var(--color-text);
     font-size: var(--font-size-md);
     font-weight: var(--font-weight-medium);
@@ -424,7 +424,7 @@
     min-height: 2.45rem;
     padding: var(--spacing-xs) var(--spacing-sm);
     border-radius: var(--radius-control);
-    background: var(--color-surface-raised);
+    background-color: var(--color-surface-raised);
     font-size: var(--font-size-md);
   }
 

@@ -10,7 +10,13 @@ import {
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { AuthApiError } from "../../../../api/client";
 import { importOrganizationMusicCsv, listOrganizationMusic } from "../../../../api/music";
-import type { OrganizationMusicPiece } from "@choir/contracts";
+import type {
+  OrganizationMusicImportMode,
+  OrganizationMusicImportResponse,
+  OrganizationMusicPiece,
+} from "@choir/contracts";
+
+type MusicImportSummary = Omit<OrganizationMusicImportResponse, "requestId">;
 
 function remapInspectionWarnings(
   inspection: MusicCsvInspection,
@@ -25,6 +31,17 @@ function remapInspectionWarnings(
     })),
   };
 }
+
+function formatImportCompletion(result: MusicImportSummary): string {
+  const parts: string[] = [];
+  if (result.created > 0) parts.push(`${String(result.created)} created`);
+  if (result.updated > 0) parts.push(`${String(result.updated)} updated`);
+  if (parts.length === 0) parts.push(`${String(result.imported)} imported`);
+  if (result.unchanged > 0) parts.push(`${String(result.unchanged)} unchanged`);
+  if (result.skipped > 0) parts.push(`${String(result.skipped)} skipped`);
+  return `Music catalog import complete: ${parts.join(", ")}.`;
+}
+
 export function useMusicImport({
   timezone,
   busy,
@@ -53,18 +70,33 @@ export function useMusicImport({
   );
   const [musicImportConfirmed, setMusicImportConfirmed] = useState(false);
   const [musicImportInspecting, setMusicImportInspecting] = useState(false);
-  function closeImportDialog(): void {
-    if (busy) return;
-    setImportDialogOpen(false);
+  const [musicImportMode, setMusicImportMode] =
+    useState<OrganizationMusicImportMode>("fill_blanks");
+  const [musicImportCreateNew, setMusicImportCreateNew] = useState(true);
+  const [musicImportPreview, setMusicImportPreview] = useState<MusicImportSummary | null>(null);
+  const [musicImportPreviewing, setMusicImportPreviewing] = useState(false);
+
+  function resetDialogState(): void {
     setImportFile(null);
-    setLastImportErrors([]);
     setMusicImportCsv("");
     setMusicImportHeaders([]);
     setMusicImportMappings([]);
     setMusicImportInspection(null);
     setMusicImportConfirmed(false);
     setMusicImportInspecting(false);
+    setMusicImportMode("fill_blanks");
+    setMusicImportCreateNew(true);
+    setMusicImportPreview(null);
+    setMusicImportPreviewing(false);
   }
+
+  function closeImportDialog(): void {
+    if (busy || musicImportPreviewing) return;
+    setImportDialogOpen(false);
+    resetDialogState();
+    setLastImportErrors([]);
+  }
+
   function handleMusicImportFile(file: File | null): void {
     setImportFile(file);
     setMusicImportCsv("");
@@ -72,6 +104,7 @@ export function useMusicImport({
     setMusicImportMappings([]);
     setMusicImportInspection(null);
     setMusicImportConfirmed(false);
+    setMusicImportPreview(null);
     setError(null);
     setMusicImportInspecting(Boolean(file));
     if (!file) return;
@@ -100,12 +133,14 @@ export function useMusicImport({
         setMusicImportInspecting(false);
       });
   }
+
   function handleMusicColumnMap(sourceIndex: number, targetHeader: string | null): void {
     const nextMappings = musicImportMappings.map((mapping) =>
       mapping.sourceIndex === sourceIndex ? { ...mapping, targetHeader } : mapping,
     );
     setMusicImportMappings(nextMappings);
     setMusicImportConfirmed(false);
+    setMusicImportPreview(null);
     setMusicImportInspection(
       remapInspectionWarnings(
         inspectMusicCsv(mapMusicCsvColumns(musicImportCsv, nextMappings)),
@@ -113,6 +148,38 @@ export function useMusicImport({
       ),
     );
   }
+
+  function handleMusicImportModeChange(mode: OrganizationMusicImportMode): void {
+    setMusicImportMode(mode);
+    setMusicImportPreview(null);
+  }
+
+  function handleMusicImportCreateNewChange(createNew: boolean): void {
+    setMusicImportCreateNew(createNew);
+    setMusicImportPreview(null);
+  }
+
+  async function previewMusicImport(): Promise<void> {
+    if (!musicImportCsv) return;
+    setMusicImportPreviewing(true);
+    setError(null);
+    try {
+      const mappedCsv = mapMusicCsvColumns(musicImportCsv, musicImportMappings);
+      const preview = await importOrganizationMusicCsv(mappedCsv, {
+        createNew: musicImportCreateNew,
+        dryRun: true,
+        mode: musicImportMode,
+      });
+      setMusicImportPreview(preview);
+    } catch (caught: unknown) {
+      setError(
+        caught instanceof AuthApiError ? caught.message : "The music CSV could not be previewed.",
+      );
+    } finally {
+      setMusicImportPreviewing(false);
+    }
+  }
+
   async function importCsv(): Promise<void> {
     if (!importFile) return;
     setBusy(true);
@@ -120,25 +187,15 @@ export function useMusicImport({
     setMessage(null);
     try {
       const csv = await importFile.text();
-      const result = await importOrganizationMusicCsv(mapMusicCsvColumns(csv, musicImportMappings));
+      const result = await importOrganizationMusicCsv(
+        mapMusicCsvColumns(csv, musicImportMappings),
+        { createNew: musicImportCreateNew, mode: musicImportMode },
+      );
       setPieces(await listOrganizationMusic());
-      setImportFile(null);
       setImportDialogOpen(false);
-      setMusicImportCsv("");
-      setMusicImportHeaders([]);
-      setMusicImportMappings([]);
-      setMusicImportInspection(null);
-      setMusicImportConfirmed(false);
-      setMusicImportInspecting(false);
-      if (result.skipped > 0) {
-        setMessage(
-          `${String(result.imported)} music piece(s) imported, ${String(result.skipped)} row(s) skipped.`,
-        );
-        setLastImportErrors(result.errors);
-      } else {
-        setMessage(`${String(result.imported)} music piece(s) imported.`);
-        setLastImportErrors([]);
-      }
+      resetDialogState();
+      setMessage(formatImportCompletion(result));
+      setLastImportErrors(result.errors);
     } catch (caught: unknown) {
       setError(
         caught instanceof AuthApiError ? caught.message : "The music CSV could not be imported.",
@@ -147,6 +204,7 @@ export function useMusicImport({
       setBusy(false);
     }
   }
+
   function downloadImportErrors(): void {
     if (lastImportErrors.length === 0) return;
     if (!timezone) {
@@ -167,21 +225,29 @@ export function useMusicImport({
     anchor.click();
     URL.revokeObjectURL(url);
   }
+
   return {
     closeImportDialog,
     downloadImportErrors,
     handleMusicColumnMap,
+    handleMusicImportCreateNewChange,
     handleMusicImportFile,
+    handleMusicImportModeChange,
     importCsv,
     importDialogOpen,
     importFile,
     lastImportErrors,
     musicImportConfirmed,
+    musicImportCreateNew,
+    musicImportCsv,
     musicImportHeaders,
     musicImportInspecting,
     musicImportInspection,
     musicImportMappings,
-    musicImportCsv,
+    musicImportMode,
+    musicImportPreview,
+    musicImportPreviewing,
+    previewMusicImport,
     setImportDialogOpen,
     setMusicImportConfirmed,
   };

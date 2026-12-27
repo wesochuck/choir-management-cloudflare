@@ -6,16 +6,16 @@ retain the stored value `Idle`; the UI may display that value as “On Break.”
 use the Organization's configured Performer label, with `Performer` as the fallback; imports
 continue to recognize legacy `Voice Part` aliases.
 
-| Contract           | Header order                                                                                                       | Reference implementation                                       |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
-| Roster             | `Name,Email,Phone,<Performer label>,Status`                                                                        | `apps/worker/src/routes/profilesRoutes.ts`                     |
-| Music library      | `Title,Composer,Arranger,Copies,Catalog ID,Duration,Voicing,Applies To,Genres,Purchase Date,Notes,Practice Tracks` | `apps/worker/src/routes/organizationMusicCatalog.ts`           |
-| Event RSVP roster  | `Name,Section,<Performer label>,Event Title,RSVP Status`                                                           | `apps/worker/src/routes/eventsRoutes.ts`                       |
-| Donations          | `ID,Donor Name,Donor Email,Amount,Tribute,Tribute Name,Anonymous,Status,Date`                                      | `apps/worker/src/routes/donationsRoutes.ts`                    |
-| Attendance report  | `Name,<Performer label>,Absences,Presence Count,Total Rehearsals,Attendance Rate %`                                | `apps/worker/src/routes/reportsRoutes.ts`                      |
-| Repertoire history | `Title,Composer,Arranger,Catalog ID,Total Performances,Last Performed`                                             | `apps/worker/src/routes/reportsRoutes.ts`                      |
-| Will call          | `Name,Last Name,Quantity,Status,Order #,Paid,Buyer Email,Created,Type,ID`                                          | `packages/domain/src/ticketing.ts` (`renderTicketWillCallCsv`) |
-| Door will call     | `Name,Last Name,Quantity,Status,Type`                                                                              | `packages/domain/src/ticketing.ts` (`renderDoorWillCallCsv`)   |
+| Contract           | Header order                                                                                                          | Reference implementation                                       |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Roster             | `Name,Email,Phone,<Performer label>,Status`                                                                           | `apps/worker/src/routes/profilesRoutes.ts`                     |
+| Music library      | `Title,Composer,Arranger,Copies,Catalog ID,Duration,Voicing,Applies To,Genres,Purchase Date,Notes,Practice Tracks,ID` | `apps/worker/src/routes/organizationMusicCatalog.ts`           |
+| Event RSVP roster  | `Name,Section,<Performer label>,Event Title,RSVP Status`                                                              | `apps/worker/src/routes/eventsRoutes.ts`                       |
+| Donations          | `ID,Donor Name,Donor Email,Amount,Tribute,Tribute Name,Anonymous,Status,Date`                                         | `apps/worker/src/routes/donationsRoutes.ts`                    |
+| Attendance report  | `Name,<Performer label>,Absences,Presence Count,Total Rehearsals,Attendance Rate %`                                   | `apps/worker/src/routes/reportsRoutes.ts`                      |
+| Repertoire history | `Title,Composer,Arranger,Catalog ID,Total Performances,Last Performed`                                                | `apps/worker/src/routes/reportsRoutes.ts`                      |
+| Will call          | `Name,Last Name,Quantity,Status,Order #,Paid,Buyer Email,Created,Type,ID`                                             | `packages/domain/src/ticketing.ts` (`renderTicketWillCallCsv`) |
+| Door will call     | `Name,Last Name,Quantity,Status,Type`                                                                                 | `packages/domain/src/ticketing.ts` (`renderDoorWillCallCsv`)   |
 
 ## Export timestamp
 
@@ -37,9 +37,15 @@ only a matching single-field final record, including during import previews and 
   `Practice Tracks` is export-only and ignored on import: it is blank when a piece has no practice
   tracks, renders `tutti` as `Tutti`, and orders keys with `Tutti` first, then configured section
   and voice-part order, then any remaining keys alphabetically.
-- Music import accepts the standard header, quoted commas, escaped quotes, and multiline notes. It
-  creates top-level works only, retains existing entries, validates at most 500 rows and 2 MB before
-  one Organization-store transaction, and rejects the whole import when any row is invalid.
+- Music import accepts the standard header (with or without the trailing `ID` column), quoted
+  commas, escaped quotes, and multiline notes. When a row contains a valid `ID` UUID matching an
+  existing piece in the Organization, import updates metadata only according to the selected mode
+  (`fill_blanks` by default, `overwrite_non_blank`, or `full_sync`) while preserving `parentId`,
+  `movementOrder`, `trackFileIds`, and `scoreFileIds`. Unknown or duplicate `ID` values produce row
+  errors rather than creating duplicates. Rows without an `ID` create top-level works when
+  `createNew` is enabled (the default) and are skipped otherwise. The endpoint supports
+  `dryRun=true` for a non-mutating preview and validates at most 500 rows and 2 MB before one
+  Organization-store transaction.
 - Music duration is normalized to seconds in storage and exports as `MM:SS` or `H:MM:SS`. The
   `Voicing` column remains present and blank because configured section applicability is represented
   by `Applies To` in the schema.

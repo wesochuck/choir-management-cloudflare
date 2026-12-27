@@ -682,18 +682,16 @@ async function assertBreakpointSpecificLayout(
     await expect(page.getByRole("heading", { level: 2, name: "Donor levels" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 3, name: "Program ad levels" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 3, name: "Year-round giving" })).toBeVisible();
-    await page.getByRole("tab", { name: "Donation History", exact: true }).click();
-    await page.getByRole("tab", { name: "Public portal", exact: true }).click();
+    await page.getByRole("tab", { name: "Page settings", exact: true }).click();
     const publicDonationPage = page.getByRole("group", { name: "Public donation page" });
     await expect(publicDonationPage).toBeVisible();
     await expect(publicDonationPage.locator("legend")).toHaveText("Public donation page");
     await expect(publicDonationPage.locator("h3")).toHaveText("Public donation page");
-    await page.getByRole("tab", { name: "Page settings", exact: true }).click();
     const donationPageSettings = page.getByRole("group", { name: "Donation page settings" });
     await expect(donationPageSettings).toBeVisible();
     await expect(donationPageSettings.locator("legend")).toHaveText("Donation page settings");
     await expect(donationPageSettings.locator("h3")).toHaveText("Donation page settings");
-    await page.getByRole("tab", { name: "Donation History", exact: true }).click();
+    await page.getByRole("tab", { name: "Donation history", exact: true }).click();
   }
   if (path === "/admin/tickets" && width <= 1024) {
     const metricsLocator = page.locator(

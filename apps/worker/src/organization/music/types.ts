@@ -6,6 +6,7 @@ import {
   organizationMusicGenreBatchAddRequestSchema,
   organizationMusicGenreDeleteRequestSchema,
   organizationMusicGenreRenameRequestSchema,
+  organizationMusicImportModeSchema,
   organizationMusicLibrarySettingsRequestSchema,
   organizationMusicPieceRequestSchema,
   organizationMusicPieceSchema,
@@ -73,9 +74,13 @@ export const musicOperationSchema = z.discriminatedUnion("action", [
   }),
   operationContextSchema.extend({
     action: z.literal("import"),
+    createNew: z.boolean().default(true),
+    dryRun: z.boolean().default(false),
+    mode: organizationMusicImportModeSchema.default("fill_blanks"),
     pieces: z
       .array(
         z.object({
+          existingPieceId: z.uuid().optional(),
           piece: organizationMusicPieceRequestSchema,
           pieceId: z.uuid(),
           row: z.number().int().min(2),

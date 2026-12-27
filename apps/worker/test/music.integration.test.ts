@@ -757,7 +757,7 @@ describe("Organization music catalog", () => {
     );
     expect(
       exportText.startsWith(
-        "Title,Composer,Arranger,Copies,Catalog ID,Duration,Voicing,Applies To,Genres,Purchase Date,Notes,Practice Tracks\n",
+        "Title,Composer,Arranger,Copies,Catalog ID,Duration,Voicing,Applies To,Genres,Purchase Date,Notes,Practice Tracks,ID\n",
       ),
     ).toBe(true);
 
@@ -807,6 +807,151 @@ describe("Organization music catalog", () => {
         }),
       ),
     ).toMatchObject({ status: 404 });
+  });
+
+  it("supports round-trip CSV preview and update modes by UUID without clobbering attachments", async () => {
+    const cookie = await signIn();
+    const created = organizationMusicPieceResponseSchema.parse(
+      await (
+        await write("alpha.localhost", "/api/organization/music", cookie, {
+          arranger: "",
+          catalogId: "RT-1",
+          composer: "Initial Composer",
+          copies: null,
+          durationSeconds: null,
+          genres: ["Sacred"],
+          notes: "",
+          parentId: null,
+          purchaseDate: null,
+          sectionBuckets: [],
+          title: "Round Trip Piece",
+          trackFileIds: {},
+        })
+      ).json(),
+    );
+
+    const csv = [
+      "Title,Composer,Arranger,Copies,Catalog ID,Duration,Voicing,Applies To,Genres,Purchase Date,Notes,Practice Tracks,ID",
+      `"Round Trip Piece","New Composer","Jane Arranger","15","RT-1","3:30","","S;A","Sacred;Modern","2026-06-01","Updated note","","${created.id}"`,
+      `"New Row No ID","Mozart","","","","","","","","","","",""`,
+      `"Missing Piece","Unknown","","","","","","","","","","","11111111-2222-4333-8444-555555555555"`,
+      `"Duplicate Row","Duplicate","","","","","","","","","","","${created.id}"`,
+    ].join("\n");
+
+    const previewResponse = await exports.default.fetch(
+      api(
+        "alpha.localhost",
+        "/api/organization/music/import?mode=fill_blanks&createNew=true&dryRun=true",
+        cookie,
+        { body: csv, headers: { "content-type": "text/csv" }, method: "POST" },
+      ),
+    );
+    expect(previewResponse.status).toBe(200);
+    const preview = organizationMusicImportResponseSchema.parse(await previewResponse.json());
+    expect(preview.dryRun).toBe(true);
+    expect(preview.created).toBe(1);
+    expect(preview.updated).toBe(1);
+    expect(preview.errors).toHaveLength(2);
+    expect(preview.changes).toEqual([
+      {
+        changedFields: expect.arrayContaining([
+          "Arranger",
+          "Copies",
+          "Duration",
+          "Applies To",
+          "Purchase Date",
+          "Notes",
+        ]),
+        pieceId: created.id,
+        row: 2,
+        title: "Round Trip Piece",
+      },
+    ]);
+
+    // Verify dryRun made zero changes.
+    const beforeCommit = organizationMusicPiecesResponseSchema.parse(
+      await (
+        await exports.default.fetch(api("alpha.localhost", "/api/organization/music", cookie))
+      ).json(),
+    ).pieces;
+    expect(beforeCommit).toHaveLength(1);
+    expect(beforeCommit[0]?.composer).toBe("Initial Composer");
+    expect(beforeCommit[0]?.arranger).toBe("");
+
+    // Commit fill_blanks with createNew=false so the new row without an ID is skipped.
+    const fillResponse = await exports.default.fetch(
+      api(
+        "alpha.localhost",
+        "/api/organization/music/import?mode=fill_blanks&createNew=false",
+        cookie,
+        { body: csv, headers: { "content-type": "text/csv" }, method: "POST" },
+      ),
+    );
+    expect(fillResponse.status).toBe(201);
+    const fillResult = organizationMusicImportResponseSchema.parse(await fillResponse.json());
+    expect(fillResult.created).toBe(0);
+    expect(fillResult.updated).toBe(1);
+    expect(fillResult.skipped).toBe(3);
+
+    const afterFill = organizationMusicPiecesResponseSchema.parse(
+      await (
+        await exports.default.fetch(api("alpha.localhost", "/api/organization/music", cookie))
+      ).json(),
+    ).pieces;
+    expect(afterFill).toHaveLength(1);
+    expect(afterFill[0]).toMatchObject({
+      arranger: "Jane Arranger",
+      composer: "Initial Composer", // Preserved by fill_blanks.
+      copies: 15,
+      durationSeconds: 210,
+      genres: ["Sacred"], // Preserved by fill_blanks.
+      notes: "Updated note",
+      purchaseDate: "2026-06-01",
+      sectionBuckets: ["S", "A"],
+    });
+
+    // Overwrite non-blank updates composer & genres while leaving blank cells untouched.
+    const overwriteCsv = [
+      "Title,Composer,Notes,ID",
+      `"Round Trip Piece","New Composer","","${created.id}"`,
+    ].join("\n");
+    const overwriteResponse = await exports.default.fetch(
+      api(
+        "alpha.localhost",
+        "/api/organization/music/import?mode=overwrite_non_blank&createNew=false",
+        cookie,
+        { body: overwriteCsv, headers: { "content-type": "text/csv" }, method: "POST" },
+      ),
+    );
+    expect(overwriteResponse.status).toBe(201);
+    const afterOverwrite = organizationMusicPiecesResponseSchema.parse(
+      await (
+        await exports.default.fetch(api("alpha.localhost", "/api/organization/music", cookie))
+      ).json(),
+    ).pieces[0];
+    expect(afterOverwrite?.composer).toBe("New Composer");
+    expect(afterOverwrite?.notes).toBe("Updated note");
+
+    // Full sync clears blank metadata fields while preserving Title.
+    const fullSyncResponse = await exports.default.fetch(
+      api(
+        "alpha.localhost",
+        "/api/organization/music/import?mode=full_sync&createNew=false",
+        cookie,
+        { body: overwriteCsv, headers: { "content-type": "text/csv" }, method: "POST" },
+      ),
+    );
+    expect(fullSyncResponse.status).toBe(201);
+    const afterFullSync = organizationMusicPiecesResponseSchema.parse(
+      await (
+        await exports.default.fetch(api("alpha.localhost", "/api/organization/music", cookie))
+      ).json(),
+    ).pieces[0];
+    expect(afterFullSync?.title).toBe("Round Trip Piece");
+    expect(afterFullSync?.composer).toBe("New Composer");
+    expect(afterFullSync?.notes).toBe("");
+    expect(afterFullSync?.arranger).toBe("");
+    expect(afterFullSync?.copies).toBeNull();
   });
 
   it("preserves catalog relationships, private tracks, references, and tenant authorization", async () => {

@@ -378,7 +378,7 @@ test("keeps the roster profile dialog open when Messages is selected", async ({ 
   await page.goto("/admin/roster");
   const rosterPage = page.getByRole("main");
   await rosterPage.getByRole("tab", { name: "Settings" }).click();
-  await expect(rosterPage.getByRole("heading", { name: "Sections and parts" })).toBeVisible();
+  await expect(rosterPage.getByRole("heading", { name: "Roster structure" })).toBeVisible();
   await expect(rosterPage.getByRole("group", { name: "Parts" })).toBeVisible();
   const performerCard = rosterPage.locator(".roster-performer-card").filter({
     hasText: "Soprano 2",

@@ -8,6 +8,7 @@ export interface MusicCsvPiece {
   readonly copies: number | null;
   readonly durationSeconds: number | null;
   readonly genres: readonly string[];
+  readonly id?: string;
   readonly notes: string;
   readonly purchaseDate: string | null;
   readonly sectionBuckets: readonly string[];
@@ -31,7 +32,7 @@ export class MusicCsvError extends Error {
 }
 
 export const musicCsvHeader =
-  "Title,Composer,Arranger,Copies,Catalog ID,Duration,Voicing,Applies To,Genres,Purchase Date,Notes,Practice Tracks";
+  "Title,Composer,Arranger,Copies,Catalog ID,Duration,Voicing,Applies To,Genres,Purchase Date,Notes,Practice Tracks,ID";
 
 export const musicCsvColumnOptions = [
   "Title",
@@ -45,6 +46,7 @@ export const musicCsvColumnOptions = [
   "Genres",
   "Purchase Date",
   "Notes",
+  "ID",
 ] as const;
 
 function formatDuration(seconds: number | null): string {
@@ -125,6 +127,7 @@ export function renderMusicCsv(
         piece.purchaseDate,
         piece.notes,
         formatPracticeTracks(piece.trackFileIds, compareTrackKeys),
+        piece.id ?? "",
       ]
         .map(escapeCsvField)
         .join(","),
@@ -155,6 +158,7 @@ interface MusicHeaderIndexes {
   readonly copies: number;
   readonly duration: number;
   readonly genres: number;
+  readonly id: number;
   readonly notes: number;
   readonly purchaseDate: number;
   readonly title: number;
@@ -179,11 +183,12 @@ function musicHeaderIndexes(headers: readonly string[]): MusicHeaderIndexes {
   return {
     appliesTo: headerIndex(headers, "applies to", "sections"),
     arranger: headerIndex(headers, "arranger"),
-    catalogId: headerIndex(headers, "catalog id", "catalog", "id"),
+    catalogId: headerIndex(headers, "catalog id", "catalog", "catalog number", "catalog no"),
     composer: headerIndex(headers, "composer"),
     copies: headerIndex(headers, "copies", "copy count"),
     duration: headerIndex(headers, "duration", "length", "time"),
     genres: headerIndex(headers, "genres", "genre"),
+    id: headerIndex(headers, "id", "piece id"),
     notes: headerIndex(headers, "notes", "note"),
     purchaseDate: headerIndex(headers, "purchase date"),
     title: headerIndex(headers, "title"),
@@ -201,8 +206,9 @@ export function musicCsvColumnForHeader(header: string): string | null {
   if (["copies", "copy count", "approx copies", "approx. copies"].includes(normalized)) {
     return "Copies";
   }
-  if (["catalog id", "catalog", "id", "catalog number", "catalog no"].includes(normalized))
+  if (["catalog id", "catalog", "catalog number", "catalog no"].includes(normalized))
     return "Catalog ID";
+  if (["id", "piece id"].includes(normalized)) return "ID";
   if (["duration", "length", "time"].includes(normalized)) return "Duration";
   if (["voicing"].includes(normalized)) return "Voicing";
   if (["applies to", "sections"].includes(normalized)) return "Applies To";
@@ -270,6 +276,16 @@ function parseApplicability(value: string): string[] {
   return !value || value.toLowerCase() === "all" ? [] : labels(value);
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function parsePieceId(value: string, rowNumber: number): string | undefined {
+  if (!value) return undefined;
+  if (!UUID_PATTERN.test(value)) {
+    throw new MusicCsvError("ID must be a valid UUID.", rowNumber);
+  }
+  return value.toLowerCase();
+}
+
 function parsePiece(
   cells: readonly string[],
   indexes: MusicHeaderIndexes,
@@ -278,6 +294,7 @@ function parsePiece(
   const title = cell(cells, indexes.title);
   if (!title) return null;
   const purchaseDate = cell(cells, indexes.purchaseDate);
+  const id = parsePieceId(cell(cells, indexes.id), rowNumber);
   return {
     arranger: cell(cells, indexes.arranger),
     catalogId: cell(cells, indexes.catalogId),
@@ -285,6 +302,7 @@ function parsePiece(
     copies: parseCopies(cell(cells, indexes.copies), rowNumber),
     durationSeconds: parseDuration(cell(cells, indexes.duration), rowNumber),
     genres: labels(cell(cells, indexes.genres)),
+    ...(id ? { id } : {}),
     notes: cell(cells, indexes.notes),
     purchaseDate: purchaseDate === "" ? null : purchaseDate,
     sectionBuckets: parseApplicability(cell(cells, indexes.appliesTo)),
@@ -403,6 +421,7 @@ export function inspectMusicCsv(csv: string): MusicCsvInspection {
     const validators: readonly [number, string, (value: string, row: number) => unknown][] = [
       [indexes.copies, "Copies", parseCopies],
       [indexes.duration, "Duration", parseDuration],
+      [indexes.id, "ID", parsePieceId],
     ];
     validators.forEach(([columnIndex, fallbackHeader, validate]) => {
       if (columnIndex < 0) return;

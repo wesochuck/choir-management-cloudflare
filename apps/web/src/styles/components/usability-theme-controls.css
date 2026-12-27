@@ -11,7 +11,7 @@
   .signed-in-shell[data-theme="light"] .signed-in-main select,
   .signed-in-shell[data-theme="light"] .signed-in-main textarea {
     border: 1px solid var(--color-border);
-    background: var(--color-surface-raised);
+    background-color: var(--color-surface-raised);
     color: var(--color-text);
     box-shadow: none;
   }
@@ -360,12 +360,23 @@
     text-align: center;
   }
 
-  /* Keep the browser-provided menulist button visible so native selects remain
-   * recognizable as dropdowns in every authenticated workspace. */
-  .signed-in-shell select {
+  /* Keep single-select dropdowns consistently spaced in every authenticated
+   * workspace and dialog, overriding shorthand padding rules on .field select. */
+  .signed-in-shell select:not([multiple]):not([size]):not(.public-player__part-picker-select),
+  .signed-in-shell select[size="1"],
+  .signed-in-main .field select:not([multiple]):not([size]),
+  .signed-in-main .field select[size="1"],
+  .dialog--responsive select:not([multiple]):not([size]),
+  .dialog--responsive select[size="1"] {
+    appearance: none;
+    -webkit-appearance: none;
     padding-block: var(--spacing-3xs);
-    padding-inline-end: 2.25rem;
+    padding-inline-end: calc(var(--spacing-sm) + 1.5rem);
     line-height: var(--line-height-normal);
+    background-image: var(--select-chevron-image);
+    background-repeat: no-repeat;
+    background-position: right var(--spacing-sm) center;
+    background-size: 1rem 1rem;
     cursor: pointer;
   }
 
@@ -373,8 +384,22 @@
     min-width: 9rem;
     height: 2.35rem;
     min-height: 2.35rem;
-    padding: var(--spacing-3xs) 2.25rem var(--spacing-3xs) var(--spacing-sm);
+    padding: var(--spacing-3xs) calc(var(--spacing-sm) + 1.5rem) var(--spacing-3xs)
+      var(--spacing-sm);
     line-height: var(--line-height-normal);
+  }
+
+  @media (forced-colors: active) {
+    .signed-in-shell select:not([multiple]):not([size]):not(.public-player__part-picker-select),
+    .signed-in-shell select[size="1"],
+    .signed-in-main .field select:not([multiple]):not([size]),
+    .signed-in-main .field select[size="1"],
+    .dialog--responsive select:not([multiple]):not([size]),
+    .dialog--responsive select[size="1"] {
+      appearance: auto;
+      -webkit-appearance: auto;
+      background-image: none;
+    }
   }
 
   @media (max-width: 40rem) {

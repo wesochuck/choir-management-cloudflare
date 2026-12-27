@@ -1553,6 +1553,10 @@
     background: transparent;
   }
 
+  .seating-formations--focused > .panel-card-header {
+    justify-content: flex-end;
+  }
+
   @media (max-width: 64rem) {
     .seating-toolbar {
       grid-template-columns: repeat(2, minmax(0, 1fr));

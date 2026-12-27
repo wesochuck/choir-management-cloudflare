@@ -291,14 +291,7 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
             id="donation-history-tab"
             value="history"
           >
-            Donation History
-          </TabsTrigger>
-          <TabsTrigger
-            aria-controls="donation-recognition-panel"
-            id="donation-recognition-tab"
-            value="recognition"
-          >
-            Program recognition
+            Donation history
           </TabsTrigger>
           <TabsTrigger
             aria-controls="donation-patrons-panel"
@@ -308,18 +301,18 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
             Patron summaries
           </TabsTrigger>
           <TabsTrigger
+            aria-controls="donation-recognition-panel"
+            id="donation-recognition-tab"
+            value="recognition"
+          >
+            Program recognition
+          </TabsTrigger>
+          <TabsTrigger
             aria-controls="donation-levels-panel"
             id="donation-levels-tab"
             value="levels"
           >
             Donor levels
-          </TabsTrigger>
-          <TabsTrigger
-            aria-controls="donation-portal-panel"
-            id="donation-portal-tab"
-            value="portal"
-          >
-            Public portal
           </TabsTrigger>
           <TabsTrigger
             aria-controls="donation-page-settings-panel"
@@ -359,18 +352,18 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
           />
         </TabsContent>
         <TabsContent
-          aria-labelledby="donation-recognition-tab"
-          id="donation-recognition-panel"
-          value="recognition"
-        >
-          <ProgramRecognitionPanel timezone={exportTimezone} />
-        </TabsContent>
-        <TabsContent
           aria-labelledby="donation-patrons-tab"
           id="donation-patrons-panel"
           value="patrons"
         >
           <PatronsTab patronState={patronState} />
+        </TabsContent>
+        <TabsContent
+          aria-labelledby="donation-recognition-tab"
+          id="donation-recognition-panel"
+          value="recognition"
+        >
+          <ProgramRecognitionPanel timezone={exportTimezone} />
         </TabsContent>
         <TabsContent
           aria-labelledby="donation-levels-tab"
@@ -390,17 +383,11 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
           />
         </TabsContent>
         <TabsContent
-          aria-labelledby="donation-portal-tab"
-          id="donation-portal-panel"
-          value="portal"
-        >
-          <DonationPortalTab settingsState={settingsState} />
-        </TabsContent>
-        <TabsContent
           aria-labelledby="donation-page-settings-tab"
           id="donation-page-settings-panel"
           value="pageSettings"
         >
+          <DonationPortalTab />
           <div
             aria-label="Publication settings"
             className="scroll-mt-24"

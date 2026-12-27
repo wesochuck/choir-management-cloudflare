@@ -25,7 +25,7 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
         heading: "Cataloging sheet music & practice recordings",
         body: [
           "Keep your group's repertoire—including single songs and [[Multi-Work Piece]] works—inside **Music Library**. Each piece can store a main [[Digital Score]], optional {Part}-specific or alternate-edition PDFs, and practice recordings.",
-          "Tip: use CSV import to bring in an existing spreadsheet catalog faster, and set link expiry durations or publisher search URLs in **Music Library Settings**.",
+          "Tip: use CSV export and import to update existing metadata in bulk—keep the **ID** column intact, choose **Fill blanks only**, **Overwrite with non-blank CSV values**, or **Full sync**, and click **Preview changes** before importing. Movements, learning tracks, and digital scores are always preserved. You can upload up to 500 rows (2 MB) at a time.",
         ],
         actionLinks: [
           { label: "Open Music Library", target: { kind: "feature", featureId: "music-library" } },
@@ -367,7 +367,7 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
           {
             title: "Send one-off or batch thank-yous",
             detail:
-              "In **Donations → Donation History**, click **Send email** on any paid gift (add a personal note if you like), or click **Email pending** to send to all filtered paid gifts waiting for a thank-you.",
+              "In **Donations → Donation history**, click **Send email** on any paid gift (add a personal note if you like), or click **Email pending** to send to all filtered paid gifts waiting for a thank-you.",
           },
           {
             title: "Record checks, cash, or bank transfers",

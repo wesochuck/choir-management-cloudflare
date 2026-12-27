@@ -384,6 +384,7 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
         heading: "Managing a Performance Series (multi-night runs)",
         body: [
           "Group sequential performances (such as a Thursday/Friday/Saturday concert run) into a [[Performance Series]] so {performers} can RSVP to all nights at once while each night keeps its own roster, attendance, seating, folders, and ticketing.",
+          "Do not use a Performance Series for an entire season of different concerts—use separate performances and **Seasons** instead so member RSVP cards and linked rehearsals stay focused on one concert run at a time.",
         ],
         steps: [
           {

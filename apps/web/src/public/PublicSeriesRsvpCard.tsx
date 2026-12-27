@@ -12,30 +12,32 @@ interface PublicSeriesRsvpCardProps {
   readonly token: string;
 }
 
-type StatusTone = "danger" | "success" | "warning";
+type StatusTone = "danger" | "neutral" | "success" | "warning";
 
 const pillClasses: Readonly<Record<StatusTone, string>> = {
   danger: "pill--danger",
+  neutral: "pill--neutral",
   success: "pill--success",
   warning: "pill--warning",
 };
 
 const dotColors: Readonly<Record<StatusTone, string>> = {
   danger: "var(--color-danger)",
+  neutral: "var(--color-text-muted)",
   success: "var(--color-success)",
   warning: "var(--color-warning)",
 };
 
-function rsvpTone(choice: string): StatusTone {
+function rsvpTone(choice: string, open = true): StatusTone {
   if (choice === "Yes") return "success";
   if (choice === "No") return "danger";
-  return "warning";
+  return open ? "warning" : "neutral";
 }
 
-function rsvpLabel(choice: string): string {
+function rsvpLabel(choice: string, open = true): string {
   if (choice === "Yes") return "Attending";
   if (choice === "No") return "Declined";
-  return "Pending";
+  return open ? "Pending" : "No response";
 }
 
 function formatShortDate(iso: string, timezone: string): string {
@@ -66,8 +68,8 @@ function formatCallTime(callTime: string): string {
   return `${String(hour12)}:${match[2]} ${amPm}`;
 }
 
-function StatusPill({ choice }: { readonly choice: string }) {
-  const tone = rsvpTone(choice);
+function StatusPill({ choice, open = true }: { readonly choice: string; readonly open?: boolean }) {
+  const tone = rsvpTone(choice, open);
   return (
     <span className={`pill inline-flex items-center gap-1.5 ${pillClasses[tone]}`}>
       <span
@@ -75,7 +77,7 @@ function StatusPill({ choice }: { readonly choice: string }) {
         className="inline-block h-2 w-2 shrink-0 rounded-full"
         style={{ backgroundColor: dotColors[tone] }}
       />
-      <span>{rsvpLabel(choice)}</span>
+      <span>{rsvpLabel(choice, open)}</span>
     </span>
   );
 }
@@ -184,7 +186,7 @@ function SeriesSubmittedView({
             <p className="m-0 font-medium text-text">
               {formatShortDate(night.event.startsAt, night.event.timezone)} · {night.event.title}
             </p>
-            <StatusPill choice={night.rsvp} />
+            <StatusPill choice={night.rsvp} open={night.canSubmit && !night.event.isCanceled} />
           </li>
         ))}
       </ul>

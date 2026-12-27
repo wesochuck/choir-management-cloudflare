@@ -46,6 +46,7 @@ export function ProgramRecognitionPanel({ timezone }: { readonly timezone: strin
   const [editingListing, setEditingListing] = useState<RecognitionListing | null>(null);
   const [editName, setEditName] = useState("");
   const [splittingListing, setSplittingListing] = useState<RecognitionListing | null>(null);
+  const [exportNoticeOpen, setExportNoticeOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -199,7 +200,9 @@ export function ProgramRecognitionPanel({ timezone }: { readonly timezone: strin
       timezone,
     );
     downloadCsv(filename, csv);
-    setNotice("Exported recognition names. Exporting does not mark anyone as included.");
+    setError(null);
+    setNotice(null);
+    setExportNoticeOpen(true);
   }
 
   const columns: DataTableColumn<RecognitionListing>[] = [
@@ -316,6 +319,36 @@ export function ProgramRecognitionPanel({ timezone }: { readonly timezone: strin
           <h2>Program recognition</h2>
           <p>Paid or received gifts from donors who opted in.</p>
         </div>
+        <div className="donation-section-card__actions">
+          {selectedIds.length >= 2 && status !== "included" ? (
+            <button
+              className="button button--secondary button--sm"
+              disabled={busy}
+              onClick={() => void handleCombine()}
+              type="button"
+            >
+              Combine selected ({selectedIds.length})
+            </button>
+          ) : null}
+          <button
+            className="button button--secondary button--sm"
+            disabled={busy || listings.length === 0}
+            onClick={handleExport}
+            type="button"
+          >
+            Export names
+          </button>
+          {status === "in_review" ? (
+            <button
+              className="button button--primary button--sm"
+              disabled={busy || markableIds.length === 0 || !activePublicationId}
+              onClick={() => void handleMarkIncluded(markableIds)}
+              type="button"
+            >
+              Mark as included
+            </button>
+          ) : null}
+        </div>
       </header>
 
       <div className="table-actions" role="tablist" aria-label="Recognition status">
@@ -389,40 +422,6 @@ export function ProgramRecognitionPanel({ timezone }: { readonly timezone: strin
           {notice}
         </p>
       ) : null}
-
-      <div className="table-actions">
-        {selectedIds.length >= 2 && status !== "included" ? (
-          <button
-            className="button button--secondary"
-            disabled={busy}
-            onClick={() => void handleCombine()}
-            type="button"
-          >
-            Combine selected ({selectedIds.length})
-          </button>
-        ) : null}
-        <button
-          className="button button--secondary"
-          disabled={busy || listings.length === 0}
-          onClick={handleExport}
-          type="button"
-        >
-          Export names
-        </button>
-        {status === "in_review" ? (
-          <button
-            className="button button--primary"
-            disabled={busy || markableIds.length === 0 || !activePublicationId}
-            onClick={() => void handleMarkIncluded(markableIds)}
-            type="button"
-          >
-            Mark as included
-          </button>
-        ) : null}
-      </div>
-      <p className="field-help">
-        Export doesn’t mark anyone included. Mark names once the program is finalized.
-      </p>
 
       {query.isPending ? (
         <p>Loading program recognition…</p>
@@ -517,6 +516,26 @@ export function ProgramRecognitionPanel({ timezone }: { readonly timezone: strin
             </div>
           </div>
         ) : null}
+      </Dialog>
+
+      <Dialog
+        footer={
+          <DialogClose asChild>
+            <button className="button button--primary" type="button">
+              Got it
+            </button>
+          </DialogClose>
+        }
+        onClose={() => {
+          setExportNoticeOpen(false);
+        }}
+        open={exportNoticeOpen}
+        title="Recognition names exported"
+      >
+        <p>
+          Your CSV download has started. Exporting doesn’t mark anyone included — mark names once
+          the program is finalized.
+        </p>
       </Dialog>
 
       {confirmationDialog}
