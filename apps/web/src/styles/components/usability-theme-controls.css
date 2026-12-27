@@ -371,7 +371,7 @@
     appearance: none;
     -webkit-appearance: none;
     padding-block: var(--spacing-3xs);
-    padding-inline-end: calc(var(--spacing-sm) + 1.5rem);
+    padding-inline-end: calc(var(--spacing-sm) + var(--spacing-xl));
     line-height: var(--line-height-normal);
     background-image: var(--select-chevron-image);
     background-repeat: no-repeat;
@@ -384,7 +384,7 @@
     min-width: 9rem;
     height: 2.35rem;
     min-height: 2.35rem;
-    padding: var(--spacing-3xs) calc(var(--spacing-sm) + 1.5rem) var(--spacing-3xs)
+    padding: var(--spacing-3xs) calc(var(--spacing-sm) + var(--spacing-xl)) var(--spacing-3xs)
       var(--spacing-sm);
     line-height: var(--line-height-normal);
   }
