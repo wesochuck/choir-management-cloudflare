@@ -3,9 +3,6 @@ import type { MemberDashboardResponse } from "@choir/contracts";
 import { normalizeSetListDuration } from "@choir/domain";
 import { Sheet } from "@choir/ui";
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { appQueryClient } from "../../../api/queryClient";
-import { setMySeriesRsvp } from "../../../api/singer";
-import { queryKeys } from "../../../api/queryKeys";
 import { MemberConcertHero } from "../MemberConcertHero";
 import { AppLink } from "../AuthenticatedShell/navigation";
 import { EventTiming, EventVenue, MemberEventCard, MemberRsvpBadge } from "../../MemberEventCard";
@@ -304,16 +301,23 @@ function selectFeaturedPerformance(groupedItems: readonly ScheduleListItem[]) {
 }
 
 export function DashboardSchedule({
+  busySeriesId,
   dashboard,
   children,
+  onBulkSeriesRsvp,
   ...controls
 }: EventControls & {
+  readonly busySeriesId: string | null;
   readonly dashboard: MemberDashboardResponse;
   readonly children: ReactNode;
+  readonly onBulkSeriesRsvp: (
+    seriesId: string,
+    eventIds: readonly string[],
+    rsvp: "No" | "Yes",
+  ) => void;
 }) {
   const { timezone, events } = dashboard;
   const { busyEventId, navigate, onOpenPractice } = controls;
-  const [busySeriesId, setBusySeriesId] = useState<string | null>(null);
   const { concert, featuredSeries, hasFeaturedPerformance, upcoming } = useMemo(
     () => selectFeaturedPerformance(groupEventsByPerformanceSeries(events)),
     [events],
@@ -322,23 +326,6 @@ export function DashboardSchedule({
   const selected = events.find((event) => event.id === selectedId);
   const trigger = useRef<HTMLButtonElement>(null);
 
-  async function handleBulkSeriesRsvp(
-    seriesId: string,
-    eventIds: readonly string[],
-    rsvp: "No" | "Yes",
-  ) {
-    setBusySeriesId(seriesId);
-    try {
-      await setMySeriesRsvp(
-        seriesId,
-        eventIds.map((eventId) => ({ eventId, rsvp, rsvpNote: "" })),
-      );
-      await appQueryClient.invalidateQueries({ queryKey: queryKeys.organization.dashboardSummary });
-      await appQueryClient.invalidateQueries({ queryKey: queryKeys.organization.mySchedule });
-    } finally {
-      setBusySeriesId(null);
-    }
-  }
   const detailsButton = (event: DashboardEvent) => (
     <button
       type="button"
@@ -359,9 +346,7 @@ export function DashboardSchedule({
       }
       group={group}
       key={`series:${group.seriesId}`}
-      onBulkRsvp={(seriesId, eventIds, rsvp) => {
-        void handleBulkSeriesRsvp(seriesId, eventIds, rsvp);
-      }}
+      onBulkRsvp={onBulkSeriesRsvp}
       onOpenDetails={(event) => {
         setSelectedId(event.id);
       }}

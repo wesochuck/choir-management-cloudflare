@@ -1278,4 +1278,89 @@ describe("DashboardView", () => {
     await screen.findByRole("article", { name: "Summer Series performance series" });
     expect(screen.queryByText("No upcoming events.")).not.toBeInTheDocument();
   });
+
+  it("refreshes dashboard state immediately after bulk series RSVP", async () => {
+    const baseEvent = {
+      attendanceWarning: null,
+      callTime: "",
+      details: "",
+      directRsvp: "Pending" as const,
+      durationMinutes: 90,
+      featuredAssignments: [],
+      inheritedFromParent: false,
+      location: "Crossroads Ministry Center",
+      practice: { sourceEventId: null, status: "not_available" as const, trackCount: 0 },
+      resolvedRsvp: "Pending" as const,
+      rsvpDeadlineAt: null,
+      rsvpDeadlineDate: null,
+      rsvpDeadlinePassed: false,
+      rsvpNote: "",
+      rsvpSelfServiceOpen: true,
+      seating: { status: "not_published" as const },
+      seriesId: "series-ham-eggs",
+      seriesName: "Ham & Eggs 2027",
+      setList: [],
+      type: "Performance" as const,
+      venueAddress: "",
+      venueName: "Crossroads Ministry Center",
+    };
+
+    const pendingEvents: MemberDashboardResponse["events"] = [
+      {
+        ...baseEvent,
+        id: "night-1",
+        startsAt: "2027-05-06T23:00:00Z",
+        title: "Ham & Eggs Night 1",
+      },
+      {
+        ...baseEvent,
+        id: "night-2",
+        startsAt: "2027-05-07T23:00:00Z",
+        title: "Ham & Eggs Night 2",
+      },
+      {
+        ...baseEvent,
+        id: "night-3",
+        startsAt: "2027-05-08T19:00:00Z",
+        title: "Ham & Eggs Night 3",
+      },
+    ];
+
+    const attendingEvents: MemberDashboardResponse["events"] = pendingEvents.map((event) => ({
+      ...event,
+      directRsvp: "Yes",
+      resolvedRsvp: "Yes",
+    }));
+
+    const loadSpy = vi
+      .spyOn(authApi_memberDashboard, "getMemberDashboard")
+      .mockResolvedValueOnce({ ...mockDashboard, events: pendingEvents })
+      .mockResolvedValueOnce({ ...mockDashboard, events: attendingEvents });
+
+    const bulkRsvpSpy = vi.spyOn(authApi_singer, "setMySeriesRsvp").mockResolvedValueOnce({
+      requestId: "req-series-1",
+      results: [
+        { eventId: "night-1", rsvp: "Yes", status: "updated" },
+        { eventId: "night-2", rsvp: "Yes", status: "updated" },
+        { eventId: "night-3", rsvp: "Yes", status: "updated" },
+      ],
+      seriesId: "series-ham-eggs",
+    });
+
+    render(<DashboardView accessStatus="ready" enabled={true} navigate={vi.fn()} />);
+
+    const attendAllButton = await screen.findByRole("button", { name: "Attend all 3" });
+    fireEvent.click(attendAllButton);
+
+    await waitFor(() => {
+      expect(bulkRsvpSpy).toHaveBeenCalledWith("series-ham-eggs", [
+        { eventId: "night-1", rsvp: "Yes", rsvpNote: "" },
+        { eventId: "night-2", rsvp: "Yes", rsvpNote: "" },
+        { eventId: "night-3", rsvp: "Yes", rsvpNote: "" },
+      ]);
+      expect(loadSpy).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("ATTENDING ALL 3")).toBeInTheDocument();
+      expect(screen.getByText("Your RSVPs were updated.")).toBeInTheDocument();
+    });
+  });
 });

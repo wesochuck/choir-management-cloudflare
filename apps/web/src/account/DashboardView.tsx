@@ -3,7 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AuthApiError } from "../api/client";
 import { getMemberDashboard, getMemberPracticeLink } from "../api/memberDashboard";
-import { setMyEventRsvp } from "../api/singer";
+import { setMyEventRsvp, setMySeriesRsvp } from "../api/singer";
+import { appQueryClient } from "../api/queryClient";
+import { queryKeys } from "../api/queryKeys";
 
 import {
   DashboardInitialState,
@@ -34,6 +36,7 @@ export function DashboardView({
   const [declineEvent, setDeclineEvent] = useState<DashboardEvent | null>(null);
   const [declineNote, setDeclineNote] = useState("");
   const [busyEventId, setBusyEventId] = useState<string | null>(null);
+  const [busySeriesId, setBusySeriesId] = useState<string | null>(null);
   const [selectedBulletinId, setSelectedBulletinId] = useState<string | null>(null);
   const practiceTimeoutRef = useRef<number | null>(null);
 
@@ -139,6 +142,34 @@ export function DashboardView({
     }
   }
 
+  async function updateSeriesRsvp(
+    seriesId: string,
+    eventIds: readonly string[],
+    rsvp: "No" | "Yes",
+  ): Promise<void> {
+    setBusySeriesId(seriesId);
+    setActionError(null);
+    setActionMessage(null);
+    try {
+      await setMySeriesRsvp(
+        seriesId,
+        eventIds.map((eventId) => ({ eventId, rsvp, rsvpNote: "" })),
+      );
+      await loadDashboard();
+      await appQueryClient.invalidateQueries({ queryKey: queryKeys.organization.dashboardSummary });
+      await appQueryClient.invalidateQueries({ queryKey: queryKeys.organization.mySchedule });
+      setActionMessage("Your RSVPs were updated.");
+    } catch (error: unknown) {
+      setActionError(
+        error instanceof AuthApiError
+          ? error.message
+          : "Your RSVPs could not be updated. Please try again.",
+      );
+    } finally {
+      setBusySeriesId(null);
+    }
+  }
+
   async function openPractice(event: DashboardEvent): Promise<void> {
     if (!event.practice.sourceEventId) return;
     if (practiceTimeoutRef.current !== null) {
@@ -215,8 +246,12 @@ export function DashboardView({
       ) : null}
       <DashboardSchedule
         busyEventId={busyEventId}
+        busySeriesId={busySeriesId}
         dashboard={dashboard}
         navigate={navigate}
+        onBulkSeriesRsvp={(seriesId, eventIds, rsvp) => {
+          void updateSeriesRsvp(seriesId, eventIds, rsvp);
+        }}
         onDeclineRehearsal={(event) => {
           setDeclineEvent(event);
           setDeclineNote(event.rsvpNote || "");
