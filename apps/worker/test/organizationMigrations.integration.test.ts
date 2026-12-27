@@ -1332,6 +1332,46 @@ const populatedUpgrades = [
       ).toEqual(existingTicket);
     },
   },
+  {
+    version: 181,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      const eventId = "event-v181-existing";
+      sql.exec(
+        `INSERT INTO events (id, title, type, starts_at, created_at, updated_at)
+         VALUES (?, 'Spring Gala', 'Performance', '2027-05-06T19:00:00.000Z', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`,
+        eventId,
+      );
+      upgrade();
+      expect(
+        sql
+          .exec<{
+            readonly id: string;
+            readonly linked_series_id: string | null;
+            readonly series_id: string | null;
+          }>("SELECT id, series_id, linked_series_id FROM events WHERE id = ?", eventId)
+          .one(),
+      ).toEqual({
+        id: eventId,
+        linked_series_id: null,
+        series_id: null,
+      });
+      const seriesId = "series-v181-run";
+      sql.exec(
+        `INSERT INTO performance_series (id, name, created_at, updated_at)
+         VALUES (?, 'Spring Run', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`,
+        seriesId,
+      );
+      sql.exec("UPDATE events SET series_id = ? WHERE id = ?", seriesId, eventId);
+      expect(
+        sql
+          .exec<{ readonly series_id: string | null }>(
+            "SELECT series_id FROM events WHERE id = ?",
+            eventId,
+          )
+          .one(),
+      ).toEqual({ series_id: seriesId });
+    },
+  },
 ];
 
 afterEach(async () => {
