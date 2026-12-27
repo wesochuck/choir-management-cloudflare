@@ -4,6 +4,7 @@ import type {
   PublicRsvpSeries,
 } from "@choir/contracts";
 import { isEmergencyRsvpCancelOpen } from "@choir/domain";
+import { z } from "zod";
 
 import {
   decorateEventWithRsvpDeadline,
@@ -18,11 +19,11 @@ export interface SeriesActorInput {
   readonly requestId: string;
 }
 
-export type SeriesStoreError = {
+export interface SeriesStoreError {
   readonly code: string;
   readonly ok: false;
   readonly status: 400 | 403 | 404 | 409 | 422;
-};
+}
 
 interface StoredSeriesEventRow {
   readonly [column: string]: SqlStorageValue;
@@ -394,7 +395,7 @@ export function detachEventFromSeriesInStore(
     )
     .toArray()
     .at(0);
-  if (!row || row.seriesId !== input.seriesId) {
+  if (row?.seriesId !== input.seriesId) {
     return { code: "series_event_mismatch", ok: false, status: 404 };
   }
   let dissolved = false;
@@ -441,7 +442,7 @@ export function propagateSeriesFieldsToSiblings(
     )
     .toArray()
     .at(0);
-  if (!source || source.type !== "Performance" || !source.seriesId) return 0;
+  if (source?.type !== "Performance" || !source.seriesId) return 0;
 
   const setClauses: string[] = ["updated_at = ?"];
   const params: SqlStorageValue[] = [input.occurredAt];
@@ -458,7 +459,7 @@ export function propagateSeriesFieldsToSiblings(
     } else if (field === "callTime") {
       setClauses.push("call_time = ?");
       params.push(input.callTime);
-    } else if (field === "details") {
+    } else {
       setClauses.push("details = ?");
       params.push(input.details);
     }
@@ -500,7 +501,7 @@ export function readPublicSeriesRsvpDetailsFromStore(
     )
     .toArray()
     .at(0);
-  if (!origin || origin.type !== "Performance" || !origin.seriesId) return null;
+  if (origin?.type !== "Performance" || !origin.seriesId) return null;
 
   const seriesRow = storage.sql
     .exec<{ readonly id: string; readonly name: string }>(
@@ -604,6 +605,50 @@ export interface BatchSeriesRsvpResultItem {
   readonly updatedAt?: string | undefined;
 }
 
+const rsvpUpdateErrorSchema = z.object({ code: z.string().optional() });
+const rsvpUpdateSuccessSchema = z.object({
+  emergencyCancel: z.boolean().optional(),
+  rsvp: z.enum(["No", "Pending", "Yes"]),
+  rsvpNote: z.string(),
+  updatedAt: z.iso.datetime(),
+});
+
+function resolveTargetSeriesId(
+  storage: DurableObjectStorage,
+  input: { readonly originEventId?: string | undefined; readonly seriesId?: string | undefined },
+): { readonly ok: true; readonly seriesId: string } | SeriesStoreError {
+  let targetSeriesId = input.seriesId ?? null;
+  if (input.originEventId) {
+    const originRow = storage.sql
+      .exec<{ readonly seriesId: string | null; readonly type: string }>(
+        "SELECT series_id AS seriesId, type FROM events WHERE id = ? AND is_archived = 0 LIMIT 1",
+        input.originEventId,
+      )
+      .toArray()
+      .at(0);
+    if (originRow?.type !== "Performance" || !originRow.seriesId) {
+      return { code: "series_not_found", ok: false, status: 404 };
+    }
+    if (targetSeriesId && targetSeriesId !== originRow.seriesId) {
+      return { code: "series_event_mismatch", ok: false, status: 403 };
+    }
+    targetSeriesId = originRow.seriesId;
+  }
+  if (!targetSeriesId) {
+    return { code: "series_not_found", ok: false, status: 404 };
+  }
+  const seriesExists = storage.sql
+    .exec<{ readonly id: string }>(
+      "SELECT id FROM performance_series WHERE id = ? LIMIT 1",
+      targetSeriesId,
+    )
+    .toArray()
+    .at(0);
+  return seriesExists
+    ? { ok: true, seriesId: targetSeriesId }
+    : { code: "series_not_found", ok: false, status: 404 };
+}
+
 export async function batchUpdateSeriesRsvpInStore(
   storage: DurableObjectStorage,
   actor: SeriesActorInput,
@@ -630,36 +675,9 @@ export async function batchUpdateSeriesRsvpInStore(
   if (!identityMatches(storage, actor.organizationId)) {
     return { code: "organization_not_found", ok: false, status: 404 };
   }
-  let targetSeriesId = input.seriesId ?? null;
-  if (input.originEventId) {
-    const originRow = storage.sql
-      .exec<{ readonly seriesId: string | null; readonly type: string }>(
-        "SELECT series_id AS seriesId, type FROM events WHERE id = ? AND is_archived = 0 LIMIT 1",
-        input.originEventId,
-      )
-      .toArray()
-      .at(0);
-    if (!originRow || originRow.type !== "Performance" || !originRow.seriesId) {
-      return { code: "series_not_found", ok: false, status: 404 };
-    }
-    if (targetSeriesId && targetSeriesId !== originRow.seriesId) {
-      return { code: "series_event_mismatch", ok: false, status: 403 };
-    }
-    targetSeriesId = originRow.seriesId;
-  }
-  if (!targetSeriesId) {
-    return { code: "series_not_found", ok: false, status: 404 };
-  }
-  const seriesExists = storage.sql
-    .exec<{ readonly id: string }>(
-      "SELECT id FROM performance_series WHERE id = ? LIMIT 1",
-      targetSeriesId,
-    )
-    .toArray()
-    .at(0);
-  if (!seriesExists) {
-    return { code: "series_not_found", ok: false, status: 404 };
-  }
+  const resolvedSeries = resolveTargetSeriesId(storage, input);
+  if (!resolvedSeries.ok) return resolvedSeries;
+  const targetSeriesId = resolvedSeries.seriesId;
 
   // Authorize every target eventId against the resolved seriesId BEFORE mutating anything.
   const memberEventRows = storage.sql
@@ -696,22 +714,17 @@ export async function batchUpdateSeriesRsvpInStore(
       occurredAt,
     );
     if (!response.ok) {
-      const errorBody = (await response.json().catch(() => null)) as {
-        readonly code?: unknown;
-      } | null;
+      const errorParsed = rsvpUpdateErrorSchema.safeParse(await response.json().catch(() => null));
       results.push({
-        code: typeof errorBody?.code === "string" ? errorBody.code : "rsvp_update_failed",
+        code: errorParsed.success
+          ? (errorParsed.data.code ?? "rsvp_update_failed")
+          : "rsvp_update_failed",
         eventId: update.eventId,
         status: "skipped",
       });
       continue;
     }
-    const payload = (await response.json()) as {
-      readonly emergencyCancel?: boolean;
-      readonly rsvp: "No" | "Pending" | "Yes";
-      readonly rsvpNote: string;
-      readonly updatedAt: string;
-    };
+    const payload = rsvpUpdateSuccessSchema.parse(await response.json());
     results.push({
       emergencyCancel: payload.emergencyCancel,
       eventId: update.eventId,

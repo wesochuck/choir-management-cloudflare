@@ -1,4 +1,4 @@
-import type { PublicRsvpSeries } from "@choir/contracts";
+import type { PublicRsvpSeries, PublicSeriesNight } from "@choir/contracts";
 import { useState } from "react";
 
 import { AuthApiError } from "../api/client";
@@ -10,6 +10,32 @@ interface PublicSeriesRsvpCardProps {
   readonly profileName: string;
   readonly series: PublicRsvpSeries;
   readonly token: string;
+}
+
+type StatusTone = "danger" | "success" | "warning";
+
+const pillClasses: Readonly<Record<StatusTone, string>> = {
+  danger: "pill--danger",
+  success: "pill--success",
+  warning: "pill--warning",
+};
+
+const dotColors: Readonly<Record<StatusTone, string>> = {
+  danger: "var(--color-danger)",
+  success: "var(--color-success)",
+  warning: "var(--color-warning)",
+};
+
+function rsvpTone(choice: string): StatusTone {
+  if (choice === "Yes") return "success";
+  if (choice === "No") return "danger";
+  return "warning";
+}
+
+function rsvpLabel(choice: string): string {
+  if (choice === "Yes") return "Attending";
+  if (choice === "No") return "Declined";
+  return "Pending";
 }
 
 function formatShortDate(iso: string, timezone: string): string {
@@ -35,25 +61,137 @@ function formatCallTime(callTime: string): string {
   const match = /^(\d{1,2}):(\d{2})$/.exec(trimmed);
   if (!match?.[1] || !match[2]) return trimmed;
   const hours = Number.parseInt(match[1], 10);
-  const minutes = match[2];
   const hour12 = hours % 12 || 12;
   const amPm = hours >= 12 ? "PM" : "AM";
-  return `${String(hour12)}:${minutes} ${amPm}`;
+  return `${String(hour12)}:${match[2]} ${amPm}`;
 }
 
-function StatusDot({ tone }: { readonly tone: "danger" | "success" | "warning" }) {
-  const color =
-    tone === "success"
-      ? "var(--color-success)"
-      : tone === "danger"
-        ? "var(--color-danger)"
-        : "var(--color-warning)";
+function StatusPill({ choice }: { readonly choice: string }) {
+  const tone = rsvpTone(choice);
   return (
-    <span
-      aria-hidden="true"
-      className="inline-block h-2 w-2 shrink-0 rounded-full"
-      style={{ backgroundColor: color }}
-    />
+    <span className={`pill inline-flex items-center gap-1.5 ${pillClasses[tone]}`}>
+      <span
+        aria-hidden="true"
+        className="inline-block h-2 w-2 shrink-0 rounded-full"
+        style={{ backgroundColor: dotColors[tone] }}
+      />
+      <span>{rsvpLabel(choice)}</span>
+    </span>
+  );
+}
+
+function PublicSeriesNightRow({
+  choice,
+  isOrigin,
+  night,
+  onSelect,
+  showVenueInline,
+  submitting,
+}: {
+  readonly choice: "No" | "Pending" | "Yes";
+  readonly isOrigin: boolean;
+  readonly night: PublicSeriesNight;
+  readonly onSelect: (eventId: string, value: "No" | "Yes") => void;
+  readonly showVenueInline: boolean;
+  readonly submitting: boolean;
+}) {
+  const isOpen = night.canSubmit && !night.event.isCanceled;
+  return (
+    <li className="flex flex-col gap-2.5 p-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-0.5 min-w-0">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span className="text-sm font-semibold text-text">
+            {formatShortDate(night.event.startsAt, night.event.timezone)}
+          </span>
+          {night.event.callTime ? (
+            <span className="text-xs font-semibold" style={{ color: "var(--color-warning)" }}>
+              Arrive {formatCallTime(night.event.callTime)}
+            </span>
+          ) : null}
+          <span className="text-xs text-text-muted">
+            Starts {formatTime(night.event.startsAt, night.event.timezone)}
+          </span>
+          {isOrigin ? <span className="pill pill--neutral">Linked night</span> : null}
+        </div>
+        <span className="text-xs text-text-muted">
+          {night.event.title}
+          {showVenueInline && night.event.venueName ? ` · ${night.event.venueName}` : ""}
+        </span>
+      </div>
+
+      {isOpen ? (
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <StatusPill choice={choice} />
+          <div className="inline-flex items-center gap-1" role="group">
+            <button
+              aria-pressed={choice === "Yes"}
+              className={`button button--control-height ${choice === "Yes" ? "button--primary" : "button--secondary"}`}
+              disabled={submitting}
+              onClick={() => {
+                onSelect(night.event.id, "Yes");
+              }}
+              type="button"
+            >
+              Attend
+            </button>
+            <button
+              aria-pressed={choice === "No"}
+              className={`button button--control-height ${choice === "No" ? "button--danger" : "button--secondary"}`}
+              disabled={submitting}
+              onClick={() => {
+                onSelect(night.event.id, "No");
+              }}
+              type="button"
+            >
+              Decline
+            </button>
+          </div>
+        </div>
+      ) : (
+        <span className="text-xs text-text-muted">
+          {night.event.isCanceled ? "Canceled" : "RSVP closed"}
+        </span>
+      )}
+    </li>
+  );
+}
+
+function SeriesSubmittedView({
+  onEdit,
+  profileName,
+  series,
+}: {
+  readonly onEdit: () => void;
+  readonly profileName: string;
+  readonly series: PublicRsvpSeries;
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      <header className="flex flex-col gap-1.5">
+        <h1 className="m-0 text-hero leading-tight" id="rsvp-title">
+          Responses Saved
+        </h1>
+        <p className="m-0 text-sm text-text-muted">
+          Thank you, {profileName}. Your responses for {series.name} have been recorded.
+        </p>
+      </header>
+      <ul className="m-0 list-none divide-y divide-border rounded-control border border-border bg-surface p-0">
+        {series.nights.map((night) => (
+          <li
+            className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+            key={night.event.id}
+          >
+            <p className="m-0 font-medium text-text">
+              {formatShortDate(night.event.startsAt, night.event.timezone)} · {night.event.title}
+            </p>
+            <StatusPill choice={night.rsvp} />
+          </li>
+        ))}
+      </ul>
+      <button className="button button--secondary w-full" onClick={onEdit} type="button">
+        Update responses
+      </button>
+    </div>
   );
 }
 
@@ -66,9 +204,7 @@ export function PublicSeriesRsvpCard({
   const [selections, setSelections] = useState<Readonly<Record<string, "No" | "Pending" | "Yes">>>(
     () => {
       const initial: Record<string, "No" | "Pending" | "Yes"> = {};
-      for (const night of series.nights) {
-        initial[night.event.id] = night.rsvp;
-      }
+      for (const night of series.nights) initial[night.event.id] = night.rsvp;
       return initial;
     },
   );
@@ -103,9 +239,7 @@ export function PublicSeriesRsvpCard({
   function setAllOpen(value: "No" | "Yes") {
     setSelections((prev) => {
       const next = { ...prev };
-      for (const night of openNights) {
-        next[night.event.id] = value;
-      }
+      for (const night of openNights) next[night.event.id] = value;
       return next;
     });
     setSubmitted(false);
@@ -123,10 +257,9 @@ export function PublicSeriesRsvpCard({
         ...series,
         nights: series.nights.map((night) => {
           const result = updatedByEvent.get(night.event.id);
-          if (result?.status === "updated" && result.rsvp) {
-            return { ...night, rsvp: result.rsvp, rsvpNote: result.rsvpNote ?? "" };
-          }
-          return night;
+          return result?.status === "updated" && result.rsvp
+            ? { ...night, rsvp: result.rsvp, rsvpNote: result.rsvpNote ?? "" }
+            : night;
         }),
       };
       onUpdated(nextSeries);
@@ -144,53 +277,26 @@ export function PublicSeriesRsvpCard({
 
   if (submitted) {
     return (
-      <div className="flex flex-col gap-4">
-        <header className="flex flex-col gap-1.5">
-          <h1 className="m-0 text-hero leading-tight" id="rsvp-title">
-            Responses Saved
-          </h1>
-          <p className="m-0 text-sm text-text-muted">
-            Thank you, {profileName}. Your responses for {series.name} have been recorded.
-          </p>
-        </header>
-        <ul className="m-0 list-none divide-y divide-border rounded-control border border-border bg-surface p-0">
-          {series.nights.map((night) => (
-            <li
-              className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
-              key={night.event.id}
-            >
-              <div>
-                <p className="m-0 font-medium text-text">
-                  {formatShortDate(night.event.startsAt, night.event.timezone)} ·{" "}
-                  {night.event.title}
-                </p>
-              </div>
-              <span
-                className={
-                  night.rsvp === "Yes"
-                    ? "pill pill--success"
-                    : night.rsvp === "No"
-                      ? "pill pill--danger"
-                      : "pill pill--warning"
-                }
-              >
-                {night.rsvp === "Yes" ? "Attending" : night.rsvp === "No" ? "Declined" : "Pending"}
-              </span>
-            </li>
-          ))}
-        </ul>
-        <button
-          className="button button--secondary w-full"
-          onClick={() => {
-            setSubmitted(false);
-          }}
-          type="button"
-        >
-          Update responses
-        </button>
-      </div>
+      <SeriesSubmittedView
+        onEdit={() => {
+          setSubmitted(false);
+        }}
+        profileName={profileName}
+        series={series}
+      />
     );
   }
+
+  const attendLabel = allAttending
+    ? `✓ Attending all ${String(openNights.length)}`
+    : allOpen
+      ? `Attend all ${String(series.nights.length)}`
+      : `Attend remaining ${String(openNights.length)}`;
+  const declineLabel = allDeclined
+    ? "✓ Declined all"
+    : allOpen
+      ? `Decline all ${String(series.nights.length)}`
+      : `Decline remaining ${String(openNights.length)}`;
 
   return (
     <div className="flex flex-col gap-4">
@@ -237,129 +343,41 @@ export function PublicSeriesRsvpCard({
             }}
             style={
               allAttending
-                ? {
-                    backgroundColor: "var(--color-success)",
-                    borderColor: "var(--color-success)",
-                  }
+                ? { backgroundColor: "var(--color-success)", borderColor: "var(--color-success)" }
                 : undefined
             }
             type="button"
           >
-            {allAttending
-              ? `✓ Attending all ${String(openNights.length)}`
-              : allOpen
-                ? `Attend all ${String(series.nights.length)}`
-                : `Attend remaining ${String(openNights.length)}`}
+            {attendLabel}
           </button>
           <button
             aria-pressed={allDeclined}
-            className={`button button--control-height ${
-              allDeclined ? "button--danger" : "button--secondary"
-            }`}
+            className={`button button--control-height ${allDeclined ? "button--danger" : "button--secondary"}`}
             disabled={submitting}
             onClick={() => {
               setAllOpen("No");
             }}
             type="button"
           >
-            {allDeclined
-              ? "✓ Declined all"
-              : allOpen
-                ? `Decline all ${String(series.nights.length)}`
-                : `Decline remaining ${String(openNights.length)}`}
+            {declineLabel}
           </button>
         </div>
       ) : null}
 
       <ul className="m-0 list-none divide-y divide-border rounded-control border border-border bg-surface p-0">
-        {series.nights.map((night) => {
-          const isOpen = night.canSubmit && !night.event.isCanceled;
-          const choice = selections[night.event.id] ?? night.rsvp;
-          const isOrigin = night.event.id === series.originEventId;
-          const tone = choice === "Yes" ? "success" : choice === "No" ? "danger" : "warning";
-          const label = choice === "Yes" ? "Attending" : choice === "No" ? "Declined" : "Pending";
-          return (
-            <li
-              className="flex flex-col gap-2.5 p-3 sm:flex-row sm:items-center sm:justify-between"
-              key={night.event.id}
-            >
-              <div className="flex flex-col gap-0.5 min-w-0">
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                  <span className="text-sm font-semibold text-text">
-                    {formatShortDate(night.event.startsAt, night.event.timezone)}
-                  </span>
-                  {night.event.callTime ? (
-                    <span
-                      className="text-xs font-semibold"
-                      style={{ color: "var(--color-warning)" }}
-                    >
-                      Arrive {formatCallTime(night.event.callTime)}
-                    </span>
-                  ) : null}
-                  <span className="text-xs text-text-muted">
-                    Starts {formatTime(night.event.startsAt, night.event.timezone)}
-                  </span>
-                  {isOrigin ? <span className="pill pill--neutral">Linked night</span> : null}
-                </div>
-                <span className="text-xs text-text-muted">
-                  {night.event.title}
-                  {sharedVenueName === null && night.event.venueName
-                    ? ` · ${night.event.venueName}`
-                    : ""}
-                </span>
-              </div>
-
-              {isOpen ? (
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <span
-                    className={`pill inline-flex items-center gap-1.5 ${
-                      tone === "success"
-                        ? "pill--success"
-                        : tone === "danger"
-                          ? "pill--danger"
-                          : "pill--warning"
-                    }`}
-                  >
-                    <StatusDot tone={tone} />
-                    <span>{label}</span>
-                  </span>
-                  <div className="inline-flex items-center gap-1" role="group">
-                    <button
-                      aria-pressed={choice === "Yes"}
-                      className={`button button--control-height ${
-                        choice === "Yes" ? "button--primary" : "button--secondary"
-                      }`}
-                      disabled={submitting}
-                      onClick={() => {
-                        setSelections((prev) => ({ ...prev, [night.event.id]: "Yes" }));
-                      }}
-                      type="button"
-                    >
-                      Attend
-                    </button>
-                    <button
-                      aria-pressed={choice === "No"}
-                      className={`button button--control-height ${
-                        choice === "No" ? "button--danger" : "button--secondary"
-                      }`}
-                      disabled={submitting}
-                      onClick={() => {
-                        setSelections((prev) => ({ ...prev, [night.event.id]: "No" }));
-                      }}
-                      type="button"
-                    >
-                      Decline
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <span className="text-xs text-text-muted">
-                  {night.event.isCanceled ? "Canceled" : "RSVP closed"}
-                </span>
-              )}
-            </li>
-          );
-        })}
+        {series.nights.map((night) => (
+          <PublicSeriesNightRow
+            choice={selections[night.event.id] ?? night.rsvp}
+            isOrigin={night.event.id === series.originEventId}
+            key={night.event.id}
+            night={night}
+            onSelect={(eventId, value) => {
+              setSelections((prev) => ({ ...prev, [eventId]: value }));
+            }}
+            showVenueInline={sharedVenueName === null}
+            submitting={submitting}
+          />
+        ))}
       </ul>
 
       {anyDeclined ? (

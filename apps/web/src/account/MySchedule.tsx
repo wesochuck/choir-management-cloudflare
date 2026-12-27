@@ -640,6 +640,64 @@ function ScheduleStatusNotice({
   return null;
 }
 
+function ScheduleFeedbackNotice({
+  feedback,
+}: {
+  readonly feedback: { readonly message: string; readonly type: "error" | "success" } | null;
+}) {
+  if (!feedback) return null;
+  return (
+    <p
+      className={feedback.type === "success" ? "notice notice--success" : "notice notice--error"}
+      role={feedback.type === "error" ? "alert" : "status"}
+    >
+      {feedback.message}
+    </p>
+  );
+}
+
+function ScheduleDetailDialog({
+  busyEventId,
+  detailEvent,
+  navigate,
+  onChangeRsvp,
+  onClose,
+  onDeclineRehearsal,
+  pendingRsvp,
+  performerLabelPlural,
+  timezone,
+}: {
+  readonly busyEventId: string | null;
+  readonly detailEvent: SingerEvent | null;
+  readonly navigate: (href: string) => void;
+  readonly onChangeRsvp: (eventId: string, rsvp: "No" | "Yes") => void;
+  readonly onClose: () => void;
+  readonly onDeclineRehearsal: (event: SingerEvent) => void;
+  readonly pendingRsvp: { readonly eventId: string; readonly status: "No" | "Yes" } | null;
+  readonly performerLabelPlural: string;
+  readonly timezone: string;
+}) {
+  if (!detailEvent) return null;
+  return (
+    <Dialog onClose={onClose} open={true} title={detailEvent.title}>
+      <ul className="schedule-list">
+        <ScheduleEventCard
+          busy={busyEventId === detailEvent.id}
+          event={detailEvent}
+          navigate={navigate}
+          onDeclineRehearsal={onDeclineRehearsal}
+          onRsvp={(targetEvent, rsvp) => {
+            onChangeRsvp(targetEvent.id, rsvp);
+          }}
+          pendingStatus={pendingRsvp?.eventId === detailEvent.id ? pendingRsvp.status : null}
+          performerLabelPlural={performerLabelPlural}
+          timezone={timezone}
+        />
+      </ul>
+    </Dialog>
+  );
+}
+
 export function MySchedule({
   accessStatus = "ready",
   enabled,
@@ -860,16 +918,7 @@ export function MySchedule({
         mfaRequired={mfaRequired}
         scheduleState={state}
       />
-      {feedback ? (
-        <p
-          className={
-            feedback.type === "success" ? "notice notice--success" : "notice notice--error"
-          }
-          role={feedback.type === "error" ? "alert" : "status"}
-        >
-          {feedback.message}
-        </p>
-      ) : null}
+      <ScheduleFeedbackNotice feedback={feedback} />
       {enabled && state.status === "ready" ? (
         state.events.length === 0 ? (
           <p className="empty-state">
@@ -935,34 +984,27 @@ export function MySchedule({
           void handleDeclineRehearsal();
         }}
       />
-      {detailEvent && state.status === "ready" ? (
-        <Dialog
+      {state.status === "ready" ? (
+        <ScheduleDetailDialog
+          busyEventId={busyEventId}
+          detailEvent={detailEvent}
+          navigate={navigate}
+          onChangeRsvp={(eventId, rsvp) => {
+            void changeRsvp(eventId, rsvp, "");
+          }}
           onClose={() => {
             setDetailEvent(null);
           }}
-          open={true}
-          title={detailEvent.title}
-        >
-          <ul className="schedule-list">
-            <ScheduleEventCard
-              busy={busyEventId === detailEvent.id}
-              event={detailEvent}
-              navigate={navigate}
-              onDeclineRehearsal={(targetEvent) => {
-                setDetailEvent(null);
-                setDeclineEvent(targetEvent);
-                setDeclineNote(targetEvent.rsvpNote || "");
-                setActionError(null);
-              }}
-              onRsvp={(targetEvent, rsvp) => {
-                void changeRsvp(targetEvent.id, rsvp, "");
-              }}
-              pendingStatus={pendingRsvp?.eventId === detailEvent.id ? pendingRsvp.status : null}
-              performerLabelPlural={performerLabelPlural}
-              timezone={state.timezone}
-            />
-          </ul>
-        </Dialog>
+          onDeclineRehearsal={(targetEvent) => {
+            setDetailEvent(null);
+            setDeclineEvent(targetEvent);
+            setDeclineNote(targetEvent.rsvpNote || "");
+            setActionError(null);
+          }}
+          pendingRsvp={pendingRsvp}
+          performerLabelPlural={performerLabelPlural}
+          timezone={state.timezone}
+        />
       ) : null}
     </section>
   );

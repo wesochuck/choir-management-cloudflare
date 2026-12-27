@@ -12,6 +12,32 @@ interface MemberPerformanceSeriesCardProps {
   readonly timezone: string;
 }
 
+type StatusTone = "danger" | "success" | "warning";
+
+const pillClasses: Readonly<Record<StatusTone, string>> = {
+  danger: "pill--danger",
+  success: "pill--success",
+  warning: "pill--warning",
+};
+
+const dotColors: Readonly<Record<StatusTone, string>> = {
+  danger: "var(--color-danger)",
+  success: "var(--color-success)",
+  warning: "var(--color-warning)",
+};
+
+function rsvpTone(rsvp: string): StatusTone {
+  if (rsvp === "Yes") return "success";
+  if (rsvp === "No") return "danger";
+  return "warning";
+}
+
+function rsvpLabel(rsvp: string): string {
+  if (rsvp === "Yes") return "Attending";
+  if (rsvp === "No") return "Declined";
+  return "Pending";
+}
+
 function formatEventStartDate(iso: string, timezone: string): string {
   return new Intl.DateTimeFormat(undefined, {
     day: "numeric",
@@ -35,36 +61,25 @@ function formatCallTime(callTime: string): string {
   const match = /^(\d{1,2}):(\d{2})$/.exec(trimmed);
   if (!match?.[1] || !match[2]) return trimmed;
   const hours = Number.parseInt(match[1], 10);
-  const minutes = match[2];
   const hour12 = hours % 12 || 12;
   const amPm = hours >= 12 ? "PM" : "AM";
-  return `${String(hour12)}:${minutes} ${amPm}`;
+  return `${String(hour12)}:${match[2]} ${amPm}`;
 }
 
-function StatusDot({ tone }: { readonly tone: "danger" | "success" | "warning" }) {
-  const color =
-    tone === "success"
-      ? "var(--color-success)"
-      : tone === "danger"
-        ? "var(--color-danger)"
-        : "var(--color-warning)";
+function StatusPill({ label, tone }: { readonly label: string; readonly tone: StatusTone }) {
   return (
-    <span
-      aria-hidden="true"
-      className="inline-block h-2 w-2 shrink-0 rounded-full"
-      style={{ backgroundColor: color }}
-    />
+    <span className={`pill inline-flex items-center gap-1.5 ${pillClasses[tone]}`}>
+      <span
+        aria-hidden="true"
+        className="inline-block h-2 w-2 shrink-0 rounded-full"
+        style={{ backgroundColor: dotColors[tone] }}
+      />
+      <span>{label}</span>
+    </span>
   );
 }
 
-export function MemberPerformanceSeriesCard({
-  busy,
-  group,
-  onBulkRsvp,
-  onOpenDetails,
-  onSingleRsvp,
-  timezone,
-}: MemberPerformanceSeriesCardProps) {
+function bulkButtonLabels(group: PerformanceSeriesGroup) {
   const totalCount = group.events.length;
   const openCount = group.openEventIds.length;
   const allOpen = openCount === totalCount;
@@ -80,39 +95,139 @@ export function MemberPerformanceSeriesCard({
     : allOpen
       ? "Decline all"
       : `Decline remaining ${String(openCount)}`;
+  return { allAttending, allDeclined, attendLabel, declineLabel, openCount };
+}
 
+function SeriesNightRow({
+  busy,
+  event,
+  onOpenDetails,
+  onSingleRsvp,
+  showDeadlineInline,
+  showVenueInline,
+  timezone,
+}: {
+  readonly busy: boolean;
+  readonly event: SingerEvent;
+  readonly onOpenDetails: (event: SingerEvent) => void;
+  readonly onSingleRsvp: (event: SingerEvent, rsvp: "No" | "Yes") => void;
+  readonly showDeadlineInline: boolean;
+  readonly showVenueInline: boolean;
+  readonly timezone: string;
+}) {
+  const shortDate = formatEventStartDate(event.startsAt, timezone);
+  const venueInline = showVenueInline ? event.venueName || event.location : null;
+  const deadlineInline =
+    showDeadlineInline && event.rsvpDeadlineAt
+      ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: timezone }).format(
+          new Date(event.rsvpDeadlineAt),
+        )
+      : null;
+
+  return (
+    <div className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between bg-surface">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+        <span className="text-sm font-semibold text-foreground sm:w-28 shrink-0">{shortDate}</span>
+        {event.callTime ? (
+          <span className="text-xs font-semibold" style={{ color: "var(--color-warning)" }}>
+            Arrive {formatCallTime(event.callTime)}
+          </span>
+        ) : null}
+        <span className="text-xs font-medium text-foreground">
+          Starts {formatEventStartTime(event.startsAt, timezone)}
+        </span>
+        {venueInline ? <span className="text-xs text-muted">{venueInline}</span> : null}
+        {deadlineInline ? (
+          <span className="text-xs text-muted">RSVP by {deadlineInline}</span>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 shrink-0 sm:justify-end">
+        <StatusPill label={rsvpLabel(event.resolvedRsvp)} tone={rsvpTone(event.resolvedRsvp)} />
+        {event.rsvpSelfServiceOpen ? (
+          <div
+            aria-label={`RSVP for ${shortDate}`}
+            className="inline-flex items-center gap-1"
+            role="group"
+          >
+            <button
+              aria-pressed={event.resolvedRsvp === "Yes"}
+              className={`button button--control-height ${event.resolvedRsvp === "Yes" ? "button--primary" : "button--secondary"}`}
+              disabled={busy}
+              onClick={() => {
+                onSingleRsvp(event, "Yes");
+              }}
+              type="button"
+            >
+              Attend
+            </button>
+            <button
+              aria-pressed={event.resolvedRsvp === "No"}
+              className={`button button--control-height ${event.resolvedRsvp === "No" ? "button--danger" : "button--secondary"}`}
+              disabled={busy}
+              onClick={() => {
+                onSingleRsvp(event, "No");
+              }}
+              type="button"
+            >
+              Decline
+            </button>
+          </div>
+        ) : (
+          <span className="text-xs text-muted">RSVP closed</span>
+        )}
+        <button
+          className="px-2 py-1 rounded-md text-xs font-medium text-primary hover:underline"
+          onClick={() => {
+            onOpenDetails(event);
+          }}
+          type="button"
+        >
+          Details
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function MemberPerformanceSeriesCard({
+  busy,
+  group,
+  onBulkRsvp,
+  onOpenDetails,
+  onSingleRsvp,
+  timezone,
+}: MemberPerformanceSeriesCardProps) {
+  const { allAttending, allDeclined, attendLabel, declineLabel, openCount } =
+    bulkButtonLabels(group);
   const firstEvent = group.events[0];
   const lastEvent = group.events[group.events.length - 1];
   const dateRange =
     firstEvent && lastEvent
       ? `${formatEventStartDate(firstEvent.startsAt, timezone)} – ${formatEventStartDate(lastEvent.startsAt, timezone)}`
       : "";
-
   const sharedVenueDetails =
     group.sharedVenueName !== null && firstEvent ? getEventVenueDetails(firstEvent) : null;
-
   const sharedDeadlineLabel =
     group.sharedRsvpDeadlineAt && group.sharedRsvpDeadlineDate
       ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: timezone }).format(
           new Date(group.sharedRsvpDeadlineAt),
         )
       : null;
-
-  const aggregateTone = allAttending ? "success" : allDeclined ? "danger" : "warning";
+  const aggregateTone: StatusTone = allAttending ? "success" : allDeclined ? "danger" : "warning";
 
   return (
     <article
       aria-label={`${group.seriesName} performance series`}
       className="panel flex flex-col rounded-xl border border-border bg-surface overflow-hidden p-0"
     >
-      {/* Shared Header matching sequential-rsvp-mockup.html */}
       <div className="flex flex-col gap-3 p-4 border-b border-border sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-1.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="m-0 text-base font-bold tracking-tight text-foreground">
               {group.seriesName}
             </h3>
-            <span className="pill pill--neutral">{String(totalCount)} performances</span>
+            <span className="pill pill--neutral">{String(group.events.length)} performances</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted">
@@ -169,21 +284,9 @@ export function MemberPerformanceSeriesCard({
           ) : null}
         </div>
 
-        {/* Aggregate Status & Bulk Actions */}
         <div className="flex flex-col gap-2 shrink-0 sm:items-end">
           <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-            <span
-              className={`pill inline-flex items-center gap-1.5 ${
-                aggregateTone === "success"
-                  ? "pill--success"
-                  : aggregateTone === "danger"
-                    ? "pill--danger"
-                    : "pill--warning"
-              }`}
-            >
-              <StatusDot tone={aggregateTone} />
-              <span>{formatSeriesAggregateLabel(group)}</span>
-            </span>
+            <StatusPill label={formatSeriesAggregateLabel(group)} tone={aggregateTone} />
             {sharedDeadlineLabel ? (
               <span className="text-xs text-muted">
                 {group.sharedRsvpDeadlinePassed
@@ -197,9 +300,7 @@ export function MemberPerformanceSeriesCard({
             <div className="flex items-center gap-2 w-full sm:w-auto">
               <button
                 aria-pressed={allAttending}
-                className={`button button--control-height flex-1 sm:flex-none ${
-                  allAttending ? "button--primary" : "button--primary"
-                }`}
+                className="button button--control-height button--primary flex-1 sm:flex-none"
                 disabled={busy}
                 onClick={() => {
                   onBulkRsvp(group.seriesId, group.openEventIds, "Yes");
@@ -218,9 +319,7 @@ export function MemberPerformanceSeriesCard({
               </button>
               <button
                 aria-pressed={allDeclined}
-                className={`button button--control-height flex-1 sm:flex-none ${
-                  allDeclined ? "button--danger" : "button--secondary"
-                }`}
+                className={`button button--control-height flex-1 sm:flex-none ${allDeclined ? "button--danger" : "button--secondary"}`}
                 disabled={busy}
                 onClick={() => {
                   onBulkRsvp(group.seriesId, group.openEventIds, "No");
@@ -234,115 +333,19 @@ export function MemberPerformanceSeriesCard({
         </div>
       </div>
 
-      {/* Night-by-Night List */}
       <div className="flex flex-col divide-y divide-border">
-        {group.events.map((event) => {
-          const venueInline =
-            group.sharedVenueName === null ? event.venueName || event.location : null;
-          const deadlineInline =
-            group.sharedRsvpDeadlineDate === null && event.rsvpDeadlineAt
-              ? new Intl.DateTimeFormat(undefined, {
-                  dateStyle: "medium",
-                  timeZone: timezone,
-                }).format(new Date(event.rsvpDeadlineAt))
-              : null;
-          const rowTone =
-            event.resolvedRsvp === "Yes"
-              ? "success"
-              : event.resolvedRsvp === "No"
-                ? "danger"
-                : "warning";
-          const rowStatusLabel =
-            event.resolvedRsvp === "Yes"
-              ? "Attending"
-              : event.resolvedRsvp === "No"
-                ? "Declined"
-                : "Pending";
-          return (
-            <div
-              className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between bg-surface"
-              key={event.id}
-            >
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
-                <span className="text-sm font-semibold text-foreground sm:w-28 shrink-0">
-                  {formatEventStartDate(event.startsAt, timezone)}
-                </span>
-                {event.callTime ? (
-                  <span className="text-xs font-semibold" style={{ color: "var(--color-warning)" }}>
-                    Arrive {formatCallTime(event.callTime)}
-                  </span>
-                ) : null}
-                <span className="text-xs font-medium text-foreground">
-                  Starts {formatEventStartTime(event.startsAt, timezone)}
-                </span>
-                {venueInline ? <span className="text-xs text-muted">{venueInline}</span> : null}
-                {deadlineInline ? (
-                  <span className="text-xs text-muted">RSVP by {deadlineInline}</span>
-                ) : null}
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 shrink-0 sm:justify-end">
-                <span
-                  className={`pill inline-flex items-center gap-1.5 ${
-                    rowTone === "success"
-                      ? "pill--success"
-                      : rowTone === "danger"
-                        ? "pill--danger"
-                        : "pill--warning"
-                  }`}
-                >
-                  <StatusDot tone={rowTone} />
-                  <span>{rowStatusLabel}</span>
-                </span>
-                {event.rsvpSelfServiceOpen ? (
-                  <div
-                    aria-label={`RSVP for ${formatEventStartDate(event.startsAt, timezone)}`}
-                    className="inline-flex items-center gap-1"
-                    role="group"
-                  >
-                    <button
-                      aria-pressed={event.resolvedRsvp === "Yes"}
-                      className={`button button--control-height ${
-                        event.resolvedRsvp === "Yes" ? "button--primary" : "button--secondary"
-                      }`}
-                      disabled={busy}
-                      onClick={() => {
-                        onSingleRsvp(event, "Yes");
-                      }}
-                      type="button"
-                    >
-                      Attend
-                    </button>
-                    <button
-                      aria-pressed={event.resolvedRsvp === "No"}
-                      className={`button button--control-height ${
-                        event.resolvedRsvp === "No" ? "button--danger" : "button--secondary"
-                      }`}
-                      disabled={busy}
-                      onClick={() => {
-                        onSingleRsvp(event, "No");
-                      }}
-                      type="button"
-                    >
-                      Decline
-                    </button>
-                  </div>
-                ) : (
-                  <span className="text-xs text-muted">RSVP closed</span>
-                )}
-                <button
-                  className="px-2 py-1 rounded-md text-xs font-medium text-primary hover:underline"
-                  onClick={() => {
-                    onOpenDetails(event);
-                  }}
-                  type="button"
-                >
-                  Details
-                </button>
-              </div>
-            </div>
-          );
-        })}
+        {group.events.map((event) => (
+          <SeriesNightRow
+            busy={busy}
+            event={event}
+            key={event.id}
+            onOpenDetails={onOpenDetails}
+            onSingleRsvp={onSingleRsvp}
+            showDeadlineInline={group.sharedRsvpDeadlineDate === null}
+            showVenueInline={group.sharedVenueName === null}
+            timezone={timezone}
+          />
+        ))}
       </div>
     </article>
   );

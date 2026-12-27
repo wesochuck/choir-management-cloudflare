@@ -225,20 +225,14 @@ function loadSeriesSummariesForProfile(
   return summaries;
 }
 
-function mapMemberEvent(
+function resolveMemberEventPracticeAndInheritance(
   event: MemberEventRow,
-  profileId: string,
-  profileVoicePart: string,
-  configuration: MemberEventConfiguration,
-  timezone: string,
-  now: Date,
-  includePublishedSetList: boolean,
+  directRsvp: NonNullable<MemberEventRow["directRsvp"]>,
   seriesSummary?: SeriesRsvpSummary,
 ) {
-  const directRsvp = event.directRsvp ?? "Pending";
+  const isSeriesRehearsal = event.type === "Rehearsal" && event.linkedSeriesId !== null;
   const inheritsFromSeries =
-    event.type === "Rehearsal" &&
-    event.linkedSeriesId !== null &&
+    isSeriesRehearsal &&
     directRsvp === "Pending" &&
     seriesSummary !== undefined &&
     seriesSummary.yesCount > 0;
@@ -250,24 +244,58 @@ function mapMemberEvent(
     event.parentRsvp !== "Pending";
   const inherits = inheritsFromSeries || inheritsFromParent;
   const inheritedRsvp = inheritsFromSeries ? "Yes" : event.parentRsvp;
+  const resolvedRsvp = inherits && inheritedRsvp !== null ? inheritedRsvp : directRsvp;
   const sourceSetListJson =
     event.type === "Rehearsal" && event.setListApproved === 0
-      ? event.linkedSeriesId !== null
+      ? isSeriesRehearsal
         ? (seriesSummary?.setListJson ?? "")
         : (event.parentSetListJson ?? "")
       : event.setListJson;
-  const resolvedRsvp = inherits && inheritedRsvp !== null ? inheritedRsvp : directRsvp;
   const effectivePracticeEventId =
-    event.practiceEventId ??
-    (event.type === "Rehearsal" && event.linkedSeriesId !== null
-      ? (seriesSummary?.setListEventId ?? null)
-      : null);
+    event.practiceEventId ?? (isSeriesRehearsal ? (seriesSummary?.setListEventId ?? null) : null);
   const effectivePracticeTrackCount =
     event.practiceEventId !== null
       ? event.practiceTrackCount
-      : event.type === "Rehearsal" && event.linkedSeriesId !== null
+      : isSeriesRehearsal
         ? (seriesSummary?.setListTrackCount ?? 0)
         : 0;
+  const practiceStatus: "available" | "not_available" | "not_published" =
+    effectivePracticeTrackCount > 0
+      ? "available"
+      : effectivePracticeEventId
+        ? "not_available"
+        : "not_published";
+  return {
+    effectivePracticeEventId,
+    inherits,
+    practice:
+      event.practiceEventId !== null
+        ? practiceStateForMemberEvent(event)
+        : {
+            sourceEventId: effectivePracticeEventId,
+            status: practiceStatus,
+            trackCount: effectivePracticeTrackCount,
+          },
+    publicGraphicFileId:
+      resolvePublicGraphicFileId(event, inherits) ??
+      (isSeriesRehearsal ? (seriesSummary?.publicGraphicFileId ?? null) : null),
+    resolvedRsvp,
+    sourceSetListJson,
+  };
+}
+
+function mapMemberEvent(
+  event: MemberEventRow,
+  profileId: string,
+  profileVoicePart: string,
+  configuration: MemberEventConfiguration,
+  timezone: string,
+  now: Date,
+  includePublishedSetList: boolean,
+  seriesSummary?: SeriesRsvpSummary,
+) {
+  const directRsvp = event.directRsvp ?? "Pending";
+  const resolved = resolveMemberEventPracticeAndInheritance(event, directRsvp, seriesSummary);
   const otherMeta = resolveOtherEventMetadata(event, profileId, profileVoicePart);
   const deadlineFields = decorateEventWithRsvpDeadline(event, timezone, now);
   const rsvpEmergencyCancelOpen = isEmergencyRsvpCancelOpen({
@@ -284,7 +312,12 @@ function mapMemberEvent(
   });
   return {
     ...deadlineFields,
-    attendanceWarning: attendanceWarningForMemberEvent(event, inherits, directRsvp, configuration),
+    attendanceWarning: attendanceWarningForMemberEvent(
+      event,
+      resolved.inherits,
+      directRsvp,
+      configuration,
+    ),
     callTime: event.callTime,
     details: event.details,
     directRsvp,
@@ -293,42 +326,26 @@ function mapMemberEvent(
     id: event.id,
     isCanceled: event.isCanceled === 1,
     isInvited: otherMeta.isInvited,
-    inheritedFromParent: inherits,
+    inheritedFromParent: resolved.inherits,
     linkedSeriesId: event.linkedSeriesId ?? null,
     linkedSeriesName: event.linkedSeriesName ?? null,
     location: event.location,
     otherEventRsvpMode: otherMeta.otherEventRsvpMode,
-    featuredAssignments: featuredAssignmentsForProfile(sourceSetListJson, profileId),
-    practice:
-      event.practiceEventId !== null
-        ? practiceStateForMemberEvent(event)
-        : {
-            sourceEventId: effectivePracticeEventId,
-            status:
-              effectivePracticeTrackCount > 0
-                ? ("available" as const)
-                : effectivePracticeEventId
-                  ? ("not_available" as const)
-                  : ("not_published" as const),
-            trackCount: effectivePracticeTrackCount,
-          },
-    publicGraphicFileId:
-      resolvePublicGraphicFileId(event, inherits) ??
-      (event.type === "Rehearsal" && event.linkedSeriesId !== null
-        ? (seriesSummary?.publicGraphicFileId ?? null)
-        : null),
-    resolvedRsvp,
+    featuredAssignments: featuredAssignmentsForProfile(resolved.sourceSetListJson, profileId),
+    practice: resolved.practice,
+    publicGraphicFileId: resolved.publicGraphicFileId,
+    resolvedRsvp: resolved.resolvedRsvp,
     rsvpEmergencyCancelOpen,
     rsvpNote: event.rsvpNote,
-    seating: seatingStateForMemberEvent(event, inherits, directRsvp),
+    seating: seatingStateForMemberEvent(event, resolved.inherits, directRsvp),
     seriesId: event.seriesId ?? null,
     seriesName: event.seriesName ?? null,
     setList: resolveMemberEventSetList(
       event,
-      resolvedRsvp,
+      resolved.resolvedRsvp,
       includePublishedSetList,
-      sourceSetListJson,
-      effectivePracticeEventId,
+      resolved.sourceSetListJson,
+      resolved.effectivePracticeEventId,
     ),
     startsAt: event.startsAt,
     title: event.title,

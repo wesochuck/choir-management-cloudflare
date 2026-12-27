@@ -46,18 +46,10 @@ function isActivePerformanceReference(
   return event?.type === "Performance" && event.isArchived === 0 && event.isCanceled === 0;
 }
 
-function eventReferenceError(
+function rehearsalLinkReferenceError(
   storage: DurableObjectStorage,
   event: EventOperation["event"],
 ): Response | null {
-  const ticketError = ticketConfigurationError(storage, event);
-  if (ticketError) return ticketError;
-  if (!event.venueId) {
-    return Response.json({ code: "venue_required" }, { status: 400 });
-  }
-  if (!recordExists(storage, "venues", event.venueId)) {
-    return Response.json({ code: "venue_not_found" }, { status: 404 });
-  }
   if (event.parentPerformanceId && event.type !== "Rehearsal") {
     return Response.json({ code: "parent_performance_requires_rehearsal" }, { status: 409 });
   }
@@ -96,6 +88,23 @@ function eventReferenceError(
       return Response.json({ code: "parent_performance_not_found" }, { status: 404 });
     }
   }
+  return null;
+}
+
+function eventReferenceError(
+  storage: DurableObjectStorage,
+  event: EventOperation["event"],
+): Response | null {
+  const ticketError = ticketConfigurationError(storage, event);
+  if (ticketError) return ticketError;
+  if (!event.venueId) {
+    return Response.json({ code: "venue_required" }, { status: 400 });
+  }
+  if (!recordExists(storage, "venues", event.venueId)) {
+    return Response.json({ code: "venue_not_found" }, { status: 404 });
+  }
+  const linkError = rehearsalLinkReferenceError(storage, event);
+  if (linkError) return linkError;
   if (event.publicGraphicFileId) {
     const graphic = storage.sql
       .exec<{

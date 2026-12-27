@@ -129,11 +129,10 @@ function validatePerformanceExemptions(
   }
 }
 
-function validateRehearsalAndPerformanceFields(
+function validateSeriesAndParentLinks(
   event: z.infer<typeof organizationEventFieldsSchema>,
   context: z.RefinementCtx,
 ): void {
-  validatePerformanceExemptions(event, context);
   if (event.type !== "Rehearsal" && event.parentPerformanceId !== null) {
     context.addIssue({
       code: "custom",
@@ -162,6 +161,14 @@ function validateRehearsalAndPerformanceFields(
       path: ["seriesId"],
     });
   }
+}
+
+function validateRehearsalAndPerformanceFields(
+  event: z.infer<typeof organizationEventFieldsSchema>,
+  context: z.RefinementCtx,
+): void {
+  validatePerformanceExemptions(event, context);
+  validateSeriesAndParentLinks(event, context);
   if (event.type === "Rehearsal" && event.rsvpFollowUpMode !== "inherit") {
     context.addIssue({
       code: "custom",

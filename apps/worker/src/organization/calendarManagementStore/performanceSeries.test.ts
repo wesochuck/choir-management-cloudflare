@@ -351,13 +351,13 @@ describe("Performance Series DO store", () => {
         profileId,
         readAt: new Date().toISOString(),
       });
-      return (await response.json()) as {
+      return response.json<{
         readonly events: readonly {
           readonly id: string;
           readonly inheritedFromParent: boolean;
           readonly resolvedRsvp: string;
         }[];
-      };
+      }>();
     };
 
     // Decline Night 1 only -> rehearsal stays visible (Night 2 is still Pending).

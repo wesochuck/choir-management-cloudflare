@@ -30,7 +30,19 @@ import {
   type PerformanceSeries,
 } from "@choir/contracts";
 
+import { z } from "zod";
 import { request } from "./client";
+
+const renameSeriesResponseSchema = z.object({ id: z.uuid(), name: z.string() });
+const ungroupSeriesResponseSchema = z.object({
+  detachedRehearsalCount: z.number().int().nonnegative(),
+  id: z.uuid(),
+});
+const detachSeriesResponseSchema = z.object({
+  dissolved: z.boolean(),
+  eventId: z.uuid(),
+  seriesId: z.uuid(),
+});
 
 export async function listOrganizationVenues(
   signal?: AbortSignal,
@@ -139,7 +151,7 @@ export async function renamePerformanceSeries(
     body: JSON.stringify({ name }),
     method: "PATCH",
   });
-  return (await response.json()) as { readonly id: string; readonly name: string };
+  return renameSeriesResponseSchema.parse(await response.json());
 }
 
 export async function ungroupPerformanceSeries(
@@ -148,10 +160,7 @@ export async function ungroupPerformanceSeries(
   const response = await request(`/api/organization/event-series/${encodeURIComponent(seriesId)}`, {
     method: "DELETE",
   });
-  return (await response.json()) as {
-    readonly detachedRehearsalCount: number;
-    readonly id: string;
-  };
+  return ungroupSeriesResponseSchema.parse(await response.json());
 }
 
 export async function detachEventFromSeries(
@@ -162,11 +171,7 @@ export async function detachEventFromSeries(
     `/api/organization/event-series/${encodeURIComponent(seriesId)}/detach/${encodeURIComponent(eventId)}`,
     { method: "POST" },
   );
-  return (await response.json()) as {
-    readonly dissolved: boolean;
-    readonly eventId: string;
-    readonly seriesId: string;
-  };
+  return detachSeriesResponseSchema.parse(await response.json());
 }
 
 export async function archiveOrganizationEvent(eventId: string): Promise<void> {

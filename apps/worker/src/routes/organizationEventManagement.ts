@@ -112,11 +112,8 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     const rawBody: unknown = await context.req.json<unknown>().catch(() => null);
     const eventId = z.uuid().safeParse(context.req.param("eventId"));
     const body = organizationEventRequestSchema.safeParse(rawBody);
-    const applyFieldsParsed =
-      typeof rawBody === "object" && rawBody !== null && "applyToSeriesFields" in rawBody
-        ? applyToSeriesFieldsSchema.safeParse(rawBody.applyToSeriesFields)
-        : null;
-    if (!eventId.success || !body.success || (applyFieldsParsed && !applyFieldsParsed.success)) {
+    const applyToSeriesFields = parseApplyToSeriesFields(rawBody);
+    if (!eventId.success || !body.success || applyToSeriesFields === "invalid") {
       return context.json(
         {
           code: "validation_failed",
@@ -136,7 +133,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         },
         eventId.data,
         body.data,
-        applyFieldsParsed?.success ? applyFieldsParsed.data : undefined,
+        applyToSeriesFields,
       );
       return context.json({ ...event, requestId: context.get("requestId") });
     } catch (error: unknown) {
@@ -610,6 +607,14 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       seriesId: result.seriesId,
     });
   });
+}
+
+function parseApplyToSeriesFields(rawBody: unknown) {
+  if (typeof rawBody !== "object" || rawBody === null || !("applyToSeriesFields" in rawBody)) {
+    return undefined;
+  }
+  const parsed = applyToSeriesFieldsSchema.safeParse(rawBody.applyToSeriesFields);
+  return parsed.success ? parsed.data : "invalid";
 }
 
 function eventServiceFailure(error: unknown, fallback: string) {
