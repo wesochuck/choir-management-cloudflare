@@ -145,7 +145,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .donation-register .ticket-dashboard__section-heading {
+  .donation-register .ticketing-section-card__header {
     flex-wrap: wrap;
   }
 

@@ -9,6 +9,11 @@ import { MusicRepositoryError } from "../../organization/organizationMusic";
 const communicationErrorMessages: Record<string, string> = {
   organization_timezone_unavailable:
     "The Organization timezone could not be loaded. No test email was sent. Try again.",
+  test_email_delivery_disabled: "Organization email delivery is currently disabled.",
+  test_email_recipient_suppressed:
+    "This test email recipient is currently suppressed due to a previous bounce or spam complaint.",
+  test_email_sandbox_recipient_not_allowlisted:
+    "This test email recipient is not on the sandbox allowlist.",
   communication_draft_revision_conflict:
     "This draft was modified in another session. Reload the draft to view current changes.",
   communication_audience_exceeds_limit:

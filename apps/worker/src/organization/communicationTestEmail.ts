@@ -297,7 +297,13 @@ export async function handleTestEmailDelivery(
     subject: `Test: ${templatedSubject}`,
   });
   if (delivery.status === "suppressed") {
-    throw new Error(delivery.failureDetail || "Organization email delivery is disabled.");
+    if (delivery.failureDetail === "sandbox recipient is not allowlisted") {
+      throw new CommunicationRepositoryError("test_email_sandbox_recipient_not_allowlisted", 400);
+    }
+    if (delivery.failureDetail === "recipient is suppressed by provider feedback") {
+      throw new CommunicationRepositoryError("test_email_recipient_suppressed", 409);
+    }
+    throw new CommunicationRepositoryError("test_email_delivery_disabled", 503);
   }
 }
 

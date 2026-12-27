@@ -85,4 +85,43 @@ describe("routeErrors communicationProblem", () => {
       requestId: "req-6",
     });
   });
+
+  it("maps suppressed test-email repository errors to actionable problem details", () => {
+    const notAllowlisted = communicationProblem(
+      new CommunicationRepositoryError("test_email_sandbox_recipient_not_allowlisted", 400),
+      "req-7",
+      "Fallback message",
+    );
+    expect(notAllowlisted.status).toBe(400);
+    expect(notAllowlisted.problem).toEqual({
+      code: "test_email_sandbox_recipient_not_allowlisted",
+      message: "This test email recipient is not on the sandbox allowlist.",
+      requestId: "req-7",
+    });
+
+    const suppressed = communicationProblem(
+      new CommunicationRepositoryError("test_email_recipient_suppressed", 409),
+      "req-8",
+      "Fallback message",
+    );
+    expect(suppressed.status).toBe(409);
+    expect(suppressed.problem).toEqual({
+      code: "test_email_recipient_suppressed",
+      message:
+        "This test email recipient is currently suppressed due to a previous bounce or spam complaint.",
+      requestId: "req-8",
+    });
+
+    const disabled = communicationProblem(
+      new CommunicationRepositoryError("test_email_delivery_disabled", 503),
+      "req-9",
+      "Fallback message",
+    );
+    expect(disabled.status).toBe(503);
+    expect(disabled.problem).toEqual({
+      code: "test_email_delivery_disabled",
+      message: "Organization email delivery is currently disabled.",
+      requestId: "req-9",
+    });
+  });
 });

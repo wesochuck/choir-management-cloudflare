@@ -429,7 +429,7 @@ test("keeps the populated donations register inside the viewport", async ({ page
     const layout = await register.evaluate((panel) => {
       const panelBounds = panel.getBoundingClientRect();
       const elements = panel.querySelectorAll(
-        ".ticket-dashboard__section-heading :is(button, a, .field-help), .donation-dashboard__filters :is(input, select), .table-scroll",
+        ".ticketing-section-card__header :is(button, a, .field-help), .donation-dashboard__filters :is(input, select), .table-scroll",
       );
       return {
         viewport: document.documentElement.clientWidth,
