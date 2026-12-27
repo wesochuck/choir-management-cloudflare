@@ -2,10 +2,15 @@ import type { MemberDashboardResponse } from "@choir/contracts";
 
 import { normalizeSetListDuration } from "@choir/domain";
 import { Sheet } from "@choir/ui";
-import { useRef, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { setMySeriesRsvp } from "../../../api/singer";
+import { queryKeys } from "../../../api/queryKeys";
 import { MemberConcertHero } from "../MemberConcertHero";
 import { AppLink } from "../AuthenticatedShell/navigation";
 import { EventTiming, EventVenue, MemberEventCard, MemberRsvpBadge } from "../../MemberEventCard";
+import { MemberPerformanceSeriesCard } from "../../MemberPerformanceSeriesCard";
+import { groupEventsByPerformanceSeries } from "../../eventSeriesGrouping";
 import {
   formatEventDateTile,
   formatRsvpDeadline,
@@ -292,11 +297,41 @@ export function DashboardSchedule({
 }) {
   const { timezone, events } = dashboard;
   const { busyEventId, navigate, onOpenPractice } = controls;
-  const concert = events.find((event) => event.type === "Performance");
-  const upcoming = events.filter((event) => event !== concert);
+  const queryClient = useQueryClient();
+  const [busySeriesId, setBusySeriesId] = useState<string | null>(null);
+  const groupedItems = useMemo(() => groupEventsByPerformanceSeries(events), [events]);
+  const firstSeries = groupedItems.find((item) => item.kind === "series");
+  // When the earliest performance is part of a series, show the full grouped card instead of splitting night 1 into the hero.
+  const concert = firstSeries ? undefined : events.find((event) => event.type === "Performance");
+  const upcomingItems = useMemo(
+    () =>
+      groupedItems.filter((item) =>
+        concert ? !(item.kind === "event" && item.event.id === concert.id) : true,
+      ),
+    [concert, groupedItems],
+  );
+  const upcoming = upcomingItems;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = events.find((event) => event.id === selectedId);
   const trigger = useRef<HTMLButtonElement>(null);
+
+  async function handleBulkSeriesRsvp(
+    seriesId: string,
+    eventIds: readonly string[],
+    rsvp: "No" | "Yes",
+  ) {
+    setBusySeriesId(seriesId);
+    try {
+      await setMySeriesRsvp(
+        seriesId,
+        eventIds.map((eventId) => ({ eventId, rsvp, rsvpNote: "" })),
+      );
+      await queryClient.invalidateQueries({ queryKey: queryKeys.organization.dashboardSummary });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.organization.mySchedule });
+    } finally {
+      setBusySeriesId(null);
+    }
+  }
   const detailsButton = (event: DashboardEvent) => (
     <button
       type="button"
@@ -334,39 +369,61 @@ export function DashboardSchedule({
               <h2>Upcoming events</h2>
               {!upcoming.length ? <p className="empty-state">No upcoming events.</p> : null}
               <div className="member-dashboard__event-list">
-                {upcoming.map((event) => (
-                  <MemberEventCard
-                    key={event.id}
-                    compact
-                    event={event}
-                    timezone={timezone}
-                    navigate={navigate}
-                    status={
-                      event === events[0] ? (
-                        <span className="member-dashboard__next-badge">Next up</span>
-                      ) : null
-                    }
-                    footer={
-                      <>
-                        <div className="member-event-card__buttons">
-                          {detailsButton(event)}
-                          {event.practice.status === "available" && event.practice.sourceEventId ? (
-                            <DashboardEventPracticeStrip
-                              busy={busyEventId === event.id}
-                              event={event}
-                              onOpenPractice={onOpenPractice}
-                              userVoicePart={dashboard.profile?.voicePart}
-                            />
-                          ) : null}
-                        </div>
-                        <EventResponse event={event} controls={controls} />
-                      </>
-                    }
-                  >
-                    <DashboardEventHighlights event={event} />
-                    <DashboardEventSetList event={event} navigate={navigate} />
-                  </MemberEventCard>
-                ))}
+                {upcoming.map((item) =>
+                  item.kind === "series" ? (
+                    <MemberPerformanceSeriesCard
+                      busy={
+                        busySeriesId === item.seriesId ||
+                        item.events.some((event) => event.id === busyEventId)
+                      }
+                      group={item}
+                      key={`series:${item.seriesId}`}
+                      onBulkRsvp={(seriesId, eventIds, rsvp) => {
+                        void handleBulkSeriesRsvp(seriesId, eventIds, rsvp);
+                      }}
+                      onOpenDetails={(event) => {
+                        setSelectedId(event.id);
+                      }}
+                      onSingleRsvp={(event, rsvp) => {
+                        controls.onRsvp(event, rsvp);
+                      }}
+                      timezone={timezone}
+                    />
+                  ) : (
+                    <MemberEventCard
+                      key={item.event.id}
+                      compact
+                      event={item.event}
+                      timezone={timezone}
+                      navigate={navigate}
+                      status={
+                        item.event === events[0] ? (
+                          <span className="member-dashboard__next-badge">Next up</span>
+                        ) : null
+                      }
+                      footer={
+                        <>
+                          <div className="member-event-card__buttons">
+                            {detailsButton(item.event)}
+                            {item.event.practice.status === "available" &&
+                            item.event.practice.sourceEventId ? (
+                              <DashboardEventPracticeStrip
+                                busy={busyEventId === item.event.id}
+                                event={item.event}
+                                onOpenPractice={onOpenPractice}
+                                userVoicePart={dashboard.profile?.voicePart}
+                              />
+                            ) : null}
+                          </div>
+                          <EventResponse event={item.event} controls={controls} />
+                        </>
+                      }
+                    >
+                      <DashboardEventHighlights event={item.event} />
+                      <DashboardEventSetList event={item.event} navigate={navigate} />
+                    </MemberEventCard>
+                  ),
+                )}
               </div>
             </section>
           ) : null}

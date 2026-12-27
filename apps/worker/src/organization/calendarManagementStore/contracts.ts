@@ -1,4 +1,5 @@
 import {
+  applyToSeriesFieldsSchema,
   organizationAttendanceBulkRequestSchema,
   organizationCalendarSettingsRequestSchema,
   organizationEventRequestSchema,
@@ -33,6 +34,7 @@ export const managementRequestSchema = z.discriminatedUnion("action", [
   }),
   actorSchema.extend({
     action: z.literal("update_event"),
+    applyToSeriesFields: applyToSeriesFieldsSchema,
     event: organizationEventRequestSchema.extend({ id: z.uuid() }),
   }),
   actorSchema.extend({
@@ -111,6 +113,8 @@ export interface EventRow {
   readonly id: string;
   readonly isCanceled: number;
   readonly isTicketingEnabled: number;
+  readonly linkedSeriesId: string | null;
+  readonly linkedSeriesName: string | null;
   readonly location: string;
   readonly parentPerformanceId: string | null;
   readonly publicDetails: string;
@@ -119,6 +123,8 @@ export interface EventRow {
   readonly rsvpFollowUpLeadHours: number | null;
   readonly rsvpDeadlineDate: string | null;
   readonly rsvpFollowUpMode: "disabled" | "enabled" | "inherit";
+  readonly seriesId: string | null;
+  readonly seriesName: string | null;
   readonly setListApproved: number;
   readonly setListDefaultTransitionSeconds: number;
   readonly setListJson: string;
@@ -154,6 +160,8 @@ export interface MemberEventRow {
   readonly exemptFromRsvpProcessing: number;
   readonly id: string;
   readonly isCanceled: number;
+  readonly linkedSeriesId: string | null;
+  readonly linkedSeriesName: string | null;
   readonly location: string;
   readonly otherEventAudienceJson: string | null;
   readonly otherEventRsvpMode: "off" | "optional" | "response_requested" | null;
@@ -168,6 +176,8 @@ export interface MemberEventRow {
   readonly rsvpNote: string;
   readonly seatingChartExists: number;
   readonly seatingAssigned: number;
+  readonly seriesId: string | null;
+  readonly seriesName: string | null;
   readonly setListApproved: number;
   readonly setListJson: string;
   readonly startsAt: string;

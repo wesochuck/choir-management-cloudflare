@@ -82,7 +82,7 @@ export function BasicsSection({
       </div>
       {event.type === "Rehearsal" ? (
         <div className="field">
-          <label htmlFor="events-page-parent">Parent performance</label>
+          <label htmlFor="events-page-parent">Parent performance or series</label>
           <select
             aria-describedby={
               parentError && showErrorBadges ? "events-page-parent-error" : undefined
@@ -90,19 +90,64 @@ export function BasicsSection({
             aria-invalid={Boolean(parentError && showErrorBadges)}
             id="events-page-parent"
             onChange={(change) => {
-              setEvent((current) => ({
-                ...current,
-                parentPerformanceId: change.target.value || null,
-              }));
+              const raw = change.target.value;
+              if (raw.startsWith("series:")) {
+                setEvent((current) => ({
+                  ...current,
+                  linkedSeriesId: raw.slice("series:".length) || null,
+                  parentPerformanceId: null,
+                }));
+              } else {
+                setEvent((current) => ({
+                  ...current,
+                  linkedSeriesId: null,
+                  parentPerformanceId: raw || null,
+                }));
+              }
             }}
-            value={event.parentPerformanceId ?? ""}
+            value={
+              event.linkedSeriesId
+                ? `series:${event.linkedSeriesId}`
+                : (event.parentPerformanceId ?? "")
+            }
           >
             <option value="">None</option>
-            {performanceCandidates.map((candidate) => (
-              <option key={candidate.id} value={candidate.id}>
-                {candidate.title}
-              </option>
-            ))}
+            {(() => {
+              const seriesMap = new Map<string, { name: string; count: number }>();
+              for (const candidate of performanceCandidates) {
+                if (candidate.seriesId) {
+                  const existing = seriesMap.get(candidate.seriesId);
+                  if (existing) existing.count += 1;
+                  else {
+                    seriesMap.set(candidate.seriesId, {
+                      count: 1,
+                      name: candidate.seriesName ?? candidate.title,
+                    });
+                  }
+                }
+              }
+              const seriesEntries = [...seriesMap.entries()];
+              return (
+                <>
+                  {seriesEntries.length > 0 ? (
+                    <optgroup label="Performance series">
+                      {seriesEntries.map(([seriesId, info]) => (
+                        <option key={`series:${seriesId}`} value={`series:${seriesId}`}>
+                          {info.name} ({String(info.count)} nights)
+                        </option>
+                      ))}
+                    </optgroup>
+                  ) : null}
+                  <optgroup label="Performances">
+                    {performanceCandidates.map((candidate) => (
+                      <option key={candidate.id} value={candidate.id}>
+                        {candidate.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                </>
+              );
+            })()}
           </select>
           {parentError && showErrorBadges ? (
             <p className="notice notice--error" id="events-page-parent-error" role="alert">

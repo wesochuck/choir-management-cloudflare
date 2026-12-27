@@ -2,6 +2,21 @@ import type { GlossaryTerm } from "../types";
 
 export const glossaryTerms: readonly GlossaryTerm[] = [
   {
+    id: "performance-series",
+    term: "Performance Series",
+    category: "events-attendance",
+    definition:
+      "An explicit grouping of two or more sequential or related Performances (such as a Thursday/Friday/Saturday concert run) shown together so {performers} can respond to all nights at once while each night keeps its own RSVP roster, attendance, seating, folders, and ticketing.",
+    relatedArticleSlugs: ["events-rsvp-attendance", "member-schedule-rsvps"],
+    relatedLinks: [
+      { label: "Events", target: { kind: "feature", featureId: "events" } },
+      {
+        label: "My Schedule",
+        target: { kind: "route", href: "/schedule", requiredModule: "events" },
+      },
+    ],
+  },
+  {
     id: "organization",
     term: "Organization",
     category: "getting-started",

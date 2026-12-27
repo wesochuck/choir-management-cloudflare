@@ -1,4 +1,15 @@
 import { readOrganizationExportMetadata, readOrganizationExportTablePage } from "./exportStore";
+import {
+  batchUpdateSeriesRsvpInStore,
+  createPerformanceSeriesInStore,
+  detachEventFromSeriesInStore,
+  groupPerformanceSeriesInStore,
+  readPublicSeriesRsvpDetailsFromStore,
+  renamePerformanceSeriesInStore,
+  ungroupPerformanceSeriesInStore,
+  type SeriesActorInput,
+} from "./calendarManagementStore/performanceSeries";
+import type { CreatePerformanceSeriesRequest } from "@choir/contracts";
 import { manageCashBatch } from "./seasonStore/cashBatch";
 import { readTicketGift, requestGiftClaim, confirmGiftClaim } from "./ticketGiftStore";
 import { readCommerceReportFirstSale, readCommerceReportPage } from "./commerceReportStore";
@@ -1311,6 +1322,61 @@ export class OrganizationStore extends DurableObject {
 
   readProfileActivity(input: ReadProfileActivityInput) {
     return readProfileActivityFromStore(this.ctx.storage, input);
+  }
+
+  createPerformanceSeries(actor: SeriesActorInput, input: CreatePerformanceSeriesRequest) {
+    return createPerformanceSeriesInStore(this.ctx.storage, actor, input);
+  }
+
+  groupPerformanceSeries(
+    actor: SeriesActorInput,
+    input: { readonly eventIds: readonly string[]; readonly name: string },
+  ) {
+    return groupPerformanceSeriesInStore(this.ctx.storage, actor, input);
+  }
+
+  renamePerformanceSeries(
+    actor: SeriesActorInput,
+    input: { readonly name: string; readonly seriesId: string },
+  ) {
+    return renamePerformanceSeriesInStore(this.ctx.storage, actor, input);
+  }
+
+  ungroupPerformanceSeries(actor: SeriesActorInput, seriesId: string) {
+    return ungroupPerformanceSeriesInStore(this.ctx.storage, actor, seriesId);
+  }
+
+  detachEventFromSeries(
+    actor: SeriesActorInput,
+    input: { readonly eventId: string; readonly seriesId: string },
+  ) {
+    return detachEventFromSeriesInStore(this.ctx.storage, actor, input);
+  }
+
+  readPublicSeriesRsvpDetails(input: {
+    readonly eventId: string;
+    readonly organizationId: string;
+    readonly profileId: string;
+    readonly readAt: string;
+  }) {
+    return readPublicSeriesRsvpDetailsFromStore(this.ctx.storage, input);
+  }
+
+  batchUpdateSeriesRsvp(
+    actor: SeriesActorInput,
+    input: {
+      readonly originEventId?: string | undefined;
+      readonly profileId: string;
+      readonly seriesId?: string | undefined;
+      readonly updates: readonly {
+        readonly emergencyCancel?: boolean | undefined;
+        readonly eventId: string;
+        readonly rsvp: "No" | "Pending" | "Yes";
+        readonly rsvpNote: string;
+      }[];
+    },
+  ) {
+    return batchUpdateSeriesRsvpInStore(this.ctx.storage, actor, input);
   }
 
   private async dispatchRpcCall(call: OrganizationRpcCall): Promise<OrganizationRpcResult> {

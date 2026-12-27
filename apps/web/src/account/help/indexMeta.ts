@@ -191,6 +191,9 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       "set list",
       "score bundle",
       "sheet music",
+      "series",
+      "multi-night",
+      "performance series",
     ],
     quickLinks: [
       {
@@ -468,6 +471,10 @@ export const helpArticleIndex: readonly HelpArticleMeta[] = [
       "mark remaining",
       "reconciliation",
       "record cash dues",
+      "series",
+      "multi-night",
+      "performance series",
+      "group performances",
     ],
     quickLinks: [
       { label: "Manage Events", target: { kind: "feature", featureId: "events" } },

@@ -1,4 +1,8 @@
-import type { OrganizationEventRequest, OrganizationVenue } from "@choir/contracts";
+import type {
+  ApplyToSeriesFields,
+  OrganizationEventRequest,
+  OrganizationVenue,
+} from "@choir/contracts";
 import { Dialog, DialogClose, Tabs, TabsList, TabsTrigger, useConfirmation } from "@choir/ui";
 import {
   Suspense,
@@ -106,7 +110,10 @@ export function EventEditorDialog({
   readonly initialSection?: string | null | undefined;
   readonly navigate?: ((href: string) => void) | undefined;
   readonly onClose: () => void;
-  readonly onSubmit: (event: OrganizationEventRequest) => void;
+  readonly onSubmit: (
+    event: OrganizationEventRequest,
+    applyToSeriesFields?: ApplyToSeriesFields,
+  ) => void;
   readonly onVenueCreated?: ((venue: OrganizationVenue) => void) | undefined;
   readonly returnTo?: string | null | undefined;
   readonly setEvent: Dispatch<SetStateAction<OrganizationEventRequest>>;
@@ -115,6 +122,39 @@ export function EventEditorDialog({
   readonly state: EventsState;
 }) {
   const { confirm, confirmationDialog } = useConfirmation();
+  const [applyToSeries, setApplyToSeries] = useState(false);
+
+  const editingSeriesEvent =
+    editingId && state.status === "ready"
+      ? (state.events.find((candidate) => candidate.id === editingId) ?? null)
+      : null;
+  const activeSeriesName =
+    editingSeriesEvent?.type === "Performance" && editingSeriesEvent.seriesId
+      ? (editingSeriesEvent.seriesName ?? "this series")
+      : null;
+  const dirtySeriesFields = useMemo((): NonNullable<ApplyToSeriesFields> => {
+    if (!editingSeriesEvent || !activeSeriesName) return [];
+    const fields: NonNullable<ApplyToSeriesFields> = [];
+    if (
+      event.venueId !== editingSeriesEvent.venueId ||
+      event.location !== editingSeriesEvent.location
+    ) {
+      fields.push("venue");
+    }
+    if (event.durationMinutes !== editingSeriesEvent.durationMinutes) {
+      fields.push("durationMinutes");
+    }
+    if (event.rsvpDeadlineDate !== editingSeriesEvent.rsvpDeadlineDate) {
+      fields.push("rsvpDeadline");
+    }
+    if (event.callTime !== editingSeriesEvent.callTime) {
+      fields.push("callTime");
+    }
+    if (event.details !== editingSeriesEvent.details) {
+      fields.push("details");
+    }
+    return fields;
+  }, [activeSeriesName, editingSeriesEvent, event]);
 
   const [advancePriceDraft, setAdvancePriceDraft] = useState(
     currencyDraftFromCents(event.advancePriceCents),
@@ -384,7 +424,10 @@ export function EventEditorDialog({
     }
     setAttemptedSave(false);
     setAttemptedAdvance(false);
-    onSubmit(normalizedEvent);
+    onSubmit(
+      normalizedEvent,
+      applyToSeries && dirtySeriesFields.length > 0 ? dirtySeriesFields : undefined,
+    );
   }
 
   async function handleEnsureTbd(): Promise<void> {
@@ -692,6 +735,28 @@ export function EventEditorDialog({
                 }}
               >
                 <div className="event-editor-content">
+                  {activeSeriesName ? (
+                    <div className="notice notice--info flex flex-col gap-1.5" role="status">
+                      <span className="text-xs font-medium">
+                        Part of performance series <strong>{activeSeriesName}</strong>.
+                      </span>
+                      <label className="checkbox-row text-xs">
+                        <input
+                          checked={applyToSeries}
+                          disabled={dirtySeriesFields.length === 0}
+                          onChange={(change) => {
+                            setApplyToSeries(change.target.checked);
+                          }}
+                          type="checkbox"
+                        />
+                        <span>
+                          Apply changed shared fields (venue, duration, RSVP deadline, call time,
+                          details) to all active performances in {activeSeriesName}
+                          {dirtySeriesFields.length > 0 ? ` (${dirtySeriesFields.join(", ")})` : ""}
+                        </span>
+                      </label>
+                    </div>
+                  ) : null}
                   {error ? (
                     <p
                       className="notice notice--error"

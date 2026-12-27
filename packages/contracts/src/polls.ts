@@ -1,5 +1,50 @@
 import { z } from "zod";
 import { requestIdSchema } from "./primitives";
+export const publicSeriesNightEventSchema = z.object({
+  callTime: z.string(),
+  details: z.string(),
+  durationMinutes: z.number().int().positive().nullable(),
+  id: z.uuid(),
+  isCanceled: z.boolean().default(false),
+  location: z.string(),
+  rsvpDeadlineDate: z.string().nullable().default(null),
+  startsAt: z.iso.datetime(),
+  timezone: z
+    .string()
+    .min(1)
+    .max(100)
+    .refine((timezone) => {
+      try {
+        new Intl.DateTimeFormat("en-US", { timeZone: timezone });
+        return true;
+      } catch {
+        return false;
+      }
+    }, "Invalid IANA timezone"),
+  title: z.string(),
+  venueAddress: z.string(),
+  venueName: z.string(),
+});
+
+export const publicSeriesNightSchema = z.object({
+  canEmergencyCancel: z.boolean().default(false),
+  canSubmit: z.boolean(),
+  event: publicSeriesNightEventSchema,
+  rsvp: z.enum(["Yes", "No", "Pending"]),
+  rsvpNote: z.string(),
+});
+
+export type PublicSeriesNight = z.infer<typeof publicSeriesNightSchema>;
+
+export const publicRsvpSeriesSchema = z.object({
+  id: z.uuid(),
+  name: z.string().min(1).max(200),
+  nights: z.array(publicSeriesNightSchema).min(2).max(20),
+  originEventId: z.uuid(),
+});
+
+export type PublicRsvpSeries = z.infer<typeof publicRsvpSeriesSchema>;
+
 export const publicRsvpDetailsResponseSchema = z.object({
   canEmergencyCancel: z.boolean().default(false),
   canSubmit: z.boolean(),
@@ -32,6 +77,7 @@ export const publicRsvpDetailsResponseSchema = z.object({
   profileName: z.string(),
   rsvp: z.enum(["Yes", "No", "Pending"]),
   rsvpNote: z.string(),
+  series: publicRsvpSeriesSchema.nullable().optional(),
 });
 
 export type PublicRsvpDetailsResponse = z.infer<typeof publicRsvpDetailsResponseSchema>;

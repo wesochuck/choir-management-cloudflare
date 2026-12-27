@@ -1,4 +1,5 @@
 import type {
+  ApplyToSeriesFields,
   DayOfWeek,
   OrganizationEvent,
   OrganizationEventRequest,
@@ -15,6 +16,9 @@ import {
   archiveOrganizationEvent,
   cancelOrganizationEvent,
   createOrganizationEvent,
+  groupPerformanceSeries,
+  renamePerformanceSeries,
+  ungroupPerformanceSeries,
   updateOrganizationEvent,
 } from "../../../api/events";
 import { deletePrivateOrganizationFile, uploadPrivateOrganizationFile } from "../../../api/files";
@@ -53,6 +57,7 @@ import {
 } from "./dialogs";
 
 import { BulkRehearsalDialog } from "./bulkRehearsals";
+import { CreateSeriesDialog } from "./CreateSeriesDialog";
 
 function buildEventReturnUrl(returnTo: string, eventId: string): string {
   const [pathname = "", search] = returnTo.split("?");
@@ -153,6 +158,10 @@ export function EventsPage({
     type: initialType ?? emptyEvent.type,
   }));
   const [eventStart, setEventStart] = useState("");
+  const [createSeriesOpen, setCreateSeriesOpen] = useState(false);
+  const [groupSeriesName, setGroupSeriesName] = useState("");
+  const [renamingSeriesId, setRenamingSeriesId] = useState<string | null>(null);
+  const [renamingSeriesName, setRenamingSeriesName] = useState("");
   const [graphicFile, setGraphicFile] = useState<File | null>(null);
   const [eventTab, setEventTab] = useState<EventTab>(
     initialType === "Performance"
@@ -413,7 +422,10 @@ export function EventsPage({
   }
 
   // eslint-disable-next-line complexity -- saveEvent handles graphic upload/cleanup, updates vs creation, and returnTo navigation.
-  async function saveEvent(eventDraft: OrganizationEventRequest = event) {
+  async function saveEvent(
+    eventDraft: OrganizationEventRequest = event,
+    applyToSeriesFields?: ApplyToSeriesFields,
+  ) {
     if (state.status !== "ready") return;
     const startsAt = zonedLocalDateTimeToUtc(eventStart, state.timezone);
     if (!startsAt) {
@@ -445,8 +457,11 @@ export function EventsPage({
         startsAt,
       };
       const saved = editingId
-        ? await updateOrganizationEvent(editingId, request)
+        ? await updateOrganizationEvent(editingId, request, applyToSeriesFields)
         : await createOrganizationEvent(request);
+      if (applyToSeriesFields && applyToSeriesFields.length > 0) {
+        await queryClient.invalidateQueries({ queryKey: queryKeys.organization.events });
+      }
       const newlyPromotionReady =
         saved.type === "Performance" &&
         saved.isTicketingEnabled &&
@@ -870,6 +885,16 @@ export function EventsPage({
                   onSelect: openCreate,
                 },
                 {
+                  disabled: state.status !== "ready",
+                  id: "performance-series",
+                  label: "New performance series",
+                  onSelect: () => {
+                    setError(null);
+                    setSuccess(null);
+                    setCreateSeriesOpen(true);
+                  },
+                },
+                {
                   disabled: state.status !== "ready" || bulkRehearsalPerformances.length === 0,
                   id: "bulk-rehearsals",
                   label: "Bulk add rehearsals",
@@ -929,6 +954,171 @@ export function EventsPage({
               Events could not be loaded.
             </p>
           ) : null}
+          {readyState
+            ? (() => {
+                const seriesSummaryMap = new Map<
+                  string,
+                  { id: string; name: string; nightCount: number; rehearsalCount: number }
+                >();
+                for (const entry of readyState.events) {
+                  if (entry.type === "Performance" && entry.seriesId) {
+                    const existing = seriesSummaryMap.get(entry.seriesId);
+                    if (existing) existing.nightCount += 1;
+                    else {
+                      seriesSummaryMap.set(entry.seriesId, {
+                        id: entry.seriesId,
+                        name: entry.seriesName ?? entry.title,
+                        nightCount: 1,
+                        rehearsalCount: 0,
+                      });
+                    }
+                  }
+                }
+                for (const entry of readyState.events) {
+                  if (entry.type === "Rehearsal" && entry.linkedSeriesId) {
+                    const target = seriesSummaryMap.get(entry.linkedSeriesId);
+                    if (target) target.rehearsalCount += 1;
+                  }
+                }
+                const seriesList = [...seriesSummaryMap.values()];
+                if (seriesList.length === 0) return null;
+                return (
+                  <div
+                    aria-label="Active performance series"
+                    className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3"
+                    role="region"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <strong className="text-xs font-semibold text-[var(--color-text)]">
+                        Performance series ({String(seriesList.length)})
+                      </strong>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {seriesList.map((series) => (
+                        <div
+                          className="flex flex-wrap items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-raised)]/40 px-2.5 py-1.5 text-xs"
+                          key={series.id}
+                        >
+                          {renamingSeriesId === series.id ? (
+                            <>
+                              <input
+                                aria-label={`New name for ${series.name}`}
+                                className="h-7 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-xs text-[var(--color-text)] w-40"
+                                disabled={busy}
+                                onChange={(change) => {
+                                  setRenamingSeriesName(change.target.value);
+                                }}
+                                type="text"
+                                value={renamingSeriesName}
+                              />
+                              <button
+                                className="button button--primary button--small"
+                                disabled={busy || !renamingSeriesName.trim()}
+                                onClick={() => {
+                                  void (async () => {
+                                    setBusy(true);
+                                    setError(null);
+                                    try {
+                                      await renamePerformanceSeries(
+                                        series.id,
+                                        renamingSeriesName.trim(),
+                                      );
+                                      await queryClient.invalidateQueries({
+                                        queryKey: queryKeys.organization.events,
+                                      });
+                                      setRenamingSeriesId(null);
+                                      setSuccess(
+                                        `Renamed performance series to "${renamingSeriesName.trim()}".`,
+                                      );
+                                    } catch (caught) {
+                                      setError(
+                                        caught instanceof AuthApiError
+                                          ? caught.message
+                                          : "Could not rename the performance series.",
+                                      );
+                                    } finally {
+                                      setBusy(false);
+                                    }
+                                  })();
+                                }}
+                                type="button"
+                              >
+                                Save
+                              </button>
+                              <button
+                                className="button button--secondary button--small"
+                                disabled={busy}
+                                onClick={() => {
+                                  setRenamingSeriesId(null);
+                                }}
+                                type="button"
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <span className="font-semibold text-[var(--color-text)]">
+                                {series.name}
+                              </span>
+                              <span className="text-[var(--color-text-muted)]">
+                                {String(series.nightCount)} nights
+                                {series.rehearsalCount > 0
+                                  ? ` · ${String(series.rehearsalCount)} linked rehearsal${series.rehearsalCount === 1 ? "" : "s"}`
+                                  : ""}
+                              </span>
+                              <button
+                                className="button button--secondary button--small"
+                                disabled={busy}
+                                onClick={() => {
+                                  setRenamingSeriesId(series.id);
+                                  setRenamingSeriesName(series.name);
+                                }}
+                                type="button"
+                              >
+                                Rename
+                              </button>
+                              <button
+                                className="button button--secondary button--small"
+                                disabled={busy}
+                                onClick={() => {
+                                  void (async () => {
+                                    setBusy(true);
+                                    setError(null);
+                                    try {
+                                      const result = await ungroupPerformanceSeries(series.id);
+                                      await queryClient.invalidateQueries({
+                                        queryKey: queryKeys.organization.events,
+                                      });
+                                      setSuccess(
+                                        result.detachedRehearsalCount > 0
+                                          ? `Ungrouped "${series.name}" and detached ${String(result.detachedRehearsalCount)} linked rehearsal${result.detachedRehearsalCount === 1 ? "" : "s"}.`
+                                          : `Ungrouped "${series.name}". All performances and RSVPs were kept.`,
+                                      );
+                                    } catch (caught) {
+                                      setError(
+                                        caught instanceof AuthApiError
+                                          ? caught.message
+                                          : "Could not ungroup the performance series.",
+                                      );
+                                    } finally {
+                                      setBusy(false);
+                                    }
+                                  })();
+                                }}
+                                type="button"
+                              >
+                                Ungroup
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()
+            : null}
           {readyState && selectedVisibleEvents.length > 0 ? (
             <div
               aria-label="Bulk event actions"
@@ -945,11 +1135,66 @@ export function EventsPage({
                   disabled={busy}
                   onClick={() => {
                     setSelectedEventIds(new Set());
+                    setGroupSeriesName("");
                   }}
                   type="button"
                 >
                   Clear selection
                 </button>
+                {selectedVisibleEvents.length >= 2 &&
+                selectedVisibleEvents.every(
+                  (entry) => entry.type === "Performance" && !entry.seriesId,
+                ) ? (
+                  <>
+                    <input
+                      aria-label="Series name"
+                      className="h-8 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-sm text-[var(--color-text)] w-44"
+                      disabled={busy}
+                      onChange={(change) => {
+                        setGroupSeriesName(change.target.value);
+                      }}
+                      placeholder="Series name…"
+                      type="text"
+                      value={groupSeriesName}
+                    />
+                    <button
+                      className="button button--primary button--small"
+                      disabled={busy || !groupSeriesName.trim()}
+                      onClick={() => {
+                        void (async () => {
+                          setBusy(true);
+                          setError(null);
+                          setSuccess(null);
+                          try {
+                            const createdSeries = await groupPerformanceSeries({
+                              eventIds: selectedVisibleEvents.map((entry) => entry.id),
+                              name: groupSeriesName.trim(),
+                            });
+                            await queryClient.invalidateQueries({
+                              queryKey: queryKeys.organization.events,
+                            });
+                            setSelectedEventIds(new Set());
+                            setGroupSeriesName("");
+                            setSuccess(
+                              `Grouped ${String(createdSeries.eventIds.length)} performances into "${createdSeries.name}".`,
+                            );
+                          } catch (caught) {
+                            setError(
+                              caught instanceof AuthApiError
+                                ? caught.message
+                                : "Could not group the selected performances.",
+                            );
+                          } finally {
+                            setBusy(false);
+                          }
+                        })();
+                      }}
+                      type="button"
+                    >
+                      Group into series
+                    </button>
+                  </>
+                ) : null}
                 <button
                   className="button button--danger button--small"
                   disabled={busy}
@@ -1009,8 +1254,8 @@ export function EventsPage({
         key={`${dialogOpen ? "open" : "closed"}:${editingId ?? "new"}:${editorInitialSection ?? "default"}`}
         navigate={navigate}
         onClose={closeDialog}
-        onSubmit={(eventDraft) => {
-          void saveEvent(eventDraft);
+        onSubmit={(eventDraft, applyToSeriesFields) => {
+          void saveEvent(eventDraft, applyToSeriesFields);
         }}
         onVenueCreated={handleVenueCreated}
         returnTo={returnTo}
@@ -1084,6 +1329,23 @@ export function EventsPage({
         venueId={bulkRehearsalVenueId}
         venues={readyState?.venues ?? []}
       />
+      {readyState && createSeriesOpen ? (
+        <CreateSeriesDialog
+          onClose={() => {
+            setCreateSeriesOpen(false);
+          }}
+          onCreated={(seriesName) => {
+            setCreateSeriesOpen(false);
+            setSuccess(`Created performance series "${seriesName}".`);
+            void queryClient.invalidateQueries({
+              queryKey: queryKeys.organization.events,
+            });
+          }}
+          open={createSeriesOpen}
+          timezone={readyState.timezone}
+          venues={readyState.venues}
+        />
+      ) : null}
     </>
   );
 }

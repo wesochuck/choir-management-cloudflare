@@ -1,4 +1,8 @@
-import { singerRsvpRequestSchema, type ProblemDetails } from "@choir/contracts";
+import {
+  memberSeriesRsvpRequestSchema,
+  singerRsvpRequestSchema,
+  type ProblemDetails,
+} from "@choir/contracts";
 import { z } from "zod";
 import {
   CalendarMutationError,
@@ -6,6 +10,7 @@ import {
   readOrganizationCalendarSettings,
   setOrganizationEventRsvp,
 } from "../calendar/organizationCalendar";
+import { organizationStoreStub } from "../organization/rpc/client";
 import { queueRsvpDeclineNotice } from "../organization/rsvpDeclineNotifications";
 
 import type { Hono } from "hono";
@@ -172,5 +177,97 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         503,
       );
     }
+  });
+
+  router.post("/api/singer/events/series/:seriesId/rsvp", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, false);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    const seriesId = z.uuid().safeParse(context.req.param("seriesId"));
+    const body = memberSeriesRsvpRequestSchema.safeParse(
+      await context.req.json<unknown>().catch(() => null),
+    );
+    if (!seriesId.success || !body.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "A valid series ID and RSVP updates are required.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    const { profileId } = await resolveEffectiveMemberProfileId(context, authorization);
+    if (!profileId) {
+      return context.json(
+        {
+          code: "not_found",
+          message: "A linked Organization Profile is required to RSVP.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        404,
+      );
+    }
+    const stub = organizationStoreStub(context.env, authorization.organizationId);
+    const result = await stub.batchUpdateSeriesRsvp(
+      {
+        actorUserId: authorization.userId,
+        organizationId: authorization.organizationId,
+        requestId: context.get("requestId"),
+      },
+      {
+        profileId,
+        seriesId: seriesId.data,
+        updates: body.data.updates,
+      },
+    );
+    if (!result.ok) {
+      return context.json(
+        {
+          code: result.code,
+          message:
+            result.code === "series_event_mismatch"
+              ? "One or more selected events do not belong to this series."
+              : "The performance series could not be found.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        setupFailureStatus(result.status),
+      );
+    }
+    for (const item of result.results) {
+      if (item.status === "updated" && item.rsvp === "No" && item.updatedAt) {
+        context.executionCtx.waitUntil(
+          queueRsvpDeclineNotice(context.env, {
+            actorUserId: authorization.userId,
+            emergencyCancel: item.emergencyCancel === true,
+            eventId: item.eventId,
+            organizationId: authorization.organizationId,
+            organizationOrigin: new URL(context.req.url).origin,
+            profileId,
+            requestId: context.get("requestId"),
+            updatedAt: item.updatedAt,
+          }).catch(() => {
+            console.error(
+              JSON.stringify({
+                event: "rsvp_decline_notice_queue_failed",
+                eventId: item.eventId,
+                organizationId: authorization.organizationId,
+                profileId,
+                requestId: context.get("requestId"),
+              }),
+            );
+          }),
+        );
+      }
+    }
+    return context.json({
+      requestId: context.get("requestId"),
+      results: result.results,
+      seriesId: result.seriesId,
+    });
   });
 }

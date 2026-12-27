@@ -1,7 +1,9 @@
+import type { PublicRsvpSeries } from "@choir/contracts";
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
 import { AuthApiError } from "../api/client";
 import { getPublicRsvpDetails, submitPublicQuickRsvp } from "../api/public";
 import { getEventVenueDetails } from "../shared/venueDetails";
+import { PublicSeriesRsvpCard } from "./PublicSeriesRsvpCard";
 
 interface EventDetails {
   readonly callTime: string;
@@ -25,6 +27,7 @@ export interface RsvpDetails {
   readonly profileName: string;
   readonly rsvp: string;
   readonly rsvpNote: string;
+  readonly series?: PublicRsvpSeries | null | undefined;
 }
 
 type PageStatus =
@@ -803,6 +806,26 @@ export function PublicRsvpView() {
           setPageStatus({ type: "ready", details: pageStatus.details });
         }}
       />
+    );
+  }
+
+  if (pageStatus.details.series && token) {
+    return (
+      <main className="auth-layout">
+        <section aria-labelledby="rsvp-title" className="auth-card">
+          <PublicSeriesRsvpCard
+            onUpdated={(nextSeries) => {
+              setPageStatus({
+                details: { ...pageStatus.details, series: nextSeries },
+                type: "ready",
+              });
+            }}
+            profileName={pageStatus.details.profileName}
+            series={pageStatus.details.series}
+            token={token}
+          />
+        </section>
+      </main>
     );
   }
 

@@ -1,4 +1,5 @@
 import type { ManagementRequest } from "./contracts";
+import { dissolveSeriesIfBelowMinimum } from "./performanceSeries";
 import { insertAudit, recordExists } from "./shared";
 
 type ArchiveEventOperation = Extract<ManagementRequest, { readonly action: "archive_event" }>;
@@ -18,12 +19,22 @@ export function archiveEvent(
       operation.eventId,
     )
     .one().count;
+  const archivedSeriesId = storage.sql
+    .exec<{ readonly seriesId: string | null }>(
+      "SELECT series_id AS seriesId FROM events WHERE id = ? LIMIT 1",
+      operation.eventId,
+    )
+    .toArray()
+    .at(0)?.seriesId;
   storage.transactionSync(() => {
     storage.sql.exec(
-      "UPDATE events SET is_archived = 1, updated_at = ? WHERE id = ?",
+      "UPDATE events SET is_archived = 1, series_id = NULL, updated_at = ? WHERE id = ?",
       occurredAt,
       operation.eventId,
     );
+    if (archivedSeriesId) {
+      dissolveSeriesIfBelowMinimum(storage, archivedSeriesId, occurredAt);
+    }
     storage.sql.exec(
       `UPDATE events SET is_archived = 1, updated_at = ?
        WHERE parent_performance_id = ? AND is_archived = 0`,

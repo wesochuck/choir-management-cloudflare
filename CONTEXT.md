@@ -705,14 +705,30 @@ enough to make Practice available while missing tracks remain unavailable. A lin
 its own approved list when present and otherwise inherits the parent Performance's approved list.
 When that inherited list is used, the Rehearsal reuses the parent Performance's stable Practice
 
+## Performance Series
+
+An explicit, Organization-scoped grouping of two or more sequential or related Performances (such as
+a Thu/Fri/Sat concert run) presented together for member RSVP and optional shared editing, while
+preserving each Performance as an independent operational record for RSVP Balance, attendance,
+seating, ticketing, and folders. _Avoid_: Event Bundle, Master Event.
+
+Grouping and ungrouping are non-destructive and never delete events, RSVPs, Event RSVP History,
+tickets, or seating charts. If detaching or archiving leaves fewer than two non-archived
+Performances in a series, the series dissolves automatically and any series-linked Rehearsals
+re-link to the sole remaining Performance.
+
 ## Linked Rehearsal RSVP
 
-The participation state for a Rehearsal that is linked to a parent Performance. When a member is
-attending the parent Performance (either `Yes` or unanswered `Pending`), linked Rehearsals appear on
-the Member Dashboard and My Schedule, inheriting the parent Performance's RSVP by default. A member
-may override individual Rehearsals by marking themselves as declined (`No`), which strictly requires
-providing a note explaining the reason for absence. If a member explicitly declines the parent
-Performance (`No`), all linked Rehearsals are hidden from their member schedule and dashboard.
+The participation state for a Rehearsal that is linked to a parent Performance or a **Performance
+Series**. When linked to a single parent Performance and a member is attending (`Yes` or unanswered
+`Pending`), linked Rehearsals appear on the Member Dashboard and My Schedule, inheriting the parent
+Performance's RSVP by default. When linked to a **Performance Series**, the Rehearsal stays visible
+as long as the member is `Yes` or `Pending` for at least one active night in the series, inherits
+`Yes` if at least one active night is `Yes`, and hides only when the member explicitly declines
+(`No`) all active nights. Recording `Present` attendance for a series-linked Rehearsal reconciles
+only `Pending` nights when the member has zero `Yes` RSVPs in the series, preserving explicit `No`
+responses. A member may override individual Rehearsals by marking themselves as declined (`No`),
+which strictly requires providing a note explaining the reason for absence.
 
 ## Featured Number
 

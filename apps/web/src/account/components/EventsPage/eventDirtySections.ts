@@ -6,6 +6,8 @@ const FIELD_SECTIONS = {
   title: "basics",
   type: "basics",
   parentPerformanceId: "basics",
+  linkedSeriesId: "basics",
+  seriesId: "basics",
   details: "basics",
   exemptFromDonationsProcessing: "basics",
   exemptFromRsvpProcessing: "basics",

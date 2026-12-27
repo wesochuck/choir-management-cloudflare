@@ -51,26 +51,32 @@ export function listOrganizationEventsFromStore(
     .one().timezone;
   const events = storage.sql
     .exec<EventRow>(
-      `SELECT id, title, type, starts_at AS startsAt, duration_minutes AS durationMinutes,
-         advance_price_cents AS advancePriceCents, day_of_price_cents AS dayOfPriceCents,
-         doors_open_time AS doorsOpenTime, is_ticketing_enabled AS isTicketingEnabled,
-         ticket_sales_open_at AS ticketSalesOpenAt, ticket_capacity AS ticketCapacity,
-         call_time AS callTime, location, venue_id AS venueId,
-         parent_performance_id AS parentPerformanceId, details,
-         public_details AS publicDetails, public_graphic_file_id AS publicGraphicFileId,
-         publish_on_website AS publishOnWebsite,
-         rsvp_follow_up_lead_hours AS rsvpFollowUpLeadHours,
-         rsvp_follow_up_mode AS rsvpFollowUpMode, rsvp_deadline_date AS rsvpDeadlineDate,
-         exempt_from_donations_processing AS exemptFromDonationsProcessing,
-         exempt_from_rsvp_processing AS exemptFromRsvpProcessing,
-         set_list_json AS setListJson, set_list_approved AS setListApproved,
-         set_list_default_transition_seconds AS setListDefaultTransitionSeconds,
-         other_event_rsvp_mode AS otherEventRsvpMode,
-         other_event_staffing_goal AS otherEventStaffingGoal,
-         other_event_audience_json AS otherEventAudienceJson,
-         created_at AS createdAt, updated_at AS updatedAt,
-         is_canceled AS isCanceled
-       FROM events WHERE is_archived = 0 ORDER BY starts_at DESC, id DESC LIMIT 500`,
+      `SELECT e.id, e.title, e.type, e.starts_at AS startsAt, e.duration_minutes AS durationMinutes,
+         e.advance_price_cents AS advancePriceCents, e.day_of_price_cents AS dayOfPriceCents,
+         e.doors_open_time AS doorsOpenTime, e.is_ticketing_enabled AS isTicketingEnabled,
+         e.ticket_sales_open_at AS ticketSalesOpenAt, e.ticket_capacity AS ticketCapacity,
+         e.call_time AS callTime, e.location, e.venue_id AS venueId,
+         e.parent_performance_id AS parentPerformanceId,
+         e.series_id AS seriesId, ps.name AS seriesName,
+         e.linked_series_id AS linkedSeriesId, lps.name AS linkedSeriesName,
+         e.details,
+         e.public_details AS publicDetails, e.public_graphic_file_id AS publicGraphicFileId,
+         e.publish_on_website AS publishOnWebsite,
+         e.rsvp_follow_up_lead_hours AS rsvpFollowUpLeadHours,
+         e.rsvp_follow_up_mode AS rsvpFollowUpMode, e.rsvp_deadline_date AS rsvpDeadlineDate,
+         e.exempt_from_donations_processing AS exemptFromDonationsProcessing,
+         e.exempt_from_rsvp_processing AS exemptFromRsvpProcessing,
+         e.set_list_json AS setListJson, e.set_list_approved AS setListApproved,
+         e.set_list_default_transition_seconds AS setListDefaultTransitionSeconds,
+         e.other_event_rsvp_mode AS otherEventRsvpMode,
+         e.other_event_staffing_goal AS otherEventStaffingGoal,
+         e.other_event_audience_json AS otherEventAudienceJson,
+         e.created_at AS createdAt, e.updated_at AS updatedAt,
+         e.is_canceled AS isCanceled
+       FROM events e
+       LEFT JOIN performance_series ps ON ps.id = e.series_id
+       LEFT JOIN performance_series lps ON lps.id = e.linked_series_id
+       WHERE e.is_archived = 0 ORDER BY e.starts_at DESC, e.id DESC LIMIT 500`,
     )
     .toArray()
     .map((event) => ({
@@ -88,6 +94,8 @@ export function listOrganizationEventsFromStore(
       ticketSlug: readTicketSlug(storage.sql, "performance", event.id),
       isCanceled: event.isCanceled === 1,
       isTicketingEnabled: event.isTicketingEnabled === 1,
+      linkedSeriesId: event.linkedSeriesId ?? null,
+      linkedSeriesName: event.linkedSeriesName ?? null,
       location: event.location,
       otherEventAudience: parseOtherEventAudience(event.otherEventAudienceJson),
       otherEventRsvpMode: event.otherEventRsvpMode,
@@ -98,6 +106,8 @@ export function listOrganizationEventsFromStore(
       publishOnWebsite: event.publishOnWebsite === 1,
       rsvpFollowUpLeadHours: event.rsvpFollowUpLeadHours,
       rsvpFollowUpMode: event.rsvpFollowUpMode,
+      seriesId: event.seriesId ?? null,
+      seriesName: event.seriesName ?? null,
       setList: parseSetList(event.setListJson),
       setListApproved: event.setListApproved === 1,
       setListDefaultTransitionSeconds: event.setListDefaultTransitionSeconds,

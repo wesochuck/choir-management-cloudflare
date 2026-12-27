@@ -1,9 +1,12 @@
 import {
   calendarFeedUrlsResponseSchema,
+  memberSeriesRsvpResponseSchema,
   singerSeatingResponseSchema,
   organizationRsvpSchema,
   singerEventsResponseSchema,
   type CalendarFeedUrlsResponse,
+  type MemberSeriesRsvpRequest,
+  type MemberSeriesRsvpResponse,
   type SingerSeatingResponse,
   type OrganizationRsvp,
   type SingerEventsResponse,
@@ -62,4 +65,15 @@ export async function setMyEventRsvp(
     method: "PUT",
   });
   return organizationRsvpSchema.parse(await response.json());
+}
+
+export async function setMySeriesRsvp(
+  seriesId: string,
+  updates: MemberSeriesRsvpRequest["updates"],
+): Promise<MemberSeriesRsvpResponse> {
+  const response = await request(`/api/singer/events/series/${encodeURIComponent(seriesId)}/rsvp`, {
+    body: JSON.stringify({ updates }),
+    method: "POST",
+  });
+  return memberSeriesRsvpResponseSchema.parse(await response.json());
 }

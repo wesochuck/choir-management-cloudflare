@@ -139,12 +139,90 @@ function resolveMemberEventSetList(
   resolvedRsvp: string,
   includePublishedSetList: boolean,
   sourceSetListJson: string,
+  effectivePracticeEventId: string | null = event.practiceEventId,
 ) {
-  if (event.practiceEventId === null) return [];
+  if (effectivePracticeEventId === null) return [];
   if (!includePublishedSetList && resolvedRsvp !== "Yes") return [];
   return parseSetList(includePublishedSetList ? sourceSetListJson : event.setListJson).map((item) =>
     organizationSetListItemSchema.parse(item),
   );
+}
+
+interface SeriesRsvpSummary {
+  readonly activeCount: number;
+  readonly noCount: number;
+  readonly publicGraphicFileId: string | null;
+  readonly setListEventId: string | null;
+  readonly setListJson: string | null;
+  readonly setListTrackCount: number;
+  readonly yesCount: number;
+}
+
+function loadSeriesSummariesForProfile(
+  storage: DurableObjectStorage,
+  seriesIds: readonly string[],
+  profileId: string,
+): ReadonlyMap<string, SeriesRsvpSummary> {
+  const summaries = new Map<string, SeriesRsvpSummary>();
+  if (seriesIds.length === 0) return summaries;
+  const rows = storage.sql
+    .exec<{
+      readonly [column: string]: SqlStorageValue;
+      readonly id: string;
+      readonly publicGraphicFileId: string | null;
+      readonly rsvp: "No" | "Pending" | "Yes";
+      readonly seriesId: string;
+      readonly setListApproved: number;
+      readonly setListJson: string;
+      readonly trackCount: number;
+    }>(
+      `SELECT e.id, e.series_id AS seriesId, e.set_list_approved AS setListApproved,
+         e.set_list_json AS setListJson, e.public_graphic_file_id AS publicGraphicFileId,
+         COALESCE(r.rsvp, 'Pending') AS rsvp,
+         CASE
+           WHEN e.set_list_approved = 1 THEN (
+             SELECT COUNT(*) FROM json_each(e.set_list_json) setItem
+             JOIN music_pieces piece ON piece.id = json_extract(setItem.value, '$.pieceId')
+             WHERE EXISTS (SELECT 1 FROM json_each(piece.track_file_ids_json))
+           )
+           ELSE 0
+         END AS trackCount
+       FROM events e
+       LEFT JOIN event_rosters r ON r.event_id = e.id AND r.profile_id = ?
+       WHERE e.series_id IN (SELECT value FROM json_each(?))
+         AND e.type = 'Performance' AND e.is_archived = 0 AND e.is_canceled = 0
+       ORDER BY e.starts_at ASC, e.id ASC`,
+      profileId,
+      JSON.stringify(seriesIds),
+    )
+    .toArray();
+
+  for (const row of rows) {
+    const existing = summaries.get(row.seriesId) ?? {
+      activeCount: 0,
+      noCount: 0,
+      publicGraphicFileId: null,
+      setListEventId: null,
+      setListJson: null,
+      setListTrackCount: 0,
+      yesCount: 0,
+    };
+    summaries.set(row.seriesId, {
+      activeCount: existing.activeCount + 1,
+      noCount: existing.noCount + (row.rsvp === "No" ? 1 : 0),
+      publicGraphicFileId: existing.publicGraphicFileId ?? row.publicGraphicFileId,
+      setListEventId: existing.setListEventId ?? (row.setListApproved === 1 ? row.id : null),
+      setListJson: existing.setListJson ?? (row.setListApproved === 1 ? row.setListJson : null),
+      setListTrackCount:
+        existing.setListEventId !== null
+          ? existing.setListTrackCount
+          : row.setListApproved === 1
+            ? row.trackCount
+            : 0,
+      yesCount: existing.yesCount + (row.rsvp === "Yes" ? 1 : 0),
+    });
+  }
+  return summaries;
 }
 
 function mapMemberEvent(
@@ -155,18 +233,41 @@ function mapMemberEvent(
   timezone: string,
   now: Date,
   includePublishedSetList: boolean,
+  seriesSummary?: SeriesRsvpSummary,
 ) {
   const directRsvp = event.directRsvp ?? "Pending";
-  const inherits =
+  const inheritsFromSeries =
     event.type === "Rehearsal" &&
+    event.linkedSeriesId !== null &&
+    directRsvp === "Pending" &&
+    seriesSummary !== undefined &&
+    seriesSummary.yesCount > 0;
+  const inheritsFromParent =
+    event.type === "Rehearsal" &&
+    event.linkedSeriesId === null &&
     directRsvp === "Pending" &&
     event.parentRsvp !== null &&
     event.parentRsvp !== "Pending";
+  const inherits = inheritsFromSeries || inheritsFromParent;
+  const inheritedRsvp = inheritsFromSeries ? "Yes" : event.parentRsvp;
   const sourceSetListJson =
     event.type === "Rehearsal" && event.setListApproved === 0
-      ? (event.parentSetListJson ?? "")
+      ? event.linkedSeriesId !== null
+        ? (seriesSummary?.setListJson ?? "")
+        : (event.parentSetListJson ?? "")
       : event.setListJson;
-  const resolvedRsvp = inherits ? event.parentRsvp : directRsvp;
+  const resolvedRsvp = inherits && inheritedRsvp !== null ? inheritedRsvp : directRsvp;
+  const effectivePracticeEventId =
+    event.practiceEventId ??
+    (event.type === "Rehearsal" && event.linkedSeriesId !== null
+      ? (seriesSummary?.setListEventId ?? null)
+      : null);
+  const effectivePracticeTrackCount =
+    event.practiceEventId !== null
+      ? event.practiceTrackCount
+      : event.type === "Rehearsal" && event.linkedSeriesId !== null
+        ? (seriesSummary?.setListTrackCount ?? 0)
+        : 0;
   const otherMeta = resolveOtherEventMetadata(event, profileId, profileVoicePart);
   const deadlineFields = decorateEventWithRsvpDeadline(event, timezone, now);
   const rsvpEmergencyCancelOpen = isEmergencyRsvpCancelOpen({
@@ -193,20 +294,41 @@ function mapMemberEvent(
     isCanceled: event.isCanceled === 1,
     isInvited: otherMeta.isInvited,
     inheritedFromParent: inherits,
+    linkedSeriesId: event.linkedSeriesId ?? null,
+    linkedSeriesName: event.linkedSeriesName ?? null,
     location: event.location,
     otherEventRsvpMode: otherMeta.otherEventRsvpMode,
     featuredAssignments: featuredAssignmentsForProfile(sourceSetListJson, profileId),
-    practice: practiceStateForMemberEvent(event),
-    publicGraphicFileId: resolvePublicGraphicFileId(event, inherits),
+    practice:
+      event.practiceEventId !== null
+        ? practiceStateForMemberEvent(event)
+        : {
+            sourceEventId: effectivePracticeEventId,
+            status:
+              effectivePracticeTrackCount > 0
+                ? ("available" as const)
+                : effectivePracticeEventId
+                  ? ("not_available" as const)
+                  : ("not_published" as const),
+            trackCount: effectivePracticeTrackCount,
+          },
+    publicGraphicFileId:
+      resolvePublicGraphicFileId(event, inherits) ??
+      (event.type === "Rehearsal" && event.linkedSeriesId !== null
+        ? (seriesSummary?.publicGraphicFileId ?? null)
+        : null),
     resolvedRsvp,
     rsvpEmergencyCancelOpen,
     rsvpNote: event.rsvpNote,
     seating: seatingStateForMemberEvent(event, inherits, directRsvp),
+    seriesId: event.seriesId ?? null,
+    seriesName: event.seriesName ?? null,
     setList: resolveMemberEventSetList(
       event,
       resolvedRsvp,
       includePublishedSetList,
       sourceSetListJson,
+      effectivePracticeEventId,
     ),
     startsAt: event.startsAt,
     title: event.title,
@@ -260,12 +382,14 @@ export function listMemberEventsFromStore(
     ? new Date(now.getTime() - 30 * 24 * 60 * 60 * 1_000).toISOString()
     : (zonedLocalDateTimeToUtc(`${today}T00:00`, timezone) ?? now.toISOString());
   const latest = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1_000).toISOString();
-  const events = storage.sql
+  const rawEvents = storage.sql
     .exec<MemberEventRow>(
       `SELECT e.id, e.title, e.type, e.starts_at AS startsAt,
          e.duration_minutes AS durationMinutes, e.call_time AS callTime,
          e.location, e.details, e.set_list_json AS setListJson,
          e.set_list_approved AS setListApproved,
+         e.series_id AS seriesId, ps.name AS seriesName,
+         e.linked_series_id AS linkedSeriesId, lps.name AS linkedSeriesName,
          e.is_canceled AS isCanceled, e.rsvp_deadline_date AS rsvpDeadlineDate,
          e.exempt_from_rsvp_processing AS exemptFromRsvpProcessing,
          e.public_graphic_file_id AS publicGraphicFileId,
@@ -328,6 +452,8 @@ export function listMemberEventsFromStore(
          ) ELSE 0 END AS attendanceMissed
        FROM events e
        LEFT JOIN venues v ON v.id = e.venue_id
+       LEFT JOIN performance_series ps ON ps.id = e.series_id
+       LEFT JOIN performance_series lps ON lps.id = e.linked_series_id
        LEFT JOIN events parentEvent ON parentEvent.id = e.parent_performance_id
        LEFT JOIN event_rosters direct
          ON direct.event_id = e.id AND direct.profile_id = ?
@@ -344,7 +470,23 @@ export function listMemberEventsFromStore(
       earliest,
       latest,
     )
-    .toArray()
+    .toArray();
+  const linkedSeriesIds = [
+    ...new Set(
+      rawEvents
+        .map((event) => (event.type === "Rehearsal" ? event.linkedSeriesId : null))
+        .filter((id): id is string => id !== null),
+    ),
+  ];
+  const seriesSummaries = loadSeriesSummariesForProfile(storage, linkedSeriesIds, profileId.data);
+  const events = rawEvents
+    .filter((event) => {
+      if (event.type !== "Rehearsal" || !event.linkedSeriesId) return true;
+      const summary = seriesSummaries.get(event.linkedSeriesId);
+      if (!summary || summary.activeCount === 0) return true;
+      // Hide series-linked rehearsal only when the member explicitly declined ALL active nights.
+      return summary.noCount < summary.activeCount;
+    })
     .map((event) =>
       mapMemberEvent(
         event,
@@ -354,6 +496,7 @@ export function listMemberEventsFromStore(
         timezone,
         now,
         input.includePublishedSetList === true,
+        event.linkedSeriesId ? seriesSummaries.get(event.linkedSeriesId) : undefined,
       ),
     );
   return Response.json({ events: withMemberScoreAvailability(storage, events, profileVoicePart) });

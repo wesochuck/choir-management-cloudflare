@@ -7,9 +7,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AuthApiError } from "../api/client";
 import { getMemberPracticeLink } from "../api/memberDashboard";
-import { getMySchedule, setMyEventRsvp } from "../api/singer";
+import { getMySchedule, setMyEventRsvp, setMySeriesRsvp } from "../api/singer";
 import { queryKeys } from "../api/queryKeys";
 import { MemberEventCard, MemberRsvpBadge } from "./MemberEventCard";
+import { MemberPerformanceSeriesCard } from "./MemberPerformanceSeriesCard";
+import { groupEventsByPerformanceSeries } from "./eventSeriesGrouping";
 import { missedRsvpMessage } from "./dashboardFormatters";
 import { CalendarSubscription } from "./CalendarSubscription";
 import { OrganizationMfaPrompt } from "./OrganizationMfaPrompt";
@@ -665,6 +667,7 @@ export function MySchedule({
   const queryClient = useQueryClient();
   const [declineEvent, setDeclineEvent] = useState<SingerEvent | null>(null);
   const [declineNote, setDeclineNote] = useState("");
+  const [detailEvent, setDetailEvent] = useState<SingerEvent | null>(null);
   const [showPastEvents, setShowPastEvents] = useState(false);
 
   const scheduleQuery = useQuery({
@@ -776,6 +779,46 @@ export function MySchedule({
     }
   }
 
+  const seriesRsvpMutation = useMutation({
+    mutationFn: async ({
+      eventIds,
+      rsvp,
+      seriesId,
+    }: {
+      readonly eventIds: readonly string[];
+      readonly rsvp: "No" | "Yes";
+      readonly seriesId: string;
+    }) => {
+      await setMySeriesRsvp(
+        seriesId,
+        eventIds.map((eventId) => ({ eventId, rsvp, rsvpNote: "" })),
+      );
+      await loadSchedule(showPastEvents);
+    },
+    onError: (error: unknown) => {
+      setFeedback({
+        message:
+          error instanceof AuthApiError ? error.message : "Your series RSVP could not be updated.",
+        type: "error",
+      });
+    },
+    onMutate: ({ seriesId }) => {
+      setBusyEventId(seriesId);
+      setFeedback(null);
+    },
+    onSettled: () => {
+      setBusyEventId(null);
+    },
+    onSuccess: () => {
+      setFeedback({ message: "Your responses for the series were updated.", type: "success" });
+    },
+  });
+
+  const scheduleItems = useMemo(
+    () => (state.status === "ready" ? groupEventsByPerformanceSeries(state.events) : []),
+    [state],
+  );
+
   async function handleDeclineRehearsal(): Promise<void> {
     if (!declineEvent || !declineNote.trim()) return;
     setActionError(null);
@@ -834,25 +877,46 @@ export function MySchedule({
           </p>
         ) : (
           <ul className="schedule-list">
-            {state.events.map((event) => (
-              <ScheduleEventCard
-                busy={busyEventId === event.id}
-                event={event}
-                key={event.id}
-                navigate={navigate}
-                onDeclineRehearsal={(targetEvent) => {
-                  setDeclineEvent(targetEvent);
-                  setDeclineNote(targetEvent.rsvpNote || "");
-                  setActionError(null);
-                }}
-                onRsvp={(targetEvent, rsvp) => {
-                  void changeRsvp(targetEvent.id, rsvp, "");
-                }}
-                pendingStatus={pendingRsvp?.eventId === event.id ? pendingRsvp.status : null}
-                performerLabelPlural={performerLabelPlural}
-                timezone={state.timezone}
-              />
-            ))}
+            {scheduleItems.map((item) =>
+              item.kind === "series" ? (
+                <li key={`series:${item.seriesId}`}>
+                  <MemberPerformanceSeriesCard
+                    busy={
+                      busyEventId === item.seriesId || item.events.some((e) => e.id === busyEventId)
+                    }
+                    group={item}
+                    onBulkRsvp={(seriesId, eventIds, rsvp) => {
+                      void seriesRsvpMutation.mutateAsync({ eventIds, rsvp, seriesId });
+                    }}
+                    onOpenDetails={(targetEvent) => {
+                      setDetailEvent(targetEvent);
+                    }}
+                    onSingleRsvp={(targetEvent, rsvp) => {
+                      void changeRsvp(targetEvent.id, rsvp, "");
+                    }}
+                    timezone={state.timezone}
+                  />
+                </li>
+              ) : (
+                <ScheduleEventCard
+                  busy={busyEventId === item.event.id}
+                  event={item.event}
+                  key={item.event.id}
+                  navigate={navigate}
+                  onDeclineRehearsal={(targetEvent) => {
+                    setDeclineEvent(targetEvent);
+                    setDeclineNote(targetEvent.rsvpNote || "");
+                    setActionError(null);
+                  }}
+                  onRsvp={(targetEvent, rsvp) => {
+                    void changeRsvp(targetEvent.id, rsvp, "");
+                  }}
+                  pendingStatus={pendingRsvp?.eventId === item.event.id ? pendingRsvp.status : null}
+                  performerLabelPlural={performerLabelPlural}
+                  timezone={state.timezone}
+                />
+              ),
+            )}
           </ul>
         )
       ) : null}
@@ -871,6 +935,35 @@ export function MySchedule({
           void handleDeclineRehearsal();
         }}
       />
+      {detailEvent && state.status === "ready" ? (
+        <Dialog
+          onClose={() => {
+            setDetailEvent(null);
+          }}
+          open={true}
+          title={detailEvent.title}
+        >
+          <ul className="schedule-list">
+            <ScheduleEventCard
+              busy={busyEventId === detailEvent.id}
+              event={detailEvent}
+              navigate={navigate}
+              onDeclineRehearsal={(targetEvent) => {
+                setDetailEvent(null);
+                setDeclineEvent(targetEvent);
+                setDeclineNote(targetEvent.rsvpNote || "");
+                setActionError(null);
+              }}
+              onRsvp={(targetEvent, rsvp) => {
+                void changeRsvp(targetEvent.id, rsvp, "");
+              }}
+              pendingStatus={pendingRsvp?.eventId === detailEvent.id ? pendingRsvp.status : null}
+              performerLabelPlural={performerLabelPlural}
+              timezone={state.timezone}
+            />
+          </ul>
+        </Dialog>
+      ) : null}
     </section>
   );
 }

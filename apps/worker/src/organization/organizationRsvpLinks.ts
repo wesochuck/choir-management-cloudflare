@@ -1,6 +1,12 @@
 import { issueSignedLink, verifySignedLinkScope } from "../security/signedLinks";
-import { organizationRsvpSchema, type OrganizationRsvp } from "@choir/contracts";
+import {
+  organizationRsvpSchema,
+  type OrganizationRsvp,
+  type PublicRsvpSeries,
+  type PublicSeriesRsvpRequest,
+} from "@choir/contracts";
 import type { Env } from "../env";
+import type { BatchSeriesRsvpResultItem } from "./calendarManagementStore/performanceSeries";
 import { invokeOrganizationRpc, organizationStoreStub } from "./rpc/client";
 
 const stub = (env: Pick<Env, "ORGANIZATION_STORE">, organizationId: string) =>
@@ -108,6 +114,7 @@ export async function resolveRsvpDetails(
       readonly rsvp: string;
       readonly rsvpNote: string;
       readonly rsvpSelfServiceOpen: boolean;
+      readonly series: PublicRsvpSeries | null;
     }
   | { readonly code: string; readonly status: number }
 > {
@@ -118,7 +125,15 @@ export async function resolveRsvpDetails(
   if (!envelope?.resourceId || !envelope.subjectId) {
     return { code: "invalid_link", status: 404 };
   }
-  const details = await readEventRsvp(env, organizationId, envelope.resourceId, envelope.subjectId);
+  const [details, series] = await Promise.all([
+    readEventRsvp(env, organizationId, envelope.resourceId, envelope.subjectId),
+    stub(env, organizationId).readPublicSeriesRsvpDetails({
+      eventId: envelope.resourceId,
+      organizationId,
+      profileId: envelope.subjectId,
+      readAt: new Date().toISOString(),
+    }),
+  ]);
   if (!details) {
     return { code: "profile_event_rsvp_not_found", status: 404 };
   }
@@ -143,6 +158,7 @@ export async function resolveRsvpDetails(
     rsvp: details.rsvp,
     rsvpNote: details.rsvpNote,
     rsvpSelfServiceOpen: details.rsvpSelfServiceOpen,
+    series,
   };
 }
 
@@ -196,4 +212,49 @@ export async function submitQuickRsvp(
   const updated = organizationRsvpSchema.safeParse(await response.json().catch(() => null));
   if (!updated.success) return { code: "rsvp_update_failed", status: 502 };
   return { rsvp: updated.data, status: response.status };
+}
+
+export async function submitSeriesRsvp(
+  env: Pick<Env, "ORGANIZATION_STORE" | "SIGNED_LINK_SECRET">,
+  organizationId: string,
+  requestId: string,
+  token: string,
+  updates: PublicSeriesRsvpRequest["updates"],
+): Promise<
+  | {
+      readonly ok: true;
+      readonly profileId: string;
+      readonly results: readonly BatchSeriesRsvpResultItem[];
+      readonly seriesId: string;
+    }
+  | { readonly code: string; readonly status: number }
+> {
+  const envelope = await verifySignedLinkScope(env.SIGNED_LINK_SECRET, token, {
+    expectedOrganizationId: organizationId,
+    expectedPurpose: "rsvp",
+  });
+  if (!envelope?.resourceId || !envelope.subjectId) {
+    return { code: "invalid_link", status: 404 };
+  }
+  const result = await stub(env, organizationId).batchUpdateSeriesRsvp(
+    {
+      actorUserId: `public:${envelope.subjectId}`,
+      organizationId,
+      requestId,
+    },
+    {
+      originEventId: envelope.resourceId,
+      profileId: envelope.subjectId,
+      updates,
+    },
+  );
+  if (!result.ok) {
+    return { code: result.code, status: result.status };
+  }
+  return {
+    ok: true,
+    profileId: envelope.subjectId,
+    results: result.results,
+    seriesId: result.seriesId,
+  };
 }

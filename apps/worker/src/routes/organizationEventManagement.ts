@@ -1,9 +1,14 @@
 import {
+  applyToSeriesFieldsSchema,
+  createPerformanceSeriesRequestSchema,
+  groupPerformanceSeriesRequestSchema,
   organizationEventRequestSchema,
   organizationEventRsvpBulkRequestSchema,
   organizationRsvpRequestSchema,
+  updatePerformanceSeriesRequestSchema,
   type ProblemDetails,
 } from "@choir/contracts";
+import { organizationStoreStub } from "../organization/rpc/client";
 import { z } from "zod";
 import {
   bulkSetOrganizationEventRsvp,
@@ -104,11 +109,14 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         authorization.status,
       );
     }
+    const rawBody: unknown = await context.req.json<unknown>().catch(() => null);
     const eventId = z.uuid().safeParse(context.req.param("eventId"));
-    const body = organizationEventRequestSchema.safeParse(
-      await context.req.json<unknown>().catch(() => null),
-    );
-    if (!eventId.success || !body.success) {
+    const body = organizationEventRequestSchema.safeParse(rawBody);
+    const applyFieldsParsed =
+      typeof rawBody === "object" && rawBody !== null && "applyToSeriesFields" in rawBody
+        ? applyToSeriesFieldsSchema.safeParse(rawBody.applyToSeriesFields)
+        : null;
+    if (!eventId.success || !body.success || (applyFieldsParsed && !applyFieldsParsed.success)) {
       return context.json(
         {
           code: "validation_failed",
@@ -128,6 +136,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         },
         eventId.data,
         body.data,
+        applyFieldsParsed?.success ? applyFieldsParsed.data : undefined,
       );
       return context.json({ ...event, requestId: context.get("requestId") });
     } catch (error: unknown) {
@@ -373,6 +382,233 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         503,
       );
     }
+  });
+
+  router.post("/api/organization/event-series", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    const body = createPerformanceSeriesRequestSchema.safeParse(
+      await context.req.json<unknown>().catch(() => null),
+    );
+    if (!body.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "Valid performance series details are required.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    const stub = organizationStoreStub(context.env, authorization.organizationId);
+    const result = await stub.createPerformanceSeries(
+      {
+        actorUserId: authorization.userId,
+        organizationId: authorization.organizationId,
+        requestId: context.get("requestId"),
+      },
+      body.data,
+    );
+    if (!result.ok) {
+      return context.json(
+        {
+          code: result.code,
+          message: calendarMutationMessage(result.code),
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        setupFailureStatus(result.status),
+      );
+    }
+    return context.json({ ...result.series, requestId: context.get("requestId") }, 201);
+  });
+
+  router.post("/api/organization/event-series/group", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    const body = groupPerformanceSeriesRequestSchema.safeParse(
+      await context.req.json<unknown>().catch(() => null),
+    );
+    if (!body.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "Provide a series name and at least two distinct Performances.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    const stub = organizationStoreStub(context.env, authorization.organizationId);
+    const result = await stub.groupPerformanceSeries(
+      {
+        actorUserId: authorization.userId,
+        organizationId: authorization.organizationId,
+        requestId: context.get("requestId"),
+      },
+      body.data,
+    );
+    if (!result.ok) {
+      return context.json(
+        {
+          code: result.code,
+          message: calendarMutationMessage(result.code),
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        setupFailureStatus(result.status),
+      );
+    }
+    return context.json({ ...result.series, requestId: context.get("requestId") }, 201);
+  });
+
+  router.patch("/api/organization/event-series/:seriesId", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    const seriesId = z.uuid().safeParse(context.req.param("seriesId"));
+    const body = updatePerformanceSeriesRequestSchema.safeParse(
+      await context.req.json<unknown>().catch(() => null),
+    );
+    if (!seriesId.success || !body.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "A valid series ID and name are required.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    const stub = organizationStoreStub(context.env, authorization.organizationId);
+    const result = await stub.renamePerformanceSeries(
+      {
+        actorUserId: authorization.userId,
+        organizationId: authorization.organizationId,
+        requestId: context.get("requestId"),
+      },
+      { name: body.data.name, seriesId: seriesId.data },
+    );
+    if (!result.ok) {
+      return context.json(
+        {
+          code: result.code,
+          message: "Performance series not found.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        setupFailureStatus(result.status),
+      );
+    }
+    return context.json({
+      id: result.seriesId,
+      name: result.name,
+      requestId: context.get("requestId"),
+    });
+  });
+
+  router.delete("/api/organization/event-series/:seriesId", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    const seriesId = z.uuid().safeParse(context.req.param("seriesId"));
+    if (!seriesId.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "A valid series ID is required.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    const stub = organizationStoreStub(context.env, authorization.organizationId);
+    const result = await stub.ungroupPerformanceSeries(
+      {
+        actorUserId: authorization.userId,
+        organizationId: authorization.organizationId,
+        requestId: context.get("requestId"),
+      },
+      seriesId.data,
+    );
+    if (!result.ok) {
+      return context.json(
+        {
+          code: result.code,
+          message: "Performance series not found.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        setupFailureStatus(result.status),
+      );
+    }
+    return context.json({
+      detachedRehearsalCount: result.detachedRehearsalCount,
+      id: result.seriesId,
+      requestId: context.get("requestId"),
+      status: "ungrouped",
+    });
+  });
+
+  router.post("/api/organization/event-series/:seriesId/detach/:eventId", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    const seriesId = z.uuid().safeParse(context.req.param("seriesId"));
+    const eventId = z.uuid().safeParse(context.req.param("eventId"));
+    if (!seriesId.success || !eventId.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "A valid series ID and event ID are required.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    const stub = organizationStoreStub(context.env, authorization.organizationId);
+    const result = await stub.detachEventFromSeries(
+      {
+        actorUserId: authorization.userId,
+        organizationId: authorization.organizationId,
+        requestId: context.get("requestId"),
+      },
+      { eventId: eventId.data, seriesId: seriesId.data },
+    );
+    if (!result.ok) {
+      return context.json(
+        {
+          code: result.code,
+          message: "That performance does not belong to the specified series.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        setupFailureStatus(result.status),
+      );
+    }
+    return context.json({
+      dissolved: result.dissolved,
+      eventId: result.eventId,
+      requestId: context.get("requestId"),
+      seriesId: result.seriesId,
+    });
   });
 }
 

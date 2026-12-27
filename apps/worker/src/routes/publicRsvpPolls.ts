@@ -1,6 +1,7 @@
 import {
   publicPollSubmitRequestSchema,
   publicQuickRsvpRequestSchema,
+  publicSeriesRsvpRequestSchema,
   type ProblemDetails,
 } from "@choir/contracts";
 import type { Hono } from "hono";
@@ -8,7 +9,11 @@ import { z } from "zod";
 
 import { validateStartupConfig } from "../env";
 import { resolvePollDetails, submitPollResponse } from "../organization/organizationPollLinks";
-import { resolveRsvpDetails, submitQuickRsvp } from "../organization/organizationRsvpLinks";
+import {
+  resolveRsvpDetails,
+  submitQuickRsvp,
+  submitSeriesRsvp,
+} from "../organization/organizationRsvpLinks";
 import { queueRsvpDeclineNotice } from "../organization/rsvpDeclineNotifications";
 import { resolveOrganization } from "../tenancy/resolveOrganization";
 import type { WorkerHonoEnvironment } from "./helpers";
@@ -59,7 +64,93 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         404,
       );
     }
+    context.header("Cache-Control", "no-store");
+    context.header("Referrer-Policy", "no-referrer");
     return context.json({ ...details, requestId: context.get("requestId") });
+  });
+
+  router.post("/api/public/series-rsvp", async (context) => {
+    validateStartupConfig(context.env);
+    context.header("Cache-Control", "no-store");
+    context.header("Referrer-Policy", "no-referrer");
+    const resolved = await resolveOrganization(new URL(context.req.url), context.env);
+    if (!resolved.ok) {
+      return context.json(
+        {
+          code: "not_found",
+          message: "RSVP is not available for this hostname.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        404,
+      );
+    }
+    const body = publicSeriesRsvpRequestSchema.safeParse(
+      await context.req.json<unknown>().catch(() => null),
+    );
+    if (!body.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "A valid series RSVP update and link are required.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    const result = await submitSeriesRsvp(
+      context.env,
+      resolved.value.organizationId,
+      context.get("requestId"),
+      body.data.token,
+      body.data.updates,
+    );
+    if ("code" in result) {
+      const errorMessages: Readonly<Record<string, string>> = {
+        invalid_link: "This RSVP link is invalid or expired.",
+        series_event_mismatch: "One or more selected events do not belong to this series.",
+        series_not_found: "This performance series is no longer available.",
+      };
+      return context.json(
+        {
+          code: result.code,
+          message: errorMessages[result.code] ?? "RSVP could not be submitted.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+        result.status as Parameters<typeof context.json>[1],
+      );
+    }
+    for (const item of result.results) {
+      if (item.status === "updated" && item.rsvp === "No" && item.updatedAt) {
+        context.executionCtx.waitUntil(
+          queueRsvpDeclineNotice(context.env, {
+            actorUserId: `public:${result.profileId}`,
+            emergencyCancel: item.emergencyCancel === true,
+            eventId: item.eventId,
+            organizationId: resolved.value.organizationId,
+            organizationOrigin: new URL(context.req.url).origin,
+            profileId: result.profileId,
+            requestId: context.get("requestId"),
+            updatedAt: item.updatedAt,
+          }).catch(() => {
+            console.error(
+              JSON.stringify({
+                event: "rsvp_decline_notice_queue_failed",
+                eventId: item.eventId,
+                organizationId: resolved.value.organizationId,
+                profileId: result.profileId,
+                requestId: context.get("requestId"),
+              }),
+            );
+          }),
+        );
+      }
+    }
+    return context.json({
+      requestId: context.get("requestId"),
+      results: result.results,
+      seriesId: result.seriesId,
+    });
   });
 
   router.post("/api/public/quick-rsvp", async (context) => {
@@ -188,6 +279,8 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         404,
       );
     }
+    context.header("Cache-Control", "no-store");
+    context.header("Referrer-Policy", "no-referrer");
     return context.json({ ...details, requestId: context.get("requestId") });
   });
 

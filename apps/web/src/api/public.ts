@@ -7,6 +7,7 @@ import {
   publicPerformanceSchema,
   publicPollDetailsResponseSchema,
   publicRsvpDetailsResponseSchema,
+  publicSeriesRsvpResponseSchema,
   publicSponsorArtworkUploadResponseSchema,
   publicSponsorDonationResponseSchema,
   publishedOrganizationProjectionSchema,
@@ -25,6 +26,8 @@ import {
   type PublicDonationReceiptResponse,
   type PublicPollDetailsResponse,
   type PublicRsvpDetailsResponse,
+  type PublicSeriesRsvpRequest,
+  type PublicSeriesRsvpResponse,
   type PublicSponsorArtworkUploadResponse,
   type PublicSponsorDonationResponse,
   type PublicWebsiteSettings,
@@ -349,6 +352,16 @@ export async function submitPublicQuickRsvp(
       token,
       ...(emergencyCancel ? { emergencyCancel: true } : {}),
     }),
+    method: "POST",
+  });
+}
+
+export async function submitPublicSeriesRsvp(
+  token: string,
+  updates: PublicSeriesRsvpRequest["updates"],
+): Promise<PublicSeriesRsvpResponse> {
+  return requestJson("/api/public/series-rsvp", publicSeriesRsvpResponseSchema, {
+    body: JSON.stringify({ token, updates }),
     method: "POST",
   });
 }

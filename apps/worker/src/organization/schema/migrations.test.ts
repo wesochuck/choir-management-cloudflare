@@ -715,4 +715,68 @@ describe("organization schema migrations", () => {
       .join(" ");
     expect(eventLookupPlan).toContain("idx_inbound_email_aliases_event");
   });
+
+  it("v181 adds performance_series table, nullable events columns, and partial indexes", () => {
+    const adapter = setupThrough(180);
+    const existingEventId = crypto.randomUUID();
+    adapter.storage.sql.exec(
+      `INSERT INTO events (id, title, type, starts_at, created_at, updated_at)
+       VALUES (?, 'Winter Concert', 'Performance', '2027-12-01T19:30:00.000Z', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`,
+      existingEventId,
+    );
+
+    applyVersion(adapter, 181);
+
+    const existing = adapter.storage.sql
+      .exec<{
+        readonly id: string;
+        readonly linkedSeriesId: string | null;
+        readonly seriesId: string | null;
+      }>(
+        "SELECT id, series_id AS seriesId, linked_series_id AS linkedSeriesId FROM events WHERE id = ?",
+        existingEventId,
+      )
+      .toArray()
+      .at(0);
+    expect(existing).toEqual({
+      id: existingEventId,
+      linkedSeriesId: null,
+      seriesId: null,
+    });
+
+    const seriesId = crypto.randomUUID();
+    adapter.storage.sql.exec(
+      `INSERT INTO performance_series (id, name, created_at, updated_at)
+       VALUES (?, 'Winter Run', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`,
+      seriesId,
+    );
+    adapter.storage.sql.exec(
+      "UPDATE events SET series_id = ? WHERE id = ?",
+      seriesId,
+      existingEventId,
+    );
+
+    const seriesLookupPlan = adapter.storage.sql
+      .exec<{ readonly detail: string }>(
+        `EXPLAIN QUERY PLAN
+         SELECT id FROM events WHERE series_id = ? ORDER BY starts_at`,
+        seriesId,
+      )
+      .toArray()
+      .map((row) => row.detail)
+      .join(" ");
+    expect(seriesLookupPlan).toContain("idx_events_series_id");
+
+    const rehearsalLookupPlan = adapter.storage.sql
+      .exec<{ readonly detail: string }>(
+        `EXPLAIN QUERY PLAN
+         SELECT id FROM events WHERE linked_series_id = ? ORDER BY starts_at`,
+        seriesId,
+      )
+      .toArray()
+      .map((row) => row.detail)
+      .join(" ");
+    expect(rehearsalLookupPlan).toContain("idx_events_linked_series_id");
+    adapter.db.close();
+  });
 });

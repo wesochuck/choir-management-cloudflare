@@ -3214,6 +3214,28 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
     apply: seedGiftTicketAndLookupTemplates,
     statements: [],
   },
+  {
+    // Performance Series grouping for multi-night sequential Performances and series-linked Rehearsals.
+    version: 181,
+    statements: [
+      `CREATE TABLE performance_series (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT`,
+      "ALTER TABLE events ADD COLUMN series_id TEXT",
+      "ALTER TABLE events ADD COLUMN linked_series_id TEXT",
+      // Access path 1: Load sibling Performances for a series (member schedule, public /rsvp, series edit propagation, series-linked rehearsal evaluation).
+      `CREATE INDEX idx_events_series_id
+       ON events(series_id, starts_at)
+       WHERE series_id IS NOT NULL`,
+      // Access path 2: Resolve Rehearsals linked to a Performance Series (member schedule, automated reminders, attendance reports).
+      `CREATE INDEX idx_events_linked_series_id
+       ON events(linked_series_id, starts_at)
+       WHERE linked_series_id IS NOT NULL`,
+    ],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

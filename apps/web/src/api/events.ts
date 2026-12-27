@@ -1,4 +1,7 @@
 import {
+  type ApplyToSeriesFields,
+  type CreatePerformanceSeriesRequest,
+  type GroupPerformanceSeriesRequest,
   organizationAttendanceResponseSchema,
   organizationAttendanceReportResponseSchema,
   organizationEventSchema,
@@ -12,6 +15,7 @@ import {
   organizationVenueSchema,
   organizationVenueDeleteResponseSchema,
   organizationVenuesResponseSchema,
+  performanceSeriesSchema,
   type OrganizationAttendanceRow,
   type OrganizationAttendanceReportResponse,
   type OrganizationAttendanceUpdate,
@@ -23,6 +27,7 @@ import {
   type OrganizationRsvp,
   type OrganizationRsvpRequest,
   type OrganizationVenue,
+  type PerformanceSeries,
 } from "@choir/contracts";
 
 import { request } from "./client";
@@ -93,12 +98,75 @@ export async function createOrganizationEvent(
 export async function updateOrganizationEvent(
   eventId: string,
   event: OrganizationEventRequest,
+  applyToSeriesFields?: ApplyToSeriesFields,
 ): Promise<OrganizationEvent> {
   const response = await request(`/api/organization/events/${encodeURIComponent(eventId)}`, {
-    body: JSON.stringify(event),
+    body: JSON.stringify(
+      applyToSeriesFields && applyToSeriesFields.length > 0
+        ? { ...event, applyToSeriesFields }
+        : event,
+    ),
     method: "PUT",
   });
   return organizationEventSchema.parse(await response.json());
+}
+
+export async function createPerformanceSeries(
+  input: CreatePerformanceSeriesRequest,
+): Promise<PerformanceSeries> {
+  const response = await request("/api/organization/event-series", {
+    body: JSON.stringify(input),
+    method: "POST",
+  });
+  return performanceSeriesSchema.parse(await response.json());
+}
+
+export async function groupPerformanceSeries(
+  input: GroupPerformanceSeriesRequest,
+): Promise<PerformanceSeries> {
+  const response = await request("/api/organization/event-series/group", {
+    body: JSON.stringify(input),
+    method: "POST",
+  });
+  return performanceSeriesSchema.parse(await response.json());
+}
+
+export async function renamePerformanceSeries(
+  seriesId: string,
+  name: string,
+): Promise<{ readonly id: string; readonly name: string }> {
+  const response = await request(`/api/organization/event-series/${encodeURIComponent(seriesId)}`, {
+    body: JSON.stringify({ name }),
+    method: "PATCH",
+  });
+  return (await response.json()) as { readonly id: string; readonly name: string };
+}
+
+export async function ungroupPerformanceSeries(
+  seriesId: string,
+): Promise<{ readonly detachedRehearsalCount: number; readonly id: string }> {
+  const response = await request(`/api/organization/event-series/${encodeURIComponent(seriesId)}`, {
+    method: "DELETE",
+  });
+  return (await response.json()) as {
+    readonly detachedRehearsalCount: number;
+    readonly id: string;
+  };
+}
+
+export async function detachEventFromSeries(
+  seriesId: string,
+  eventId: string,
+): Promise<{ readonly dissolved: boolean; readonly eventId: string; readonly seriesId: string }> {
+  const response = await request(
+    `/api/organization/event-series/${encodeURIComponent(seriesId)}/detach/${encodeURIComponent(eventId)}`,
+    { method: "POST" },
+  );
+  return (await response.json()) as {
+    readonly dissolved: boolean;
+    readonly eventId: string;
+    readonly seriesId: string;
+  };
 }
 
 export async function archiveOrganizationEvent(eventId: string): Promise<void> {

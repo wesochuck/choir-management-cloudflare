@@ -355,6 +355,15 @@ export const gettingStartedAndMemberArticles: readonly HelpArticle[] = [
           body: "Rehearsals do not have RSVP Deadlines, so you can update a rehearsal absence whenever your plans change.",
         },
       },
+      {
+        id: "performance-series-rsvps",
+        heading: "Respond to a Performance Series (multi-night run)",
+        body: [
+          "When your group performs the same concert on multiple nights, those performances are grouped into one [[Performance Series]] card on **My Schedule** and your Dashboard.",
+          "Use **Attend all** or **Decline all** to respond to every open night at once, or toggle **Attend** and **Decline** on individual nights if you can only make part of the run. Shared venue, directions, duration, and RSVP deadline appear once at the top; any night-specific differences show inline.",
+          "Rehearsals linked to a Performance Series stay visible as long as you are **Yes** or **Pending** for at least one active night, and hide only when you explicitly decline every night in the series.",
+        ],
+      },
     ],
   },
   {

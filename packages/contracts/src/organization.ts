@@ -57,6 +57,7 @@ export const organizationEventFieldsSchema = z.object({
   exemptFromDonationsProcessing: z.boolean().default(false),
   exemptFromRsvpProcessing: z.boolean().default(false),
   isTicketingEnabled: z.boolean().default(false),
+  linkedSeriesId: z.uuid().nullable().default(null).optional(),
   location: z.string().trim().max(2_000).default(""),
   otherEventAudience: otherEventAudienceSchema
     .default({
@@ -80,6 +81,7 @@ export const organizationEventFieldsSchema = z.object({
   publishOnWebsite: z.boolean().default(false),
   rsvpFollowUpLeadHours: z.number().int().min(1).max(720).nullable().default(null),
   rsvpFollowUpMode: z.enum(["inherit", "enabled", "disabled"]).default("inherit"),
+  seriesId: z.uuid().nullable().default(null).optional(),
   setList: z.array(organizationSetListItemSchema).max(200).default([]),
   setListApproved: z.boolean().default(false),
   setListDefaultTransitionSeconds: z.number().int().min(0).max(3_600).default(0),
@@ -137,6 +139,27 @@ function validateRehearsalAndPerformanceFields(
       code: "custom",
       message: "A parent performance can only be selected for a rehearsal.",
       path: ["parentPerformanceId"],
+    });
+  }
+  if (event.type !== "Rehearsal" && event.linkedSeriesId) {
+    context.addIssue({
+      code: "custom",
+      message: "A linked performance series can only be selected for a rehearsal.",
+      path: ["linkedSeriesId"],
+    });
+  }
+  if (event.type === "Rehearsal" && event.parentPerformanceId !== null && event.linkedSeriesId) {
+    context.addIssue({
+      code: "custom",
+      message: "A rehearsal cannot link to both a single performance and a performance series.",
+      path: ["linkedSeriesId"],
+    });
+  }
+  if (event.type !== "Performance" && event.seriesId) {
+    context.addIssue({
+      code: "custom",
+      message: "Only performances can belong to a performance series.",
+      path: ["seriesId"],
     });
   }
   if (event.type === "Rehearsal" && event.rsvpFollowUpMode !== "inherit") {
@@ -261,6 +284,17 @@ function validateOtherEventFields(
     });
   }
 }
+
+export const applyToSeriesFieldsSchema = z
+  .array(z.enum(["venue", "durationMinutes", "rsvpDeadline", "callTime", "details"]))
+  .max(5)
+  .optional();
+
+export type ApplyToSeriesFields = z.infer<typeof applyToSeriesFieldsSchema>;
+
+export const organizationEventFieldsWithSeriesUpdateSchema = organizationEventFieldsSchema.extend({
+  applyToSeriesFields: applyToSeriesFieldsSchema,
+});
 
 export const organizationEventRequestSchema = organizationEventFieldsSchema.superRefine(
   (event, context) => {

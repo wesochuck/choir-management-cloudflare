@@ -1,4 +1,5 @@
 import {
+  type ApplyToSeriesFields,
   organizationAttendanceResponseSchema,
   organizationAttendanceReportResponseSchema,
   organizationEventSchema,
@@ -385,9 +386,15 @@ export async function updateOrganizationEvent(
   actor: ActorContext,
   eventId: string,
   event: OrganizationEventRequest,
+  applyToSeriesFields?: ApplyToSeriesFields,
 ): Promise<OrganizationEvent> {
   return organizationEventSchema.parse(
-    await mutate(env, { action: "update_event", ...actor, event: { ...event, id: eventId } }),
+    await mutate(env, {
+      action: "update_event",
+      ...actor,
+      ...(applyToSeriesFields ? { applyToSeriesFields } : {}),
+      event: { ...event, id: eventId },
+    }),
   );
 }
 

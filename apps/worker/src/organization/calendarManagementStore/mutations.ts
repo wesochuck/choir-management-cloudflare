@@ -9,6 +9,7 @@ import {
 
 import { decorateEventWithRsvpDeadline } from "../statusAutomationStore";
 import { type EventOperation, type ManagementRequest, type VenueOperation } from "./contracts";
+import { propagateSeriesFieldsToSiblings } from "./performanceSeries";
 import { existingRecordIds, insertAudit, recordExists } from "./shared";
 
 function ticketConfigurationError(
@@ -59,6 +60,24 @@ function eventReferenceError(
   }
   if (event.parentPerformanceId && event.type !== "Rehearsal") {
     return Response.json({ code: "parent_performance_requires_rehearsal" }, { status: 409 });
+  }
+  if (event.linkedSeriesId && event.type !== "Rehearsal") {
+    return Response.json({ code: "linked_series_requires_rehearsal" }, { status: 409 });
+  }
+  if (event.parentPerformanceId && event.linkedSeriesId) {
+    return Response.json({ code: "rehearsal_link_conflict" }, { status: 409 });
+  }
+  if (event.linkedSeriesId) {
+    const series = storage.sql
+      .exec<{ readonly id: string }>(
+        "SELECT id FROM performance_series WHERE id = ? LIMIT 1",
+        event.linkedSeriesId,
+      )
+      .toArray()
+      .at(0);
+    if (!series) {
+      return Response.json({ code: "series_not_found" }, { status: 404 });
+    }
   }
   if (event.parentPerformanceId) {
     const parent = storage.sql
@@ -128,7 +147,7 @@ function insertEventRow(
   storage.sql.exec(
     `INSERT INTO events
       (id, title, type, starts_at, duration_minutes, call_time, location, venue_id,
-       parent_performance_id, details, public_details, public_graphic_file_id,
+       parent_performance_id, linked_series_id, details, public_details, public_graphic_file_id,
        publish_on_website, rsvp_follow_up_lead_hours, rsvp_follow_up_mode,
        rsvp_deadline_date, exempt_from_donations_processing, exempt_from_rsvp_processing,
        advance_price_cents, day_of_price_cents, doors_open_time,
@@ -136,7 +155,7 @@ function insertEventRow(
        set_list_default_transition_seconds,
        other_event_rsvp_mode, other_event_staffing_goal, other_event_audience_json,
        is_archived, is_canceled, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)`,
     event.id,
     event.title,
     event.type,
@@ -146,6 +165,7 @@ function insertEventRow(
     event.location,
     event.venueId,
     event.parentPerformanceId,
+    event.linkedSeriesId ?? null,
     event.details,
     event.publicDetails,
     event.publicGraphicFileId,
@@ -195,7 +215,8 @@ function updateEventRow(
   }
   storage.sql.exec(
     `UPDATE events SET title = ?, type = ?, starts_at = ?, duration_minutes = ?,
-       call_time = ?, location = ?, venue_id = ?, parent_performance_id = ?, details = ?,
+       call_time = ?, location = ?, venue_id = ?, parent_performance_id = ?,
+       linked_series_id = ?, details = ?,
        public_details = ?, public_graphic_file_id = ?, publish_on_website = ?,
        rsvp_follow_up_lead_hours = ?, rsvp_follow_up_mode = ?,
        rsvp_deadline_date = ?, exempt_from_donations_processing = ?,
@@ -214,6 +235,7 @@ function updateEventRow(
     event.location,
     event.venueId,
     event.parentPerformanceId,
+    event.linkedSeriesId ?? null,
     event.details,
     event.publicDetails,
     event.publicGraphicFileId,
@@ -300,6 +322,19 @@ export function writeEvent(
       insertEventRow(storage, event, occurredAt);
     } else {
       updateEventRow(storage, event, occurredAt);
+      if (operation.applyToSeriesFields && operation.applyToSeriesFields.length > 0) {
+        propagateSeriesFieldsToSiblings(storage, {
+          applyToSeriesFields: operation.applyToSeriesFields,
+          callTime: event.callTime,
+          details: event.details,
+          durationMinutes: event.durationMinutes,
+          eventId: event.id,
+          location: event.location,
+          occurredAt,
+          rsvpDeadlineDate: event.rsvpDeadlineDate,
+          venueId: event.venueId,
+        });
+      }
     }
     insertAudit(
       storage,

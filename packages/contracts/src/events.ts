@@ -13,10 +13,14 @@ export const organizationEventSchema = organizationEventFieldsSchema.and(
       .optional(),
     id: z.uuid(),
     isCanceled: z.boolean().default(false),
+    linkedSeriesId: z.uuid().nullable().default(null).optional(),
+    linkedSeriesName: z.string().max(200).nullable().default(null).optional(),
     rsvpDeadlineAt: z.iso.datetime().nullable().default(null),
     rsvpDeadlineDate: z.string().nullable().default(null),
     rsvpDeadlinePassed: z.boolean().default(false),
     rsvpSelfServiceOpen: z.boolean().default(true),
+    seriesId: z.uuid().nullable().default(null).optional(),
+    seriesName: z.string().max(200).nullable().default(null).optional(),
     updatedAt: z.iso.datetime(),
   }),
 );
@@ -254,6 +258,10 @@ export const singerEventSchema = z.object({
       status: z.enum(["available", "not_published", "not_assigned", "declined"]),
     })
     .default({ status: "not_published" }),
+  seriesId: z.uuid().nullable().default(null).optional(),
+  seriesName: z.string().max(200).nullable().default(null).optional(),
+  linkedSeriesId: z.uuid().nullable().default(null).optional(),
+  linkedSeriesName: z.string().max(200).nullable().default(null).optional(),
   setList: z
     .array(
       organizationSetListItemSchema.extend({
@@ -415,3 +423,150 @@ export const organizationEventRsvpExportDataSchema = z.object({
     }),
   ),
 });
+
+export const performanceSeriesSchema = z.object({
+  createdAt: z.iso.datetime(),
+  eventIds: z.array(z.uuid()),
+  id: z.uuid(),
+  name: z.string().trim().min(1).max(200),
+  updatedAt: z.iso.datetime(),
+});
+
+export type PerformanceSeries = z.infer<typeof performanceSeriesSchema>;
+
+export const createPerformanceSeriesNightSchema = z.object({
+  callTime: z.union([z.literal(""), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)]).default(""),
+  startsAt: z.iso.datetime(),
+  title: z.string().trim().min(1).max(500),
+});
+
+export const createPerformanceSeriesRequestSchema = z
+  .object({
+    details: z.string().max(100_000).default(""),
+    durationMinutes: z.number().int().positive().max(1_440).nullable().default(null),
+    exemptFromDonationsProcessing: z.boolean().default(false),
+    exemptFromRsvpProcessing: z.boolean().default(false),
+    location: z.string().trim().max(2_000).default(""),
+    performances: z.array(createPerformanceSeriesNightSchema).min(2).max(20),
+    rsvpDeadlineDate: z.iso.date().nullable().default(null),
+    rsvpFollowUpLeadHours: z.number().int().min(1).max(720).nullable().default(null),
+    rsvpFollowUpMode: z.enum(["inherit", "enabled", "disabled"]).default("inherit"),
+    seriesName: z.string().trim().min(1).max(200),
+    venueId: z.uuid(),
+  })
+  .superRefine((series, context) => {
+    if (!series.exemptFromRsvpProcessing && series.rsvpDeadlineDate === null) {
+      context.addIssue({
+        code: "custom",
+        message: "A member RSVP deadline is required for a Performance Series.",
+        path: ["rsvpDeadlineDate"],
+      });
+    }
+    if (series.exemptFromRsvpProcessing && series.rsvpDeadlineDate !== null) {
+      context.addIssue({
+        code: "custom",
+        message: "Performances exempt from RSVP processing do not use an RSVP deadline.",
+        path: ["rsvpDeadlineDate"],
+      });
+    }
+    if (series.exemptFromRsvpProcessing && series.rsvpFollowUpMode === "enabled") {
+      context.addIssue({
+        code: "custom",
+        message:
+          "Automated RSVP follow-up cannot be enabled when the series is exempt from RSVP processing.",
+        path: ["rsvpFollowUpMode"],
+      });
+    }
+    if (series.rsvpFollowUpMode === "enabled" && series.rsvpFollowUpLeadHours === null) {
+      context.addIssue({
+        code: "custom",
+        message: "An RSVP follow-up lead time is required when the override is enabled.",
+        path: ["rsvpFollowUpLeadHours"],
+      });
+    }
+    if (series.rsvpFollowUpMode !== "enabled" && series.rsvpFollowUpLeadHours !== null) {
+      context.addIssue({
+        code: "custom",
+        message: "A custom RSVP follow-up lead time requires an enabled override.",
+        path: ["rsvpFollowUpLeadHours"],
+      });
+    }
+  });
+
+export type CreatePerformanceSeriesRequest = z.infer<typeof createPerformanceSeriesRequestSchema>;
+
+export const groupPerformanceSeriesRequestSchema = z
+  .object({
+    eventIds: z.array(z.uuid()).min(2).max(20),
+    name: z.string().trim().min(1).max(200),
+  })
+  .superRefine((value, context) => {
+    if (new Set(value.eventIds).size !== value.eventIds.length) {
+      context.addIssue({
+        code: "custom",
+        message: "Each performance can only be included once in a series.",
+        path: ["eventIds"],
+      });
+    }
+  });
+
+export type GroupPerformanceSeriesRequest = z.infer<typeof groupPerformanceSeriesRequestSchema>;
+
+export const updatePerformanceSeriesRequestSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+});
+
+export type UpdatePerformanceSeriesRequest = z.infer<typeof updatePerformanceSeriesRequestSchema>;
+
+export const memberSeriesRsvpUpdateItemSchema = z.object({
+  emergencyCancel: z.boolean().optional(),
+  eventId: z.uuid(),
+  rsvp: z.enum(["Yes", "No", "Pending"]),
+  rsvpNote: z.string().trim().max(2_000).default(""),
+});
+
+export const memberSeriesRsvpRequestSchema = z.object({
+  updates: z.array(memberSeriesRsvpUpdateItemSchema).min(1).max(20),
+});
+
+export type MemberSeriesRsvpRequest = z.infer<typeof memberSeriesRsvpRequestSchema>;
+
+export const memberSeriesRsvpResultItemSchema = z.object({
+  code: z.string().optional(),
+  emergencyCancel: z.boolean().optional(),
+  eventId: z.uuid(),
+  rsvp: z.enum(["Yes", "No", "Pending"]).optional(),
+  rsvpNote: z.string().optional(),
+  status: z.enum(["updated", "skipped"]),
+  updatedAt: z.iso.datetime().optional(),
+});
+
+export const memberSeriesRsvpResponseSchema = z.object({
+  requestId: requestIdSchema,
+  results: z.array(memberSeriesRsvpResultItemSchema),
+  seriesId: z.uuid(),
+});
+
+export type MemberSeriesRsvpResponse = z.infer<typeof memberSeriesRsvpResponseSchema>;
+
+export const publicSeriesRsvpUpdateItemSchema = z.object({
+  emergencyCancel: z.boolean().optional(),
+  eventId: z.uuid(),
+  rsvp: z.enum(["Yes", "No"]),
+  rsvpNote: z.string().trim().max(2_000).default(""),
+});
+
+export const publicSeriesRsvpRequestSchema = z.object({
+  token: z.string().min(1).max(4_096),
+  updates: z.array(publicSeriesRsvpUpdateItemSchema).min(1).max(20),
+});
+
+export type PublicSeriesRsvpRequest = z.infer<typeof publicSeriesRsvpRequestSchema>;
+
+export const publicSeriesRsvpResponseSchema = z.object({
+  requestId: requestIdSchema,
+  results: z.array(memberSeriesRsvpResultItemSchema),
+  seriesId: z.uuid(),
+});
+
+export type PublicSeriesRsvpResponse = z.infer<typeof publicSeriesRsvpResponseSchema>;

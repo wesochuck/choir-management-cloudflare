@@ -45,21 +45,76 @@ function readRsvpYesRecipients(
   rsvp: "Pending" | "Yes",
   reminderPreference: EventReminderPreferenceKind | null,
 ): readonly RecipientRow[] {
-  const targetEventId =
-    storage.sql
-      .exec<{
-        readonly [column: string]: SqlStorageValue;
-        readonly parentPerformanceId: string | null;
-      }>(
-        "SELECT parent_performance_id AS parentPerformanceId FROM events WHERE id = ? LIMIT 1",
-        eventId,
-      )
-      .toArray()
-      .at(0)?.parentPerformanceId ?? eventId;
+  const linkRow = storage.sql
+    .exec<{
+      readonly [column: string]: SqlStorageValue;
+      readonly linkedSeriesId: string | null;
+      readonly parentPerformanceId: string | null;
+    }>(
+      "SELECT parent_performance_id AS parentPerformanceId, linked_series_id AS linkedSeriesId FROM events WHERE id = ? LIMIT 1",
+      eventId,
+    )
+    .toArray()
+    .at(0);
   // Singer-owned reminder preferences apply only to automatic event reminders.
   // RSVP follow-ups never filter on these preferences.
   const preferenceClause =
     reminderPreference === null ? "" : `AND ${reminderPreferenceColumn(reminderPreference)} = 1`;
+  if (linkRow?.linkedSeriesId) {
+    if (rsvp === "Yes") {
+      return storage.sql
+        .exec<RecipientRow>(
+          `SELECT DISTINCT p.id AS profileId, p.display_name AS recipientName,
+             p.phone AS phone
+           FROM profiles p
+           WHERE p.global_status = 'Active'
+             AND p.do_not_email = 0 ${preferenceClause}
+             AND (
+               (p.voice_part <> '' AND EXISTS (
+                 SELECT 1 FROM events se
+                 JOIN event_rosters sr ON sr.event_id = se.id AND sr.profile_id = p.id
+                 WHERE se.series_id = ? AND se.type = 'Performance'
+                   AND se.is_archived = 0 AND se.is_canceled = 0
+                   AND sr.rsvp = 'Yes'
+               ))
+               OR p.receive_all_communications = 1
+             )
+             AND NOT EXISTS (
+               SELECT 1 FROM communication_suppressions s
+               WHERE s.profile_id = p.id AND s.channel = 'email' AND s.active = 1
+             )
+           ORDER BY p.display_name COLLATE NOCASE ASC, p.id ASC
+           LIMIT 500`,
+          linkRow.linkedSeriesId,
+        )
+        .toArray();
+    }
+    return storage.sql
+      .exec<RecipientRow>(
+        `SELECT DISTINCT p.id AS profileId, p.display_name AS recipientName,
+           p.phone AS phone
+         FROM profiles p
+         WHERE p.global_status = 'Active'
+           AND p.voice_part <> '' AND p.do_not_email = 0 ${preferenceClause}
+           AND EXISTS (
+             SELECT 1 FROM events se
+             JOIN event_rosters sr ON sr.event_id = se.id AND sr.profile_id = p.id
+             WHERE se.series_id = ? AND se.type = 'Performance'
+               AND se.is_archived = 0 AND se.is_canceled = 0
+               AND sr.rsvp = ?
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM communication_suppressions s
+             WHERE s.profile_id = p.id AND s.channel = 'email' AND s.active = 1
+           )
+         ORDER BY p.display_name COLLATE NOCASE ASC, p.id ASC
+         LIMIT 500`,
+        linkRow.linkedSeriesId,
+        rsvp,
+      )
+      .toArray();
+  }
+  const targetEventId = linkRow?.parentPerformanceId ?? eventId;
   if (rsvp === "Yes") {
     return storage.sql
       .exec<RecipientRow>(

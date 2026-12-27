@@ -326,14 +326,50 @@ export function reconcilePresentAttendance(
   if (!event || event.isCanceled === true || event.isCanceled === 1) return 0;
   const events = [input.eventId];
   if (event.type === "Rehearsal") {
-    const parent = storage.sql
-      .exec<{ readonly [column: string]: SqlStorageValue; readonly id: string }>(
-        "SELECT id FROM events WHERE id = (SELECT parent_performance_id FROM events WHERE id = ?) AND type = 'Performance' AND is_archived = 0 AND is_canceled = 0 LIMIT 1",
+    const linkInfo = storage.sql
+      .exec<{
+        readonly [column: string]: SqlStorageValue;
+        readonly linkedSeriesId: string | null;
+        readonly parentPerformanceId: string | null;
+      }>(
+        "SELECT parent_performance_id AS parentPerformanceId, linked_series_id AS linkedSeriesId FROM events WHERE id = ? LIMIT 1",
         input.eventId,
       )
       .toArray()
       .at(0);
-    if (parent) events.push(parent.id);
+    if (linkInfo?.linkedSeriesId) {
+      const seriesNights = storage.sql
+        .exec<{
+          readonly [column: string]: SqlStorageValue;
+          readonly id: string;
+          readonly rsvp: string;
+        }>(
+          `SELECT e.id, COALESCE(r.rsvp, 'Pending') AS rsvp
+           FROM events e
+           LEFT JOIN event_rosters r ON r.event_id = e.id AND r.profile_id = ?
+           WHERE e.series_id = ? AND e.type = 'Performance'
+             AND e.is_archived = 0 AND e.is_canceled = 0`,
+          input.profileId,
+          linkInfo.linkedSeriesId,
+        )
+        .toArray();
+      const hasAnyYes = seriesNights.some((night) => night.rsvp === "Yes");
+      if (!hasAnyYes) {
+        // Reconcile Pending nights only; preserve explicit per-night No responses.
+        for (const night of seriesNights) {
+          if (night.rsvp === "Pending") events.push(night.id);
+        }
+      }
+    } else if (linkInfo?.parentPerformanceId) {
+      const parent = storage.sql
+        .exec<{ readonly [column: string]: SqlStorageValue; readonly id: string }>(
+          "SELECT id FROM events WHERE id = ? AND type = 'Performance' AND is_archived = 0 AND is_canceled = 0 LIMIT 1",
+          linkInfo.parentPerformanceId,
+        )
+        .toArray()
+        .at(0);
+      if (parent) events.push(parent.id);
+    }
   }
   let changes = 0;
   for (const eventId of events) {

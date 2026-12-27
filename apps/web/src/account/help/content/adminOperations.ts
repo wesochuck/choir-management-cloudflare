@@ -379,6 +379,35 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
           { label: "Open RSVP Manager", target: { kind: "feature", featureId: "rsvp" } },
         ],
       },
+      {
+        id: "performance-series",
+        heading: "Managing a Performance Series (multi-night runs)",
+        body: [
+          "Group sequential performances (such as a Thursday/Friday/Saturday concert run) into a [[Performance Series]] so {performers} can RSVP to all nights at once while each night keeps its own roster, attendance, seating, folders, and ticketing.",
+        ],
+        steps: [
+          {
+            title: "Create a new multi-night series",
+            detail:
+              "From **Events**, open the **New** menu and select **New performance series**. Enter the shared venue, RSVP deadline, default call time, and add two or more dates.",
+          },
+          {
+            title: "Group existing performances",
+            detail:
+              "Select two or more standalone performances in **Events**, enter a series name in the selection bar, and click **Group into series**. Existing RSVPs, history, tickets, and seating stay intact.",
+          },
+          {
+            title: "Edit shared fields or link rehearsals",
+            detail:
+              "When editing any performance in a series, check **Apply changed shared fields** to propagate venue, duration, RSVP deadline, call time, or details to all active sibling nights. When creating a rehearsal, choose the series from the **Parent performance or series** selector.",
+          },
+          {
+            title: "Rename or ungroup non-destructively",
+            detail:
+              "Use the **Performance series** bar above the events list to **Rename** or **Ungroup** a series without deleting any performances or RSVPs.",
+          },
+        ],
+      },
     ],
   },
   {
