@@ -424,10 +424,11 @@ export function EventEditorDialog({
     }
     setAttemptedSave(false);
     setAttemptedAdvance(false);
-    onSubmit(
-      normalizedEvent,
-      applyToSeries && dirtySeriesFields.length > 0 ? dirtySeriesFields : undefined,
-    );
+    if (applyToSeries && dirtySeriesFields.length > 0) {
+      onSubmit(normalizedEvent, dirtySeriesFields);
+    } else {
+      onSubmit(normalizedEvent);
+    }
   }
 
   async function handleEnsureTbd(): Promise<void> {

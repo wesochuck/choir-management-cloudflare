@@ -457,7 +457,9 @@ export function EventsPage({
         startsAt,
       };
       const saved = editingId
-        ? await updateOrganizationEvent(editingId, request, applyToSeriesFields)
+        ? applyToSeriesFields && applyToSeriesFields.length > 0
+          ? await updateOrganizationEvent(editingId, request, applyToSeriesFields)
+          : await updateOrganizationEvent(editingId, request)
         : await createOrganizationEvent(request);
       if (applyToSeriesFields && applyToSeriesFields.length > 0) {
         await queryClient.invalidateQueries({ queryKey: queryKeys.organization.events });

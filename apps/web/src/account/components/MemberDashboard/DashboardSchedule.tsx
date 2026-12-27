@@ -2,8 +2,8 @@ import type { MemberDashboardResponse } from "@choir/contracts";
 
 import { normalizeSetListDuration } from "@choir/domain";
 import { Sheet } from "@choir/ui";
-import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState, type ReactNode } from "react";
+import { appQueryClient } from "../../../api/queryClient";
 import { setMySeriesRsvp } from "../../../api/singer";
 import { queryKeys } from "../../../api/queryKeys";
 import { MemberConcertHero } from "../MemberConcertHero";
@@ -297,7 +297,6 @@ export function DashboardSchedule({
 }) {
   const { timezone, events } = dashboard;
   const { busyEventId, navigate, onOpenPractice } = controls;
-  const queryClient = useQueryClient();
   const [busySeriesId, setBusySeriesId] = useState<string | null>(null);
   const groupedItems = useMemo(() => groupEventsByPerformanceSeries(events), [events]);
   const firstSeries = groupedItems.find((item) => item.kind === "series");
@@ -326,8 +325,8 @@ export function DashboardSchedule({
         seriesId,
         eventIds.map((eventId) => ({ eventId, rsvp, rsvpNote: "" })),
       );
-      await queryClient.invalidateQueries({ queryKey: queryKeys.organization.dashboardSummary });
-      await queryClient.invalidateQueries({ queryKey: queryKeys.organization.mySchedule });
+      await appQueryClient.invalidateQueries({ queryKey: queryKeys.organization.dashboardSummary });
+      await appQueryClient.invalidateQueries({ queryKey: queryKeys.organization.mySchedule });
     } finally {
       setBusySeriesId(null);
     }
