@@ -225,62 +225,82 @@ function loadSeriesSummariesForProfile(
   return summaries;
 }
 
+function resolveMemberEventPractice(
+  event: MemberEventRow,
+  isSeriesRehearsal: boolean,
+  seriesSummary?: SeriesRsvpSummary,
+) {
+  if (event.practiceEventId !== null) {
+    return {
+      effectivePracticeEventId: event.practiceEventId,
+      practice: practiceStateForMemberEvent(event),
+    };
+  }
+  const sourceEventId = isSeriesRehearsal ? (seriesSummary?.setListEventId ?? null) : null;
+  const trackCount = isSeriesRehearsal ? (seriesSummary?.setListTrackCount ?? 0) : 0;
+  let status: "available" | "not_available" | "not_published" = "not_published";
+  if (trackCount > 0) status = "available";
+  else if (sourceEventId) status = "not_available";
+  return {
+    effectivePracticeEventId: sourceEventId,
+    practice: { sourceEventId, status, trackCount },
+  };
+}
+
+function resolveMemberEventInheritance(
+  event: MemberEventRow,
+  directRsvp: NonNullable<MemberEventRow["directRsvp"]>,
+  isSeriesRehearsal: boolean,
+  seriesSummary?: SeriesRsvpSummary,
+) {
+  if (event.type !== "Rehearsal" || directRsvp !== "Pending") {
+    return { inherits: false, resolvedRsvp: directRsvp };
+  }
+  if (isSeriesRehearsal && (seriesSummary?.yesCount ?? 0) > 0) {
+    return { inherits: true, resolvedRsvp: "Yes" as const };
+  }
+  if (!isSeriesRehearsal && event.parentRsvp !== null && event.parentRsvp !== "Pending") {
+    return { inherits: true, resolvedRsvp: event.parentRsvp };
+  }
+  return { inherits: false, resolvedRsvp: directRsvp };
+}
+
+function resolveSourceSetListJson(
+  event: MemberEventRow,
+  isSeriesRehearsal: boolean,
+  seriesSummary?: SeriesRsvpSummary,
+): string {
+  if (event.type !== "Rehearsal" || event.setListApproved !== 0) return event.setListJson;
+  return isSeriesRehearsal ? (seriesSummary?.setListJson ?? "") : (event.parentSetListJson ?? "");
+}
+
 function resolveMemberEventPracticeAndInheritance(
   event: MemberEventRow,
   directRsvp: NonNullable<MemberEventRow["directRsvp"]>,
   seriesSummary?: SeriesRsvpSummary,
 ) {
   const isSeriesRehearsal = event.type === "Rehearsal" && event.linkedSeriesId !== null;
-  const inheritsFromSeries =
-    isSeriesRehearsal &&
-    directRsvp === "Pending" &&
-    seriesSummary !== undefined &&
-    seriesSummary.yesCount > 0;
-  const inheritsFromParent =
-    event.type === "Rehearsal" &&
-    event.linkedSeriesId === null &&
-    directRsvp === "Pending" &&
-    event.parentRsvp !== null &&
-    event.parentRsvp !== "Pending";
-  const inherits = inheritsFromSeries || inheritsFromParent;
-  const inheritedRsvp = inheritsFromSeries ? "Yes" : event.parentRsvp;
-  const resolvedRsvp = inherits && inheritedRsvp !== null ? inheritedRsvp : directRsvp;
-  const sourceSetListJson =
-    event.type === "Rehearsal" && event.setListApproved === 0
-      ? isSeriesRehearsal
-        ? (seriesSummary?.setListJson ?? "")
-        : (event.parentSetListJson ?? "")
-      : event.setListJson;
-  const effectivePracticeEventId =
-    event.practiceEventId ?? (isSeriesRehearsal ? (seriesSummary?.setListEventId ?? null) : null);
-  const effectivePracticeTrackCount =
-    event.practiceEventId !== null
-      ? event.practiceTrackCount
-      : isSeriesRehearsal
-        ? (seriesSummary?.setListTrackCount ?? 0)
-        : 0;
-  const practiceStatus: "available" | "not_available" | "not_published" =
-    effectivePracticeTrackCount > 0
-      ? "available"
-      : effectivePracticeEventId
-        ? "not_available"
-        : "not_published";
+  const { inherits, resolvedRsvp } = resolveMemberEventInheritance(
+    event,
+    directRsvp,
+    isSeriesRehearsal,
+    seriesSummary,
+  );
+  const { effectivePracticeEventId, practice } = resolveMemberEventPractice(
+    event,
+    isSeriesRehearsal,
+    seriesSummary,
+  );
+  const publicGraphicFileId =
+    resolvePublicGraphicFileId(event, inherits) ??
+    (isSeriesRehearsal ? (seriesSummary?.publicGraphicFileId ?? null) : null);
   return {
     effectivePracticeEventId,
     inherits,
-    practice:
-      event.practiceEventId !== null
-        ? practiceStateForMemberEvent(event)
-        : {
-            sourceEventId: effectivePracticeEventId,
-            status: practiceStatus,
-            trackCount: effectivePracticeTrackCount,
-          },
-    publicGraphicFileId:
-      resolvePublicGraphicFileId(event, inherits) ??
-      (isSeriesRehearsal ? (seriesSummary?.publicGraphicFileId ?? null) : null),
+    practice,
+    publicGraphicFileId,
     resolvedRsvp,
-    sourceSetListJson,
+    sourceSetListJson: resolveSourceSetListJson(event, isSeriesRehearsal, seriesSummary),
   };
 }
 

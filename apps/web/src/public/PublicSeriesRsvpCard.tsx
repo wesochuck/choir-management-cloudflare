@@ -195,6 +195,46 @@ function SeriesSubmittedView({
   );
 }
 
+function derivePublicSeriesMeta(
+  series: PublicRsvpSeries,
+  selections: Readonly<Record<string, "No" | "Pending" | "Yes">>,
+) {
+  const openNights = series.nights.filter((night) => night.canSubmit && !night.event.isCanceled);
+  const allOpen = openNights.length === series.nights.length;
+  const allAttending =
+    openNights.length > 0 && openNights.every((night) => selections[night.event.id] === "Yes");
+  const allDeclined =
+    openNights.length > 0 && openNights.every((night) => selections[night.event.id] === "No");
+  const anyDeclined = openNights.some((night) => selections[night.event.id] === "No");
+  const attendLabel = allAttending
+    ? `✓ Attending all ${String(openNights.length)}`
+    : allOpen
+      ? `Attend all ${String(series.nights.length)}`
+      : `Attend remaining ${String(openNights.length)}`;
+  const declineLabel = allDeclined
+    ? "✓ Declined all"
+    : allOpen
+      ? `Decline all ${String(series.nights.length)}`
+      : `Decline remaining ${String(openNights.length)}`;
+  const firstNight = series.nights[0];
+  const sharedVenueName =
+    firstNight && series.nights.every((n) => n.event.venueName === firstNight.event.venueName)
+      ? firstNight.event.venueName
+      : null;
+  const sharedVenueDetails =
+    sharedVenueName && firstNight ? getEventVenueDetails(firstNight.event) : null;
+  return {
+    allAttending,
+    allDeclined,
+    anyDeclined,
+    attendLabel,
+    declineLabel,
+    openNights,
+    sharedVenueDetails,
+    sharedVenueName,
+  };
+}
+
 export function PublicSeriesRsvpCard({
   onUpdated,
   profileName,
@@ -213,13 +253,9 @@ export function PublicSeriesRsvpCard({
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
-  const openNights = series.nights.filter((night) => night.canSubmit && !night.event.isCanceled);
-  const allOpen = openNights.length === series.nights.length;
-  const allAttending =
-    openNights.length > 0 && openNights.every((night) => selections[night.event.id] === "Yes");
-  const allDeclined =
-    openNights.length > 0 && openNights.every((night) => selections[night.event.id] === "No");
-  const anyDeclined = openNights.some((night) => selections[night.event.id] === "No");
+  const meta = derivePublicSeriesMeta(series, selections);
+  const { allAttending, allDeclined, anyDeclined, attendLabel, declineLabel, openNights } = meta;
+  const { sharedVenueDetails, sharedVenueName } = meta;
   const changedUpdates = openNights.flatMap((night) => {
     const choice = selections[night.event.id];
     if (choice !== "Yes" && choice !== "No") return [];
@@ -227,14 +263,6 @@ export function PublicSeriesRsvpCard({
       { eventId: night.event.id, rsvp: choice, rsvpNote: choice === "No" ? declineNote : "" },
     ];
   });
-
-  const firstNight = series.nights[0];
-  const sharedVenueName =
-    firstNight && series.nights.every((n) => n.event.venueName === firstNight.event.venueName)
-      ? firstNight.event.venueName
-      : null;
-  const sharedVenueDetails =
-    sharedVenueName && firstNight ? getEventVenueDetails(firstNight.event) : null;
 
   function setAllOpen(value: "No" | "Yes") {
     setSelections((prev) => {
@@ -286,17 +314,6 @@ export function PublicSeriesRsvpCard({
       />
     );
   }
-
-  const attendLabel = allAttending
-    ? `✓ Attending all ${String(openNights.length)}`
-    : allOpen
-      ? `Attend all ${String(series.nights.length)}`
-      : `Attend remaining ${String(openNights.length)}`;
-  const declineLabel = allDeclined
-    ? "✓ Declined all"
-    : allOpen
-      ? `Decline all ${String(series.nights.length)}`
-      : `Decline remaining ${String(openNights.length)}`;
 
   return (
     <div className="flex flex-col gap-4">

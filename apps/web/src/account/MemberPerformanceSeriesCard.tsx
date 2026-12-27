@@ -190,6 +190,145 @@ function SeriesNightRow({
   );
 }
 
+function SeriesHeaderMeta({
+  dateRange,
+  group,
+  sharedVenueDetails,
+}: {
+  readonly dateRange: string;
+  readonly group: PerformanceSeriesGroup;
+  readonly sharedVenueDetails: ReturnType<typeof getEventVenueDetails> | null;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5 min-w-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="m-0 text-base font-bold tracking-tight text-foreground">
+          {group.seriesName}
+        </h3>
+        <span className="pill pill--neutral">{String(group.events.length)} performances</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted">
+        <span className="inline-flex items-center gap-1.5">
+          <svg
+            aria-hidden="true"
+            className="h-3.5 w-3.5 shrink-0"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            viewBox="0 0 24 24"
+          >
+            <rect height="18" rx="2" width="18" x="3" y="4" />
+            <path d="M16 2v4M8 2v4M3 10h18" />
+          </svg>
+          <span>{dateRange}</span>
+        </span>
+        {group.sharedDurationMinutes ? (
+          <>
+            <span aria-hidden="true">·</span>
+            <span>{String(group.sharedDurationMinutes)} minutes each</span>
+          </>
+        ) : null}
+      </div>
+      {group.sharedVenueName ? (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <svg
+              aria-hidden="true"
+              className="h-3.5 w-3.5 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              viewBox="0 0 24 24"
+            >
+              <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+              <circle cx="12" cy="10" r="3" />
+            </svg>
+            <span>{group.sharedVenueName}</span>
+          </span>
+          {sharedVenueDetails?.googleMapsUrl ? (
+            <a
+              aria-label={`Get directions to ${group.sharedVenueName} (opens in a new tab)`}
+              className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline"
+              href={sharedVenueDetails.googleMapsUrl}
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              Get directions ↗
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function SeriesBulkControls({
+  allAttending,
+  allDeclined,
+  attendLabel,
+  busy,
+  declineLabel,
+  group,
+  onBulkRsvp,
+  sharedDeadlineLabel,
+}: {
+  readonly allAttending: boolean;
+  readonly allDeclined: boolean;
+  readonly attendLabel: string;
+  readonly busy: boolean;
+  readonly declineLabel: string;
+  readonly group: PerformanceSeriesGroup;
+  readonly onBulkRsvp: MemberPerformanceSeriesCardProps["onBulkRsvp"];
+  readonly sharedDeadlineLabel: string | null;
+}) {
+  const aggregateTone: StatusTone = allAttending ? "success" : allDeclined ? "danger" : "warning";
+  return (
+    <div className="flex flex-col gap-2 shrink-0 sm:items-end">
+      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+        <StatusPill label={formatSeriesAggregateLabel(group)} tone={aggregateTone} />
+        {sharedDeadlineLabel ? (
+          <span className="text-xs text-muted">
+            {group.sharedRsvpDeadlinePassed
+              ? `Closed ${sharedDeadlineLabel}`
+              : `RSVP by ${sharedDeadlineLabel}`}
+          </span>
+        ) : null}
+      </div>
+      {group.openEventIds.length > 0 ? (
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <button
+            aria-pressed={allAttending}
+            className="button button--control-height button--primary flex-1 sm:flex-none"
+            disabled={busy}
+            onClick={() => {
+              onBulkRsvp(group.seriesId, group.openEventIds, "Yes");
+            }}
+            style={
+              allAttending
+                ? { backgroundColor: "var(--color-success)", borderColor: "var(--color-success)" }
+                : undefined
+            }
+            type="button"
+          >
+            {attendLabel}
+          </button>
+          <button
+            aria-pressed={allDeclined}
+            className={`button button--control-height flex-1 sm:flex-none ${allDeclined ? "button--danger" : "button--secondary"}`}
+            disabled={busy}
+            onClick={() => {
+              onBulkRsvp(group.seriesId, group.openEventIds, "No");
+            }}
+            type="button"
+          >
+            {declineLabel}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function MemberPerformanceSeriesCard({
   busy,
   group,
@@ -198,8 +337,7 @@ export function MemberPerformanceSeriesCard({
   onSingleRsvp,
   timezone,
 }: MemberPerformanceSeriesCardProps) {
-  const { allAttending, allDeclined, attendLabel, declineLabel, openCount } =
-    bulkButtonLabels(group);
+  const { allAttending, allDeclined, attendLabel, declineLabel } = bulkButtonLabels(group);
   const firstEvent = group.events[0];
   const lastEvent = group.events[group.events.length - 1];
   const dateRange =
@@ -214,7 +352,6 @@ export function MemberPerformanceSeriesCard({
           new Date(group.sharedRsvpDeadlineAt),
         )
       : null;
-  const aggregateTone: StatusTone = allAttending ? "success" : allDeclined ? "danger" : "warning";
 
   return (
     <article
@@ -222,115 +359,21 @@ export function MemberPerformanceSeriesCard({
       className="panel flex flex-col rounded-xl border border-border bg-surface overflow-hidden p-0"
     >
       <div className="flex flex-col gap-3 p-4 border-b border-border sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex flex-col gap-1.5 min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="m-0 text-base font-bold tracking-tight text-foreground">
-              {group.seriesName}
-            </h3>
-            <span className="pill pill--neutral">{String(group.events.length)} performances</span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted">
-            <span className="inline-flex items-center gap-1.5">
-              <svg
-                aria-hidden="true"
-                className="h-3.5 w-3.5 shrink-0"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                viewBox="0 0 24 24"
-              >
-                <rect height="18" rx="2" width="18" x="3" y="4" />
-                <path d="M16 2v4M8 2v4M3 10h18" />
-              </svg>
-              <span>{dateRange}</span>
-            </span>
-            {group.sharedDurationMinutes ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>{String(group.sharedDurationMinutes)} minutes each</span>
-              </>
-            ) : null}
-          </div>
-
-          {group.sharedVenueName ? (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-              <span className="inline-flex items-center gap-1.5">
-                <svg
-                  aria-hidden="true"
-                  className="h-3.5 w-3.5 shrink-0"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  viewBox="0 0 24 24"
-                >
-                  <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
-                  <circle cx="12" cy="10" r="3" />
-                </svg>
-                <span>{group.sharedVenueName}</span>
-              </span>
-              {sharedVenueDetails?.googleMapsUrl ? (
-                <a
-                  aria-label={`Get directions to ${group.sharedVenueName} (opens in a new tab)`}
-                  className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline"
-                  href={sharedVenueDetails.googleMapsUrl}
-                  rel="noopener noreferrer"
-                  target="_blank"
-                >
-                  Get directions ↗
-                </a>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-
-        <div className="flex flex-col gap-2 shrink-0 sm:items-end">
-          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-            <StatusPill label={formatSeriesAggregateLabel(group)} tone={aggregateTone} />
-            {sharedDeadlineLabel ? (
-              <span className="text-xs text-muted">
-                {group.sharedRsvpDeadlinePassed
-                  ? `Closed ${sharedDeadlineLabel}`
-                  : `RSVP by ${sharedDeadlineLabel}`}
-              </span>
-            ) : null}
-          </div>
-
-          {openCount > 0 ? (
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <button
-                aria-pressed={allAttending}
-                className="button button--control-height button--primary flex-1 sm:flex-none"
-                disabled={busy}
-                onClick={() => {
-                  onBulkRsvp(group.seriesId, group.openEventIds, "Yes");
-                }}
-                style={
-                  allAttending
-                    ? {
-                        backgroundColor: "var(--color-success)",
-                        borderColor: "var(--color-success)",
-                      }
-                    : undefined
-                }
-                type="button"
-              >
-                {attendLabel}
-              </button>
-              <button
-                aria-pressed={allDeclined}
-                className={`button button--control-height flex-1 sm:flex-none ${allDeclined ? "button--danger" : "button--secondary"}`}
-                disabled={busy}
-                onClick={() => {
-                  onBulkRsvp(group.seriesId, group.openEventIds, "No");
-                }}
-                type="button"
-              >
-                {declineLabel}
-              </button>
-            </div>
-          ) : null}
-        </div>
+        <SeriesHeaderMeta
+          dateRange={dateRange}
+          group={group}
+          sharedVenueDetails={sharedVenueDetails}
+        />
+        <SeriesBulkControls
+          allAttending={allAttending}
+          allDeclined={allDeclined}
+          attendLabel={attendLabel}
+          busy={busy}
+          declineLabel={declineLabel}
+          group={group}
+          onBulkRsvp={onBulkRsvp}
+          sharedDeadlineLabel={sharedDeadlineLabel}
+        />
       </div>
 
       <div className="flex flex-col divide-y divide-border">
