@@ -669,7 +669,7 @@ function ScheduleDetailDialog({
 }: {
   readonly busyEventId: string | null;
   readonly detailEvent: SingerEvent | null;
-  readonly navigate: (href: string) => void;
+  readonly navigate?: ((href: string) => void) | undefined;
   readonly onChangeRsvp: (eventId: string, rsvp: "No" | "Yes") => void;
   readonly onClose: () => void;
   readonly onDeclineRehearsal: (event: SingerEvent) => void;
