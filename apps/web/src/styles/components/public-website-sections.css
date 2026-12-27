@@ -722,4 +722,105 @@
   .public-editor-placeholder-box--info {
     cursor: default;
   }
+
+  /* Short landscape viewports (phones rotated horizontally): keep split hero/image-text layouts
+     side-by-side and bound hero, standalone image, and gallery heights to the viewport. */
+  @media (orientation: landscape) and (max-height: 32rem) {
+    .public-hero {
+      aspect-ratio: auto;
+      min-height: min(14rem, 62dvh);
+    }
+
+    .public-hero--image > div,
+    .public-hero--zoomed-image > .public-hero__copy {
+      padding: var(--spacing-md) var(--spacing-lg);
+    }
+
+    .public-hero__actions {
+      margin-top: var(--spacing-sm);
+    }
+
+    .public-hero--text-only {
+      min-height: 0;
+      padding-block: var(--spacing-lg);
+    }
+
+    .public-hero--photo-only,
+    .public-hero--split {
+      min-height: 0;
+      padding-block: 0;
+    }
+
+    .public-hero--photo-only .public-hero__media,
+    .public-hero--split .public-hero__media {
+      min-height: 0;
+      aspect-ratio: auto;
+      max-height: 62dvh;
+    }
+
+    .public-hero--photo-only .public-hero__media img,
+    .public-hero--split .public-hero__media img {
+      width: 100%;
+      height: auto;
+      max-height: 62dvh;
+      object-fit: cover;
+    }
+
+    .public-hero--photo-above .public-hero__copy,
+    .public-hero--photo-below .public-hero__copy {
+      padding-block: var(--spacing-md);
+    }
+
+    .public-hero--photo-beside {
+      margin-top: var(--spacing-sm);
+    }
+
+    .public-hero--photo-beside .public-hero__split-inner {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--spacing-md);
+      align-items: center;
+    }
+
+    .public-hero--photo-beside .public-hero__media {
+      aspect-ratio: 16 / 10;
+      max-height: 62dvh;
+    }
+
+    .public-hero--photo-beside .public-hero__media img {
+      height: 100%;
+    }
+
+    .public-image-section__figure img {
+      max-height: 62dvh;
+    }
+
+    .public-image-section__figure--standard img {
+      aspect-ratio: auto;
+      max-height: 62dvh;
+    }
+
+    .public-image-section__figure--square img {
+      width: min(100%, 62dvh);
+      max-height: 62dvh;
+      margin-inline: auto;
+    }
+
+    .public-image-text {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--spacing-md);
+    }
+
+    .public-image-text__media {
+      max-height: 62dvh;
+    }
+
+    .public-gallery-grid {
+      grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+      gap: var(--spacing-sm);
+    }
+
+    .public-gallery-card img {
+      max-height: 50dvh;
+    }
+  }
 }

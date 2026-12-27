@@ -174,6 +174,7 @@ describe("TicketsContent ticket card purchase areas", () => {
 
     const graphic = screen.getByAltText(basePerformance.title);
     expect(graphic).toHaveAttribute("src", "/api/public/media/3/graphic-file-xyz");
+    expect(graphic.closest(".public-performance-card__artwork")).toBeInTheDocument();
   });
 
   it("renders hero graphic on single performance ticket purchase page", () => {
@@ -239,6 +240,7 @@ describe("TicketsContent ticket card purchase areas", () => {
 
     const graphic = screen.getByAltText(baseBundle.title);
     expect(graphic).toHaveAttribute("src", "/api/public/media/4/bundle-graphic-xyz");
+    expect(graphic.closest(".public-performance-card__artwork")).toBeInTheDocument();
   });
 
   it("renders hero graphic on ticket bundle purchase page", () => {

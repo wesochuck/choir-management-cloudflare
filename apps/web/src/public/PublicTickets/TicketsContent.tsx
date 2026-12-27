@@ -151,6 +151,7 @@ export function TicketsContent({
                 <PublicGraphicImage
                   alt={bundle.title}
                   src={mediaUrl(projection, bundle.graphicFileId)}
+                  wrapperClassName="public-performance-card__artwork"
                 />
               ) : null}
               <div className="public-performance-card__body">
@@ -190,6 +191,7 @@ export function TicketsContent({
                   <PublicGraphicImage
                     alt={event.title}
                     src={mediaUrl(projection, event.graphicFileId)}
+                    wrapperClassName="public-performance-card__artwork"
                   />
                 ) : null}
                 <div className="public-performance-card__body">

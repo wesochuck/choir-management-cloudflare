@@ -431,8 +431,8 @@
   }
 
   /* Share the artwork row across each group of cards, including missing or failed images.
-     On single-column screens let each poster use its natural height. */
-  @media (width > 48rem) {
+     On single-column portrait screens let each poster use its natural height. */
+  @media (width > 36rem) {
     .public-performance-grid--schedule > article {
       display: grid;
       grid-row: span 2;
@@ -442,6 +442,8 @@
     .public-performance-card__artwork {
       position: relative;
       display: grid;
+      flex-shrink: 0;
+      width: 100%;
       place-items: center;
       aspect-ratio: 1;
     }
@@ -451,7 +453,7 @@
       max-width: 100%;
       max-height: 100%;
     }
-    .public-performance-card__body {
+    .public-performance-grid--schedule .public-performance-card__body {
       grid-row: 2;
       min-width: 0;
     }
@@ -613,7 +615,8 @@
   }
 
   .ticket-purchase-hero__image {
-    @apply block w-full h-auto max-h-112 object-contain;
+    @apply block w-full h-auto object-contain;
+    max-height: min(28rem, 55dvh);
   }
 
   .ticket-checkout-footer {
@@ -708,11 +711,13 @@
     border-top: 1px solid var(--color-border);
   }
 
-  @media (max-width: 48rem) {
+  @media (max-width: 60rem) {
     .public-performance-grid {
-      @apply grid-cols-[1fr];
+      @apply grid-cols-2 gap-lg;
     }
+  }
 
+  @media (max-width: 48rem) {
     .public-site-footer {
       @apply flex-col items-start min-h-auto py-md;
     }
@@ -763,6 +768,9 @@
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--spacing-xs);
+      max-height: calc(100dvh - 4rem);
+      overflow-y: auto;
+      overscroll-behavior: contain;
       padding: var(--spacing-sm) var(--spacing-md);
       background: var(--color-surface);
       border-top: 1px solid var(--color-border);
@@ -974,6 +982,125 @@
 
     .profile-folder-row {
       @apply grid-cols-[1fr];
+    }
+  }
+
+  @media (max-width: 36rem) {
+    .public-performance-grid {
+      @apply grid-cols-[1fr] gap-lg;
+    }
+  }
+
+  @container (max-width: 36rem) {
+    .public-performance-grid {
+      @apply grid-cols-[1fr] gap-lg;
+    }
+  }
+
+  /* Short landscape viewports (phones rotated horizontally): switch performance and ticket cards
+     with artwork to a horizontal split layout and tighten vertical rhythm so poster + title + CTA
+     fit above the fold together. */
+  @media (orientation: landscape) and (max-height: 32rem) {
+    .public-site-header {
+      min-height: 3rem;
+      padding-block: var(--spacing-2xs);
+    }
+
+    .public-site-nav__links[data-open="true"] {
+      max-height: calc(100dvh - 3.5rem);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    .public-section {
+      padding-block: var(--spacing-md);
+    }
+
+    .public-section--performances,
+    .public-section--tickets,
+    .public-section--ticket-checkout,
+    .public-donation-section,
+    .public-donation-receipt,
+    .public-sponsor-artwork-view {
+      padding-block-start: var(--spacing-sm);
+    }
+
+    .public-section > h1,
+    .public-section > h2,
+    .public-section-heading,
+    .public-performances-intro,
+    .public-past-performances > p {
+      margin-bottom: var(--spacing-md);
+    }
+
+    .public-past-performances {
+      margin-top: var(--spacing-lg);
+      padding-top: var(--spacing-md);
+    }
+
+    .public-performance-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--spacing-md);
+    }
+
+    .public-performance-grid--schedule > article {
+      display: block;
+      grid-row: auto;
+      grid-template-rows: none;
+    }
+
+    .public-performance-card:has(> .public-performance-card__artwork) {
+      display: grid;
+      grid-template-columns: clamp(8.5rem, 32vw, 13.5rem) minmax(0, 1fr);
+      grid-row: auto;
+      grid-template-rows: auto;
+      align-items: stretch;
+    }
+
+    .public-performance-card__artwork {
+      position: static;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      align-self: stretch;
+      aspect-ratio: auto;
+      padding: var(--spacing-xs);
+      overflow: hidden;
+      background: var(--color-surface);
+    }
+
+    .public-performance-card__artwork > img {
+      position: static;
+      width: auto;
+      height: auto;
+      max-width: 100%;
+      max-height: min(13rem, 54dvh);
+      object-fit: contain;
+    }
+
+    .public-performance-grid--schedule .public-performance-card__body {
+      grid-row: auto;
+    }
+
+    .public-performance-card > div:not(.public-performance-card__artwork),
+    .public-performance-card--ticket > .public-performance-card__body {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-width: 0;
+      padding: var(--spacing-md);
+    }
+
+    .public-performance-card--ticket > .public-performance-card__body {
+      justify-content: space-between;
+    }
+
+    .public-performance-card--ticket .public-performance-card__purchase {
+      padding-top: var(--spacing-sm);
+    }
+
+    .public-performance-card__destination {
+      margin-top: var(--spacing-sm);
     }
   }
 }
