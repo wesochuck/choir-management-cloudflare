@@ -23,6 +23,7 @@ export const organizationFeatureIcons = {
   ticketing: "M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4zM15 5v3M15 11v2M15 16v3",
   donations: "M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8C2 8 5-2 12 8c7-10 10 0 0 0",
   wallet: "M21 8H3V4h16v4M3 8v13h18V8M21 12h-6v5h6M17 14.5h1",
+  bookkeeping: "M5 3h14v18H5zM8 6h8v4H8zM8.5 14h1.5M14 14h1.5M8.5 17.5h1.5M14 17.5h1.5",
   reports: "M3 3v18h18M7 16l5-6 4 3 5-8",
   settings: "M9 3h6l1 4 4 1 1 6-4 2-1 4H8l-1-4-4-2 1-6 4-1zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
   patrons: "M3 3h18l2 6-11 13L1 9zM1 9h22M8 3 6 9l6 13 6-13-2-6",

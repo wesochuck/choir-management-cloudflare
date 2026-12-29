@@ -23,6 +23,7 @@ import {
   exportBookkeepingLedgerCsvFromStore,
   listBankImportsFromStore,
   listBookkeepingCategoriesFromStore,
+  listBookkeepingEventsFromStore,
   listOpenUndepositedReceiptsFromStore,
   listRegisterFromStore,
   queueBookkeepingBackfillInStore,
@@ -30,11 +31,14 @@ import {
   readBankImportDetailFromStore,
   readBookkeepingSettingsFromStore,
   readBookkeepingStatusFromStore,
+  readCashFlowReportFromStore,
+  readEventFinancialReportFromStore,
   readForm990SummaryFromStore,
   readIncomeExpenseReportFromStore,
   readLedgerEntryFromStore,
   readReconciliationOverviewFromStore,
   readSavedCsvMappingFromStore,
+  readTransactionDetailReportFromStore,
   reconstructDepositFromBankImportLineInStore,
   recordDepositInStore,
   recordStripePayoutFromBankImportLineInStore,
@@ -52,12 +56,15 @@ import {
   type BookkeepingActor,
 } from "./bookkeeping";
 import type {
+  BookkeepingCashFlowQuery,
   BookkeepingCategoryCreateRequest,
   BookkeepingCategoryUpdateRequest,
   BookkeepingEntryUpdateRequest,
+  BookkeepingEventFinancialQuery,
   BookkeepingForm990Query,
   BookkeepingImportBatchConfirmFilter,
   BookkeepingImportCreateEntryRequest,
+  BookkeepingTransactionDetailQuery,
   BookkeepingImportCreateRequest,
   BookkeepingImportReconstructDepositRequest,
   BookkeepingImportStripePayoutRequest,
@@ -1940,5 +1947,34 @@ export class OrganizationStore extends DurableObject {
       params.organizationId,
       params.query,
     );
+  }
+
+  listBookkeepingEvents(organizationId: string) {
+    return listBookkeepingEventsFromStore(this.ctx.storage, organizationId);
+  }
+
+  readBookkeepingEventFinancialReport(params: {
+    readonly organizationId: string;
+    readonly query: BookkeepingEventFinancialQuery;
+  }) {
+    return readEventFinancialReportFromStore(this.ctx.storage, params.organizationId, params.query);
+  }
+
+  readBookkeepingTransactionDetailReport(params: {
+    readonly organizationId: string;
+    readonly query: BookkeepingTransactionDetailQuery;
+  }) {
+    return readTransactionDetailReportFromStore(
+      this.ctx.storage,
+      params.organizationId,
+      params.query,
+    );
+  }
+
+  readBookkeepingCashFlowReport(params: {
+    readonly organizationId: string;
+    readonly query: BookkeepingCashFlowQuery;
+  }) {
+    return readCashFlowReportFromStore(this.ctx.storage, params.organizationId, params.query);
   }
 }

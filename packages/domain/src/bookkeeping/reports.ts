@@ -428,7 +428,9 @@ export function buildForm990Summary(input: {
   readonly categories: readonly BookkeepingCategory[];
   readonly fiscalYear: number;
   readonly fiscalYearStartMonth: number;
+  readonly thresholdCents?: number;
 }): BookkeepingForm990Summary {
+  const thresholdCents = input.thresholdCents ?? FORM_990_N_THRESHOLD_CENTS;
   const categoryMap = new Map<string, BookkeepingCategory>();
   for (const category of input.categories) {
     categoryMap.set(category.id, category);
@@ -463,10 +465,10 @@ export function buildForm990Summary(input: {
     fiscalYear: input.fiscalYear,
     label: targetRange.label,
     ninetyNineN: {
-      eligible: history.threeYearAverageCents <= FORM_990_N_THRESHOLD_CENTS,
+      eligible: history.threeYearAverageCents <= thresholdCents,
       hasFullThreeYearHistory: history.yearsIncluded === 3,
       historyYears: history.historyYears,
-      thresholdCents: FORM_990_N_THRESHOLD_CENTS,
+      thresholdCents,
       threeYearAverageCents: history.threeYearAverageCents,
       yearsIncluded: history.yearsIncluded,
     },

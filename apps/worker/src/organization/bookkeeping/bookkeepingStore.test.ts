@@ -38,7 +38,7 @@ const actor = {
 };
 
 describe("bookkeeping settings and categories store (real SQLite)", () => {
-  it("initializes settings, starter categories (Member dues unmapped), and linked compliance reminder", () => {
+  it("initializes settings, starter categories (Dues unmapped), and linked compliance reminder", () => {
     const adapter = createMigratedStorage();
     try {
       const settings = readBookkeepingSettingsFromStore(
@@ -54,7 +54,26 @@ describe("bookkeeping settings and categories store (real SQLite)", () => {
         adapter.storage,
         DEFAULT_CONTACT_TEST_ORG_ID,
       );
-      expect(categories).toHaveLength(12);
+      expect(categories).toHaveLength(15);
+      expect(categories.filter((c) => c.kind === "income").map((c) => c.name)).toEqual([
+        "Concert donations",
+        "Tickets",
+        "Sponsorships",
+        "Memorial donations",
+        "Grants",
+        "Dues",
+        "Other donations",
+      ]);
+      expect(categories.filter((c) => c.kind === "expense").map((c) => c.name)).toEqual([
+        "Contract services",
+        "Music",
+        "Supplies",
+        "Facility Rent",
+        "Scholarships",
+        "Donations",
+        "Financial expenses/fees",
+        "Equipment",
+      ]);
       const dues = categories.find((c) => c.systemKey === "dues");
       expect(dues?.form990Line).toBeNull();
       const fees = categories.find((c) => c.systemKey === "processing_fees");

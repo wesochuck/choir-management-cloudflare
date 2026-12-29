@@ -49,14 +49,14 @@ function DepositReceiptsPicker(props: {
         {props.receipts.length > 0 ? (
           <div className="flex items-center gap-2">
             <button
-              className="button button--ghost button--control-height"
+              className="button button--secondary button--control-height"
               onClick={props.onSelectAll}
               type="button"
             >
               Select all
             </button>
             <button
-              className="button button--ghost button--control-height"
+              className="button button--secondary button--control-height"
               onClick={props.onClear}
               type="button"
             >
@@ -230,7 +230,7 @@ function RecordDepositForm({ defaultDate, onClose }: Omit<RecordDepositDialogPro
       footer={
         <>
           <DialogClose asChild>
-            <button className="button button--ghost" type="button">
+            <button className="button button--secondary" type="button">
               Cancel
             </button>
           </DialogClose>
@@ -273,11 +273,7 @@ function RecordDepositForm({ defaultDate, onClose }: Omit<RecordDepositDialogPro
         <div aria-label="Deposit type" className="ticketing-tabs" role="tablist">
           <button
             aria-selected={mode === "receipts"}
-            className={
-              mode === "receipts"
-                ? "ticketing-tabs__tab ticketing-tabs__tab--active"
-                : "ticketing-tabs__tab"
-            }
+            className={mode === "receipts" ? "is-active" : undefined}
             onClick={() => {
               setMode("receipts");
             }}
@@ -288,11 +284,7 @@ function RecordDepositForm({ defaultDate, onClose }: Omit<RecordDepositDialogPro
           </button>
           <button
             aria-selected={mode === "prior_period"}
-            className={
-              mode === "prior_period"
-                ? "ticketing-tabs__tab ticketing-tabs__tab--active"
-                : "ticketing-tabs__tab"
-            }
+            className={mode === "prior_period" ? "is-active" : undefined}
             onClick={() => {
               setMode("prior_period");
             }}
@@ -455,7 +447,7 @@ function RecordStripePayoutForm({
       footer={
         <>
           <DialogClose asChild>
-            <button className="button button--ghost" type="button">
+            <button className="button button--secondary" type="button">
               Cancel
             </button>
           </DialogClose>
@@ -485,11 +477,11 @@ function RecordStripePayoutForm({
         }}
       >
         <p className="field-help">
-          Moves money from Stripe Balance into Bank. Transfers never count as income or expense.
+          Records a transfer from Stripe Balance to Bank (not new income or expense).
           {expectedStripeBalanceCents !== null ? (
             <>
               {" "}
-              Expected Stripe Balance:{" "}
+              Available to transfer:{" "}
               <strong className="tabular-nums">{formatCents(expectedStripeBalanceCents)}</strong>.
             </>
           ) : null}

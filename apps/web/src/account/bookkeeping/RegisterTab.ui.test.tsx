@@ -18,6 +18,7 @@ vi.mock("../../api/bookkeeping", () => ({
   getBookkeepingRegister: (...args: unknown[]) => mockGetRegister(...args) as unknown,
   getBookkeepingStatus: (...args: unknown[]) => mockGetStatus(...args) as unknown,
   listBookkeepingCategories: (...args: unknown[]) => mockListCategories(...args) as unknown,
+  listBookkeepingEvents: vi.fn().mockResolvedValue([]),
   listOpenUndepositedReceipts: (...args: unknown[]) => mockListOpenReceipts(...args) as unknown,
   recordBookkeepingDeposit: (...args: unknown[]) => mockRecordDeposit(...args) as unknown,
   recordBookkeepingStripePayout: (...args: unknown[]) => mockRecordStripePayout(...args) as unknown,
@@ -237,46 +238,47 @@ describe("RegisterTab", () => {
     expect(await screen.findByText(/Recording a donation\?/)).toBeInTheDocument();
   });
 
-  it("renders status summary including Expected Stripe Balance and stale receipt notice", async () => {
+  it("renders account cards with balances and attention notices", async () => {
     renderWithQueryClient(<RegisterTab />);
-    const statusRegion = await screen.findByLabelText("Bookkeeping status summary");
-    expect(statusRegion).toHaveTextContent("2026-02-28");
-    expect(statusRegion).toHaveTextContent("$48.25");
-    expect(statusRegion).toHaveTextContent("Unmatched import lines: 2");
-    expect(statusRegion).toHaveTextContent("older than 60 days");
+    const notice = await screen.findByLabelText("Bookkeeping attention notices");
+    expect(notice).toHaveTextContent("Unmatched import lines: 2");
+    expect(notice).toHaveTextContent("older than 60 days");
+
+    const accounts = screen.getByRole("tablist", { name: "Money accounts" });
+    expect(accounts).toHaveTextContent("Reconciled through 2026-02-28");
+    expect(accounts).toHaveTextContent("$48.25");
   });
 
   it("opens Record deposit dialog, selects receipt, and records deposit", async () => {
     renderWithQueryClient(<RegisterTab />);
-    await screen.findByLabelText("Bookkeeping status summary");
+    fireEvent.click(await screen.findByRole("tab", { name: /Checks & cash to deposit/i }));
 
     fireEvent.click(screen.getByRole("button", { name: "Record deposit" }));
-    expect(await screen.findByText("Clara Donor")).toBeInTheDocument();
-    const checkbox = screen.getByRole("checkbox", { name: /Clara Donor/i });
+    const dialog = await screen.findByRole("dialog", { name: "Record deposit" });
+    expect(within(dialog).getByText("Clara Donor")).toBeInTheDocument();
+    const checkbox = within(dialog).getByRole("checkbox", { name: /Clara Donor/i });
     fireEvent.click(checkbox);
-    expect(screen.getByText(/1 selected/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/1 selected/i)).toBeInTheDocument();
 
-    const submitButtons = screen.getAllByRole("button", { name: "Record deposit" });
-    const modalSubmit = submitButtons[submitButtons.length - 1];
-    if (!modalSubmit) throw new Error("Expected Record deposit submit button");
-    fireEvent.click(modalSubmit);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Record deposit" }));
 
-    await screen.findByLabelText("Bookkeeping status summary");
-    expect(mockRecordDeposit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        priorPeriodDeposit: false,
-        receiptIds: ["00000000-0000-4000-8000-000000000091"],
-      }),
-    );
+    await waitFor(() => {
+      expect(mockRecordDeposit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          priorPeriodDeposit: false,
+          receiptIds: ["00000000-0000-4000-8000-000000000091"],
+        }),
+      );
+    });
   });
 
   it("opens Stripe payout dialog showing expected balance and submits transfer", async () => {
     renderWithQueryClient(<RegisterTab />);
-    await screen.findByLabelText("Bookkeeping status summary");
+    fireEvent.click(await screen.findByRole("tab", { name: /Stripe Balance/i }));
 
     fireEvent.click(screen.getByRole("button", { name: "Stripe payout to bank" }));
     const dialog = await screen.findByRole("dialog", { name: "Stripe payout to bank" });
-    expect(within(dialog).getByText(/Expected Stripe Balance:/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Available to transfer:/i)).toBeInTheDocument();
 
     fireEvent.change(within(dialog).getByLabelText("Amount ($)"), { target: { value: "48.25" } });
     fireEvent.click(within(dialog).getByRole("checkbox", { name: /Prior-period payout/i }));
@@ -340,8 +342,23 @@ describe("RegisterTab", () => {
       expect(mockUndoDeposit).toHaveBeenCalledWith("00000000-0000-4000-8000-000000000088");
     });
 
-    fireEvent.click(screen.getByRole("tab", { name: "Checks & cash to deposit" }));
+    fireEvent.click(screen.getByRole("tab", { name: /Checks & cash to deposit/i }));
     expect(await screen.findByText("Clara Donor")).toBeInTheDocument();
     expect(screen.getByText("72 days old")).toBeInTheDocument();
+  });
+
+  it("suggests existing payees in the Received from input datalist", async () => {
+    renderWithQueryClient(<RegisterTab />);
+    await screen.findByText("Show 2 donations");
+    fireEvent.click(screen.getByRole("button", { name: "Add other income" }));
+
+    const input = await screen.findByLabelText("Received from");
+    expect(input).toHaveAttribute("list", "bookkeeping-payee-suggestions");
+    const datalist = document.getElementById("bookkeeping-payee-suggestions");
+    expect(datalist).not.toBeNull();
+    const values = Array.from(datalist?.querySelectorAll("option") ?? []).map((opt) =>
+      opt.getAttribute("value"),
+    );
+    expect(values).toEqual(["Alice", "Bob"]);
   });
 });

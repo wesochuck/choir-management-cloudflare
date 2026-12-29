@@ -79,3 +79,10 @@ export {
   readForm990SummaryFromStore,
   readIncomeExpenseReportFromStore,
 } from "./reportStore";
+
+export {
+  listBookkeepingEventsFromStore,
+  readCashFlowReportFromStore,
+  readEventFinancialReportFromStore,
+  readTransactionDetailReportFromStore,
+} from "./extendedReportStore";

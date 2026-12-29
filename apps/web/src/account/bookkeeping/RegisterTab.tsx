@@ -2,6 +2,8 @@ import {
   ACCOUNT_LABELS,
   SOURCE_TYPE_LABELS,
   type BookkeepingAccount,
+  type BookkeepingCategory,
+  type BookkeepingEventOption,
   type BookkeepingLedgerEntry,
   type BookkeepingOpenReceipt,
   type BookkeepingRegisterRow,
@@ -9,12 +11,13 @@ import {
 } from "@choir/contracts";
 import { formatCents } from "@choir/domain";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 
 import {
   getBookkeepingRegister,
   getBookkeepingStatus,
   listBookkeepingCategories,
+  listBookkeepingEvents,
   listOpenUndepositedReceipts,
   undoBookkeepingDeposit,
 } from "../../api/bookkeeping";
@@ -24,6 +27,13 @@ import { EntryDrawer } from "./EntryDrawer";
 import { RecordDepositDialog, RecordStripePayoutDialog } from "./TransferDialogs";
 
 const ACCOUNTS: readonly BookkeepingAccount[] = ["bank", "stripe_balance", "undeposited_funds"];
+
+const ACCOUNT_DESCRIPTIONS: Readonly<Record<BookkeepingAccount, string>> = {
+  bank: "Primary checking register for expenses, income, deposits, and Stripe payouts.",
+  stripe_balance: "Online ticket, donation, and dues payments awaiting payout to Bank.",
+  undeposited_funds:
+    "Checks and cash received in person, grouped into deposits when taken to Bank.",
+};
 
 function sourceHref(entry: BookkeepingLedgerEntry): string | null {
   if (!entry.sourceId) return null;
@@ -37,107 +47,150 @@ function todayDateOnly(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function StatusSummaryBanner({ status }: { readonly status: BookkeepingStatusSummary }) {
+function AttentionNotices({ status }: { readonly status: BookkeepingStatusSummary }) {
+  const hasUnmatched = status.unmatchedImportLineCount > 0;
+  const hasStale = status.staleReceiptCount > 0;
+  if (!hasUnmatched && !hasStale) return null;
+
   return (
-    <section aria-label="Bookkeeping status summary" className="panel">
-      <div className="flex flex-wrap items-center justify-between gap-4 text-sm">
-        <div className="flex flex-wrap items-center gap-4">
-          <span>
-            Reconciled through:{" "}
-            <strong>{status.reconciledThroughDate ?? "Not reconciled yet"}</strong>
-          </span>
-          <span>
-            Expected Stripe Balance:{" "}
-            <strong className="tabular-nums">
-              {formatCents(status.expectedStripeBalanceCents)}
-            </strong>
-          </span>
+    <div aria-label="Bookkeeping attention notices" className="notice notice--info" role="status">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        {hasUnmatched ? (
           <span>
             Unmatched import lines:{" "}
             <strong className="tabular-nums">{String(status.unmatchedImportLineCount)}</strong>
           </span>
-        </div>
-        {status.staleReceiptCount > 0 ? (
-          <div className="notice notice--info" role="status">
+        ) : null}
+        {hasStale ? (
+          <span>
             {String(status.staleReceiptCount)} check/cash{" "}
             {status.staleReceiptCount === 1 ? "receipt is" : "receipts are"} older than 60 days (
             <span className="tabular-nums">{formatCents(status.staleReceiptTotalCents)}</span>{" "}
             waiting to deposit).
-          </div>
+          </span>
         ) : null}
       </div>
-    </section>
+    </div>
   );
 }
 
-function OpenReceiptsPanel(props: {
+function AccountSwitcherCards(props: {
+  readonly activeAccount: BookkeepingAccount;
+  readonly activeBalanceCents: number | null;
+  readonly activeReconciledThroughDate: string | null;
+  readonly onSelect: (account: BookkeepingAccount) => void;
+  readonly status: BookkeepingStatusSummary | undefined;
+}) {
+  const { activeAccount, activeBalanceCents, activeReconciledThroughDate, onSelect, status } =
+    props;
+
+  const reconciledDate = status?.reconciledThroughDate ?? activeReconciledThroughDate;
+  const openCount = status?.openReceiptCount ?? 0;
+
+  const balanceFor = (item: BookkeepingAccount): number => {
+    if (status) {
+      if (item === "bank") return status.bankBalanceCents;
+      if (item === "stripe_balance") return status.expectedStripeBalanceCents;
+      return status.undepositedFundsBalanceCents;
+    }
+    return item === activeAccount ? (activeBalanceCents ?? 0) : 0;
+  };
+
+  const metaFor = (item: BookkeepingAccount): string => {
+    if (item === "bank") {
+      return reconciledDate ? `Reconciled through ${reconciledDate}` : "Not reconciled yet";
+    }
+    if (item === "stripe_balance") {
+      return "Awaiting payout to bank";
+    }
+    return openCount === 0
+      ? "All checks & cash deposited"
+      : `${String(openCount)} ${openCount === 1 ? "receipt" : "receipts"} waiting to deposit`;
+  };
+
+  return (
+    <div aria-label="Money accounts" className="account-cards" role="tablist">
+      {ACCOUNTS.map((item) => {
+        const isActive = activeAccount === item;
+        return (
+          <button
+            aria-selected={isActive}
+            className={isActive ? "account-card is-active" : "account-card"}
+            key={item}
+            onClick={() => {
+              onSelect(item);
+            }}
+            role="tab"
+            type="button"
+          >
+            <span className="account-card__name">{ACCOUNT_LABELS[item]}</span>
+            <strong className="account-card__balance">{formatCents(balanceFor(item))}</strong>
+            <span className="account-card__meta">{metaFor(item)}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function OpenReceiptsSection(props: {
   readonly isPending: boolean;
-  readonly onOpenDeposit: () => void;
   readonly receipts: readonly BookkeepingOpenReceipt[];
 }) {
-  return (
-    <section className="panel" style={{ minWidth: 0 }}>
-      <div className="section-heading--actions">
-        <div>
-          <h2>Checks &amp; cash to deposit</h2>
-          <p className="field-help">Open receipts waiting to be grouped into a bank deposit.</p>
-        </div>
-        <button
-          className="button button--primary button--control-height"
-          onClick={props.onOpenDeposit}
-          type="button"
-        >
-          Record deposit
-        </button>
+  if (props.isPending) {
+    return (
+      <div className="register-open-receipts">
+        <p className="field-help">Loading open receipts…</p>
       </div>
-      {props.isPending ? (
-        <p className="field-help mt-3">Loading open receipts…</p>
-      ) : props.receipts.length === 0 ? (
-        <p className="field-help mt-3">All checks and cash have been deposited.</p>
-      ) : (
-        <div className="data-table-container mt-3" style={{ minWidth: 0 }}>
-          <table className="data-table" style={{ minWidth: 0, width: "100%" }}>
-            <thead>
-              <tr>
-                <th scope="col">Date</th>
-                <th scope="col">Received from</th>
-                <th scope="col">Source</th>
-                <th scope="col">Age</th>
-                <th className="text-right" scope="col">
-                  Amount
-                </th>
+    );
+  }
+  if (props.receipts.length === 0) return null;
+
+  return (
+    <div className="register-open-receipts">
+      <h3>Open receipts waiting for deposit ({String(props.receipts.length)})</h3>
+      <div className="data-table-container" style={{ minWidth: 0 }}>
+        <table className="data-table" style={{ minWidth: 0, width: "100%" }}>
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
+              <th scope="col">Received from</th>
+              <th scope="col">Source</th>
+              <th scope="col">Age</th>
+              <th className="text-right" scope="col">
+                Amount
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {props.receipts.map((receipt) => (
+              <tr key={receipt.id}>
+                <td className="tabular-nums whitespace-nowrap">{receipt.entryDate}</td>
+                <td>
+                  <div>{receipt.payee || receipt.memo || "—"}</div>
+                  {receipt.memo && receipt.payee ? (
+                    <div className="text-xs text-[var(--color-text-muted)]">{receipt.memo}</div>
+                  ) : null}
+                </td>
+                <td>
+                  <span className="badge">{SOURCE_TYPE_LABELS[receipt.sourceType]}</span>
+                </td>
+                <td className="whitespace-nowrap">
+                  {receipt.isStaleOver60Days ? (
+                    <span className="badge">{String(receipt.ageDays)} days old</span>
+                  ) : (
+                    `${String(receipt.ageDays)} days`
+                  )}
+                </td>
+                <td className="text-right tabular-nums whitespace-nowrap">
+                  {formatCents(receipt.amountCents)}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {props.receipts.map((receipt) => (
-                <tr key={receipt.id}>
-                  <td className="tabular-nums whitespace-nowrap">{receipt.entryDate}</td>
-                  <td>
-                    <div>{receipt.payee || receipt.memo || "—"}</div>
-                    {receipt.memo && receipt.payee ? (
-                      <div className="text-xs text-[var(--color-text-muted)]">{receipt.memo}</div>
-                    ) : null}
-                  </td>
-                  <td>
-                    <span className="badge">{SOURCE_TYPE_LABELS[receipt.sourceType]}</span>
-                  </td>
-                  <td className="whitespace-nowrap">
-                    {receipt.isStaleOver60Days ? (
-                      <span className="badge">{String(receipt.ageDays)} days old</span>
-                    ) : (
-                      `${String(receipt.ageDays)} days`
-                    )}
-                  </td>
-                  <td className="text-right tabular-nums whitespace-nowrap">
-                    {formatCents(receipt.amountCents)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 
@@ -165,9 +218,19 @@ function RegisterEntryRow(props: {
     <tr className={entry.status === "voided" ? "opacity-60 line-through" : undefined}>
       <td className="tabular-nums whitespace-nowrap">{entry.entryDate}</td>
       <td>
-        <div>{entry.payee || entry.memo || "—"}</div>
+        <div>
+          {entry.payee || entry.memo || "—"}
+          {entry.referenceNumber ? (
+            <span className="ml-2 text-xs text-[var(--color-text-muted)]">
+              #{entry.referenceNumber}
+            </span>
+          ) : null}
+        </div>
         {entry.memo && entry.payee ? (
           <div className="text-xs text-[var(--color-text-muted)]">{entry.memo}</div>
+        ) : null}
+        {entry.eventTitle ? (
+          <div className="text-xs text-[var(--color-text-muted)]">Event: {entry.eventTitle}</div>
         ) : null}
       </td>
       <td>{entryCategoryLabel(entry)}</td>
@@ -191,7 +254,7 @@ function RegisterEntryRow(props: {
       <td className="text-right whitespace-nowrap">
         {canUndoDeposit ? (
           <button
-            className="button button--danger button--ghost button--control-height mr-1"
+            className="button button--danger button--control-height mr-1"
             disabled={props.undoPending}
             onClick={() => {
               if (entry.transferGroupId) props.onUndoDeposit(entry.transferGroupId);
@@ -202,7 +265,7 @@ function RegisterEntryRow(props: {
           </button>
         ) : null}
         <button
-          className="button button--ghost button--control-height"
+          className="button button--secondary button--control-height"
           onClick={() => {
             props.onEdit(entry);
           }}
@@ -278,7 +341,7 @@ function RegisterGroupRow(props: {
                 <td />
                 <td className="text-right">
                   <button
-                    className="button button--ghost button--control-height"
+                    className="button button--secondary button--control-height"
                     onClick={() => {
                       props.onEdit(entry);
                     }}
@@ -295,7 +358,8 @@ function RegisterGroupRow(props: {
   );
 }
 
-function RegisterTableCard(props: {
+function RegisterTableContent(props: {
+  readonly account: BookkeepingAccount;
   readonly expandedGroups: ReadonlySet<string>;
   readonly isError: boolean;
   readonly isPending: boolean;
@@ -305,108 +369,207 @@ function RegisterTableCard(props: {
   readonly rows: readonly BookkeepingRegisterRow[];
   readonly undoPending: boolean;
 }) {
+  if (props.isPending) {
+    return <p className="field-help">Loading register…</p>;
+  }
+  if (props.isError) {
+    return (
+      <div className="notice notice--error" role="alert">
+        Unable to load register entries.
+      </div>
+    );
+  }
+  if (props.rows.length === 0) {
+    const emptyCopy =
+      props.account === "stripe_balance"
+        ? "Online ticket, donation, and dues payments will appear here automatically once received."
+        : props.account === "undeposited_funds"
+          ? "Checks and cash received in person will appear here until you record a bank deposit."
+          : "Add an expense or other income entry, or import a bank statement to get started.";
+    return (
+      <div className="section-heading">
+        <h3>No entries yet</h3>
+        <p className="field-help">{emptyCopy}</p>
+      </div>
+    );
+  }
   return (
-    <section className="panel" style={{ minWidth: 0 }}>
-      {props.isPending ? (
-        <p className="field-help">Loading register…</p>
-      ) : props.isError ? (
-        <div className="notice notice--error" role="alert">
-          Unable to load register entries.
-        </div>
-      ) : props.rows.length === 0 ? (
-        <div className="section-heading">
-          <h2>No entries yet</h2>
-          <p className="field-help">
-            Add an expense or other income entry, or enable online payments to record sales
-            automatically.
-          </p>
-        </div>
-      ) : (
-        <div className="data-table-container" style={{ minWidth: 0 }}>
-          <table className="data-table" style={{ minWidth: 0, width: "100%" }}>
-            <thead>
-              <tr>
-                <th scope="col">Date</th>
-                <th scope="col">Payee / Description</th>
-                <th scope="col">Category</th>
-                <th scope="col">Source</th>
-                <th className="text-right" scope="col">
-                  Amount
-                </th>
-                <th className="text-right" scope="col">
-                  Balance
-                </th>
-                <th scope="col">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {props.rows.map((row) =>
-                row.rowType === "group" ? (
-                  <RegisterGroupRow
-                    expanded={props.expandedGroups.has(row.id)}
-                    key={row.id}
-                    onEdit={props.onEdit}
-                    onToggle={props.onToggleGroup}
-                    row={row}
-                  />
-                ) : (
-                  <RegisterEntryRow
-                    entry={row.entry}
-                    key={row.id}
-                    onEdit={props.onEdit}
-                    onUndoDeposit={props.onUndoDeposit}
-                    runningBalanceCents={row.runningBalanceCents}
-                    undoPending={props.undoPending}
-                  />
-                ),
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
-  );
-}
-
-function RegisterBalanceSummary({
-  account,
-  endingBalanceCents,
-  reconciledThroughDate,
-}: {
-  readonly account: BookkeepingAccount;
-  readonly endingBalanceCents: number;
-  readonly reconciledThroughDate: string | null;
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-4 text-sm">
-      <span>
-        Balance: <strong className="tabular-nums">{formatCents(endingBalanceCents)}</strong>
-      </span>
-      {account === "bank" && reconciledThroughDate ? (
-        <span className="text-[var(--color-text-muted)]">
-          Reconciled through {reconciledThroughDate}
-        </span>
-      ) : null}
+    <div className="data-table-container" style={{ minWidth: 0 }}>
+      <table className="data-table" style={{ minWidth: 0, width: "100%" }}>
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            <th scope="col">Payee / Description</th>
+            <th scope="col">Category</th>
+            <th scope="col">Source</th>
+            <th className="text-right" scope="col">
+              Amount
+            </th>
+            <th className="text-right" scope="col">
+              Balance
+            </th>
+            <th scope="col">
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {props.rows.map((row) =>
+            row.rowType === "group" ? (
+              <RegisterGroupRow
+                expanded={props.expandedGroups.has(row.id)}
+                key={row.id}
+                onEdit={props.onEdit}
+                onToggle={props.onToggleGroup}
+                row={row}
+              />
+            ) : (
+              <RegisterEntryRow
+                entry={row.entry}
+                key={row.id}
+                onEdit={props.onEdit}
+                onUndoDeposit={props.onUndoDeposit}
+                runningBalanceCents={row.runningBalanceCents}
+                undoPending={props.undoPending}
+              />
+            ),
+          )}
+        </tbody>
+      </table>
     </div>
   );
 }
 
-export function RegisterTab() {
-  const queryClient = useQueryClient();
-  const [account, setAccount] = useState<BookkeepingAccount>("bank");
-  const [search, setSearch] = useState("");
-  const [includeVoided, setIncludeVoided] = useState(false);
-  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set());
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [depositOpen, setDepositOpen] = useState(false);
-  const [payoutOpen, setPayoutOpen] = useState(false);
-  const [drawerState, setDrawerState] = useState<{
+function RegisterHeaderActions(props: {
+  readonly account: BookkeepingAccount;
+  readonly onAddExpense: () => void;
+  readonly onAddIncome: () => void;
+  readonly onRecordDeposit: () => void;
+  readonly onRecordPayout: () => void;
+}) {
+  if (props.account === "bank") {
+    return (
+      <>
+        <button
+          className="button button--secondary button--control-height"
+          onClick={props.onAddIncome}
+          type="button"
+        >
+          Add other income
+        </button>
+        <button
+          className="button button--primary button--control-height"
+          onClick={props.onAddExpense}
+          type="button"
+        >
+          Add expense
+        </button>
+      </>
+    );
+  }
+  if (props.account === "stripe_balance") {
+    return (
+      <button
+        className="button button--primary button--control-height"
+        onClick={props.onRecordPayout}
+        type="button"
+      >
+        Stripe payout to bank
+      </button>
+    );
+  }
+  return (
+    <>
+      <button
+        className="button button--secondary button--control-height"
+        onClick={props.onAddIncome}
+        type="button"
+      >
+        Add other income
+      </button>
+      <button
+        className="button button--primary button--control-height"
+        onClick={props.onRecordDeposit}
+        type="button"
+      >
+        Record deposit
+      </button>
+    </>
+  );
+}
+
+function collectPayeeSuggestions(
+  rows: readonly BookkeepingRegisterRow[],
+  openReceipts: readonly BookkeepingOpenReceipt[],
+): string[] {
+  const byKey = new Map<string, string>();
+  const addName = (raw: string | null | undefined) => {
+    const trimmed = raw?.trim();
+    if (!trimmed) return;
+    const key = trimmed.toLowerCase();
+    if (!byKey.has(key)) byKey.set(key, trimmed);
+  };
+  for (const row of rows) {
+    if (row.rowType === "entry") {
+      addName(row.entry.payee);
+    } else {
+      for (const entry of row.entries) addName(entry.payee);
+    }
+  }
+  for (const receipt of openReceipts) addName(receipt.payee);
+  return [...byKey.values()].sort((a, b) => a.localeCompare(b));
+}
+
+function RegisterDialogs(props: {
+  readonly account: BookkeepingAccount;
+  readonly categories: readonly BookkeepingCategory[];
+  readonly depositOpen: boolean;
+  readonly drawerState: {
     readonly entry?: BookkeepingLedgerEntry | null;
     readonly mode: "create_expense" | "create_income" | "edit";
-  } | null>(null);
+  } | null;
+  readonly events: readonly BookkeepingEventOption[];
+  readonly expectedStripeBalanceCents: number | null;
+  readonly onCloseDeposit: () => void;
+  readonly onCloseDrawer: () => void;
+  readonly onClosePayout: () => void;
+  readonly payeeSuggestions: readonly string[];
+  readonly payoutOpen: boolean;
+}) {
+  const defaultDate = todayDateOnly();
+  return (
+    <>
+      {props.drawerState ? (
+        <EntryDrawer
+          account={props.account}
+          categories={props.categories}
+          defaultDate={defaultDate}
+          editingEntry={props.drawerState.entry ?? null}
+          events={props.events}
+          mode={props.drawerState.mode}
+          onClose={props.onCloseDrawer}
+          open
+          payeeSuggestions={props.payeeSuggestions}
+        />
+      ) : null}
 
+      <RecordDepositDialog
+        defaultDate={defaultDate}
+        onClose={props.onCloseDeposit}
+        open={props.depositOpen}
+      />
+
+      <RecordStripePayoutDialog
+        defaultDate={defaultDate}
+        expectedStripeBalanceCents={props.expectedStripeBalanceCents}
+        onClose={props.onClosePayout}
+        open={props.payoutOpen}
+      />
+    </>
+  );
+}
+
+function useRegisterQueries(account: BookkeepingAccount, search: string, includeVoided: boolean) {
   const registerQuery = useQuery({
     placeholderData: keepPreviousData,
     queryFn: () =>
@@ -433,6 +596,54 @@ export function RegisterTab() {
     queryFn: listBookkeepingCategories,
     queryKey: queryKeys.organization.bookkeepingCategories,
   });
+
+  const eventsQuery = useQuery({
+    queryFn: listBookkeepingEvents,
+    queryKey: queryKeys.organization.bookkeepingEvents,
+  });
+
+  const rows: readonly BookkeepingRegisterRow[] = registerQuery.data?.rows ?? [];
+  const openReceipts = openReceiptsQuery.data?.receipts ?? [];
+  const payeeSuggestions = useMemo(
+    () =>
+      collectPayeeSuggestions(
+        registerQuery.data?.rows ?? [],
+        openReceiptsQuery.data?.receipts ?? [],
+      ),
+    [openReceiptsQuery.data?.receipts, registerQuery.data?.rows],
+  );
+
+  return {
+    categories: categoriesQuery.data ?? [],
+    endingBalanceCents: registerQuery.data?.endingBalanceCents ?? null,
+    events: eventsQuery.data ?? [],
+    expectedStripeBalanceCents: statusQuery.data?.expectedStripeBalanceCents ?? null,
+    isError: registerQuery.isError,
+    isPending: registerQuery.isPending,
+    openReceipts,
+    openReceiptsPending: openReceiptsQuery.isPending,
+    payeeSuggestions,
+    reconciledThroughDate: registerQuery.data?.reconciledThroughDate ?? null,
+    rows,
+    status: statusQuery.data,
+  };
+}
+
+export function RegisterTab() {
+  const queryClient = useQueryClient();
+  const [account, setAccount] = useState<BookkeepingAccount>("bank");
+  const [search, setSearch] = useState("");
+  const [includeVoided, setIncludeVoided] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set());
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [depositOpen, setDepositOpen] = useState(false);
+  const [payoutOpen, setPayoutOpen] = useState(false);
+  const [drawerState, setDrawerState] = useState<{
+    readonly entry?: BookkeepingLedgerEntry | null;
+    readonly mode: "create_expense" | "create_income" | "edit";
+  } | null>(null);
+
+  const data = useRegisterQueries(account, search, includeVoided);
 
   const undoDepositMutation = useMutation({
     mutationFn: (transferGroupId: string) => undoBookkeepingDeposit(transferGroupId),
@@ -462,14 +673,17 @@ export function RegisterTab() {
     });
   };
 
-  const rows: readonly BookkeepingRegisterRow[] = registerQuery.data?.rows ?? [];
-  const categories = categoriesQuery.data ?? [];
-  const status = statusQuery.data;
-  const openReceipts = openReceiptsQuery.data?.receipts ?? [];
-
   return (
     <div className="form-stack">
-      {status ? <StatusSummaryBanner status={status} /> : null}
+      <AccountSwitcherCards
+        activeAccount={account}
+        activeBalanceCents={data.endingBalanceCents}
+        activeReconciledThroughDate={data.reconciledThroughDate}
+        onSelect={setAccount}
+        status={data.status}
+      />
+
+      {data.status ? <AttentionNotices status={data.status} /> : null}
 
       {actionError ? (
         <div className="notice notice--error" role="alert">
@@ -477,159 +691,95 @@ export function RegisterTab() {
         </div>
       ) : null}
 
-      <section className="panel">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div aria-label="Money accounts" className="ticketing-tabs" role="tablist">
-            {ACCOUNTS.map((item) => (
-              <button
-                aria-selected={account === item}
-                className={
-                  account === item
-                    ? "ticketing-tabs__tab ticketing-tabs__tab--active"
-                    : "ticketing-tabs__tab"
-                }
-                key={item}
-                onClick={() => {
-                  setAccount(item);
-                }}
-                role="tab"
-                type="button"
-              >
-                {ACCOUNT_LABELS[item]}
-              </button>
-            ))}
+      <section className="panel" style={{ minWidth: 0 }}>
+        <div className="register-panel__header">
+          <div className="register-panel__title">
+            <h2>{ACCOUNT_LABELS[account]}</h2>
+            <p className="field-help">{ACCOUNT_DESCRIPTIONS[account]}</p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              className="button button--ghost button--control-height"
-              onClick={() => {
-                setDepositOpen(true);
-              }}
-              type="button"
-            >
-              Record deposit
-            </button>
-            <button
-              className="button button--ghost button--control-height"
-              onClick={() => {
-                setPayoutOpen(true);
-              }}
-              type="button"
-            >
-              Stripe payout to bank
-            </button>
-            <button
-              className="button button--ghost button--control-height"
-              onClick={() => {
-                setDrawerState({ mode: "create_income" });
-              }}
-              type="button"
-            >
-              Add other income
-            </button>
-            <button
-              className="button button--primary button--control-height"
-              onClick={() => {
+          <div className="register-panel__actions">
+            <RegisterHeaderActions
+              account={account}
+              onAddExpense={() => {
                 setDrawerState({ mode: "create_expense" });
               }}
-              type="button"
-            >
-              Add expense
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="field" style={{ width: "auto" }}>
-              <span className="sr-only">Search register</span>
-              <input
-                onChange={(event) => {
-                  setSearch(event.target.value);
-                }}
-                placeholder="Search payee, memo, or category…"
-                style={{ minWidth: "15rem", width: "auto" }}
-                type="search"
-                value={search}
-              />
-            </label>
-            <label className="checkbox-row" style={{ height: "var(--control-height)" }}>
-              <input
-                checked={includeVoided}
-                onChange={(event) => {
-                  setIncludeVoided(event.target.checked);
-                }}
-                type="checkbox"
-              />
-              <span>Show voided</span>
-            </label>
-          </div>
-
-          {registerQuery.data ? (
-            <RegisterBalanceSummary
-              account={account}
-              endingBalanceCents={registerQuery.data.endingBalanceCents}
-              reconciledThroughDate={registerQuery.data.reconciledThroughDate}
+              onAddIncome={() => {
+                setDrawerState({ mode: "create_income" });
+              }}
+              onRecordDeposit={() => {
+                setDepositOpen(true);
+              }}
+              onRecordPayout={() => {
+                setPayoutOpen(true);
+              }}
             />
-          ) : null}
+          </div>
         </div>
+
+        <div className="register-filter-row">
+          <label className="field register-filter-row__search">
+            <span className="sr-only">Search register</span>
+            <input
+              onChange={(event) => {
+                setSearch(event.target.value);
+              }}
+              placeholder="Search payee, memo, or category…"
+              type="search"
+              value={search}
+            />
+          </label>
+          <label className="checkbox-row" style={{ height: "var(--control-height)" }}>
+            <input
+              checked={includeVoided}
+              onChange={(event) => {
+                setIncludeVoided(event.target.checked);
+              }}
+              type="checkbox"
+            />
+            <span>Show voided</span>
+          </label>
+        </div>
+
+        {account === "undeposited_funds" ? (
+          <OpenReceiptsSection isPending={data.openReceiptsPending} receipts={data.openReceipts} />
+        ) : null}
+
+        <RegisterTableContent
+          account={account}
+          expandedGroups={expandedGroups}
+          isError={data.isError}
+          isPending={data.isPending}
+          onEdit={(entry) => {
+            setDrawerState({ entry, mode: "edit" });
+          }}
+          onToggleGroup={toggleGroup}
+          onUndoDeposit={(transferGroupId) => {
+            undoDepositMutation.mutate(transferGroupId);
+          }}
+          rows={data.rows}
+          undoPending={undoDepositMutation.isPending}
+        />
       </section>
 
-      {account === "undeposited_funds" ? (
-        <OpenReceiptsPanel
-          isPending={openReceiptsQuery.isPending}
-          onOpenDeposit={() => {
-            setDepositOpen(true);
-          }}
-          receipts={openReceipts}
-        />
-      ) : null}
-
-      <RegisterTableCard
-        expandedGroups={expandedGroups}
-        isError={registerQuery.isError}
-        isPending={registerQuery.isPending}
-        onEdit={(entry) => {
-          setDrawerState({ entry, mode: "edit" });
-        }}
-        onToggleGroup={toggleGroup}
-        onUndoDeposit={(transferGroupId) => {
-          undoDepositMutation.mutate(transferGroupId);
-        }}
-        rows={rows}
-        undoPending={undoDepositMutation.isPending}
-      />
-
-      {drawerState ? (
-        <EntryDrawer
-          account={account}
-          categories={categories}
-          defaultDate={todayDateOnly()}
-          editingEntry={drawerState.entry ?? null}
-          mode={drawerState.mode}
-          onClose={() => {
-            setDrawerState(null);
-          }}
-          open
-        />
-      ) : null}
-
-      <RecordDepositDialog
-        defaultDate={todayDateOnly()}
-        onClose={() => {
+      <RegisterDialogs
+        account={account}
+        categories={data.categories}
+        depositOpen={depositOpen}
+        drawerState={drawerState}
+        events={data.events}
+        expectedStripeBalanceCents={data.expectedStripeBalanceCents}
+        onCloseDeposit={() => {
           setDepositOpen(false);
         }}
-        open={depositOpen}
-      />
-
-      <RecordStripePayoutDialog
-        defaultDate={todayDateOnly()}
-        expectedStripeBalanceCents={status?.expectedStripeBalanceCents ?? null}
-        onClose={() => {
+        onCloseDrawer={() => {
+          setDrawerState(null);
+        }}
+        onClosePayout={() => {
           setPayoutOpen(false);
         }}
-        open={payoutOpen}
+        payeeSuggestions={data.payeeSuggestions}
+        payoutOpen={payoutOpen}
       />
     </div>
   );

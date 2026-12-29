@@ -3,12 +3,14 @@ import type { BookkeepingEntryKind } from "@choir/contracts";
 export interface SplitCandidate {
   readonly amountCents: number;
   readonly categoryId: string;
-  readonly memo?: string;
+  readonly eventId?: string | null | undefined;
+  readonly memo?: string | undefined;
 }
 
 export interface SignedSplitLine {
   readonly amountCents: number;
   readonly categoryId: string;
+  readonly eventId: string | null;
   readonly memo: string;
   readonly sortOrder: number;
 }
@@ -90,6 +92,7 @@ export function validateSimpleSplits(
     signedSplits.push({
       amountCents: sign * line.amountCents,
       categoryId: line.categoryId,
+      eventId: line.eventId ?? null,
       memo: (line.memo ?? "").trim(),
       sortOrder: i,
     });

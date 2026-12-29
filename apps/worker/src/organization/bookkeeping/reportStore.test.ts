@@ -56,8 +56,8 @@ describe("bookkeeping reportStore (real SQLite)", () => {
       );
       const donationsCat = categories.find((c) => c.systemKey === "donations");
       const duesCat = categories.find((c) => c.systemKey === "dues");
-      const venueCat = categories.find((c) => c.name === "Venue & rehearsal space");
-      const marketingCat = categories.find((c) => c.name === "Printing & marketing");
+      const venueCat = categories.find((c) => c.name === "Facility Rent");
+      const marketingCat = categories.find((c) => c.name === "Supplies");
       if (!donationsCat || !duesCat || !venueCat || !marketingCat) {
         throw new Error("Expected starter bookkeeping categories to exist.");
       }
@@ -119,7 +119,7 @@ describe("bookkeeping reportStore (real SQLite)", () => {
       const f990Before = readForm990SummaryFromStore(adapter.storage, DEFAULT_CONTACT_TEST_ORG_ID, {
         fiscalYear: 2026,
       });
-      expect(f990Before.unmappedCategories.map((u) => u.categoryName)).toEqual(["Member dues"]);
+      expect(f990Before.unmappedCategories.map((u) => u.categoryName)).toEqual(["Dues"]);
       expect(f990Before.ninetyNineN.eligible).toBe(true);
       expect(f990Before.ninetyNineN.hasFullThreeYearHistory).toBe(false);
 
@@ -145,10 +145,10 @@ describe("bookkeeping reportStore (real SQLite)", () => {
       expect(exported.csv).toContain("Export created at ");
       const rows = parseCsvRows(exported.csv)
         .slice(1)
-        .filter((row) => row.length === 12);
+        .filter((row) => row.length === 14);
       // 1 donation + 1 dues + 2 split expense lines + 2 transfer legs = 6 rows
       expect(rows).toHaveLength(6);
-      const sumCents = rows.reduce((sum, row) => sum + Math.round(Number(row[4]) * 100), 0);
+      const sumCents = rows.reduce((sum, row) => sum + Math.round(Number(row[5]) * 100), 0);
       // Transfer legs (+50000 and -50000) cancel to 0! Net = 290000 - 15000 = 275000
       expect(sumCents).toBe(275_000);
     } finally {

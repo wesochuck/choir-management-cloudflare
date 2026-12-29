@@ -284,8 +284,10 @@ function UploadMappingStep({
         <div className="section-heading">
           <h2>Import bank statement CSV</h2>
           <p className="field-help">
-            Upload a CSV export from your bank. Only transaction date, amount, and trimmed
-            description are saved — the raw CSV file is never stored.
+            Optional shortcut for adding bank activity in bulk. Upload a CSV export from your bank
+            to match existing deposits and payouts and categorize the rest into Transactions. Only
+            transaction date, amount, and trimmed description are saved — the raw CSV file is never
+            stored.
           </p>
         </div>
 

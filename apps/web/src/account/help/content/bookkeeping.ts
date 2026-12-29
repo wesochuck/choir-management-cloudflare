@@ -370,6 +370,15 @@ export const bookkeepingArticles: readonly HelpArticle[] = [
     keywords: [
       "reports",
       "income and expense",
+      "event financial report",
+      "concert report",
+      "bundle allocation",
+      "presale",
+      "day of",
+      "transaction detail",
+      "check number",
+      "cash flow",
+      "statement of cash flows",
       "form 990",
       "990-n",
       "e-postcard",
@@ -395,9 +404,11 @@ export const bookkeepingArticles: readonly HelpArticle[] = [
     sections: [
       {
         id: "reports-and-csv",
-        heading: "Statements, Form 990 worksheet, and exports",
+        heading: "Statements, concert financials, Form 990 worksheet, and exports",
         body: [
           "The Income & Expense statement shows cash-basis revenue and expenses for any fiscal year, fiscal quarter, or custom date range, with an optional prior-period comparison. Transfers and Deposits are excluded so income is never counted twice, and split entries expand cleanly.",
+          "The Event Financial report summarizes income and itemized payee expenses for a single concert or event. Online single-ticket sales, checkout add-on donations, and Stripe processing fees are prefilled with the concert automatically, and online tickets break down into Pre-sale (Advance), Day-of, and optional Bundle allocation sub-lines. When running the report, choose whether multi-concert bundles split evenly across concerts, split proportionally by advance ticket price, or are excluded.",
+          "Transaction Detail by Category lists every active income and expense line (expanding split entries) grouped by category with Check # / Reference numbers, Event tags, and running balances. Statement of Cash Flows summarizes operating cash received, operating cash paid, net cash change, and beginning-to-ending cash across Bank, Stripe Balance, and Checks & cash to deposit.",
           "The [[Form 990 Summary]] starts with a Form 990-N (e-Postcard) gross receipts check against the IRS $50,000 threshold (noting when fewer than three fiscal years are present in the books), followed by revenue by Form 990 line, expenses by functional class (Program, Management & general, Fundraising), and any unmapped categories. Remapping a category in Settings updates past reports automatically.",
         ],
         callout: {
@@ -406,7 +417,7 @@ export const bookkeepingArticles: readonly HelpArticle[] = [
           body: "The Form 990 Summary is not tax advice and does not file anything with the IRS. Review your figures with an accountant or tax preparer before filing.",
         },
         expectedResult:
-          "Download Ledger CSV produces a spreadsheet-safe RFC 4180 file that expands split entries into one row per split line sharing the parent Entry ID, so summing the Amount column equals your exact net ledger total.",
+          "Use Print view on any report for a clean board handout, or click Download Ledger CSV for a spreadsheet-safe RFC 4180 file that includes Reference (Check #) and Event columns and expands split entries into one row per split line sharing the parent Entry ID.",
       },
     ],
   },

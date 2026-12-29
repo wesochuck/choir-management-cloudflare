@@ -918,14 +918,17 @@ export function createEntryFromBankImportLineInStore(
     const hasSplits = validateImportLineEntryCategories(storage, absAmountCents, entryKind, input);
 
     const entryId = crypto.randomUUID();
+    const referenceNumber = (input.referenceNumber ?? "").trim();
+    const eventId = hasSplits ? null : (input.eventId ?? null);
     storage.sql.exec(
       `INSERT INTO ledger_entries
         (id, account, entry_date, amount_cents, entry_kind, category_id, is_split,
-         payee, normalized_payee, memo, source_type, source_id, source_role,
+         payee, normalized_payee, memo, event_id, reference_number,
+         source_type, source_id, source_role,
          transfer_group_id, deposit_id, import_line_id, reconciliation_id,
          prior_period_transfer, provider_payout_id, status,
          created_by, updated_by, created_at, updated_at)
-       VALUES (?, 'bank', ?, ?, ?, ?, ?, ?, ?, ?, 'bank_import', NULL, NULL,
+       VALUES (?, 'bank', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'bank_import', NULL, NULL,
                NULL, NULL, ?, NULL, 0, NULL, 'active', ?, ?, ?, ?)`,
       entryId,
       lineRow.entry_date,
@@ -936,6 +939,8 @@ export function createEntryFromBankImportLineInStore(
       payee,
       normalized,
       input.memo,
+      eventId,
+      referenceNumber,
       lineRow.id,
       actor.actorUserId,
       actor.actorUserId,
@@ -945,18 +950,17 @@ export function createEntryFromBankImportLineInStore(
 
     if (hasSplits && input.splits) {
       const sign = lineRow.amount_cents < 0 ? -1 : 1;
-      for (let idx = 0; idx < input.splits.length; idx += 1) {
-        const split = input.splits[idx];
-        if (!split) continue;
+      for (const [idx, split] of input.splits.entries()) {
         storage.sql.exec(
           `INSERT INTO ledger_entry_splits
-            (id, entry_id, category_id, amount_cents, memo, sort_order)
-           VALUES (?, ?, ?, ?, ?, ?)`,
+            (id, entry_id, category_id, amount_cents, memo, event_id, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
           crypto.randomUUID(),
           entryId,
           split.categoryId,
           sign * split.amountCents,
           split.memo,
+          split.eventId ?? null,
           idx,
         );
       }

@@ -2,6 +2,8 @@ import {
   bookkeepingBackfillResponseSchema,
   bookkeepingBankImportDetailResponseSchema,
   bookkeepingBankImportsListResponseSchema,
+  bookkeepingCashFlowQuerySchema,
+  bookkeepingCashFlowResponseSchema,
   bookkeepingCategoriesResponseSchema,
   bookkeepingCategoryCreateRequestSchema,
   bookkeepingCategoryResponseSchema,
@@ -10,6 +12,9 @@ import {
   bookkeepingCsvPreviewResponseSchema,
   bookkeepingEntryResponseSchema,
   bookkeepingEntryUpdateRequestSchema,
+  bookkeepingEventFinancialQuerySchema,
+  bookkeepingEventFinancialResponseSchema,
+  bookkeepingEventsResponseSchema,
   bookkeepingForm990QuerySchema,
   bookkeepingForm990ResponseSchema,
   bookkeepingImportBatchConfirmRequestSchema,
@@ -37,6 +42,8 @@ import {
   bookkeepingSettingsResponseSchema,
   bookkeepingSettingsUpdateRequestSchema,
   bookkeepingStatusResponseSchema,
+  bookkeepingTransactionDetailQuerySchema,
+  bookkeepingTransactionDetailResponseSchema,
   bookkeepingTransferResponseSchema,
   bookkeepingUndoDepositResponseSchema,
   type ProblemDetails,
@@ -1482,6 +1489,130 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         "Content-Type": "text/csv; charset=utf-8",
         "X-Request-Id": requestId,
       });
+    } catch (error: unknown) {
+      return mapBookkeepingError(context, error);
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // Phase 7: Event Financial Report, Transaction Detail & Cash Flow
+  // -------------------------------------------------------------------------
+
+  router.get("/api/organization/bookkeeping/events", async (context) => {
+    const auth = await authorizeCalendarRoute(context, false, "treasurer");
+    const requestId = context.get("requestId");
+    if (!auth.ok) return context.json({ ...auth, requestId }, auth.status);
+    try {
+      const events = await organizationStoreStub(
+        context.env,
+        auth.organizationId,
+      ).listBookkeepingEvents(auth.organizationId);
+      return context.json(bookkeepingEventsResponseSchema.parse({ events, requestId }));
+    } catch (error: unknown) {
+      return mapBookkeepingError(context, error);
+    }
+  });
+
+  router.get("/api/organization/bookkeeping/reports/event-financial", async (context) => {
+    const auth = await authorizeCalendarRoute(context, false, "treasurer");
+    const requestId = context.get("requestId");
+    if (!auth.ok) return context.json({ ...auth, requestId }, auth.status);
+    const parsed = bookkeepingEventFinancialQuerySchema.safeParse({
+      bundleAllocation: queryParamOrUndefined(context.req.query("bundleAllocation")),
+      eventId: queryParamOrUndefined(context.req.query("eventId")),
+    });
+    if (!parsed.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: parsed.error.issues[0]?.message ?? "Invalid event report parameters.",
+          requestId,
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    try {
+      const report = await organizationStoreStub(
+        context.env,
+        auth.organizationId,
+      ).readBookkeepingEventFinancialReport({
+        organizationId: auth.organizationId,
+        query: parsed.data,
+      });
+      return context.json(bookkeepingEventFinancialResponseSchema.parse({ report, requestId }));
+    } catch (error: unknown) {
+      return mapBookkeepingError(context, error);
+    }
+  });
+
+  router.get("/api/organization/bookkeeping/reports/transaction-detail", async (context) => {
+    const auth = await authorizeCalendarRoute(context, false, "treasurer");
+    const requestId = context.get("requestId");
+    if (!auth.ok) return context.json({ ...auth, requestId }, auth.status);
+    const parsed = bookkeepingTransactionDetailQuerySchema.safeParse({
+      account: queryParamOrUndefined(context.req.query("account")),
+      categoryId: queryParamOrUndefined(context.req.query("categoryId")),
+      endDate: queryParamOrUndefined(context.req.query("endDate")),
+      fiscalYear: queryParamOrUndefined(context.req.query("fiscalYear")),
+      period: queryParamOrUndefined(context.req.query("period")),
+      quarter: queryParamOrUndefined(context.req.query("quarter")),
+      startDate: queryParamOrUndefined(context.req.query("startDate")),
+    });
+    if (!parsed.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: parsed.error.issues[0]?.message ?? "Invalid transaction detail parameters.",
+          requestId,
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    try {
+      const report = await organizationStoreStub(
+        context.env,
+        auth.organizationId,
+      ).readBookkeepingTransactionDetailReport({
+        organizationId: auth.organizationId,
+        query: parsed.data,
+      });
+      return context.json(bookkeepingTransactionDetailResponseSchema.parse({ report, requestId }));
+    } catch (error: unknown) {
+      return mapBookkeepingError(context, error);
+    }
+  });
+
+  router.get("/api/organization/bookkeeping/reports/cash-flow", async (context) => {
+    const auth = await authorizeCalendarRoute(context, false, "treasurer");
+    const requestId = context.get("requestId");
+    if (!auth.ok) return context.json({ ...auth, requestId }, auth.status);
+    const parsed = bookkeepingCashFlowQuerySchema.safeParse({
+      compare: context.req.query("compare"),
+      endDate: queryParamOrUndefined(context.req.query("endDate")),
+      fiscalYear: queryParamOrUndefined(context.req.query("fiscalYear")),
+      period: queryParamOrUndefined(context.req.query("period")),
+      quarter: queryParamOrUndefined(context.req.query("quarter")),
+      startDate: queryParamOrUndefined(context.req.query("startDate")),
+    });
+    if (!parsed.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: parsed.error.issues[0]?.message ?? "Invalid cash flow report parameters.",
+          requestId,
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    try {
+      const report = await organizationStoreStub(
+        context.env,
+        auth.organizationId,
+      ).readBookkeepingCashFlowReport({
+        organizationId: auth.organizationId,
+        query: parsed.data,
+      });
+      return context.json(bookkeepingCashFlowResponseSchema.parse({ report, requestId }));
     } catch (error: unknown) {
       return mapBookkeepingError(context, error);
     }

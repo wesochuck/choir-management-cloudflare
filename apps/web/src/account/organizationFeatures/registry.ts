@@ -526,7 +526,7 @@ export const organizationFeatures: readonly OrganizationFeature[] = [
     requiredModule: "bookkeeping",
     label: "Bookkeeping",
     description: "Cash-basis ledger, bank statement imports, reconciliation, and Form 990 summary.",
-    iconId: "wallet",
+    iconId: "bookkeeping",
     sidebar: {
       position: 5,
     },

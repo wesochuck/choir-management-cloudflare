@@ -157,4 +157,26 @@ describe("Bookkeeping ReconcileTab", () => {
       );
     });
   });
+
+  it("renders starting summary KPI cards and highlights when not yet reconciled", async () => {
+    vi.mocked(getBookkeepingReconciliationOverview).mockResolvedValueOnce({
+      ...mockOverviewEmpty,
+      history: [],
+      nextOpeningBalanceCents: 250_000,
+      nextPeriodStartDate: "2026-01-01",
+      reconciledThroughDate: null,
+    });
+
+    render(<ReconcileTab canUndo={false} />, { wrapper: createQueryClientWrapper() });
+
+    expect(await screen.findByText("Reconcile Bank account")).toBeInTheDocument();
+    const statusValue = screen.getByText("Not yet reconciled");
+    expect(statusValue).toHaveClass("bookkeeping-kpi__status");
+    expect(statusValue.closest("article")).toHaveClass("summary-card", "bookkeeping-kpi--warning");
+    expect(screen.getByText("2026-01-01").closest("article")).toHaveClass("summary-card");
+    expect(screen.getByText("$2,500.00").closest("article")).toHaveClass(
+      "summary-card",
+      "bookkeeping-kpi--balance",
+    );
+  });
 });

@@ -3,6 +3,7 @@ import { isBookkeepingModuleEnabledInStore } from "./derivedEntries";
 import type { SqlStorageValue } from "@cloudflare/workers-types";
 import {
   BOOKKEEPING_REVIEW_TASK_TEMPLATE_KEY,
+  FORM_990_N_THRESHOLD_CENTS,
   STARTER_BOOKKEEPING_CATEGORIES,
   bookkeepingReviewCadenceMonths,
   bookkeepingReviewCadenceSchema,
@@ -43,6 +44,7 @@ interface SettingsRow {
   readonly bank_opening_balance_cents: number;
   readonly books_start_date: string;
   readonly fiscal_year_start_month: number;
+  readonly form_990_n_threshold_cents: number;
   readonly review_cadence: string;
   readonly review_reminder_task_id: string | null;
   readonly stripe_opening_balance_cents: number;
@@ -270,10 +272,12 @@ export function ensureBookkeepingInitialized(
       `INSERT INTO bookkeeping_settings
         (singleton, fiscal_year_start_month, books_start_date,
          bank_opening_balance_cents, stripe_opening_balance_cents, undeposited_opening_balance_cents,
-         bank_account_name, csv_mapping_json, review_cadence, review_reminder_task_id, updated_at)
-       VALUES (1, ?, ?, 0, 0, 0, 'Primary checking', NULL, ?, ?, ?)`,
+         form_990_n_threshold_cents, bank_account_name, csv_mapping_json, review_cadence,
+         review_reminder_task_id, updated_at)
+       VALUES (1, ?, ?, 0, 0, 0, ?, 'Primary checking', NULL, ?, ?, ?)`,
       fiscalYearStartMonth,
       booksStartDate,
+      FORM_990_N_THRESHOLD_CENTS,
       reviewCadence,
       taskId,
       nowIso,
@@ -298,6 +302,7 @@ function rowToSettings(row: SettingsRow, locked: boolean): BookkeepingSettings {
     bankOpeningBalanceCents: row.bank_opening_balance_cents,
     booksStartDate: row.books_start_date,
     fiscalYearStartMonth: row.fiscal_year_start_month,
+    form990NThresholdCents: row.form_990_n_threshold_cents,
     hasCompletedReconciliation: locked,
     reviewCadence: cadenceParsed.success ? cadenceParsed.data : "quarterly",
     reviewReminderTaskId: row.review_reminder_task_id,
@@ -348,6 +353,21 @@ function maybeQueueBackfillOnStartDateMove(
   }
 }
 
+function mergeSettingsValues(current: SettingsRow, input: BookkeepingSettingsUpdateRequest) {
+  const trimmedBankName = input.bankAccountName?.trim() ?? "";
+  return {
+    bankAccountName: trimmedBankName.length > 0 ? trimmedBankName : current.bank_account_name,
+    bankOpeningBalanceCents: input.bankOpeningBalanceCents ?? current.bank_opening_balance_cents,
+    booksStartDate: input.booksStartDate ?? current.books_start_date,
+    fiscalYearStartMonth: input.fiscalYearStartMonth ?? current.fiscal_year_start_month,
+    form990NThresholdCents: input.form990NThresholdCents ?? current.form_990_n_threshold_cents,
+    stripeOpeningBalanceCents:
+      input.stripeOpeningBalanceCents ?? current.stripe_opening_balance_cents,
+    undepositedOpeningBalanceCents:
+      input.undepositedOpeningBalanceCents ?? current.undeposited_opening_balance_cents,
+  };
+}
+
 export function updateBookkeepingSettingsInStore(
   storage: BookkeepingStorage,
   actor: BookkeepingActor,
@@ -368,15 +388,7 @@ export function updateBookkeepingSettingsInStore(
       );
     }
 
-    const nextFiscalYearStartMonth = input.fiscalYearStartMonth ?? current.fiscal_year_start_month;
-    const nextBooksStartDate = input.booksStartDate ?? current.books_start_date;
-    const nextBankOpening = input.bankOpeningBalanceCents ?? current.bank_opening_balance_cents;
-    const nextStripeOpening =
-      input.stripeOpeningBalanceCents ?? current.stripe_opening_balance_cents;
-    const nextUndepositedOpening =
-      input.undepositedOpeningBalanceCents ?? current.undeposited_opening_balance_cents;
-    const trimmedBankName = input.bankAccountName?.trim() ?? "";
-    const nextBankName = trimmedBankName.length > 0 ? trimmedBankName : current.bank_account_name;
+    const next = mergeSettingsValues(current, input);
     const currentCadence = parseReviewCadence(current.review_cadence);
     const nextReviewCadence = input.reviewCadence ?? currentCadence;
 
@@ -393,6 +405,7 @@ export function updateBookkeepingSettingsInStore(
     storage.sql.exec(
       `UPDATE bookkeeping_settings
        SET fiscal_year_start_month = ?,
+           form_990_n_threshold_cents = ?,
            books_start_date = ?,
            bank_opening_balance_cents = ?,
            stripe_opening_balance_cents = ?,
@@ -402,12 +415,13 @@ export function updateBookkeepingSettingsInStore(
            review_reminder_task_id = ?,
            updated_at = ?
        WHERE singleton = 1`,
-      nextFiscalYearStartMonth,
-      nextBooksStartDate,
-      nextBankOpening,
-      nextStripeOpening,
-      nextUndepositedOpening,
-      nextBankName,
+      next.fiscalYearStartMonth,
+      next.form990NThresholdCents,
+      next.booksStartDate,
+      next.bankOpeningBalanceCents,
+      next.stripeOpeningBalanceCents,
+      next.undepositedOpeningBalanceCents,
+      next.bankAccountName,
       nextReviewCadence,
       nextTaskId,
       nowIso,
@@ -420,9 +434,10 @@ export function updateBookkeepingSettingsInStore(
       "bookkeeping_settings",
       "singleton",
       {
-        bankAccountName: nextBankName,
-        booksStartDate: nextBooksStartDate,
-        fiscalYearStartMonth: nextFiscalYearStartMonth,
+        bankAccountName: next.bankAccountName,
+        booksStartDate: next.booksStartDate,
+        fiscalYearStartMonth: next.fiscalYearStartMonth,
+        form990NThresholdCents: next.form990NThresholdCents,
         reviewCadence: nextReviewCadence,
       },
       nowIso,
@@ -432,7 +447,7 @@ export function updateBookkeepingSettingsInStore(
       storage,
       actor.organizationId,
       current.books_start_date,
-      nextBooksStartDate,
+      next.booksStartDate,
       locked,
       nowIso,
     );

@@ -92,6 +92,7 @@ export const bookkeepingSettingsSchema = z.object({
   bankOpeningBalanceCents: safeIntegerCentsSchema,
   booksStartDate: dateOnlyStringSchema,
   fiscalYearStartMonth: z.number().int().min(1).max(12),
+  form990NThresholdCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   hasCompletedReconciliation: z.boolean(),
   reviewCadence: bookkeepingReviewCadenceSchema,
   reviewReminderTaskId: z.uuid().nullable(),
@@ -107,6 +108,7 @@ export const bookkeepingSettingsUpdateRequestSchema = z
     bankOpeningBalanceCents: safeIntegerCentsSchema.optional(),
     booksStartDate: dateOnlyStringSchema.optional(),
     fiscalYearStartMonth: z.number().int().min(1).max(12).optional(),
+    form990NThresholdCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
     reviewCadence: bookkeepingReviewCadenceSchema.optional(),
     stripeOpeningBalanceCents: safeIntegerCentsSchema.optional(),
     undepositedOpeningBalanceCents: safeIntegerCentsSchema.optional(),
@@ -218,31 +220,31 @@ export const STARTER_BOOKKEEPING_CATEGORIES: readonly {
     form990Line: "contributions",
     functionalClass: null,
     kind: "income",
-    name: "Donations & contributions",
+    name: "Concert donations",
     sortOrder: 10,
-    systemKey: "donations",
+    systemKey: null,
   },
   {
     form990Line: "program_service_revenue",
     functionalClass: null,
     kind: "income",
-    name: "Ticket sales",
+    name: "Tickets",
     sortOrder: 20,
     systemKey: "tickets",
   },
   {
-    form990Line: null,
+    form990Line: "contributions",
     functionalClass: null,
     kind: "income",
-    name: "Member dues",
+    name: "Sponsorships",
     sortOrder: 30,
-    systemKey: "dues",
+    systemKey: null,
   },
   {
-    form990Line: "fundraising_events",
+    form990Line: "contributions",
     functionalClass: null,
     kind: "income",
-    name: "Fundraising events",
+    name: "Memorial donations",
     sortOrder: 40,
     systemKey: null,
   },
@@ -255,18 +257,26 @@ export const STARTER_BOOKKEEPING_CATEGORIES: readonly {
     systemKey: null,
   },
   {
-    form990Line: "other_revenue",
+    form990Line: null,
     functionalClass: null,
     kind: "income",
-    name: "Interest & other",
+    name: "Dues",
     sortOrder: 60,
-    systemKey: null,
+    systemKey: "dues",
   },
   {
-    form990Line: "occupancy",
+    form990Line: "contributions",
+    functionalClass: null,
+    kind: "income",
+    name: "Other donations",
+    sortOrder: 70,
+    systemKey: "donations",
+  },
+  {
+    form990Line: "professional_fees",
     functionalClass: "program",
     kind: "expense",
-    name: "Venue & rehearsal space",
+    name: "Contract services",
     sortOrder: 10,
     systemKey: null,
   },
@@ -274,40 +284,56 @@ export const STARTER_BOOKKEEPING_CATEGORIES: readonly {
     form990Line: "other_expenses",
     functionalClass: "program",
     kind: "expense",
-    name: "Music & licensing",
+    name: "Music",
     sortOrder: 20,
     systemKey: null,
   },
   {
-    form990Line: "professional_fees",
+    form990Line: "other_expenses",
     functionalClass: "program",
     kind: "expense",
-    name: "Accompanist & staff fees",
+    name: "Supplies",
     sortOrder: 30,
     systemKey: null,
   },
   {
-    form990Line: "other_expenses",
-    functionalClass: "management_general",
+    form990Line: "occupancy",
+    functionalClass: "program",
     kind: "expense",
-    name: "Processing fees",
+    name: "Facility Rent",
     sortOrder: 40,
-    systemKey: "processing_fees",
+    systemKey: null,
   },
   {
-    form990Line: "other_expenses",
-    functionalClass: "management_general",
+    form990Line: "grants_paid",
+    functionalClass: "program",
     kind: "expense",
-    name: "Insurance, bank & filing fees",
+    name: "Scholarships",
     sortOrder: 50,
     systemKey: null,
   },
   {
-    form990Line: "printing_publications",
-    functionalClass: "fundraising",
+    form990Line: "grants_paid",
+    functionalClass: "program",
     kind: "expense",
-    name: "Printing & marketing",
+    name: "Donations",
     sortOrder: 60,
+    systemKey: null,
+  },
+  {
+    form990Line: "other_expenses",
+    functionalClass: "management_general",
+    kind: "expense",
+    name: "Financial expenses/fees",
+    sortOrder: 70,
+    systemKey: "processing_fees",
+  },
+  {
+    form990Line: "other_expenses",
+    functionalClass: "program",
+    kind: "expense",
+    name: "Equipment",
+    sortOrder: 80,
     systemKey: null,
   },
 ];
@@ -342,6 +368,7 @@ export const bookkeepingSplitInputSchema = z
   .object({
     amountCents: positiveIntegerCentsSchema,
     categoryId: z.uuid(),
+    eventId: z.uuid().nullable().optional(),
     memo: z.string().trim().max(500).optional().default(""),
   })
   .strict();
@@ -351,6 +378,8 @@ export const bookkeepingSplitLineSchema = z.object({
   amountCents: safeIntegerCentsSchema,
   categoryId: z.uuid(),
   categoryName: z.string(),
+  eventId: z.uuid().nullable().optional(),
+  eventTitle: z.string().nullable().optional(),
   id: z.uuid(),
   memo: z.string(),
   sortOrder: z.number().int().min(0),
@@ -367,6 +396,8 @@ export const bookkeepingLedgerEntrySchema = z.object({
   depositId: z.string().nullable(),
   entryDate: dateOnlyStringSchema,
   entryKind: bookkeepingEntryKindSchema,
+  eventId: z.uuid().nullable().optional(),
+  eventTitle: z.string().nullable().optional(),
   id: z.uuid(),
   importLineId: z.string().nullable(),
   isSplit: z.boolean(),
@@ -374,6 +405,7 @@ export const bookkeepingLedgerEntrySchema = z.object({
   payee: z.string(),
   priorPeriodTransfer: z.boolean(),
   reconciliationId: z.string().nullable(),
+  referenceNumber: z.string().optional(),
   sourceId: z.string().nullable(),
   sourceRole: bookkeepingSourceRoleSchema.nullable(),
   sourceType: bookkeepingSourceTypeSchema,
@@ -391,8 +423,10 @@ const bookkeepingManualEntryCreateBaseSchema = z.object({
   categoryId: z.uuid().nullable().optional().default(null),
   entryDate: dateOnlyStringSchema,
   entryKind: z.enum(["income", "expense"]),
+  eventId: z.uuid().nullable().optional(),
   memo: z.string().trim().max(500).optional().default(""),
   payee: z.string().trim().max(200).optional().default(""),
+  referenceNumber: z.string().trim().max(64).optional(),
   splits: z.array(bookkeepingSplitInputSchema).min(2).max(50).optional(),
 });
 
@@ -444,8 +478,10 @@ export const bookkeepingEntryUpdateRequestSchema = z
     amountCents: positiveIntegerCentsSchema.optional(),
     categoryId: z.uuid().nullable().optional(),
     entryDate: dateOnlyStringSchema.optional(),
+    eventId: z.uuid().nullable().optional(),
     memo: z.string().trim().max(500).optional(),
     payee: z.string().trim().max(200).optional(),
+    referenceNumber: z.string().trim().max(64).optional(),
     splits: z.array(bookkeepingSplitInputSchema).min(2).max(50).nullable().optional(),
   })
   .strict()
@@ -454,8 +490,10 @@ export const bookkeepingEntryUpdateRequestSchema = z
       value.amountCents === undefined &&
       value.categoryId === undefined &&
       value.entryDate === undefined &&
+      value.eventId === undefined &&
       value.memo === undefined &&
       value.payee === undefined &&
+      value.referenceNumber === undefined &&
       value.splits === undefined
     ) {
       ctx.addIssue({
@@ -872,8 +910,10 @@ export type BookkeepingImportBatchConfirmResponse = z.infer<
 export const bookkeepingImportCreateEntryRequestSchema = z
   .object({
     categoryId: z.uuid().nullable().optional().default(null),
+    eventId: z.uuid().nullable().optional(),
     memo: z.string().trim().max(500).optional().default(""),
     payee: z.string().trim().max(200).optional(),
+    referenceNumber: z.string().trim().max(64).optional(),
     splits: z.array(bookkeepingSplitInputSchema).min(2).max(50).optional(),
   })
   .strict()
@@ -1249,3 +1289,192 @@ export const bookkeepingLedgerCsvQuerySchema = z.object({
   to: dateOnlyStringSchema.optional(),
 });
 export type BookkeepingLedgerCsvQuery = z.infer<typeof bookkeepingLedgerCsvQuerySchema>;
+
+// ---------------------------------------------------------------------------
+// Phase 7: Event Financial Report, Transaction Detail by Category & Cash Flow
+// ---------------------------------------------------------------------------
+
+export const bookkeepingEventOptionSchema = z.object({
+  id: z.uuid(),
+  startsAt: z.string(),
+  title: z.string(),
+});
+export type BookkeepingEventOption = z.infer<typeof bookkeepingEventOptionSchema>;
+
+export const bookkeepingEventsResponseSchema = z.object({
+  events: z.array(bookkeepingEventOptionSchema),
+  requestId: requestIdSchema,
+});
+export type BookkeepingEventsResponse = z.infer<typeof bookkeepingEventsResponseSchema>;
+
+export const bookkeepingBundleAllocationModeSchema = z.enum(["even", "proportional", "exclude"]);
+export type BookkeepingBundleAllocationMode = z.infer<typeof bookkeepingBundleAllocationModeSchema>;
+
+export const bookkeepingEventFinancialQuerySchema = z.object({
+  bundleAllocation: bookkeepingBundleAllocationModeSchema.optional().default("even"),
+  eventId: z.uuid(),
+});
+export type BookkeepingEventFinancialQuery = z.infer<typeof bookkeepingEventFinancialQuerySchema>;
+
+export const bookkeepingEventTicketSublineSchema = z.object({
+  amountCents: safeIntegerCentsSchema,
+  channel: z.enum(["presale", "day_of", "bundle", "manual"]),
+  entryCount: z.number().int().min(0),
+  label: z.string(),
+});
+export type BookkeepingEventTicketSubline = z.infer<typeof bookkeepingEventTicketSublineSchema>;
+
+export const bookkeepingEventIncomeRowSchema = z.object({
+  amountCents: safeIntegerCentsSchema,
+  categoryId: z.uuid().nullable(),
+  categoryName: z.string(),
+  entryCount: z.number().int().min(0),
+  sublines: z.array(bookkeepingEventTicketSublineSchema).optional(),
+});
+export type BookkeepingEventIncomeRow = z.infer<typeof bookkeepingEventIncomeRowSchema>;
+
+export const bookkeepingEventExpenseItemSchema = z.object({
+  amountCents: safeIntegerCentsSchema,
+  categoryId: z.uuid().nullable(),
+  categoryName: z.string(),
+  entryDate: dateOnlyStringSchema,
+  entryId: z.string(),
+  memo: z.string(),
+  payee: z.string(),
+  referenceNumber: z.string(),
+  sourceType: bookkeepingSourceTypeSchema,
+});
+export type BookkeepingEventExpenseItem = z.infer<typeof bookkeepingEventExpenseItemSchema>;
+
+export const bookkeepingEventFinancialReportSchema = z.object({
+  bundleAllocation: bookkeepingBundleAllocationModeSchema,
+  eventId: z.uuid(),
+  eventStartsAt: z.string(),
+  eventTitle: z.string(),
+  expenseItems: z.array(bookkeepingEventExpenseItemSchema),
+  incomeRows: z.array(bookkeepingEventIncomeRowSchema),
+  netCents: safeIntegerCentsSchema,
+  totalExpenseCents: safeIntegerCentsSchema,
+  totalIncomeCents: safeIntegerCentsSchema,
+});
+export type BookkeepingEventFinancialReport = z.infer<typeof bookkeepingEventFinancialReportSchema>;
+
+export const bookkeepingEventFinancialResponseSchema = z.object({
+  report: bookkeepingEventFinancialReportSchema,
+  requestId: requestIdSchema,
+});
+export type BookkeepingEventFinancialResponse = z.infer<
+  typeof bookkeepingEventFinancialResponseSchema
+>;
+
+export const bookkeepingTransactionDetailQuerySchema = z.object({
+  account: bookkeepingAccountSchema.optional(),
+  categoryId: z.uuid().optional(),
+  endDate: dateOnlyStringSchema.optional(),
+  fiscalYear: z.coerce.number().int().min(1900).max(2200).optional(),
+  period: z.enum(["fiscal_year", "fiscal_quarter", "custom"]).optional().default("fiscal_year"),
+  quarter: z.coerce.number().int().min(1).max(4).optional(),
+  startDate: dateOnlyStringSchema.optional(),
+});
+export type BookkeepingTransactionDetailQuery = z.infer<
+  typeof bookkeepingTransactionDetailQuerySchema
+>;
+
+export const bookkeepingTransactionDetailRowSchema = z.object({
+  account: bookkeepingAccountSchema,
+  amountCents: safeIntegerCentsSchema,
+  entryDate: dateOnlyStringSchema,
+  entryId: z.uuid(),
+  entryKind: z.enum(["income", "expense"]),
+  eventTitle: z.string().nullable(),
+  memo: z.string(),
+  payee: z.string(),
+  referenceNumber: z.string(),
+  runningBalanceCents: safeIntegerCentsSchema,
+  sourceType: bookkeepingSourceTypeSchema,
+});
+export type BookkeepingTransactionDetailRow = z.infer<typeof bookkeepingTransactionDetailRowSchema>;
+
+export const bookkeepingTransactionDetailCategoryGroupSchema = z.object({
+  categoryId: z.uuid().nullable(),
+  categoryName: z.string(),
+  kind: bookkeepingCategoryKindSchema,
+  rows: z.array(bookkeepingTransactionDetailRowSchema),
+  totalCents: safeIntegerCentsSchema,
+});
+export type BookkeepingTransactionDetailCategoryGroup = z.infer<
+  typeof bookkeepingTransactionDetailCategoryGroupSchema
+>;
+
+export const bookkeepingTransactionDetailReportSchema = z.object({
+  account: bookkeepingAccountSchema.nullable(),
+  categoryId: z.uuid().nullable(),
+  endDate: dateOnlyStringSchema,
+  groups: z.array(bookkeepingTransactionDetailCategoryGroupSchema),
+  label: z.string(),
+  netCents: safeIntegerCentsSchema,
+  startDate: dateOnlyStringSchema,
+  totalExpenseCents: safeIntegerCentsSchema,
+  totalIncomeCents: safeIntegerCentsSchema,
+});
+export type BookkeepingTransactionDetailReport = z.infer<
+  typeof bookkeepingTransactionDetailReportSchema
+>;
+
+export const bookkeepingTransactionDetailResponseSchema = z.object({
+  report: bookkeepingTransactionDetailReportSchema,
+  requestId: requestIdSchema,
+});
+export type BookkeepingTransactionDetailResponse = z.infer<
+  typeof bookkeepingTransactionDetailResponseSchema
+>;
+
+export const bookkeepingCashFlowQuerySchema = z.object({
+  compare: z
+    .union([z.boolean(), z.enum(["true", "false"])])
+    .optional()
+    .transform((value) => value === true || value === "true"),
+  endDate: dateOnlyStringSchema.optional(),
+  fiscalYear: z.coerce.number().int().min(1900).max(2200).optional(),
+  period: z.enum(["fiscal_year", "fiscal_quarter", "custom"]).optional().default("fiscal_year"),
+  quarter: z.coerce.number().int().min(1).max(4).optional(),
+  startDate: dateOnlyStringSchema.optional(),
+});
+export type BookkeepingCashFlowQuery = z.infer<typeof bookkeepingCashFlowQuerySchema>;
+
+export const bookkeepingCashFlowAccountRowSchema = z.object({
+  account: bookkeepingAccountSchema,
+  beginningBalanceCents: safeIntegerCentsSchema,
+  endingBalanceCents: safeIntegerCentsSchema,
+  label: z.string(),
+  netChangeCents: safeIntegerCentsSchema,
+});
+export type BookkeepingCashFlowAccountRow = z.infer<typeof bookkeepingCashFlowAccountRowSchema>;
+
+export const bookkeepingCashFlowReportSchema = z.object({
+  accounts: z.array(bookkeepingCashFlowAccountRowSchema),
+  beginningCashCents: safeIntegerCentsSchema,
+  comparisonBeginningCashCents: safeIntegerCentsSchema.nullable(),
+  comparisonEndDate: dateOnlyStringSchema.nullable(),
+  comparisonEndingCashCents: safeIntegerCentsSchema.nullable(),
+  comparisonLabel: z.string().nullable(),
+  comparisonNetCashChangeCents: safeIntegerCentsSchema.nullable(),
+  comparisonOperatingExpensesCents: safeIntegerCentsSchema.nullable(),
+  comparisonOperatingIncomeCents: safeIntegerCentsSchema.nullable(),
+  comparisonStartDate: dateOnlyStringSchema.nullable(),
+  endDate: dateOnlyStringSchema,
+  endingCashCents: safeIntegerCentsSchema,
+  label: z.string(),
+  netCashChangeCents: safeIntegerCentsSchema,
+  operatingExpensesCents: safeIntegerCentsSchema,
+  operatingIncomeCents: safeIntegerCentsSchema,
+  operatingNetCashCents: safeIntegerCentsSchema,
+  startDate: dateOnlyStringSchema,
+});
+export type BookkeepingCashFlowReport = z.infer<typeof bookkeepingCashFlowReportSchema>;
+
+export const bookkeepingCashFlowResponseSchema = z.object({
+  report: bookkeepingCashFlowReportSchema,
+  requestId: requestIdSchema,
+});
+export type BookkeepingCashFlowResponse = z.infer<typeof bookkeepingCashFlowResponseSchema>;

@@ -71,6 +71,20 @@ export {
 } from "./reports";
 
 export {
+  allocateBundleCents,
+  buildCashFlowReport,
+  buildEventFinancialReport,
+  buildTransactionDetailReport,
+  classifyTicketSaleChannel,
+  type BundleEventWeight,
+  type CashFlowEntryInput,
+  type CashFlowOpeningBalances,
+  type EventReportBundleEntryInput,
+  type EventReportEntryInput,
+  type TransactionDetailEntryInput,
+} from "./extendedReports";
+
+export {
   BOOKKEEPING_LEDGER_CSV_HEADERS,
   neutralizeCsvFormula,
   renderBookkeepingLedgerCsv,

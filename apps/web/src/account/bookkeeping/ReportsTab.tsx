@@ -10,8 +10,16 @@ import {
   getBookkeepingReconciliationOverview,
 } from "../../api/bookkeeping";
 import { queryKeys } from "../../api/queryKeys";
+import { CashFlowPanel, EventFinancialPanel, TransactionDetailPanel } from "./ExtendedReportPanels";
+import { useBookkeepingFiscalYears } from "./bookkeepingFiscalYears";
 
-type ReportView = "income_expense" | "form_990" | "reconciliations";
+type ReportView =
+  | "income_expense"
+  | "event_financial"
+  | "transaction_detail"
+  | "cash_flow"
+  | "form_990"
+  | "reconciliations";
 
 const currentYear = new Date().getUTCFullYear();
 
@@ -72,8 +80,9 @@ function IncomeExpenseTable({
 }
 
 function IncomeExpensePanel() {
+  const fiscalYears = useBookkeepingFiscalYears();
   const [period, setPeriod] = useState<"fiscal_year" | "fiscal_quarter" | "custom">("fiscal_year");
-  const [fiscalYear, setFiscalYear] = useState<number>(currentYear);
+  const [fiscalYear, setFiscalYear] = useState<number>(fiscalYears.currentFiscalYear);
   const [quarter, setQuarter] = useState<number>(1);
   const [compare, setCompare] = useState<boolean>(false);
   const [customStart, setCustomStart] = useState<string>(`${String(currentYear)}-01-01`);
@@ -124,16 +133,19 @@ function IncomeExpensePanel() {
         {period !== "custom" ? (
           <label className="field" style={{ width: "auto" }}>
             <span>Fiscal year</span>
-            <input
-              max={2200}
-              min={1900}
+            <select
               onChange={(event) => {
                 const parsed = Number.parseInt(event.target.value, 10);
                 if (Number.isInteger(parsed)) setFiscalYear(parsed);
               }}
-              type="number"
               value={fiscalYear}
-            />
+            >
+              {fiscalYears.getFiscalYearOptions(fiscalYear).map((year) => (
+                <option key={year} value={year}>
+                  {year}
+                </option>
+              ))}
+            </select>
           </label>
         ) : null}
 
@@ -192,13 +204,13 @@ function IncomeExpensePanel() {
       </div>
 
       {query.isPending ? (
-        <p className="mt-4 text-sm">Loading Income &amp; Expense statement…</p>
+        <p className="text-sm">Loading Income &amp; Expense statement…</p>
       ) : query.isError ? (
-        <p className="mt-4 text-sm text-[var(--color-danger)]">
+        <p className="text-sm text-[var(--color-danger)]">
           Could not load the Income &amp; Expense report.
         </p>
       ) : report ? (
-        <div className="mt-6 space-y-6">
+        <div className="report-section">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3>
               {report.label}{" "}
@@ -214,40 +226,34 @@ function IncomeExpensePanel() {
             ) : null}
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded border border-[var(--color-border-subtle)] p-3">
-              <div className="text-xs text-[var(--color-text-muted)]">Total income</div>
-              <div className="mt-1 text-lg font-semibold">
-                {formatCents(report.totalIncomeCents)}
-              </div>
+          <div className="bookkeeping-stats" aria-label="Income and expense summary">
+            <article className="summary-card bookkeeping-kpi bookkeeping-kpi--balance">
+              <span className="summary-card__label">Total income</span>
+              <strong>{formatCents(report.totalIncomeCents)}</strong>
               {report.comparisonTotalIncomeCents !== null ? (
-                <div className="text-xs text-[var(--color-text-muted)]">
-                  Prior: {formatCents(report.comparisonTotalIncomeCents)}
-                </div>
+                <small>Prior: {formatCents(report.comparisonTotalIncomeCents)}</small>
               ) : null}
-            </div>
-            <div className="rounded border border-[var(--color-border-subtle)] p-3">
-              <div className="text-xs text-[var(--color-text-muted)]">Total expenses</div>
-              <div className="mt-1 text-lg font-semibold">
-                {formatCents(report.totalExpenseCents)}
-              </div>
+            </article>
+            <article className="summary-card bookkeeping-kpi bookkeeping-kpi--expense">
+              <span className="summary-card__label">Total expenses</span>
+              <strong>{formatCents(report.totalExpenseCents)}</strong>
               {report.comparisonTotalExpenseCents !== null ? (
-                <div className="text-xs text-[var(--color-text-muted)]">
-                  Prior: {formatCents(report.comparisonTotalExpenseCents)}
-                </div>
+                <small>Prior: {formatCents(report.comparisonTotalExpenseCents)}</small>
               ) : null}
-            </div>
-            <div className="rounded border border-[var(--color-border-subtle)] p-3">
-              <div className="text-xs text-[var(--color-text-muted)]">Net income</div>
-              <div className="mt-1 text-lg font-semibold">
-                {formatCents(report.netCents, { showSign: true })}
-              </div>
+            </article>
+            <article
+              className={
+                report.netCents < 0
+                  ? "summary-card bookkeeping-kpi bookkeeping-kpi--expense"
+                  : "summary-card bookkeeping-kpi bookkeeping-kpi--balance"
+              }
+            >
+              <span className="summary-card__label">Net income</span>
+              <strong>{formatCents(report.netCents, { showSign: true })}</strong>
               {report.comparisonNetCents !== null ? (
-                <div className="text-xs text-[var(--color-text-muted)]">
-                  Prior: {formatCents(report.comparisonNetCents, { showSign: true })}
-                </div>
+                <small>Prior: {formatCents(report.comparisonNetCents, { showSign: true })}</small>
               ) : null}
-            </div>
+            </article>
           </div>
 
           <IncomeExpenseTable
@@ -276,8 +282,9 @@ function IncomeExpensePanel() {
 }
 
 function Form990Details({ f990 }: { readonly f990: BookkeepingForm990Summary }) {
+  const thresholdLabel = formatCents(f990.ninetyNineN.thresholdCents);
   return (
-    <div className="mt-5 space-y-6">
+    <div className="report-section">
       <div
         className="rounded border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-4 text-sm"
         role="note"
@@ -289,7 +296,9 @@ function Form990Details({ f990 }: { readonly f990: BookkeepingForm990Summary }) 
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h3>Form 990-N (e-Postcard) gross receipts check</h3>
           <span className="text-sm font-medium">
-            {f990.ninetyNineN.eligible ? "Within $50,000 threshold" : "Exceeds $50,000 threshold"}
+            {f990.ninetyNineN.eligible
+              ? `Within ${thresholdLabel} threshold`
+              : `Exceeds ${thresholdLabel} threshold`}
           </span>
         </div>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">
@@ -297,7 +306,7 @@ function Form990Details({ f990 }: { readonly f990: BookkeepingForm990Summary }) 
           <strong>{formatCents(f990.annualGrossReceiptsCents)}</strong>.{" "}
           {f990.ninetyNineN.yearsIncluded}-year average:{" "}
           <strong>{formatCents(f990.ninetyNineN.threeYearAverageCents)}</strong> (IRS threshold:{" "}
-          {formatCents(f990.ninetyNineN.thresholdCents)}).
+          {thresholdLabel}).
         </p>
         {!f990.ninetyNineN.hasFullThreeYearHistory ? (
           <p className="mt-2 text-xs text-[var(--color-text-muted)]">
@@ -401,7 +410,8 @@ function Form990Details({ f990 }: { readonly f990: BookkeepingForm990Summary }) 
 }
 
 function Form990Panel({ onGoToSettings }: { readonly onGoToSettings?: (() => void) | undefined }) {
-  const [form990Year, setForm990Year] = useState<number>(currentYear);
+  const fiscalYears = useBookkeepingFiscalYears();
+  const [form990Year, setForm990Year] = useState<number>(fiscalYears.currentFiscalYear);
   const query = useQuery({
     placeholderData: keepPreviousData,
     queryFn: () => getBookkeepingForm990Summary({ fiscalYear: form990Year }),
@@ -411,19 +421,27 @@ function Form990Panel({ onGoToSettings }: { readonly onGoToSettings?: (() => voi
   return (
     <section className="panel">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <label className="field" style={{ width: "auto" }}>
-          <span>Fiscal year</span>
-          <input
-            max={2200}
-            min={1900}
-            onChange={(event) => {
-              const parsed = Number.parseInt(event.target.value, 10);
-              if (Number.isInteger(parsed)) setForm990Year(parsed);
-            }}
-            type="number"
-            value={form990Year}
-          />
-        </label>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="field" style={{ width: "auto" }}>
+            <span>Fiscal year</span>
+            <select
+              onChange={(event) => {
+                const parsed = Number.parseInt(event.target.value, 10);
+                if (Number.isInteger(parsed)) setForm990Year(parsed);
+              }}
+              value={form990Year}
+            >
+              {fiscalYears.getFiscalYearOptions(form990Year).map((year) => (
+                <option key={year} value={year}>
+                  {year}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="field-help" style={{ lineHeight: "var(--control-height)" }}>
+            Includes {fiscalYears.formatFiscalYearRange(form990Year)}
+          </p>
+        </div>
         {onGoToSettings ? (
           <button
             className="button button--secondary button--control-height"
@@ -436,11 +454,9 @@ function Form990Panel({ onGoToSettings }: { readonly onGoToSettings?: (() => voi
       </div>
 
       {query.isPending ? (
-        <p className="mt-4 text-sm">Loading Form 990 Summary…</p>
+        <p className="text-sm">Loading Form 990 Summary…</p>
       ) : query.isError ? (
-        <p className="mt-4 text-sm text-[var(--color-danger)]">
-          Could not load the Form 990 Summary.
-        </p>
+        <p className="text-sm text-[var(--color-danger)]">Could not load the Form 990 Summary.</p>
       ) : (
         <Form990Details f990={query.data} />
       )}
@@ -466,7 +482,7 @@ function ReconciliationSnapshotsPanel({
         <div>
           <h3>Completed reconciliation snapshots</h3>
           <p className="field-help">
-            Immutable snapshots saved when each Bank Reconciliation reached a $0.00 difference.
+            Snapshots saved each time a bank reconciliation balanced to $0.00.
           </p>
         </div>
         {onGoToReconcile ? (
@@ -481,11 +497,9 @@ function ReconciliationSnapshotsPanel({
       </div>
 
       {query.isPending ? (
-        <p className="mt-4 text-sm">Loading reconciliation snapshots…</p>
+        <p className="text-sm">Loading reconciliation snapshots…</p>
       ) : completed.length === 0 ? (
-        <p className="mt-4 text-sm text-[var(--color-text-muted)]">
-          No completed reconciliations yet.
-        </p>
+        <p className="text-sm text-[var(--color-text-muted)]">No completed reconciliations yet.</p>
       ) : (
         <div className="data-table-container mt-4" style={{ minWidth: 0 }}>
           <table className="data-table" style={{ minWidth: 0 }}>
@@ -535,8 +549,7 @@ function LedgerCsvExportPanel() {
         <div>
           <h3>Ledger CSV export</h3>
           <p className="field-help">
-            Downloads an RFC 4180 CSV with split entries expanded into one row per split line
-            sharing the parent Entry ID, safe for Excel and Google Sheets.
+            Spreadsheet-ready CSV with one row per split line (sharing the parent entry ID).
           </p>
         </div>
         <a className="button button--primary button--control-height" download href={csvUrl}>
@@ -599,8 +612,8 @@ export function ReportsTab({
           <div>
             <h2>Reports &amp; exports</h2>
             <p className="field-help">
-              Cash-basis statements, Form 990 preparation worksheet, reconciliation snapshots, and
-              accountant-ready Ledger CSV export.
+              Income &amp; expense, concert financials, transaction detail, cash flows, Form 990
+              worksheet, reconciliation snapshots, and CSV export.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -625,7 +638,7 @@ export function ReportsTab({
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-[var(--color-border-subtle)] pt-4">
+        <div className="flex flex-wrap items-end gap-3">
           <div aria-label="Report view" className="flex flex-wrap gap-2" role="group">
             <button
               aria-pressed={view === "income_expense"}
@@ -640,6 +653,48 @@ export function ReportsTab({
               type="button"
             >
               Income &amp; Expense
+            </button>
+            <button
+              aria-pressed={view === "event_financial"}
+              className={
+                view === "event_financial"
+                  ? "button button--primary button--control-height"
+                  : "button button--secondary button--control-height"
+              }
+              onClick={() => {
+                setView("event_financial");
+              }}
+              type="button"
+            >
+              Event Financial
+            </button>
+            <button
+              aria-pressed={view === "transaction_detail"}
+              className={
+                view === "transaction_detail"
+                  ? "button button--primary button--control-height"
+                  : "button button--secondary button--control-height"
+              }
+              onClick={() => {
+                setView("transaction_detail");
+              }}
+              type="button"
+            >
+              Transaction Detail
+            </button>
+            <button
+              aria-pressed={view === "cash_flow"}
+              className={
+                view === "cash_flow"
+                  ? "button button--primary button--control-height"
+                  : "button button--secondary button--control-height"
+              }
+              onClick={() => {
+                setView("cash_flow");
+              }}
+              type="button"
+            >
+              Cash Flow
             </button>
             <button
               aria-pressed={view === "form_990"}
@@ -675,6 +730,12 @@ export function ReportsTab({
 
       {view === "income_expense" ? (
         <IncomeExpensePanel />
+      ) : view === "event_financial" ? (
+        <EventFinancialPanel />
+      ) : view === "transaction_detail" ? (
+        <TransactionDetailPanel />
+      ) : view === "cash_flow" ? (
+        <CashFlowPanel />
       ) : view === "form_990" ? (
         <Form990Panel onGoToSettings={onGoToSettings} />
       ) : (

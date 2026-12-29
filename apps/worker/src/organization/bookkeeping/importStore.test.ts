@@ -125,8 +125,8 @@ describe("bookkeeping bank CSV import store (real SQLite)", () => {
     try {
       updateBookkeepingSettingsInStore(storage, actor, { booksStartDate: "2026-01-01" });
       const categories = listBookkeepingCategoriesFromStore(storage, actor.organizationId);
-      const venueCat = categories.find((c) => c.name === "Venue & rehearsal space");
-      const musicCat = categories.find((c) => c.name === "Music & licensing");
+      const venueCat = categories.find((c) => c.name === "Facility Rent");
+      const musicCat = categories.find((c) => c.name === "Music");
       if (!venueCat || !musicCat) throw new Error("Missing starter categories.");
 
       const checkEntry = createManualLedgerEntryInStore(storage, actor, {

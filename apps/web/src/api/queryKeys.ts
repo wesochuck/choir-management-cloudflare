@@ -190,6 +190,58 @@ export const queryKeys = {
       ] as const,
     bookkeepingForm990: (fiscalYear: number) =>
       ["organization", "bookkeeping", "reports", "form-990", fiscalYear] as const,
+    bookkeepingEvents: ["organization", "bookkeeping", "events"] as const,
+    bookkeepingEventFinancial: (eventId: string, bundleAllocation: string) =>
+      [
+        "organization",
+        "bookkeeping",
+        "reports",
+        "event-financial",
+        eventId,
+        bundleAllocation,
+      ] as const,
+    bookkeepingTransactionDetail: (
+      period: string,
+      fiscalYear: number,
+      quarter: number,
+      account: string,
+      categoryId: string,
+      startDate?: string,
+      endDate?: string,
+    ) =>
+      [
+        "organization",
+        "bookkeeping",
+        "reports",
+        "transaction-detail",
+        period,
+        fiscalYear,
+        quarter,
+        account,
+        categoryId,
+        startDate ?? "",
+        endDate ?? "",
+      ] as const,
+    bookkeepingCashFlow: (
+      period: string,
+      fiscalYear: number,
+      quarter: number,
+      compare: boolean,
+      startDate?: string,
+      endDate?: string,
+    ) =>
+      [
+        "organization",
+        "bookkeeping",
+        "reports",
+        "cash-flow",
+        period,
+        fiscalYear,
+        quarter,
+        compare,
+        startDate ?? "",
+        endDate ?? "",
+      ] as const,
     venues: ["organization", "venues"] as const,
   },
   platform: {

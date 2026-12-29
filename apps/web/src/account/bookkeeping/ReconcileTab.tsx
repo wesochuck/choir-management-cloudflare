@@ -21,6 +21,8 @@ import { queryKeys } from "../../api/queryKeys";
 
 export interface ReconcileTabProps {
   readonly canUndo?: boolean;
+  readonly onGoToImport?: (() => void) | undefined;
+  readonly onGoToRegister?: (() => void) | undefined;
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -33,13 +35,15 @@ function errorMessage(error: unknown, fallback: string): string {
 function StartReconciliationPanel(props: {
   readonly isPending: boolean;
   readonly onError: (message: string) => void;
+  readonly onGoToImport?: (() => void) | undefined;
+  readonly onGoToRegister?: (() => void) | undefined;
   readonly onStart: (input: {
     readonly statementEndDate: string;
     readonly statementEndingBalanceCents: number;
   }) => void;
   readonly overview: BookkeepingReconciliationOverviewResponse;
 }) {
-  const { isPending, onError, onStart, overview } = props;
+  const { isPending, onError, onGoToImport, onGoToRegister, onStart, overview } = props;
   const [startDate, setStartDate] = useState("");
   const [startEndingBalance, setStartEndingBalance] = useState("");
 
@@ -65,24 +69,51 @@ function StartReconciliationPanel(props: {
       <div className="section-heading">
         <h2>Reconcile Bank account</h2>
         <p className="field-help">
-          Compare your Bank register to your latest bank statement. You can reconcile one month or
-          cover multiple months at once using the most recent statement ending balance.
+          Do this once a month after your bank statement arrives. Enter the statement&apos;s ending
+          date and balance, then check off matching entries until the difference is $0.00.
         </p>
+        {onGoToImport || onGoToRegister ? (
+          <p className="field-help">
+            Haven&apos;t added this month&apos;s bank activity yet?{" "}
+            {onGoToImport ? (
+              <button className="inline-link-button" onClick={onGoToImport} type="button">
+                Import a bank CSV
+              </button>
+            ) : null}
+            {onGoToImport && onGoToRegister ? " or " : null}
+            {onGoToRegister ? (
+              <button className="inline-link-button" onClick={onGoToRegister} type="button">
+                add entries in Transactions
+              </button>
+            ) : null}{" "}
+            first.
+          </p>
+        ) : null}
       </div>
 
-      <div className="flex flex-wrap gap-6 mb-4 text-sm">
-        <div>
-          <span className="field-help block">Reconciled through</span>
-          <strong>{overview.reconciledThroughDate ?? "Not yet reconciled"}</strong>
-        </div>
-        <div>
-          <span className="field-help block">Period starts</span>
+      <div className="bookkeeping-stats" aria-label="Reconciliation starting summary">
+        <article
+          className={
+            overview.reconciledThroughDate
+              ? "summary-card bookkeeping-kpi bookkeeping-kpi--balance"
+              : "summary-card bookkeeping-kpi bookkeeping-kpi--warning"
+          }
+        >
+          <span className="summary-card__label">Reconciled through</span>
+          {overview.reconciledThroughDate ? (
+            <strong>{overview.reconciledThroughDate}</strong>
+          ) : (
+            <strong className="bookkeeping-kpi__status">Not yet reconciled</strong>
+          )}
+        </article>
+        <article className="summary-card bookkeeping-kpi">
+          <span className="summary-card__label">Period starts</span>
           <strong>{overview.nextPeriodStartDate}</strong>
-        </div>
-        <div>
-          <span className="field-help block">Beginning balance</span>
+        </article>
+        <article className="summary-card bookkeeping-kpi bookkeeping-kpi--balance">
+          <span className="summary-card__label">Beginning balance</span>
           <strong>{formatCents(overview.nextOpeningBalanceCents)}</strong>
-        </div>
+        </article>
       </div>
 
       <form className="form-grid" onSubmit={handleSubmit}>
@@ -395,8 +426,8 @@ function ReconciliationHistoryPanel(props: {
       <div className="section-heading">
         <h2>Reconciliation history</h2>
         <p className="field-help">
-          Completed reconciliations lock date, total amount, Money Account, and void status.
-          Categories, valid splits, payee, and memo stay editable and audited.
+          Completed periods lock date, amount, and account. Categories, payee, and memo stay
+          editable.
         </p>
       </div>
 
@@ -550,7 +581,7 @@ function ReconciliationSnapshotDialog(props: {
   );
 }
 
-export function ReconcileTab({ canUndo = false }: ReconcileTabProps) {
+export function ReconcileTab({ canUndo = false, onGoToImport, onGoToRegister }: ReconcileTabProps) {
   const queryClient = useQueryClient();
   const [localError, setLocalError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -728,6 +759,8 @@ export function ReconcileTab({ canUndo = false }: ReconcileTabProps) {
         <StartReconciliationPanel
           isPending={startMutation.isPending}
           onError={setLocalError}
+          onGoToImport={onGoToImport}
+          onGoToRegister={onGoToRegister}
           onStart={(input) => {
             setLocalError(null);
             setStatusMessage(null);

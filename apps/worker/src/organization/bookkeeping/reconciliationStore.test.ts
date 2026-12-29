@@ -63,9 +63,9 @@ describe("bookkeeping reconciliation store (real SQLite)", () => {
         adapter.storage,
         DEFAULT_CONTACT_TEST_ORG_ID,
       );
-      const venueCat = categories.find((c) => c.name === "Venue & rehearsal space");
-      const musicCat = categories.find((c) => c.name === "Music & licensing");
-      const incomeCat = categories.find((c) => c.name === "Donations & contributions");
+      const venueCat = categories.find((c) => c.name === "Facility Rent");
+      const musicCat = categories.find((c) => c.name === "Music");
+      const incomeCat = categories.find((c) => c.name === "Concert donations");
       expect(venueCat && musicCat && incomeCat).toBeTruthy();
 
       const importedExpense = createManualLedgerEntryInStore(adapter.storage, treasurerActor, {
@@ -156,8 +156,8 @@ describe("bookkeeping reconciliation store (real SQLite)", () => {
         adapter.storage,
         DEFAULT_CONTACT_TEST_ORG_ID,
       );
-      const venueCat = categories.find((c) => c.name === "Venue & rehearsal space");
-      const musicCat = categories.find((c) => c.name === "Music & licensing");
+      const venueCat = categories.find((c) => c.name === "Facility Rent");
+      const musicCat = categories.find((c) => c.name === "Music");
       expect(venueCat && musicCat).toBeTruthy();
 
       const entry = createManualLedgerEntryInStore(adapter.storage, treasurerActor, {
@@ -255,7 +255,7 @@ describe("bookkeeping reconciliation store (real SQLite)", () => {
       const incomeCat = listBookkeepingCategoriesFromStore(
         adapter.storage,
         DEFAULT_CONTACT_TEST_ORG_ID,
-      ).find((c) => c.name === "Donations & contributions");
+      ).find((c) => c.name === "Concert donations");
       expect(incomeCat).toBeTruthy();
 
       const janEntry = createManualLedgerEntryInStore(adapter.storage, treasurerActor, {

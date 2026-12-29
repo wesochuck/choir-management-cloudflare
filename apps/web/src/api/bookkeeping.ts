@@ -2,10 +2,13 @@ import {
   bookkeepingBackfillResponseSchema,
   bookkeepingBankImportDetailResponseSchema,
   bookkeepingBankImportsListResponseSchema,
+  bookkeepingCashFlowResponseSchema,
   bookkeepingCategoriesResponseSchema,
   bookkeepingCategoryResponseSchema,
   bookkeepingCsvPreviewResponseSchema,
   bookkeepingEntryResponseSchema,
+  bookkeepingEventFinancialResponseSchema,
+  bookkeepingEventsResponseSchema,
   bookkeepingForm990ResponseSchema,
   bookkeepingImportBatchConfirmResponseSchema,
   bookkeepingImportLineActionResponseSchema,
@@ -18,18 +21,23 @@ import {
   bookkeepingRegisterResponseSchema,
   bookkeepingSettingsResponseSchema,
   bookkeepingStatusResponseSchema,
+  bookkeepingTransactionDetailResponseSchema,
   bookkeepingTransferResponseSchema,
   bookkeepingUndoDepositResponseSchema,
   type BookkeepingAccount,
   type BookkeepingBackfillStatus,
   type BookkeepingBankImportDetailResponse,
   type BookkeepingBankImportsListResponse,
+  type BookkeepingBundleAllocationMode,
+  type BookkeepingCashFlowReport,
   type BookkeepingCategory,
   type BookkeepingCategoryCreateRequest,
   type BookkeepingCategoryUpdateRequest,
   type BookkeepingCsvPreviewRequest,
   type BookkeepingCsvPreviewResponse,
   type BookkeepingEntryUpdateRequest,
+  type BookkeepingEventFinancialReport,
+  type BookkeepingEventOption,
   type BookkeepingForm990Summary,
   type BookkeepingImportBatchConfirmFilter,
   type BookkeepingImportBatchConfirmResponse,
@@ -54,6 +62,7 @@ import {
   type BookkeepingSettings,
   type BookkeepingSettingsUpdateRequest,
   type BookkeepingStatusSummary,
+  type BookkeepingTransactionDetailReport,
   type BookkeepingTransferResponse,
   type BookkeepingUndoDepositResponse,
 } from "@choir/contracts";
@@ -497,4 +506,76 @@ export function getBookkeepingLedgerCsvUrl(params?: {
   if (params?.includeVoided) query.set("includeVoided", "true");
   const suffix = query.toString() ? `?${query.toString()}` : "";
   return `/api/organization/bookkeeping/reports/ledger.csv${suffix}`;
+}
+
+export async function listBookkeepingEvents(): Promise<BookkeepingEventOption[]> {
+  const payload = await requestJson(
+    "/api/organization/bookkeeping/events",
+    bookkeepingEventsResponseSchema,
+    { method: "GET" },
+  );
+  return payload.events;
+}
+
+export async function getBookkeepingEventFinancialReport(params: {
+  readonly bundleAllocation: BookkeepingBundleAllocationMode;
+  readonly eventId: string;
+}): Promise<BookkeepingEventFinancialReport> {
+  const query = new URLSearchParams();
+  query.set("eventId", params.eventId);
+  query.set("bundleAllocation", params.bundleAllocation);
+  const payload = await requestJson(
+    `/api/organization/bookkeeping/reports/event-financial?${query.toString()}`,
+    bookkeepingEventFinancialResponseSchema,
+    { method: "GET" },
+  );
+  return payload.report;
+}
+
+export async function getBookkeepingTransactionDetailReport(params: {
+  readonly account?: BookkeepingAccount;
+  readonly categoryId?: string;
+  readonly endDate?: string;
+  readonly fiscalYear?: number;
+  readonly period: "fiscal_year" | "fiscal_quarter" | "custom";
+  readonly quarter?: number;
+  readonly startDate?: string;
+}): Promise<BookkeepingTransactionDetailReport> {
+  const query = new URLSearchParams();
+  query.set("period", params.period);
+  if (params.fiscalYear !== undefined) query.set("fiscalYear", String(params.fiscalYear));
+  if (params.quarter !== undefined) query.set("quarter", String(params.quarter));
+  if (params.startDate) query.set("startDate", params.startDate);
+  if (params.endDate) query.set("endDate", params.endDate);
+  if (params.account) query.set("account", params.account);
+  if (params.categoryId) query.set("categoryId", params.categoryId);
+  const payload = await requestJson(
+    `/api/organization/bookkeeping/reports/transaction-detail?${query.toString()}`,
+    bookkeepingTransactionDetailResponseSchema,
+    { method: "GET" },
+  );
+  return payload.report;
+}
+
+export async function getBookkeepingCashFlowReport(params: {
+  readonly compare?: boolean;
+  readonly endDate?: string;
+  readonly fiscalYear?: number;
+  readonly period: "fiscal_year" | "fiscal_quarter" | "custom";
+  readonly quarter?: number;
+  readonly startDate?: string;
+}): Promise<BookkeepingCashFlowReport> {
+  const query = new URLSearchParams();
+  query.set("period", params.period);
+  if (params.fiscalYear !== undefined) query.set("fiscalYear", String(params.fiscalYear));
+  if (params.quarter !== undefined) query.set("quarter", String(params.quarter));
+  if (params.compare) query.set("compare", "true");
+  if (params.startDate) query.set("startDate", params.startDate);
+  if (params.endDate) query.set("endDate", params.endDate);
+  const payload = await requestJson(
+    `/api/organization/bookkeeping/reports/cash-flow?${query.toString()}`,
+    bookkeepingCashFlowResponseSchema,
+    { method: "GET" },
+  );
+  return payload.report;
 }

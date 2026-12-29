@@ -1,0 +1,412 @@
+@layer components {
+  .bookkeeping-workspace {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-lg);
+    min-width: 0;
+  }
+
+  .bookkeeping-workspace .panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    min-width: 0;
+    padding: var(--spacing-lg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface-raised);
+  }
+
+  .bookkeeping-workspace .section-heading {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-2xs);
+    max-width: 48rem;
+  }
+
+  .bookkeeping-workspace .section-heading--actions {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    max-width: none;
+  }
+
+  .bookkeeping-workspace .section-heading--actions > div:first-child {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-2xs);
+    flex: 1 1 18rem;
+    max-width: 46rem;
+    min-width: 0;
+  }
+
+  .signed-in-shell .bookkeeping-workspace .section-heading :is(h2, h3),
+  .signed-in-shell .bookkeeping-workspace .section-heading--actions :is(h2, h3) {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--font-size-lg, 1.0625rem);
+    font-weight: var(--font-weight-semibold, 600);
+    line-height: 1.3;
+  }
+
+  .bookkeeping-workspace .field-help {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-relaxed);
+  }
+
+  .bookkeeping-workspace .bookkeeping-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--spacing-sm);
+  }
+
+  @media (max-width: 640px) {
+    .bookkeeping-workspace .bookkeeping-stats {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .bookkeeping-workspace .bookkeeping-kpi {
+    align-content: start;
+    gap: var(--spacing-xs);
+    border-top: 0.25rem solid var(--color-accent);
+  }
+
+  .bookkeeping-workspace .bookkeeping-kpi--warning {
+    border-top-color: #f59e0b;
+  }
+
+  .bookkeeping-workspace .bookkeeping-kpi--balance {
+    border-top-color: #10b981;
+  }
+
+  .bookkeeping-workspace .bookkeeping-kpi--expense {
+    border-top-color: #ef4444;
+  }
+
+  .bookkeeping-workspace .bookkeeping-kpi strong {
+    color: var(--color-text);
+    font-size: var(--font-size-2xl);
+    font-weight: var(--font-weight-bold, 700);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+
+  .bookkeeping-workspace .bookkeeping-kpi--balance strong,
+  .bookkeeping-workspace .bookkeeping-kpi--expense strong {
+    font-size: var(--font-size-3xl);
+  }
+
+  .bookkeeping-workspace .bookkeeping-kpi__status {
+    color: var(--color-warning-contrast);
+    font-size: var(--font-size-xl);
+  }
+
+  .bookkeeping-workspace .form-grid {
+    gap: var(--spacing-md);
+  }
+
+  .bookkeeping-workspace .notice {
+    margin: 0;
+  }
+
+  .bookkeeping-workspace .data-table-container {
+    margin-top: 0;
+  }
+
+  .bookkeeping-workspace .account-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--spacing-sm);
+  }
+
+  @media (max-width: 720px) {
+    .bookkeeping-workspace .account-cards {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .bookkeeping-workspace .account-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spacing-2xs);
+    padding: var(--spacing-md) var(--spacing-lg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+    text-align: left;
+    cursor: pointer;
+    transition:
+      border-color 140ms ease,
+      box-shadow 140ms ease,
+      background-color 140ms ease;
+  }
+
+  .bookkeeping-workspace .account-card:hover {
+    border-color: color-mix(in srgb, var(--color-accent) 60%, var(--color-border));
+  }
+
+  .bookkeeping-workspace .account-card.is-active {
+    border-color: var(--color-accent);
+    box-shadow: inset 0 3px 0 0 var(--color-accent);
+  }
+
+  .bookkeeping-workspace .account-card__name {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold, 600);
+    line-height: 1.3;
+  }
+
+  .bookkeeping-workspace .account-card.is-active .account-card__name {
+    color: var(--color-text);
+  }
+
+  .bookkeeping-workspace .account-card__balance {
+    color: var(--color-text);
+    font-size: 1.5rem;
+    font-weight: var(--font-weight-bold, 700);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+  }
+
+  .bookkeeping-workspace .account-card__meta {
+    color: var(--color-text-muted);
+    font-size: 0.78rem;
+    line-height: 1.35;
+  }
+
+  .bookkeeping-workspace .register-panel__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+  }
+
+  .bookkeeping-workspace .register-panel__title {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-2xs);
+    min-width: 0;
+  }
+
+  .signed-in-shell .bookkeeping-workspace .register-panel__title h2 {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--font-size-lg, 1.0625rem);
+    font-weight: var(--font-weight-semibold, 600);
+    line-height: 1.3;
+  }
+
+  .bookkeeping-workspace .register-panel__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+  }
+
+  /* Match shared control height because buttons.css loads after shell-refinements.css. */
+  .bookkeeping-workspace .button--control-height {
+    height: var(--control-height);
+    min-height: var(--control-height);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    box-sizing: border-box;
+  }
+
+  .bookkeeping-workspace .register-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-md);
+  }
+
+  .bookkeeping-workspace .report-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    min-width: 0;
+  }
+
+  .bookkeeping-workspace .report-section > h3,
+  .bookkeeping-workspace .report-section h4 {
+    margin: 0;
+  }
+
+  /* Hide any native picker icon (Chromium customizable select) so only the theme chevron renders. */
+  .bookkeeping-workspace select:not([multiple]):not([size]),
+  .bookkeeping-workspace select[size="1"] {
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: var(--select-chevron-image);
+    background-repeat: no-repeat;
+    background-position: right var(--spacing-sm) center;
+    background-size: 1rem 1rem;
+    padding-inline-end: calc(var(--spacing-sm) + var(--spacing-xl));
+  }
+
+  .bookkeeping-workspace select:not([multiple]):not([size])::picker-icon,
+  .bookkeeping-workspace select[size="1"]::picker-icon {
+    display: none;
+  }
+
+  .bookkeeping-workspace .register-filter-row__search {
+    flex: 1 1 18rem;
+    max-width: 24rem;
+    margin: 0;
+  }
+
+  .bookkeeping-workspace .register-filter-row__search input {
+    width: 100%;
+  }
+
+  .bookkeeping-workspace .register-open-receipts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+    padding-bottom: var(--spacing-md);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .signed-in-shell .bookkeeping-workspace .register-open-receipts h3 {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold, 600);
+  }
+
+  .bookkeeping-workspace .bookkeeping-nav-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .bookkeeping-workspace .bookkeeping-nav-bar .ticketing-tabs {
+    margin-bottom: -1px;
+    border-bottom: 0;
+  }
+
+  .bookkeeping-workspace .bookkeeping-guide-toggle {
+    padding: 0.35rem 0.7rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control, 0.5rem);
+    background: transparent;
+    color: var(--color-text-muted);
+    font-size: 0.8125rem;
+    font-weight: var(--font-weight-medium, 500);
+    cursor: pointer;
+  }
+
+  .bookkeeping-workspace .bookkeeping-guide-toggle:hover {
+    border-color: var(--color-accent);
+    color: var(--color-text);
+  }
+
+  .bookkeeping-workspace .workflow-guide {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-md) var(--spacing-lg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface-raised);
+  }
+
+  .bookkeeping-workspace .workflow-guide__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+  }
+
+  .signed-in-shell .bookkeeping-workspace .workflow-guide__header h2 {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold, 600);
+  }
+
+  .bookkeeping-workspace .workflow-guide__steps {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--spacing-sm);
+  }
+
+  @media (max-width: 960px) {
+    .bookkeeping-workspace .workflow-guide__steps {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 560px) {
+    .bookkeeping-workspace .workflow-guide__steps {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .bookkeeping-workspace .workflow-step {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+    padding: var(--spacing-sm) var(--spacing-md);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control, 0.5rem);
+    background: var(--color-surface, transparent);
+    color: var(--color-text);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 140ms ease;
+  }
+
+  .bookkeeping-workspace .workflow-step:hover {
+    border-color: color-mix(in srgb, var(--color-accent) 65%, var(--color-border));
+  }
+
+  .bookkeeping-workspace .workflow-step.is-current {
+    border-color: var(--color-accent);
+  }
+
+  .bookkeeping-workspace .workflow-step__title {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold, 600);
+    color: var(--color-text);
+  }
+
+  .bookkeeping-workspace .workflow-step__cadence {
+    color: var(--color-text-muted);
+    font-size: 0.72rem;
+    font-weight: 500;
+  }
+
+  .bookkeeping-workspace .workflow-step__desc {
+    color: var(--color-text-muted);
+    font-size: 0.78rem;
+    line-height: 1.4;
+  }
+
+  .bookkeeping-workspace .inline-link-button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-accent);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+}

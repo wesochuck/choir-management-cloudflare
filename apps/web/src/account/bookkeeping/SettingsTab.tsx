@@ -11,7 +11,11 @@ import {
   type BookkeepingReviewCadence,
   type BookkeepingSettings,
 } from "@choir/contracts";
-import { formatCentsForInput, parseSignedMoneyToCents } from "@choir/domain";
+import {
+  formatCentsForInput,
+  parsePositiveMoneyToCents,
+  parseSignedMoneyToCents,
+} from "@choir/domain";
 import { Dialog, DialogClose } from "@choir/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -40,6 +44,17 @@ const MONTH_OPTIONS = [
   { label: "November", value: 11 },
   { label: "December", value: 12 },
 ] as const;
+
+function fiscalYearRangeLabel(startMonth: number): string {
+  const startOption = MONTH_OPTIONS[(startMonth - 1 + 12) % 12] ?? MONTH_OPTIONS[0];
+  const endMonth = ((startMonth - 2 + 12) % 12) + 1;
+  const endOption = MONTH_OPTIONS[endMonth - 1] ?? MONTH_OPTIONS[11];
+  const lastDay =
+    endMonth === 2
+      ? "28 (29 in leap years)"
+      : String(new Date(Date.UTC(2025, endMonth, 0)).getUTCDate());
+  return `Runs ${startOption.label} 1 – ${endOption.label} ${lastDay}.`;
+}
 
 const REVIEW_CADENCE_OPTIONS: readonly {
   readonly label: string;
@@ -75,6 +90,7 @@ interface SettingsDraft {
   readonly bankOpeningBalance: string;
   readonly booksStartDate: string;
   readonly fiscalYearStartMonth: number;
+  readonly form990NThreshold: string;
   readonly reviewCadence: BookkeepingReviewCadence;
   readonly stripeOpeningBalance: string;
   readonly undepositedOpeningBalance: string;
@@ -86,6 +102,7 @@ function draftFromSettings(settings: BookkeepingSettings): SettingsDraft {
     bankOpeningBalance: formatCentsForInput(settings.bankOpeningBalanceCents),
     booksStartDate: settings.booksStartDate,
     fiscalYearStartMonth: settings.fiscalYearStartMonth,
+    form990NThreshold: formatCentsForInput(settings.form990NThresholdCents),
     reviewCadence: settings.reviewCadence,
     stripeOpeningBalance: formatCentsForInput(settings.stripeOpeningBalanceCents),
     undepositedOpeningBalance: formatCentsForInput(settings.undepositedOpeningBalanceCents),
@@ -128,6 +145,12 @@ function SettingsForm({
       return;
     }
 
+    const thresholdCents = parsePositiveMoneyToCents(draft.form990NThreshold);
+    if (thresholdCents === null || thresholdCents <= 0) {
+      setError("Enter a positive IRS Form 990-N threshold amount.");
+      return;
+    }
+
     const cadenceParsed = bookkeepingReviewCadenceSchema.safeParse(draft.reviewCadence);
     if (!cadenceParsed.success) {
       setError("Select a valid review cadence.");
@@ -137,6 +160,7 @@ function SettingsForm({
     saveMutation.mutate({
       bankAccountName: draft.bankAccountName.trim(),
       fiscalYearStartMonth: draft.fiscalYearStartMonth,
+      form990NThresholdCents: thresholdCents,
       reviewCadence: cadenceParsed.data,
       ...(locked
         ? {}
@@ -182,6 +206,7 @@ function SettingsForm({
         <div className="field">
           <label htmlFor="bookkeeping-fy-start">Fiscal year starts</label>
           <select
+            aria-describedby="bookkeeping-fy-start-help"
             disabled={saveMutation.isPending}
             id="bookkeeping-fy-start"
             onChange={(event) => {
@@ -198,6 +223,9 @@ function SettingsForm({
               </option>
             ))}
           </select>
+          <p className="field-help" id="bookkeeping-fy-start-help">
+            {fiscalYearRangeLabel(draft.fiscalYearStartMonth)}
+          </p>
         </div>
 
         <div className="field">
@@ -289,6 +317,29 @@ function SettingsForm({
           <p className="field-help" id="bookkeeping-in-transit-help">
             Optional balances for money already in transit on the Books Start Date (defaults to
             $0.00).
+          </p>
+        </div>
+
+        <div className="field">
+          <label htmlFor="bookkeeping-990n-threshold">IRS Form 990-N threshold ($)</label>
+          <input
+            aria-describedby="bookkeeping-990n-threshold-help"
+            disabled={saveMutation.isPending}
+            id="bookkeeping-990n-threshold"
+            inputMode="decimal"
+            onChange={(event) => {
+              setDraft((current) => ({
+                ...current,
+                form990NThreshold: event.target.value,
+              }));
+            }}
+            required
+            type="text"
+            value={draft.form990NThreshold}
+          />
+          <p className="field-help" id="bookkeeping-990n-threshold-help">
+            Gross receipts threshold used on the Form 990 Summary (defaults to $50,000.00). Update
+            this if the IRS adjusts the limit.
           </p>
         </div>
       </div>
@@ -550,8 +601,7 @@ export function SettingsTab() {
         <div className="section-heading">
           <h2>Books &amp; review cadence</h2>
           <p className="field-help">
-            Configure your Fiscal Year, Books Start Date, opening balances, and optional review
-            reminder.
+            Fiscal year, books start date, opening balances, and review reminder.
           </p>
         </div>
         {settingsNotice ? (

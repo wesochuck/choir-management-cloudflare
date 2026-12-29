@@ -96,6 +96,19 @@ const { sampleForm990, sampleIeReport } = vi.hoisted(() => ({
 }));
 
 vi.mock("../../api/bookkeeping", () => ({
+  getBookkeepingSettings: vi.fn().mockResolvedValue({
+    bankAccountName: "Primary checking",
+    bankOpeningBalanceCents: 0,
+    booksStartDate: "2026-01-01",
+    fiscalYearStartMonth: 1,
+    form990NThresholdCents: 5_000_000,
+    hasCompletedReconciliation: false,
+    reviewCadence: "quarterly",
+    reviewReminderTaskId: null,
+    stripeOpeningBalanceCents: 0,
+    undepositedOpeningBalanceCents: 0,
+    updatedAt: "2026-12-29T00:00:00.000Z",
+  }),
   getBookkeepingForm990Summary: vi.fn().mockResolvedValue(sampleForm990),
   getBookkeepingIncomeExpenseReport: vi.fn().mockResolvedValue(sampleIeReport),
   getBookkeepingLedgerCsvUrl: vi.fn(() => "/api/organization/bookkeeping/reports/ledger.csv"),
@@ -123,7 +136,7 @@ describe("ReportsTab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Form 990 Summary" }));
 
     expect(await screen.findByText(/Not tax advice:/i)).toBeInTheDocument();
-    expect(screen.getByText("Within $50,000 threshold")).toBeInTheDocument();
+    expect(screen.getByText("Within $50,000.00 threshold")).toBeInTheDocument();
     expect(screen.getByText(/Partial history:/i)).toBeInTheDocument();
     expect(screen.getByText("Member dues")).toBeInTheDocument();
   });

@@ -8,8 +8,10 @@ export const BOOKKEEPING_LEDGER_CSV_HEADERS = [
   "Date",
   "Account",
   "Type",
+  "Reference",
   "Amount",
   "Category",
+  "Event",
   "Payee",
   "Memo",
   "Split Line",
@@ -59,17 +61,23 @@ function renderEntryRows(entry: BookkeepingLedgerEntry): string[] {
   const statusLabel = entry.status === "active" ? "Active" : "Voided";
   const typeLabel = ENTRY_TYPE_LABELS[entry.entryKind];
 
+  const referenceLabel = entry.referenceNumber ?? "";
+  const entryEventLabel = entry.eventTitle ?? "";
+
   if (entry.isSplit && entry.splits && entry.splits.length > 0) {
     const splitCount = entry.splits.length;
     return entry.splits.map((split, i) => {
       const memo = split.memo.trim() || entry.memo;
+      const splitEventLabel = split.eventTitle ?? entryEventLabel;
       return [
         escapeCsvField(entry.id),
         escapeCsvField(entry.entryDate),
         safeTextField(accountLabel),
         safeTextField(typeLabel),
+        safeTextField(referenceLabel),
         numericAmountField(split.amountCents),
         safeTextField(split.categoryName),
+        safeTextField(splitEventLabel),
         safeTextField(entry.payee),
         safeTextField(memo),
         escapeCsvField(`${String(i + 1)} of ${String(splitCount)}`),
@@ -86,8 +94,10 @@ function renderEntryRows(entry: BookkeepingLedgerEntry): string[] {
       escapeCsvField(entry.entryDate),
       safeTextField(accountLabel),
       safeTextField(typeLabel),
+      safeTextField(referenceLabel),
       numericAmountField(entry.amountCents),
       safeTextField(entry.categoryName ?? ""),
+      safeTextField(entryEventLabel),
       safeTextField(entry.payee),
       safeTextField(entry.memo),
       escapeCsvField(""),

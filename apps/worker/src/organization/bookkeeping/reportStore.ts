@@ -45,6 +45,8 @@ interface RawSplitRow {
   readonly categoryId: string;
   readonly categoryName: string;
   readonly entryId: string;
+  readonly eventId: string | null;
+  readonly eventTitle: string | null;
   readonly id: string;
   readonly memo: string;
   readonly sortOrder: number;
@@ -61,6 +63,8 @@ interface RawFullEntryRow {
   readonly depositId: string | null;
   readonly entryDate: string;
   readonly entryKind: BookkeepingLedgerEntry["entryKind"];
+  readonly eventId: string | null;
+  readonly eventTitle: string | null;
   readonly id: string;
   readonly importLineId: string | null;
   readonly isSplit: number;
@@ -68,6 +72,7 @@ interface RawFullEntryRow {
   readonly payee: string;
   readonly priorPeriodTransfer: number;
   readonly reconciliationId: string | null;
+  readonly referenceNumber: string;
   readonly sourceId: string | null;
   readonly sourceRole: BookkeepingLedgerEntry["sourceRole"];
   readonly sourceType: BookkeepingLedgerEntry["sourceType"];
@@ -77,7 +82,10 @@ interface RawFullEntryRow {
   readonly updatedBy: string;
 }
 
-function readOrganizationTimeZone(storage: BookkeepingStorage, organizationId: string): string {
+export function readOrganizationTimeZone(
+  storage: BookkeepingStorage,
+  organizationId: string,
+): string {
   const row = storage.sql
     .exec<{ readonly timezone: string | null }>(
       "SELECT timezone FROM organization_metadata WHERE organization_id = ? LIMIT 1",
@@ -88,7 +96,7 @@ function readOrganizationTimeZone(storage: BookkeepingStorage, organizationId: s
   return row?.timezone && row.timezone.trim().length > 0 ? row.timezone : "UTC";
 }
 
-function loadSplitsByEntryId(
+export function loadSplitsByEntryId(
   storage: BookkeepingStorage,
   entryIds: readonly string[],
 ): Map<string, BookkeepingSplitLine[]> {
@@ -102,9 +110,11 @@ function loadSplitsByEntryId(
       .exec<RawSplitRow>(
         `SELECT s.id, s.entry_id AS entryId, s.category_id AS categoryId,
                 c.name AS categoryName, s.amount_cents AS amountCents,
-                s.memo, s.sort_order AS sortOrder
+                s.memo, s.event_id AS eventId, ev.title AS eventTitle,
+                s.sort_order AS sortOrder
          FROM ledger_entry_splits s
          INNER JOIN bookkeeping_categories c ON c.id = s.category_id
+         LEFT JOIN events ev ON ev.id = s.event_id
          WHERE s.entry_id IN (${placeholders})
          ORDER BY s.entry_id, s.sort_order`,
         ...chunk,
@@ -120,6 +130,8 @@ function loadSplitsByEntryId(
         amountCents: row.amountCents,
         categoryId: row.categoryId,
         categoryName: row.categoryName,
+        eventId: row.eventId,
+        eventTitle: row.eventTitle,
         id: row.id,
         memo: row.memo,
         sortOrder: row.sortOrder,
@@ -247,7 +259,7 @@ function resolveQuarterPeriod(
   };
 }
 
-function resolveIncomeExpensePeriod(
+export function resolveIncomeExpensePeriod(
   query: BookkeepingIncomeExpenseQuery,
   fiscalYearStartMonth: number,
   today: string,
@@ -341,6 +353,7 @@ export function readForm990SummaryFromStore(
     categories,
     fiscalYear: targetFy,
     fiscalYearStartMonth: settings.fiscalYearStartMonth,
+    thresholdCents: settings.form990NThresholdCents,
   });
 }
 
@@ -379,6 +392,8 @@ export function exportBookkeepingLedgerCsvFromStore(
     .exec<RawFullEntryRow>(
       `SELECT e.id, e.account, e.entry_date AS entryDate, e.amount_cents AS amountCents,
               e.entry_kind AS entryKind, e.category_id AS categoryId, c.name AS categoryName,
+              e.event_id AS eventId, ev.title AS eventTitle,
+              e.reference_number AS referenceNumber,
               e.is_split AS isSplit, e.payee, e.memo, e.source_type AS sourceType,
               e.source_id AS sourceId, e.source_role AS sourceRole,
               e.transfer_group_id AS transferGroupId, e.deposit_id AS depositId,
@@ -388,6 +403,7 @@ export function exportBookkeepingLedgerCsvFromStore(
               e.created_at AS createdAt, e.updated_at AS updatedAt
        FROM ledger_entries e
        LEFT JOIN bookkeeping_categories c ON c.id = e.category_id
+       LEFT JOIN events ev ON ev.id = e.event_id
        ${where}
        ORDER BY e.entry_date ASC, e.id ASC`,
       ...bindings,
@@ -408,6 +424,8 @@ export function exportBookkeepingLedgerCsvFromStore(
       depositId: row.depositId,
       entryDate: row.entryDate,
       entryKind: row.entryKind,
+      eventId: row.eventId,
+      eventTitle: row.eventTitle,
       id: row.id,
       importLineId: row.importLineId,
       isSplit: row.isSplit === 1,
@@ -415,6 +433,7 @@ export function exportBookkeepingLedgerCsvFromStore(
       payee: row.payee,
       priorPeriodTransfer: row.priorPeriodTransfer === 1,
       reconciliationId: row.reconciliationId,
+      referenceNumber: row.referenceNumber,
       sourceId: row.sourceId,
       sourceRole: row.sourceRole,
       sourceType: row.sourceType,

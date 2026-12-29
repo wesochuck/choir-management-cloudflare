@@ -1,6 +1,7 @@
 import type {
   BookkeepingAccount,
   BookkeepingCategory,
+  BookkeepingEventOption,
   BookkeepingLedgerEntry,
 } from "@choir/contracts";
 import {
@@ -26,6 +27,7 @@ const DERIVED_SOURCES = new Set(["ticket", "bundle", "donation", "dues", "disput
 interface DraftSplitRow {
   amountText: string;
   categoryId: string;
+  eventId: string;
   key: string;
   memo: string;
 }
@@ -35,9 +37,11 @@ export interface EntryDrawerProps {
   readonly categories: readonly BookkeepingCategory[];
   readonly defaultDate: string;
   readonly editingEntry?: BookkeepingLedgerEntry | null;
+  readonly events?: readonly BookkeepingEventOption[];
   readonly mode: "create_expense" | "create_income" | "edit";
   readonly onClose: () => void;
   readonly open: boolean;
+  readonly payeeSuggestions?: readonly string[];
 }
 
 function makeSplitKey(): string {
@@ -56,7 +60,12 @@ function parseSplitRows(splits: readonly DraftSplitRow[]) {
     if (cents === null || cents <= 0) {
       throw new Error("Enter a valid positive dollar amount on each split line.");
     }
-    return { amountCents: cents, categoryId: row.categoryId, memo: row.memo.trim() };
+    return {
+      amountCents: cents,
+      categoryId: row.categoryId,
+      eventId: row.eventId || null,
+      memo: row.memo.trim(),
+    };
   });
 }
 
@@ -68,6 +77,7 @@ function buildInitialSplits(
     return editingEntry.splits.map((s) => ({
       amountText: formatCentsForInput(Math.abs(s.amountCents)),
       categoryId: s.categoryId,
+      eventId: s.eventId ?? "",
       key: s.id,
       memo: s.memo,
     }));
@@ -75,8 +85,8 @@ function buildInitialSplits(
   const firstId = availableCategories[0]?.id ?? "";
   const secondId = availableCategories[1]?.id ?? firstId;
   return [
-    { amountText: "", categoryId: firstId, key: makeSplitKey(), memo: "" },
-    { amountText: "", categoryId: secondId, key: makeSplitKey(), memo: "" },
+    { amountText: "", categoryId: firstId, eventId: "", key: makeSplitKey(), memo: "" },
+    { amountText: "", categoryId: secondId, eventId: "", key: makeSplitKey(), memo: "" },
   ];
 }
 
@@ -100,8 +110,10 @@ function resolveInitialDraft(
       initialAmount: formatCentsForInput(Math.abs(editingEntry.amountCents)),
       initialCategoryId: editingEntry.categoryId ?? "",
       initialDate: editingEntry.entryDate,
+      initialEventId: editingEntry.eventId ?? "",
       initialMemo: editingEntry.memo,
       initialPayee: editingEntry.payee,
+      initialReferenceNumber: editingEntry.referenceNumber ?? "",
       initialSplitMode: editingEntry.isSplit,
     };
   }
@@ -109,8 +121,10 @@ function resolveInitialDraft(
     initialAmount: "",
     initialCategoryId: availableCategories[0]?.id ?? "",
     initialDate: defaultDate,
+    initialEventId: "",
     initialMemo: "",
     initialPayee: "",
+    initialReferenceNumber: "",
     initialSplitMode: false,
   };
 }
@@ -152,12 +166,14 @@ function submitEntryForm(params: {
   readonly editingEntry: BookkeepingLedgerEntry | null | undefined;
   readonly entryDate: string;
   readonly entryKind: "income" | "expense";
+  readonly eventId: string;
   readonly isEditing: boolean;
   readonly isSplit: boolean;
   readonly lockCoreFields: boolean;
   readonly memo: string;
   readonly parsedParentCents: number | null;
   readonly payee: string;
+  readonly referenceNumber: string;
   readonly splits: readonly DraftSplitRow[];
 }): Promise<BookkeepingLedgerEntry> {
   const {
@@ -167,12 +183,14 @@ function submitEntryForm(params: {
     editingEntry,
     entryDate,
     entryKind,
+    eventId,
     isEditing,
     isSplit,
     lockCoreFields,
     memo,
     parsedParentCents,
     payee,
+    referenceNumber,
     splits,
   } = params;
   if (isEditing && editingEntry) {
@@ -185,14 +203,17 @@ function submitEntryForm(params: {
         ...core,
         memo: memo.trim(),
         payee: payee.trim(),
+        referenceNumber: referenceNumber.trim(),
         splits: parseSplitRows(splits),
       });
     }
     return updateBookkeepingEntry(editingEntry.id, {
       ...core,
       categoryId: categoryId || null,
+      eventId: eventId || null,
       memo: memo.trim(),
       payee: payee.trim(),
+      referenceNumber: referenceNumber.trim(),
       ...(editingEntry.isSplit ? { splits: null } : {}),
     });
   }
@@ -205,8 +226,10 @@ function submitEntryForm(params: {
       categoryId: null,
       entryDate,
       entryKind,
+      eventId: null,
       memo: memo.trim(),
       payee: payee.trim(),
+      referenceNumber: referenceNumber.trim(),
       splits: parseSplitRows(splits),
     });
   }
@@ -217,18 +240,22 @@ function submitEntryForm(params: {
     categoryId,
     entryDate,
     entryKind,
+    eventId: eventId || null,
     memo: memo.trim(),
     payee: payee.trim(),
+    referenceNumber: referenceNumber.trim(),
   });
 }
 
 function SplitLinesEditor({
   availableCategories,
+  events,
   onChange,
   remainingCents,
   splits,
 }: {
   readonly availableCategories: readonly BookkeepingCategory[];
+  readonly events: readonly BookkeepingEventOption[];
   readonly onChange: (next: DraftSplitRow[]) => void;
   readonly remainingCents: number | null;
   readonly splits: readonly DraftSplitRow[];
@@ -250,59 +277,81 @@ function SplitLinesEditor({
       </div>
       {splits.map((row, idx) => (
         <div
-          className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_8rem_auto]"
+          className="form-stack rounded border border-[var(--color-border-subtle)] p-2"
           key={row.key}
         >
-          <label className="field">
-            <span className="sr-only">Split line {String(idx + 1)} category</span>
-            <select
-              onChange={(event) => {
-                const next = [...splits];
-                next[idx] = { ...row, categoryId: event.target.value };
-                onChange(next);
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_8rem_auto]">
+            <label className="field">
+              <span className="sr-only">Split line {String(idx + 1)} category</span>
+              <select
+                onChange={(event) => {
+                  const next = [...splits];
+                  next[idx] = { ...row, categoryId: event.target.value };
+                  onChange(next);
+                }}
+                required
+                value={row.categoryId}
+              >
+                <option value="">Select category…</option>
+                {availableCategories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span className="sr-only">Split line {String(idx + 1)} amount</span>
+              <input
+                inputMode="decimal"
+                onChange={(event) => {
+                  const next = [...splits];
+                  next[idx] = { ...row, amountText: event.target.value };
+                  onChange(next);
+                }}
+                placeholder="0.00"
+                required
+                type="text"
+                value={row.amountText}
+              />
+            </label>
+            <button
+              aria-label={`Remove split line ${String(idx + 1)}`}
+              className="button button--secondary button--control-height"
+              disabled={splits.length <= 2}
+              onClick={() => {
+                onChange(splits.filter((item) => item.key !== row.key));
               }}
-              required
-              value={row.categoryId}
+              type="button"
             >
-              <option value="">Select category…</option>
-              {availableCategories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span className="sr-only">Split line {String(idx + 1)} amount</span>
-            <input
-              inputMode="decimal"
-              onChange={(event) => {
-                const next = [...splits];
-                next[idx] = { ...row, amountText: event.target.value };
-                onChange(next);
-              }}
-              placeholder="0.00"
-              required
-              type="text"
-              value={row.amountText}
-            />
-          </label>
-          <button
-            aria-label={`Remove split line ${String(idx + 1)}`}
-            className="button button--ghost button--control-height"
-            disabled={splits.length <= 2}
-            onClick={() => {
-              onChange(splits.filter((item) => item.key !== row.key));
-            }}
-            type="button"
-          >
-            Remove
-          </button>
+              Remove
+            </button>
+          </div>
+          {events.length > 0 ? (
+            <label className="field">
+              <span className="sr-only">Split line {String(idx + 1)} event</span>
+              <select
+                onChange={(event) => {
+                  const next = [...splits];
+                  next[idx] = { ...row, eventId: event.target.value };
+                  onChange(next);
+                }}
+                value={row.eventId}
+              >
+                <option value="">No event (general)</option>
+                {events.map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {ev.title} ({ev.startsAt.slice(0, 10)})
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
         </div>
       ))}
       <div>
         <button
-          className="button button--ghost button--control-height"
+          className="button button--secondary button--control-height"
           onClick={() => {
             onChange([
               ...splits,
@@ -312,6 +361,7 @@ function SplitLinesEditor({
                     ? formatCentsForInput(remainingCents)
                     : "",
                 categoryId: availableCategories[0]?.id ?? "",
+                eventId: "",
                 key: makeSplitKey(),
                 memo: "",
               },
@@ -372,7 +422,7 @@ function EntryDrawerNotices(props: {
             <span>Void this entry? It will stop counting toward your running balance.</span>
             <div className="flex items-center gap-2">
               <button
-                className="button button--ghost button--control-height"
+                className="button button--secondary button--control-height"
                 onClick={props.onCancelVoid}
                 type="button"
               >
@@ -404,16 +454,12 @@ function EntryDrawerFooter(props: {
   return (
     <>
       {props.canVoid ? (
-        <button
-          className="button button--danger button--ghost"
-          onClick={props.onRequestVoid}
-          type="button"
-        >
+        <button className="button button--danger" onClick={props.onRequestVoid} type="button">
           Void entry
         </button>
       ) : null}
       <DialogClose asChild>
-        <button className="button button--ghost" type="button">
+        <button className="button button--secondary" type="button">
           Cancel
         </button>
       </DialogClose>
@@ -436,17 +482,23 @@ function EntryDrawerFields(props: {
   readonly categoryId: string;
   readonly entryDate: string;
   readonly entryKind: "income" | "expense";
+  readonly eventId: string;
+  readonly events: readonly BookkeepingEventOption[];
   readonly isSplit: boolean;
   readonly lockCoreFields: boolean;
   readonly memo: string;
   readonly onAmountChange: (value: string) => void;
   readonly onCategoryChange: (value: string) => void;
   readonly onDateChange: (value: string) => void;
+  readonly onEventChange: (value: string) => void;
   readonly onMemoChange: (value: string) => void;
   readonly onPayeeChange: (value: string) => void;
+  readonly onReferenceChange: (value: string) => void;
   readonly onSplitsChange: (next: DraftSplitRow[]) => void;
   readonly onToggleSplit: () => void;
   readonly payee: string;
+  readonly payeeSuggestions: readonly string[];
+  readonly referenceNumber: string;
   readonly remainingCents: number | null;
   readonly splits: readonly DraftSplitRow[];
 }) {
@@ -480,22 +532,44 @@ function EntryDrawerFields(props: {
           />
         </label>
       </div>
-      <label className="field">
-        <span className="field__label">
-          {props.entryKind === "income" ? "Received from" : "Payee"}
-        </span>
-        <input
-          maxLength={200}
-          onChange={(event) => {
-            props.onPayeeChange(event.target.value);
-          }}
-          placeholder={
-            props.entryKind === "income" ? "e.g. Grant foundation" : "e.g. Sheet Music Plus"
-          }
-          type="text"
-          value={props.payee}
-        />
-      </label>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <label className="field">
+          <span className="field__label">
+            {props.entryKind === "income" ? "Received from" : "Payee"}
+          </span>
+          <input
+            list={props.payeeSuggestions.length > 0 ? "bookkeeping-payee-suggestions" : undefined}
+            maxLength={200}
+            onChange={(event) => {
+              props.onPayeeChange(event.target.value);
+            }}
+            placeholder={
+              props.entryKind === "income" ? "e.g. Grant foundation" : "e.g. Sheet Music Plus"
+            }
+            type="text"
+            value={props.payee}
+          />
+          {props.payeeSuggestions.length > 0 ? (
+            <datalist id="bookkeeping-payee-suggestions">
+              {props.payeeSuggestions.map((suggestion) => (
+                <option key={suggestion} value={suggestion} />
+              ))}
+            </datalist>
+          ) : null}
+        </label>
+        <label className="field">
+          <span className="field__label">Check # / Reference (optional)</span>
+          <input
+            maxLength={64}
+            onChange={(event) => {
+              props.onReferenceChange(event.target.value);
+            }}
+            placeholder="e.g. 1283"
+            type="text"
+            value={props.referenceNumber}
+          />
+        </label>
+      </div>
       <div className="flex flex-wrap items-end justify-between gap-2">
         {!props.isSplit ? (
           <label className="field min-w-0 flex-1">
@@ -521,7 +595,7 @@ function EntryDrawerFields(props: {
         )}
         {props.canSplit ? (
           <button
-            className="button button--ghost button--control-height"
+            className="button button--secondary button--control-height"
             onClick={props.onToggleSplit}
             type="button"
           >
@@ -529,9 +603,28 @@ function EntryDrawerFields(props: {
           </button>
         ) : null}
       </div>
+      {!props.isSplit && props.events.length > 0 ? (
+        <label className="field">
+          <span className="field__label">Concert / Event (optional)</span>
+          <select
+            onChange={(event) => {
+              props.onEventChange(event.target.value);
+            }}
+            value={props.eventId}
+          >
+            <option value="">None (general / organization-wide)</option>
+            {props.events.map((ev) => (
+              <option key={ev.id} value={ev.id}>
+                {ev.title} ({ev.startsAt.slice(0, 10)})
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       {props.isSplit ? (
         <SplitLinesEditor
           availableCategories={props.availableCategories}
+          events={props.events}
           onChange={props.onSplitsChange}
           remainingCents={props.remainingCents}
           splits={props.splits}
@@ -552,6 +645,40 @@ function EntryDrawerFields(props: {
   );
 }
 
+function isEntryDraftDirty(
+  current: {
+    readonly amountText: string;
+    readonly categoryId: string;
+    readonly entryDate: string;
+    readonly eventId: string;
+    readonly isSplit: boolean;
+    readonly memo: string;
+    readonly payee: string;
+    readonly referenceNumber: string;
+  },
+  initial: {
+    readonly initialAmount: string;
+    readonly initialCategoryId: string;
+    readonly initialDate: string;
+    readonly initialEventId: string;
+    readonly initialMemo: string;
+    readonly initialPayee: string;
+    readonly initialReferenceNumber: string;
+    readonly initialSplitMode: boolean;
+  },
+): boolean {
+  return (
+    current.entryDate !== initial.initialDate ||
+    current.amountText !== initial.initialAmount ||
+    current.payee !== initial.initialPayee ||
+    current.referenceNumber !== initial.initialReferenceNumber ||
+    current.eventId !== initial.initialEventId ||
+    current.memo !== initial.initialMemo ||
+    current.categoryId !== initial.initialCategoryId ||
+    current.isSplit !== initial.initialSplitMode
+  );
+}
+
 function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
   const { account, editingEntry, onClose } = props;
   const queryClient = useQueryClient();
@@ -560,6 +687,8 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
   const [entryDate, setEntryDate] = useState(ctx.initialDate);
   const [amountText, setAmountText] = useState(ctx.initialAmount);
   const [payee, setPayee] = useState(ctx.initialPayee);
+  const [referenceNumber, setReferenceNumber] = useState(ctx.initialReferenceNumber);
+  const [eventId, setEventId] = useState(ctx.initialEventId);
   const [memo, setMemo] = useState(ctx.initialMemo);
   const [categoryId, setCategoryId] = useState(ctx.initialCategoryId);
   const [isSplit, setIsSplit] = useState(ctx.initialSplitMode);
@@ -578,16 +707,14 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
     );
   }, [isSplit, parsedParentCents, splits]);
 
-  const dirty =
-    entryDate !== ctx.initialDate ||
-    amountText !== ctx.initialAmount ||
-    payee !== ctx.initialPayee ||
-    memo !== ctx.initialMemo ||
-    categoryId !== ctx.initialCategoryId ||
-    isSplit !== ctx.initialSplitMode;
+  const dirty = isEntryDraftDirty(
+    { amountText, categoryId, entryDate, eventId, isSplit, memo, payee, referenceNumber },
+    ctx,
+  );
 
   const invalidateRegister = async () => {
     await queryClient.invalidateQueries({ queryKey: ["organization", "bookkeeping", "register"] });
+    await queryClient.invalidateQueries({ queryKey: ["organization", "bookkeeping", "reports"] });
     await queryClient.invalidateQueries({ queryKey: queryKeys.organization.bookkeepingBackfill });
   };
 
@@ -606,12 +733,14 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
         editingEntry,
         entryDate,
         entryKind: ctx.entryKind,
+        eventId,
         isEditing: ctx.isEditing,
         isSplit,
         lockCoreFields: ctx.lockCoreFields,
         memo,
         parsedParentCents,
         payee,
+        referenceNumber,
         splits,
       }),
     onError: (error: unknown) => {
@@ -693,19 +822,25 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
           categoryId={categoryId}
           entryDate={entryDate}
           entryKind={ctx.entryKind}
+          eventId={eventId}
+          events={props.events ?? []}
           isSplit={isSplit}
           lockCoreFields={ctx.lockCoreFields}
           memo={memo}
           onAmountChange={setAmountText}
           onCategoryChange={setCategoryId}
           onDateChange={setEntryDate}
+          onEventChange={setEventId}
           onMemoChange={setMemo}
           onPayeeChange={setPayee}
+          onReferenceChange={setReferenceNumber}
           onSplitsChange={setSplits}
           onToggleSplit={() => {
             setIsSplit((prev) => !prev);
           }}
           payee={payee}
+          payeeSuggestions={props.payeeSuggestions ?? []}
+          referenceNumber={referenceNumber}
           remainingCents={remainingCents}
           splits={splits}
         />

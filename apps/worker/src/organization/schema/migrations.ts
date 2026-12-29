@@ -3406,6 +3406,61 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
        ADD COLUMN cleared_entry_ids_json TEXT NOT NULL DEFAULT '[]'`,
     ],
   },
+  {
+    // Phase 7: Optional Event/Concert tagging on ledger entries and split lines,
+    // optional Check # / Reference number on ledger entries, and backfill of
+    // event_id on existing derived single-event ticket and checkout-donation rows.
+    version: 184,
+    statements: [
+      `ALTER TABLE ledger_entries
+       ADD COLUMN event_id TEXT`,
+      `ALTER TABLE ledger_entries
+       ADD COLUMN reference_number TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE ledger_entry_splits
+       ADD COLUMN event_id TEXT`,
+      // Access path: Event Financial Report lookup of all entries tagged to a concert.
+      `CREATE INDEX idx_ledger_entries_event
+       ON ledger_entries(event_id, entry_date)
+       WHERE event_id IS NOT NULL`,
+      // Access path: Event Financial Report lookup of split lines tagged to a concert.
+      `CREATE INDEX idx_ledger_entry_splits_event
+       ON ledger_entry_splits(event_id)
+       WHERE event_id IS NOT NULL`,
+      // Backfill event_id for existing derived single-event ticket entries (gross, buyer_fee, refund, processor_fee).
+      `UPDATE ledger_entries
+       SET event_id = (
+         SELECT tp.event_id
+         FROM ticket_purchases tp
+         WHERE tp.id = ledger_entries.source_id
+           AND tp.bundle_id IS NULL
+         LIMIT 1
+       )
+       WHERE source_type = 'ticket'
+         AND source_id IS NOT NULL
+         AND event_id IS NULL`,
+      // Backfill event_id for existing derived checkout add-on donations linked to a single-event ticket purchase.
+      `UPDATE ledger_entries
+       SET event_id = (
+         SELECT tp.event_id
+         FROM donations d
+         JOIN ticket_purchases tp ON tp.id = d.ticket_purchase_id
+         WHERE d.id = ledger_entries.source_id
+           AND tp.bundle_id IS NULL
+         LIMIT 1
+       )
+       WHERE source_type = 'donation'
+         AND source_id IS NOT NULL
+         AND event_id IS NULL`,
+    ],
+  },
+  {
+    // Configurable IRS Form 990-N (e-Postcard) gross receipts threshold (default $50,000.00).
+    version: 185,
+    statements: [
+      `ALTER TABLE bookkeeping_settings
+       ADD COLUMN form_990_n_threshold_cents INTEGER NOT NULL DEFAULT 5000000 CHECK (form_990_n_threshold_cents > 0)`,
+    ],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

@@ -17,6 +17,8 @@ function entry(overrides: Partial<BookkeepingLedgerEntry>): BookkeepingLedgerEnt
     depositId: null,
     entryDate: "2026-03-10",
     entryKind: "income",
+    eventId: null,
+    eventTitle: null,
     id: "00000000-0000-4000-8000-000000000099",
     importLineId: null,
     isSplit: false,
@@ -24,6 +26,7 @@ function entry(overrides: Partial<BookkeepingLedgerEntry>): BookkeepingLedgerEnt
     payee: "Jane Donor",
     priorPeriodTransfer: false,
     reconciliationId: null,
+    referenceNumber: "",
     sourceId: null,
     sourceRole: null,
     sourceType: "manual",
@@ -63,11 +66,14 @@ describe("renderBookkeepingLedgerCsv", () => {
           isSplit: true,
           payee: "Costco",
           reconciliationId: "rec-1",
+          referenceNumber: "1283",
           splits: [
             {
               amountCents: -5000,
               categoryId: "00000000-0000-4000-8000-000000000002",
               categoryName: "Venue & rehearsal space",
+              eventId: "00000000-0000-4000-8000-000000000077",
+              eventTitle: "2026 Xmas Concert",
               id: "s1",
               memo: "Chairs",
               sortOrder: 0,
@@ -76,6 +82,8 @@ describe("renderBookkeepingLedgerCsv", () => {
               amountCents: -2500,
               categoryId: "00000000-0000-4000-8000-000000000003",
               categoryName: "Printing & marketing",
+              eventId: null,
+              eventTitle: null,
               id: "s2",
               memo: "Flyers",
               sortOrder: 1,
@@ -94,15 +102,17 @@ describe("renderBookkeepingLedgerCsv", () => {
 
     const parsed = parseCsvRows(csv);
     expect(parsed.length).toBeGreaterThanOrEqual(4); // header + 1 income + 2 splits (+ optional footer)
-    const dataRows = parsed.slice(1).filter((row) => row.length === 12);
+    const dataRows = parsed.slice(1).filter((row) => row.length === 14);
     expect(dataRows).toHaveLength(3);
     expect(dataRows[1]?.[0]).toBe("00000000-0000-4000-8000-000000000020");
     expect(dataRows[2]?.[0]).toBe("00000000-0000-4000-8000-000000000020");
-    expect(dataRows[1]?.[8]).toBe("1 of 2");
-    expect(dataRows[2]?.[8]).toBe("2 of 2");
-    expect(dataRows[1]?.[11]).toBe("Yes");
+    expect(dataRows[1]?.[4]).toBe("1283");
+    expect(dataRows[1]?.[7]).toBe("2026 Xmas Concert");
+    expect(dataRows[1]?.[10]).toBe("1 of 2");
+    expect(dataRows[2]?.[10]).toBe("2 of 2");
+    expect(dataRows[1]?.[13]).toBe("Yes");
 
-    const sumCents = dataRows.reduce((sum, row) => sum + Math.round(Number(row[4]) * 100), 0);
+    const sumCents = dataRows.reduce((sum, row) => sum + Math.round(Number(row[5]) * 100), 0);
     expect(sumCents).toBe(2500); // 10000 - 5000 - 2500
   });
 });

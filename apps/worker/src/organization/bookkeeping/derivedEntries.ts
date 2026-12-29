@@ -88,12 +88,45 @@ interface InsertDerivedRowInput {
   readonly categorySystemKey: string;
   readonly entryDate: string;
   readonly entryKind: Extract<BookkeepingEntryKind, "income" | "expense">;
+  readonly eventId?: string | null;
   readonly memo: string;
   readonly nowIso: string;
   readonly payee: string;
   readonly sourceId: string;
   readonly sourceRole: BookkeepingSourceRole;
   readonly sourceType: BookkeepingSourceType;
+}
+
+function resolveSingleTicketEventId(
+  storage: BookkeepingStorage,
+  purchaseId: string,
+): string | null {
+  const row = storage.sql
+    .exec<{ readonly [column: string]: SqlStorageValue; readonly event_id: string | null }>(
+      "SELECT event_id FROM ticket_purchases WHERE id = ? AND bundle_id IS NULL LIMIT 1",
+      purchaseId,
+    )
+    .toArray()
+    .at(0);
+  return row?.event_id ?? null;
+}
+
+function resolveLinkedDonationEventId(
+  storage: BookkeepingStorage,
+  donationId: string,
+): string | null {
+  const row = storage.sql
+    .exec<{ readonly [column: string]: SqlStorageValue; readonly event_id: string | null }>(
+      `SELECT tp.event_id
+       FROM donations d
+       JOIN ticket_purchases tp ON tp.id = d.ticket_purchase_id
+       WHERE d.id = ? AND tp.bundle_id IS NULL
+       LIMIT 1`,
+      donationId,
+    )
+    .toArray()
+    .at(0);
+  return row?.event_id ?? null;
 }
 
 function insertDerivedRowIdempotent(
@@ -120,11 +153,12 @@ function insertDerivedRowIdempotent(
   storage.sql.exec(
     `INSERT OR IGNORE INTO ledger_entries
       (id, account, entry_date, amount_cents, entry_kind, category_id, is_split,
-       payee, normalized_payee, memo, source_type, source_id, source_role,
+       payee, normalized_payee, memo, event_id, reference_number,
+       source_type, source_id, source_role,
        transfer_group_id, deposit_id, import_line_id, reconciliation_id,
        prior_period_transfer, provider_payout_id, status, created_by, updated_by,
        created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?,
+     VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, '', ?, ?, ?,
              NULL, NULL, NULL, NULL, 0, NULL, 'active', ?, ?, ?, ?)`,
     crypto.randomUUID(),
     input.account,
@@ -135,6 +169,7 @@ function insertDerivedRowIdempotent(
     payee,
     normalizePayee(payee),
     input.memo.trim(),
+    input.eventId ?? null,
     input.sourceType,
     input.sourceId,
     input.sourceRole,
@@ -151,6 +186,7 @@ export function recordDerivedTicketPaidInStore(
   input: {
     readonly amountPaidCents: number;
     readonly buyerName: string;
+    readonly eventId?: string | null;
     readonly feeCents: number;
     readonly isBundle: boolean;
     readonly label: string;
@@ -164,6 +200,9 @@ export function recordDerivedTicketPaidInStore(
   const grossCents = input.amountPaidCents - input.feeCents;
   const sourceType: BookkeepingSourceType = input.isBundle ? "bundle" : "ticket";
   const memo = input.label || (input.isBundle ? "Ticket bundle" : "Ticket sale");
+  const eventId = input.isBundle
+    ? null
+    : (input.eventId ?? resolveSingleTicketEventId(storage, input.purchaseId));
 
   if (grossCents > 0) {
     insertDerivedRowIdempotent(storage, gate, {
@@ -172,6 +211,7 @@ export function recordDerivedTicketPaidInStore(
       categorySystemKey: "tickets",
       entryDate,
       entryKind: "income",
+      eventId,
       memo,
       nowIso: input.occurredAt,
       payee: input.buyerName || "Ticket buyer",
@@ -187,6 +227,7 @@ export function recordDerivedTicketPaidInStore(
       categorySystemKey: "tickets",
       entryDate,
       entryKind: "income",
+      eventId,
       memo: `${memo} (buyer-paid fee)`,
       nowIso: input.occurredAt,
       payee: input.buyerName || "Ticket buyer",
@@ -202,6 +243,7 @@ export function recordDerivedTicketRefundInStore(
   input: {
     readonly amountPaidCents: number;
     readonly buyerName: string;
+    readonly eventId?: string | null;
     readonly feeCents: number;
     readonly isBundle: boolean;
     readonly label: string;
@@ -215,6 +257,9 @@ export function recordDerivedTicketRefundInStore(
   const sourceType: BookkeepingSourceType = input.isBundle ? "bundle" : "ticket";
   const totalRefundCents = -Math.abs(input.amountPaidCents);
   const memo = `Refund: ${input.label || (input.isBundle ? "Ticket bundle" : "Ticket sale")}`;
+  const eventId = input.isBundle
+    ? null
+    : (input.eventId ?? resolveSingleTicketEventId(storage, input.purchaseId));
 
   insertDerivedRowIdempotent(storage, gate, {
     account: "stripe_balance",
@@ -222,6 +267,7 @@ export function recordDerivedTicketRefundInStore(
     categorySystemKey: "tickets",
     entryDate,
     entryKind: "income",
+    eventId,
     memo,
     nowIso: input.occurredAt,
     payee: input.buyerName || "Ticket buyer",
@@ -237,6 +283,7 @@ export function recordDerivedDonationPaidInStore(
     readonly amountCents: number;
     readonly buyerName: string;
     readonly donationId: string;
+    readonly eventId?: string | null;
     readonly feeCents: number;
     readonly memo?: string;
     readonly occurredAt: string;
@@ -250,6 +297,7 @@ export function recordDerivedDonationPaidInStore(
 
   const entryDate = entryDateInOrganizationTimeZone(input.occurredAt, gate.timezone);
   const memo = input.memo ?? "Donation";
+  const eventId = input.eventId ?? resolveLinkedDonationEventId(storage, input.donationId);
   if (input.amountCents > 0) {
     insertDerivedRowIdempotent(storage, gate, {
       account,
@@ -257,6 +305,7 @@ export function recordDerivedDonationPaidInStore(
       categorySystemKey: "donations",
       entryDate,
       entryKind: "income",
+      eventId,
       memo,
       nowIso: input.occurredAt,
       payee: input.buyerName || "Donor",
@@ -272,6 +321,7 @@ export function recordDerivedDonationPaidInStore(
       categorySystemKey: "donations",
       entryDate,
       entryKind: "income",
+      eventId,
       memo: `${memo} (buyer-paid fee)`,
       nowIso: input.occurredAt,
       payee: input.buyerName || "Donor",
@@ -288,6 +338,7 @@ export function recordDerivedDonationRefundInStore(
     readonly amountCents: number;
     readonly buyerName: string;
     readonly donationId: string;
+    readonly eventId?: string | null;
     readonly feeCents: number;
     readonly occurredAt: string;
     readonly paymentMethod: string | null | undefined;
@@ -300,12 +351,14 @@ export function recordDerivedDonationRefundInStore(
 
   const entryDate = entryDateInOrganizationTimeZone(input.occurredAt, gate.timezone);
   const totalRefundCents = -(Math.abs(input.amountCents) + Math.abs(input.feeCents));
+  const eventId = input.eventId ?? resolveLinkedDonationEventId(storage, input.donationId);
   insertDerivedRowIdempotent(storage, gate, {
     account,
     amountCents: totalRefundCents,
     categorySystemKey: "donations",
     entryDate,
     entryKind: "income",
+    eventId,
     memo: "Refund: Donation",
     nowIso: input.occurredAt,
     payee: input.buyerName || "Donor",
@@ -438,6 +491,12 @@ export function recordDerivedProcessorFeeInStore(
           ? "dues"
           : "ticket";
   const entryDate = entryDateInOrganizationTimeZone(primaryAttempt.created_at, gate.timezone);
+  const eventId =
+    sourceType === "ticket"
+      ? resolveSingleTicketEventId(storage, primaryAttempt.resource_id)
+      : sourceType === "donation"
+        ? resolveLinkedDonationEventId(storage, primaryAttempt.resource_id)
+        : null;
 
   insertDerivedRowIdempotent(storage, gate, {
     account: "stripe_balance",
@@ -445,6 +504,7 @@ export function recordDerivedProcessorFeeInStore(
     categorySystemKey: "processing_fees",
     entryDate,
     entryKind: "expense",
+    eventId,
     memo: "Stripe processing fee",
     nowIso: input.occurredAt,
     payee: "Stripe",

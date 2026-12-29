@@ -16,7 +16,7 @@ continue to recognize legacy `Voice Part` aliases.
 | Repertoire history | `Title,Composer,Arranger,Catalog ID,Total Performances,Last Performed`                                                | `apps/worker/src/routes/reportsRoutes.ts`                                     |
 | Will call          | `Name,Last Name,Quantity,Status,Order #,Paid,Buyer Email,Created,Type,ID`                                             | `packages/domain/src/ticketing.ts` (`renderTicketWillCallCsv`)                |
 | Door will call     | `Name,Last Name,Quantity,Status,Type`                                                                                 | `packages/domain/src/ticketing.ts` (`renderDoorWillCallCsv`)                  |
-| Bookkeeping ledger | `Entry ID,Date,Account,Type,Amount,Category,Payee,Memo,Split Line,Source,Status,Reconciled`                           | `packages/domain/src/bookkeeping/ledgerCsv.ts` (`renderBookkeepingLedgerCsv`) |
+| Bookkeeping ledger | `Entry ID,Date,Account,Type,Reference,Amount,Category,Event,Payee,Memo,Split Line,Source,Status,Reconciled`           | `packages/domain/src/bookkeeping/ledgerCsv.ts` (`renderBookkeepingLedgerCsv`) |
 
 ## Export timestamp
 
