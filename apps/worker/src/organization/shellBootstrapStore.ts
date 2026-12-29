@@ -21,6 +21,7 @@ export interface ShellBootstrapStoreInput {
   readonly includeDashboardSummary: boolean;
   readonly notificationProfileId: string | null;
   readonly organizationId: string;
+  readonly treasurerOnly?: boolean;
   readonly websiteOnly?: boolean;
 }
 
@@ -80,7 +81,15 @@ export function readShellBootstrapFromStore(
     ? allModules.filter((module) => module.id === "public_website")
     : input.boxOfficeOnly
       ? allModules.filter((module) => module.id === "ticketing")
-      : allModules;
+      : input.treasurerOnly
+        ? allModules.filter(
+            (module) =>
+              module.id === "bookkeeping" ||
+              module.id === "donations" ||
+              module.id === "dues" ||
+              module.id === "ticketing",
+          )
+        : allModules;
 
   const branding = readBrandingDataFromStore(storage, input.organizationId);
   const rosterConfiguration = rosterConfigurationFromStore(storage);

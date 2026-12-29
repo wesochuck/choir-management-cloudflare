@@ -13,7 +13,10 @@ import { readOrganizationStore } from "./rpc/repository";
 
 const financialAlertMembershipRowSchema = z.object({
   email: z.email().max(320),
-  profileId: z.uuid(),
+  name: z.string().nullable().optional(),
+  profileId: z.uuid().nullable().optional(),
+  role: z.string().optional(),
+  treasurer: z.number().optional(),
 });
 
 const purchaseResponseSchema = z.object({
@@ -76,6 +79,24 @@ export function formatEventDate(value: string, timezone: string): string {
   return formatCommunicationEventDate(value, timezone);
 }
 
+function isEligibleFinancialAlertMember(
+  isTreasurer: boolean,
+  profile: OrganizationProfile | undefined,
+): boolean {
+  if (profile?.doNotEmail || profile?.providerEmailSuppressed) return false;
+  if (isTreasurer) return true;
+  return profile?.globalStatus === "Active" && profile.receiveFinancialAlerts;
+}
+
+function recipientDisplayName(
+  profile: OrganizationProfile | undefined,
+  fallbackName: string | null | undefined,
+): string {
+  if (profile) return profile.displayName;
+  const trimmed = fallbackName?.trim() ?? "";
+  return trimmed.length > 0 ? trimmed : "Treasurer";
+}
+
 export async function financialAlertRecipients(
   db: FinancialAlertDatabase,
   organizationId: string,
@@ -83,11 +104,12 @@ export async function financialAlertRecipients(
 ): Promise<readonly AutomatedCommunicationRecipient[]> {
   const result = await db
     .prepare(
-      `SELECT m.profileId AS profileId, u.email AS email
+      `SELECT m.profileId AS profileId, m.role AS role, m.treasurer AS treasurer,
+              u.email AS email, u.name AS name
          FROM member m
          JOIN user u ON u.id = m.userId
          WHERE m.organizationId = ?
-           AND m.profileId IS NOT NULL`,
+           AND (m.profileId IS NOT NULL OR m.role = 'treasurer' OR m.treasurer = 1)`,
     )
     .bind(organizationId)
     .all();
@@ -96,23 +118,18 @@ export async function financialAlertRecipients(
   for (const row of result.results) {
     const membership = financialAlertMembershipRowSchema.safeParse(row);
     if (!membership.success) continue;
-    const profile = profilesById.get(membership.data.profileId);
-    if (!profile) continue;
-    if (
-      profile.globalStatus !== "Active" ||
-      profile.doNotEmail ||
-      profile.providerEmailSuppressed ||
-      !profile.receiveFinancialAlerts
-    ) {
-      continue;
-    }
+    const isTreasurer = membership.data.role === "treasurer" || membership.data.treasurer === 1;
+    const profile = membership.data.profileId
+      ? profilesById.get(membership.data.profileId)
+      : undefined;
+    if (!isEligibleFinancialAlertMember(isTreasurer, profile)) continue;
     const email = membership.data.email.toLowerCase();
-    if (recipients.has(profile.id)) continue;
-    recipients.set(profile.id, {
+    if (recipients.has(email)) continue;
+    recipients.set(email, {
       email,
-      name: profile.displayName,
-      phone: profile.phone,
-      profileId: profile.id,
+      name: recipientDisplayName(profile, membership.data.name),
+      phone: profile?.phone ?? "",
+      profileId: profile?.id ?? "",
     });
   }
   return [...recipients.values()];

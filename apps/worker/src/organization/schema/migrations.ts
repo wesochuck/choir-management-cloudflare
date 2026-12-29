@@ -3236,6 +3236,176 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
        WHERE linked_series_id IS NOT NULL`,
     ],
   },
+  {
+    // Bookkeeping Module (ADRs 0091–0093): settings, categories, cash-basis ledger,
+    // simple splits, bank CSV imports, reconciliations, and bounded backfill state.
+    version: 182,
+    statements: [
+      `CREATE TABLE bookkeeping_settings (
+        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+        fiscal_year_start_month INTEGER NOT NULL CHECK (fiscal_year_start_month BETWEEN 1 AND 12),
+        books_start_date TEXT NOT NULL,
+        bank_opening_balance_cents INTEGER NOT NULL DEFAULT 0,
+        stripe_opening_balance_cents INTEGER NOT NULL DEFAULT 0,
+        undeposited_opening_balance_cents INTEGER NOT NULL DEFAULT 0,
+        bank_account_name TEXT NOT NULL DEFAULT 'Primary checking',
+        csv_mapping_json TEXT,
+        review_cadence TEXT NOT NULL DEFAULT 'quarterly'
+          CHECK (review_cadence IN ('monthly', 'quarterly', 'semiannual', 'annual', 'none')),
+        review_reminder_task_id TEXT,
+        updated_at TEXT NOT NULL
+      ) STRICT`,
+      `CREATE TABLE bookkeeping_categories (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('income', 'expense')),
+        form990_line TEXT,
+        functional_class TEXT CHECK (functional_class IS NULL OR functional_class IN ('program', 'management_general', 'fundraising')),
+        system_key TEXT,
+        built_in INTEGER NOT NULL DEFAULT 0 CHECK (built_in IN (0, 1)),
+        archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        CHECK (kind = 'income' OR functional_class IS NOT NULL)
+      ) STRICT`,
+      // Access path: Populate category pickers and settings tables ordered by kind, archive status, and sort_order.
+      `CREATE INDEX idx_bookkeeping_categories_picker
+       ON bookkeeping_categories(kind, archived, sort_order)`,
+      // Access path: Resolve built-in categories (donations, tickets, dues, processing_fees) uniquely by system_key.
+      `CREATE UNIQUE INDEX idx_bookkeeping_categories_system_key
+       ON bookkeeping_categories(system_key)
+       WHERE system_key IS NOT NULL`,
+      `CREATE TABLE ledger_entries (
+        id TEXT PRIMARY KEY NOT NULL,
+        account TEXT NOT NULL CHECK (account IN ('bank', 'stripe_balance', 'undeposited_funds')),
+        entry_date TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL,
+        entry_kind TEXT NOT NULL CHECK (entry_kind IN ('income', 'expense', 'transfer', 'deposit')),
+        category_id TEXT REFERENCES bookkeeping_categories(id),
+        is_split INTEGER NOT NULL DEFAULT 0 CHECK (is_split IN (0, 1)),
+        payee TEXT NOT NULL DEFAULT '',
+        normalized_payee TEXT NOT NULL DEFAULT '',
+        memo TEXT NOT NULL DEFAULT '',
+        source_type TEXT NOT NULL CHECK (source_type IN ('manual', 'bank_import', 'ticket', 'bundle', 'donation', 'dues', 'dispute', 'transfer', 'deposit')),
+        source_id TEXT,
+        source_role TEXT CHECK (source_role IS NULL OR source_role IN ('gross', 'buyer_fee', 'processor_fee', 'refund', 'dispute_open', 'dispute_won', 'transfer_out', 'transfer_in', 'deposit_out', 'deposit_in')),
+        transfer_group_id TEXT,
+        deposit_id TEXT,
+        import_line_id TEXT,
+        reconciliation_id TEXT,
+        prior_period_transfer INTEGER NOT NULL DEFAULT 0 CHECK (prior_period_transfer IN (0, 1)),
+        provider_payout_id TEXT,
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'voided')),
+        created_by TEXT NOT NULL,
+        updated_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT`,
+      // Access path: Account register, running balance, and date-range reports.
+      `CREATE INDEX idx_ledger_entries_account_date
+       ON ledger_entries(account, entry_date, id)`,
+      // Access path: Idempotent Derived Entry upsert and webhook replay protection.
+      `CREATE UNIQUE INDEX idx_ledger_entries_source_unique
+       ON ledger_entries(source_type, source_id, source_role)
+       WHERE source_id IS NOT NULL AND source_role IS NOT NULL`,
+      // Access path: Bank CSV import 60-day same-amount matching.
+      `CREATE INDEX idx_ledger_entries_match
+       ON ledger_entries(account, amount_cents, entry_date)`,
+      // Access path: Reconciliation cleared list and server-side lock checks.
+      `CREATE INDEX idx_ledger_entries_reconciliation
+       ON ledger_entries(reconciliation_id)
+       WHERE reconciliation_id IS NOT NULL`,
+      // Access path: Deposit membership lookup and undo.
+      `CREATE INDEX idx_ledger_entries_deposit
+       ON ledger_entries(deposit_id)
+       WHERE deposit_id IS NOT NULL`,
+      // Access path: Remembered Finance Category lookup for normalized payee.
+      `CREATE INDEX idx_ledger_entries_payee_recent
+       ON ledger_entries(normalized_payee, updated_at)
+       WHERE normalized_payee != ''`,
+      // Access path: Open Undeposited Funds receipts for deposit picker and sliding-window suggestions.
+      `CREATE INDEX idx_ledger_entries_open_undeposited
+       ON ledger_entries(account, deposit_id, entry_date)`,
+      `CREATE TABLE ledger_entry_splits (
+        id TEXT PRIMARY KEY NOT NULL,
+        entry_id TEXT NOT NULL REFERENCES ledger_entries(id) ON DELETE CASCADE,
+        category_id TEXT NOT NULL REFERENCES bookkeeping_categories(id),
+        amount_cents INTEGER NOT NULL,
+        memo TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0
+      ) STRICT`,
+      // Access path: Load split lines for an entry in register, reports, and CSV export.
+      `CREATE INDEX idx_ledger_entry_splits_entry
+       ON ledger_entry_splits(entry_id, sort_order)`,
+      `CREATE TABLE bank_imports (
+        id TEXT PRIMARY KEY NOT NULL,
+        file_name TEXT NOT NULL,
+        row_count INTEGER NOT NULL,
+        skipped_duplicate_count INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL CHECK (status IN ('draft', 'completed', 'discarded')),
+        uploaded_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        completed_at TEXT
+      ) STRICT`,
+      // Access path: Import history list and resuming the latest draft.
+      `CREATE INDEX idx_bank_imports_created
+       ON bank_imports(created_at DESC)`,
+      `CREATE TABLE bank_import_lines (
+        id TEXT PRIMARY KEY NOT NULL,
+        import_id TEXT NOT NULL REFERENCES bank_imports(id) ON DELETE CASCADE,
+        row_index INTEGER NOT NULL,
+        entry_date TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL,
+        description TEXT NOT NULL,
+        normalized_description TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        review_status TEXT NOT NULL DEFAULT 'pending' CHECK (review_status IN ('pending', 'matched', 'created', 'skipped')),
+        matched_entry_id TEXT,
+        updated_at TEXT NOT NULL
+      ) STRICT`,
+      // Access path: Cross-import duplicate detection by content + same-day ordinal fingerprint.
+      `CREATE UNIQUE INDEX idx_bank_import_lines_fingerprint
+       ON bank_import_lines(fingerprint)`,
+      // Access path: Ordered line review within an import draft.
+      `CREATE INDEX idx_bank_import_lines_import_order
+       ON bank_import_lines(import_id, row_index)`,
+      `CREATE TABLE reconciliations (
+        id TEXT PRIMARY KEY NOT NULL,
+        account TEXT NOT NULL CHECK (account = 'bank'),
+        statement_end_date TEXT NOT NULL,
+        opening_balance_cents INTEGER NOT NULL,
+        statement_ending_balance_cents INTEGER NOT NULL,
+        cleared_net_cents INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL CHECK (status IN ('in_progress', 'completed', 'undone')),
+        snapshot_json TEXT,
+        completed_by TEXT,
+        completed_at TEXT,
+        undone_by TEXT,
+        undone_at TEXT,
+        created_at TEXT NOT NULL
+      ) STRICT`,
+      // Access path: Resolve active in-progress reconciliation and latest completed reconciled-through date.
+      `CREATE INDEX idx_reconciliations_account_status_date
+       ON reconciliations(account, status, statement_end_date DESC)`,
+      `CREATE TABLE bookkeeping_backfill_state (
+        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+        target_start_date TEXT NOT NULL,
+        source_cursor_json TEXT,
+        status TEXT NOT NULL CHECK (status IN ('idle', 'queued', 'running', 'completed', 'failed')),
+        updated_at TEXT NOT NULL
+      ) STRICT`,
+    ],
+  },
+  {
+    // Phase 5: Persist selected cleared entry IDs on in-progress bank reconciliations
+    // without locking ledger_entries.reconciliation_id prior to completion.
+    version: 183,
+    statements: [
+      `ALTER TABLE reconciliations
+       ADD COLUMN cleared_entry_ids_json TEXT NOT NULL DEFAULT '[]'`,
+    ],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

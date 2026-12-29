@@ -1,6 +1,7 @@
 import type { SqlStorageValue } from "@cloudflare/workers-types";
 import type { PlatformStripeReconciliationCursor } from "@choir/contracts";
 import type { LocalPaymentCandidate } from "@choir/domain";
+import { recordDerivedProcessorFeeInStore } from "./bookkeeping/derivedEntries";
 import { linkPaidDonationContact, linkPaidTicketPurchaseContact } from "./commerceContacts";
 import {
   completeLinkedTicketDonation,
@@ -710,6 +711,16 @@ function applyFeeBackfill(
         attempt.id,
       );
       feeUpdated = true;
+    }
+  }
+  if (feeUpdated && snapshot.processorFeeCents > 0) {
+    const firstAttempt = attempts[0];
+    if (typeof firstAttempt?.providerPaymentId === "string" && firstAttempt.providerPaymentId) {
+      recordDerivedProcessorFeeInStore(storage, {
+        occurredAt,
+        processorFeeCents: snapshot.processorFeeCents,
+        providerPaymentId: firstAttempt.providerPaymentId,
+      });
     }
   }
   return feeUpdated;

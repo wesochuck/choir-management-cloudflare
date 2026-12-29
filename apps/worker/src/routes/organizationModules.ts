@@ -31,7 +31,15 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
             ? modules.filter((module) => module.id === "public_website")
             : authorization.ok && authorization.boxOfficeOnly
               ? modules.filter((module) => module.id === "ticketing")
-              : modules,
+              : authorization.ok && authorization.treasurerOnly
+                ? modules.filter(
+                    (module) =>
+                      module.id === "bookkeeping" ||
+                      module.id === "donations" ||
+                      module.id === "dues" ||
+                      module.id === "ticketing",
+                  )
+                : modules,
       });
     } catch {
       return context.json(

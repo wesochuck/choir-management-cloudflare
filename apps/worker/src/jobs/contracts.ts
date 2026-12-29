@@ -4,6 +4,7 @@ import { z } from "zod";
 const jobKindSchema = z.enum([
   "attendance_report",
   "audition_notification",
+  "bookkeeping_backfill",
   "communication_delivery",
   "compliance_reminder",
   "contact_import",

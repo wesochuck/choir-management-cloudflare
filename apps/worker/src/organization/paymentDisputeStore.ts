@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { recordDerivedDisputeInStore } from "./bookkeeping/derivedEntries";
 
 const operationSchema = z.object({
   action: z.literal("record_payment_dispute"),
@@ -80,6 +81,13 @@ export function recordPaymentDisputeInStore(
       }),
       occurredAt,
     );
+    recordDerivedDisputeInStore(storage, {
+      amountCents: parsedOperation.amountCents,
+      disputeId: parsedOperation.providerSessionId,
+      disputeStatus: parsedOperation.disputeStatus,
+      occurredAt,
+      reason: parsedOperation.reason,
+    });
   });
   return Response.json({ recorded: true });
 }

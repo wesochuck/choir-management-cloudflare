@@ -6,7 +6,13 @@ type OrganizationRole = "administrator" | "member" | "owner";
 export const MEMBER_ACTIVITY_TOUCH_INTERVAL_MS = 15 * 60 * 1_000;
 
 export type OrganizationAuthorizationScope =
-  "box_office" | "member_or_box_office" | "shell" | "website";
+  | "box_office"
+  | "box_office_or_treasurer"
+  | "member_or_box_office"
+  | "member_or_treasurer"
+  | "shell"
+  | "treasurer"
+  | "website";
 
 interface BetterAuthMemberRow {
   readonly assertionExpiresAt: number | null;
@@ -17,6 +23,7 @@ interface BetterAuthMemberRow {
   readonly profileId: string | null;
   readonly role: string;
   readonly sessionAssuranceMethod: string | null;
+  readonly treasurer: number;
   readonly userId: string;
   readonly websiteEditor: number;
 }
@@ -42,6 +49,8 @@ export interface OrganizationAuthorizationContext {
   readonly profileId?: string | null;
   readonly profileLinked: boolean;
   readonly role: OrganizationRole;
+  readonly treasurer?: boolean;
+  readonly treasurerOnly?: boolean;
   readonly userId: string;
   readonly websiteEditor?: boolean;
   readonly websiteOnly?: boolean;
@@ -94,7 +103,13 @@ function scopedStandaloneRole(
 ): DomainResult<
   Pick<
     OrganizationAuthorizationContext,
-    "boxOffice" | "boxOfficeOnly" | "role" | "websiteEditor" | "websiteOnly"
+    | "boxOffice"
+    | "boxOfficeOnly"
+    | "role"
+    | "treasurer"
+    | "treasurerOnly"
+    | "websiteEditor"
+    | "websiteOnly"
   >
 > | null {
   if (role === "website_editor") {
@@ -106,8 +121,22 @@ function scopedStandaloneRole(
         );
   }
   if (role === "box_office") {
-    return scope === "shell" || scope === "box_office" || scope === "member_or_box_office"
+    return scope === "shell" ||
+      scope === "box_office" ||
+      scope === "box_office_or_treasurer" ||
+      scope === "member_or_box_office"
       ? success({ boxOffice: true, boxOfficeOnly: true, role: "member" })
+      : failure(
+          "forbidden",
+          "This identity is not an active member of the requested Organization.",
+        );
+  }
+  if (role === "treasurer") {
+    return scope === "shell" ||
+      scope === "treasurer" ||
+      scope === "box_office_or_treasurer" ||
+      scope === "member_or_treasurer"
+      ? success({ role: "member", treasurer: true, treasurerOnly: true })
       : failure(
           "forbidden",
           "This identity is not an active member of the requested Organization.",
@@ -122,7 +151,13 @@ function scopedMemberRole(
 ): DomainResult<
   Pick<
     OrganizationAuthorizationContext,
-    "boxOffice" | "boxOfficeOnly" | "role" | "websiteEditor" | "websiteOnly"
+    | "boxOffice"
+    | "boxOfficeOnly"
+    | "role"
+    | "treasurer"
+    | "treasurerOnly"
+    | "websiteEditor"
+    | "websiteOnly"
   >
 > {
   const standalone = scopedStandaloneRole(row.role, scope);
@@ -135,16 +170,24 @@ function scopedMemberRole(
     );
   const websiteEditor = row.websiteEditor === 1;
   const boxOffice = row.boxOffice === 1;
+  const treasurer = row.treasurer === 1;
   if (scope === "website" && role === "member" && !websiteEditor) {
     return failure("forbidden", "Website Editor access is required.");
   }
   if (scope === "box_office" && role === "member" && !boxOffice) {
     return failure("forbidden", "Box Office access is required.");
   }
+  if (scope === "treasurer" && role === "member" && !treasurer) {
+    return failure("forbidden", "Treasurer access is required.");
+  }
+  if (scope === "box_office_or_treasurer" && role === "member" && !boxOffice && !treasurer) {
+    return failure("forbidden", "Box Office or Treasurer access is required.");
+  }
   return success({
     role,
     ...(websiteEditor ? { websiteEditor: true } : {}),
     ...(boxOffice ? { boxOffice: true } : {}),
+    ...(treasurer ? { treasurer: true } : {}),
   });
 }
 
@@ -213,7 +256,7 @@ export async function authorizeOrganizationMember(
 
   const row = await database
     .prepare(
-      `SELECT m.boxOffice, m.lastActiveAt, m.organizationId, m.profileId, m.role, m.userId, m.websiteEditor,
+      `SELECT m.boxOffice, m.lastActiveAt, m.organizationId, m.profileId, m.role, m.treasurer, m.userId, m.websiteEditor,
         o.mfa_required AS mfaRequired,
         oma.expires_at AS assertionExpiresAt,
         saa.method AS sessionAssuranceMethod
@@ -339,7 +382,7 @@ export async function authorizeOrganizationAuthStatus(
 
   const row = await database
     .prepare(
-      `SELECT m.boxOffice, m.lastActiveAt, m.organizationId, m.profileId, m.role, m.userId, m.websiteEditor,
+      `SELECT m.boxOffice, m.lastActiveAt, m.organizationId, m.profileId, m.role, m.treasurer, m.userId, m.websiteEditor,
         o.mfa_required AS mfaRequired,
         u.twoFactorEnabled AS twoFactorEnabled,
         tf.verified AS twoFactorVerified,

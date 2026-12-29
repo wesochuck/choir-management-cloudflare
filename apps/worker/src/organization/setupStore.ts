@@ -1,4 +1,5 @@
 import { MODULE_DEFINITIONS, resolveModuleEnabled } from "@choir/domain";
+import { queueBookkeepingBackfillInStore } from "./bookkeeping/backfillStore";
 import { z } from "zod";
 
 interface SetupStateRow {
@@ -374,6 +375,9 @@ function updateModule(
       now,
       now,
     );
+  }
+  if (operation.moduleId === "bookkeeping" && operation.enabled) {
+    queueBookkeepingBackfillInStore(storage, operation.organizationId, undefined, now);
   }
   return Response.json({ moduleId: operation.moduleId, enabled: operation.enabled });
 }

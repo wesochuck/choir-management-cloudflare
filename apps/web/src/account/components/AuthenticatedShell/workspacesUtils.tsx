@@ -37,6 +37,7 @@ import {
   SeatingFinder,
   SeatingManager,
   SetListManager,
+  BookkeepingPage,
   SetupChecklistView,
   TicketingManager,
   VenuesPage,
@@ -421,6 +422,12 @@ export function renderOrganizationPage(
       />
     ),
     "/admin/contacts": <ContactsPage enabled={focusedEnabled} />,
+    "/admin/bookkeeping": (
+      <BookkeepingPage
+        canUndoReconciliation={new Set(["owner", "administrator"]).has(actorRole)}
+        enabled={focusedEnabled}
+      />
+    ),
     "/admin/donations": <DonationsManager enabled={focusedEnabled} />,
     "/admin/patrons": <AdminPatronsRedirect navigate={navigate} search={routeState.search} />,
     "/admin/library": renderMusicPage({

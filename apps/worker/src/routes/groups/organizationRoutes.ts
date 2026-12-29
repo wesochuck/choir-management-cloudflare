@@ -4,6 +4,7 @@ import type { WorkerHonoEnvironment } from "../helpers";
 import { registerRoutes as registerAuthRoutes } from "../auth";
 import { registerRoutes as registerCalendarRoutes } from "../calendar";
 import { registerRoutes as registerOrganizationAccessRoutes } from "../organizationAccess";
+import { registerRoutes as registerOrganizationBookkeepingRoutes } from "../organizationBookkeeping";
 import { registerRoutes as registerOrganizationAuditionLifecycleRoutes } from "../organizationAuditionLifecycle";
 import { registerRoutes as registerOrganizationAuditionsRoutes } from "../organizationAuditions";
 import { registerRoutes as registerOrganizationBrandingRoutes } from "../organizationBranding";
@@ -61,6 +62,7 @@ export function registerOrganizationGroupRoutes(router: Hono<WorkerHonoEnvironme
   registerAuthRoutes(router);
   registerCalendarRoutes(router);
   registerOrganizationAccessRoutes(router);
+  registerOrganizationBookkeepingRoutes(router);
   registerOrganizationAuditionLifecycleRoutes(router);
   registerOrganizationAuditionsRoutes(router);
   registerOrganizationBrandingRoutes(router);

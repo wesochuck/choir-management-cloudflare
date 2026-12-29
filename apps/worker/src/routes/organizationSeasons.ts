@@ -23,7 +23,7 @@ import { authorizeCalendarRoute, seasonMutationFailure, saveSeasonRoute } from "
 
 export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   router.get("/api/organization/seasons", async (context) => {
-    const authorization = await authorizeCalendarRoute(context, true);
+    const authorization = await authorizeCalendarRoute(context, false, "treasurer");
     if (!authorization.ok) {
       return context.json(
         { ...authorization, requestId: context.get("requestId") },
@@ -147,7 +147,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   });
 
   router.get("/api/organization/dues", async (context) => {
-    const authorization = await authorizeCalendarRoute(context, true);
+    const authorization = await authorizeCalendarRoute(context, false, "treasurer");
     if (!authorization.ok) {
       return context.json(
         { ...authorization, requestId: context.get("requestId") },
@@ -170,7 +170,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   });
 
   router.post("/api/organization/dues/cash-batch", async (context) => {
-    const auth = await authorizeCalendarRoute(context, true);
+    const auth = await authorizeCalendarRoute(context, false, "treasurer");
     const requestId = context.get("requestId");
     if (!auth.ok) return context.json({ ...auth, requestId }, auth.status);
     const parsed = cashDuesBatchRequestSchema.safeParse(
@@ -195,7 +195,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   });
 
   router.post("/api/organization/dues/cash", async (context) => {
-    const authorization = await authorizeCalendarRoute(context, true);
+    const authorization = await authorizeCalendarRoute(context, false, "treasurer");
     if (!authorization.ok) {
       return context.json(
         { ...authorization, requestId: context.get("requestId") },

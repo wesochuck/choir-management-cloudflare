@@ -26,6 +26,7 @@ import {
 } from "./contracts";
 import { transactionFeeSettingsFromStore } from "../transactionFeeSettingsStore";
 import { storedDonationSettings } from "../donationSettingsStore";
+import { recordDerivedTicketPaidInStore } from "../bookkeeping/derivedEntries";
 import { insertLinkedTicketDonation } from "../donation/linkedLifecycle";
 import { resolveOrCreateContactForCommerce } from "../commerceContacts";
 import { syncPaidTicketPurchaseContactListsSql } from "../commerceContactLists";
@@ -600,6 +601,17 @@ export function createFakeCheckout(
         occurredAt,
         occurredAt,
       );
+      if (status === "paid") {
+        recordDerivedTicketPaidInStore(storage, {
+          amountPaidCents: quote.totalCents,
+          buyerName: operation.checkout.buyerName,
+          feeCents: quote.feeCents,
+          isBundle: Boolean(resolution.bundleId),
+          label: resolution.bundleTitle || primaryEvent.title,
+          occurredAt,
+          purchaseId: operation.purchaseId,
+        });
+      }
       if (resolution.bundleId) {
         for (const event of resolution.events) {
           storage.sql.exec(

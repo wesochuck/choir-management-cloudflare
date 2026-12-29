@@ -1,4 +1,5 @@
 import { recordPublicationArtwork } from "../donationPublicationStore";
+import { recordDerivedDonationRefundInStore } from "../bookkeeping/derivedEntries";
 import { unlinkRefundedGiftFromRecognition } from "../donationRecognitionStore";
 import { canSetDonationThankYouStatus } from "@choir/domain";
 import type { z } from "zod";
@@ -131,6 +132,14 @@ export function refundDonation(
       operation.donationId,
     );
     unlinkRefundedGiftFromRecognition(storage, operation.donationId);
+    recordDerivedDonationRefundInStore(storage, {
+      amountCents: row.amountCents,
+      buyerName: row.buyerName,
+      donationId: row.id,
+      feeCents: row.feeCents,
+      occurredAt,
+      paymentMethod: row.paymentMethod,
+    });
     if (row.patronId) {
       storage.sql.exec(
         `UPDATE patrons SET total_donated_cents = MAX(0, total_donated_cents - ?), donation_count = MAX(0, donation_count - 1), updated_at = ? WHERE id = ?`,

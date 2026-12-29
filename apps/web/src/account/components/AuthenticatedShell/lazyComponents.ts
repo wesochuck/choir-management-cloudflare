@@ -208,6 +208,12 @@ export const TicketingManager = lazy(() =>
   })),
 );
 
+export const BookkeepingPage = lazy(() =>
+  import("../../bookkeeping/BookkeepingPage").then(({ BookkeepingPage: component }) => ({
+    default: component,
+  })),
+);
+
 export const VenuesPage = lazy(() =>
   import("../../VenuesPage").then(({ VenuesPage: component }) => ({ default: component })),
 );

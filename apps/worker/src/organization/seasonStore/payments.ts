@@ -1,3 +1,7 @@
+import {
+  recordDerivedDuesPaidInStore,
+  recordDerivedDuesRefundInStore,
+} from "../bookkeeping/derivedEntries";
 import { checkoutMatches, checkoutMismatch } from "../checkoutTerms";
 import { transactionProcessingFeeCents } from "@choir/domain";
 import type { z } from "zod";
@@ -336,6 +340,14 @@ export function refundDues(
       row.providerPaymentId,
       row.providerPaymentId,
     );
+    recordDerivedDuesRefundInStore(storage, {
+      amountCents: row.amountCents,
+      duesId: row.id,
+      feeCents: row.feeCents,
+      occurredAt,
+      payerName: row.payerName,
+      paymentMethod: row.paymentMethod,
+    });
     storage.sql.exec(
       `INSERT INTO audit_events
         (id, actor_type, actor_id, action, target_type, target_id,
@@ -468,6 +480,15 @@ export function markDuesCashPaid(
         occurredAt,
       );
     }
+    recordDerivedDuesPaidInStore(storage, {
+      amountCents: season.duesAmountCents,
+      duesId,
+      feeCents: 0,
+      occurredAt,
+      payerName: existing?.payerName ?? "Member",
+      paymentMethod: "cash",
+      seasonName: season.name,
+    });
     storage.sql.exec(
       `INSERT INTO audit_events
         (id, actor_type, actor_id, action, target_type, target_id,
@@ -589,6 +610,14 @@ export function completeStripeDues(
         row.id,
       );
       storage.sql.exec("DELETE FROM dues_expirations WHERE dues_id = ?", row.id);
+      recordDerivedDuesPaidInStore(storage, {
+        amountCents: row.amountCents,
+        duesId: row.id,
+        feeCents: row.feeCents,
+        occurredAt,
+        payerName: row.payerName,
+        paymentMethod: "online",
+      });
     }
     const duplicateCashRows = rows.filter(
       (row) => row.paymentMethod === "cash" && row.status === "paid",
@@ -746,6 +775,14 @@ export function refundStripeDues(
         occurredAt,
         row.id,
       );
+      recordDerivedDuesRefundInStore(storage, {
+        amountCents: row.amountCents,
+        duesId: row.id,
+        feeCents: row.feeCents,
+        occurredAt,
+        payerName: row.payerName,
+        paymentMethod: row.paymentMethod,
+      });
       refunded += 1;
     }
     storage.sql.exec(

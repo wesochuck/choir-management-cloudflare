@@ -49,7 +49,7 @@ async function invitationProfileMatchStatus(
   userId: string,
   role?: string | null,
 ): Promise<{ readonly profileId: string | null; readonly status: InvitationProfileMatchStatus }> {
-  if (role === "website_editor" || role === "box_office")
+  if (role === "website_editor" || role === "box_office" || role === "treasurer")
     return { profileId: null, status: "no_match" };
   const existingMembership = await env.CONTROL_DB.prepare(
     `SELECT profileId FROM member WHERE organizationId = ? AND userId = ? LIMIT 1`,
@@ -667,7 +667,11 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       });
     }
 
-    if (invitation.role === "website_editor" || invitation.role === "box_office") {
+    if (
+      invitation.role === "website_editor" ||
+      invitation.role === "box_office" ||
+      invitation.role === "treasurer"
+    ) {
       const scopedRole = invitation.role;
       const membership = await context.env.CONTROL_DB.prepare(
         "SELECT id FROM member WHERE organizationId = ? AND userId = ? AND role = ? LIMIT 1",
@@ -681,7 +685,9 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
             message:
               scopedRole === "box_office"
                 ? "Box Office access is unavailable."
-                : "Website Editor access is unavailable.",
+                : scopedRole === "treasurer"
+                  ? "Treasurer access is unavailable."
+                  : "Website Editor access is unavailable.",
             requestId: context.get("requestId"),
           },
           404,

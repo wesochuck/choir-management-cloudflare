@@ -1,0 +1,347 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { renderWithQueryClient } from "../../shared/queryTestUtils";
+import { RegisterTab } from "./RegisterTab";
+
+const mockGetRegister = vi.fn();
+const mockListCategories = vi.fn();
+const mockCreateEntry = vi.fn();
+const mockGetStatus = vi.fn();
+const mockListOpenReceipts = vi.fn();
+const mockRecordDeposit = vi.fn();
+const mockUndoDeposit = vi.fn();
+const mockRecordStripePayout = vi.fn();
+
+vi.mock("../../api/bookkeeping", () => ({
+  createManualBookkeepingEntry: (...args: unknown[]) => mockCreateEntry(...args) as unknown,
+  getBookkeepingRegister: (...args: unknown[]) => mockGetRegister(...args) as unknown,
+  getBookkeepingStatus: (...args: unknown[]) => mockGetStatus(...args) as unknown,
+  listBookkeepingCategories: (...args: unknown[]) => mockListCategories(...args) as unknown,
+  listOpenUndepositedReceipts: (...args: unknown[]) => mockListOpenReceipts(...args) as unknown,
+  recordBookkeepingDeposit: (...args: unknown[]) => mockRecordDeposit(...args) as unknown,
+  recordBookkeepingStripePayout: (...args: unknown[]) => mockRecordStripePayout(...args) as unknown,
+  undoBookkeepingDeposit: (...args: unknown[]) => mockUndoDeposit(...args) as unknown,
+  updateBookkeepingEntry: vi.fn(),
+  voidBookkeepingEntry: vi.fn(),
+}));
+
+const otherIncomeCategoryId = "00000000-0000-4000-8000-000000000013";
+
+const expenseCategories = [
+  {
+    archived: false,
+    builtIn: true,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    form990Line: "occupancy",
+    functionalClass: "program",
+    id: "00000000-0000-4000-8000-000000000011",
+    kind: "expense",
+    name: "Venue & rehearsal space",
+    sortOrder: 10,
+    systemKey: null,
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  },
+  {
+    archived: false,
+    builtIn: true,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    form990Line: "other_expenses",
+    functionalClass: "program",
+    id: "00000000-0000-4000-8000-000000000012",
+    kind: "expense",
+    name: "Music & licensing",
+    sortOrder: 20,
+    systemKey: null,
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  },
+  {
+    archived: false,
+    builtIn: true,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    form990Line: "other_revenue",
+    functionalClass: null,
+    id: otherIncomeCategoryId,
+    kind: "income",
+    name: "Interest & other",
+    sortOrder: 10,
+    systemKey: null,
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  },
+];
+
+describe("RegisterTab", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockListCategories.mockResolvedValue(expenseCategories);
+    mockGetStatus.mockResolvedValue({
+      bankBalanceCents: 12500,
+      expectedStripeBalanceCents: 4825,
+      openReceiptCount: 1,
+      reconciledThroughDate: "2026-02-28",
+      staleReceiptCount: 1,
+      staleReceiptTotalCents: 3500,
+      undepositedFundsBalanceCents: 3500,
+      unmatchedImportLineCount: 2,
+    });
+    mockListOpenReceipts.mockResolvedValue({
+      openingBalanceCents: 0,
+      receipts: [
+        {
+          ageDays: 72,
+          amountCents: 3500,
+          entryDate: "2026-01-02",
+          id: "00000000-0000-4000-8000-000000000091",
+          isStaleOver60Days: true,
+          memo: "Check #104",
+          payee: "Clara Donor",
+          sourceId: "don-check-1",
+          sourceRole: "gross",
+          sourceType: "donation",
+        },
+      ],
+      requestId: "req-open",
+      totalOpenCents: 3500,
+    });
+    mockRecordDeposit.mockResolvedValue({
+      bankEntry: {},
+      requestId: "req-dep",
+      sourceEntry: {},
+      transferGroupId: "00000000-0000-4000-8000-000000000099",
+    });
+    mockUndoDeposit.mockResolvedValue({
+      requestId: "req-undo",
+      restoredReceiptIds: ["00000000-0000-4000-8000-000000000091"],
+      transferGroupId: "00000000-0000-4000-8000-000000000088",
+      voidedEntryIds: [],
+    });
+    mockRecordStripePayout.mockResolvedValue({
+      bankEntry: {},
+      requestId: "req-pay",
+      sourceEntry: {},
+      transferGroupId: "00000000-0000-4000-8000-000000000077",
+    });
+    mockGetRegister.mockResolvedValue({
+      account: "bank",
+      endingBalanceCents: 12500,
+      openingBalanceCents: 10000,
+      reconciledThroughDate: "2026-02-28",
+      requestId: "req-1",
+      rows: [
+        {
+          account: "bank",
+          count: 2,
+          entries: [
+            {
+              account: "bank",
+              amountCents: 1500,
+              categoryId: otherIncomeCategoryId,
+              categoryName: "Donations & contributions",
+              createdAt: "2026-03-10T12:00:00.000Z",
+              createdBy: "system:bookkeeping",
+              depositId: null,
+              entryDate: "2026-03-10",
+              entryKind: "income",
+              id: "00000000-0000-4000-8000-000000000021",
+              importLineId: null,
+              isSplit: false,
+              memo: "Bank transfer gift",
+              payee: "Alice",
+              priorPeriodTransfer: false,
+              reconciliationId: null,
+              sourceId: "don-1",
+              sourceRole: "gross",
+              sourceType: "donation",
+              status: "active",
+              transferGroupId: null,
+              updatedAt: "2026-03-10T12:00:00.000Z",
+              updatedBy: "system:bookkeeping",
+            },
+            {
+              account: "bank",
+              amountCents: 1000,
+              categoryId: otherIncomeCategoryId,
+              categoryName: "Donations & contributions",
+              createdAt: "2026-03-10T13:00:00.000Z",
+              createdBy: "system:bookkeeping",
+              depositId: null,
+              entryDate: "2026-03-10",
+              entryKind: "income",
+              id: "00000000-0000-4000-8000-000000000022",
+              importLineId: null,
+              isSplit: false,
+              memo: "Second transfer gift",
+              payee: "Bob",
+              priorPeriodTransfer: false,
+              reconciliationId: null,
+              sourceId: "don-2",
+              sourceRole: "gross",
+              sourceType: "donation",
+              status: "active",
+              transferGroupId: null,
+              updatedAt: "2026-03-10T13:00:00.000Z",
+              updatedBy: "system:bookkeeping",
+            },
+          ],
+          entryDate: "2026-03-10",
+          id: "group:2026-03-10|donation|bank",
+          label: "2 donations",
+          rowType: "group",
+          runningBalanceCents: 12500,
+          sourceType: "donation",
+          totalAmountCents: 2500,
+        },
+      ],
+    });
+  });
+
+  it("renders grouped derived rows, expands individual entries, and shows reconciled-through status", async () => {
+    renderWithQueryClient(<RegisterTab />);
+
+    expect(await screen.findByText(/Reconciled through 2026-02-28/)).toBeInTheDocument();
+    const expandButton = screen.getByRole("button", { name: /Show 2 donations/i });
+    expect(screen.queryByText("Alice")).not.toBeInTheDocument();
+
+    fireEvent.click(expandButton);
+    expect(await screen.findByText("Alice")).toBeInTheDocument();
+    expect(screen.getByText("Bob")).toBeInTheDocument();
+  });
+
+  it("validates inline splits with live Remaining indicator", async () => {
+    renderWithQueryClient(<RegisterTab />);
+    await screen.findByText(/Reconciled through 2026-02-28/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Add expense" }));
+    const amountInput = await screen.findByLabelText("Amount ($)");
+    fireEvent.change(amountInput, { target: { value: "100.00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Split" }));
+
+    const line1Amount = screen.getByLabelText("Split line 1 amount");
+    const line2Amount = screen.getByLabelText("Split line 2 amount");
+    fireEvent.change(line1Amount, { target: { value: "60.00" } });
+    fireEvent.change(line2Amount, { target: { value: "39.99" } });
+
+    expect(screen.getByText("Remaining: $0.01")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save entry" })).toBeDisabled();
+
+    fireEvent.change(line2Amount, { target: { value: "40.00" } });
+    expect(screen.getByText("Remaining: $0.00")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save entry" })).toBeEnabled();
+  });
+
+  it("shows the donor-check nudge when opening Add other income", async () => {
+    renderWithQueryClient(<RegisterTab />);
+    await screen.findByText(/Reconciled through 2026-02-28/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Add other income" }));
+    expect(await screen.findByText(/Recording a donation\?/)).toBeInTheDocument();
+  });
+
+  it("renders status summary including Expected Stripe Balance and stale receipt notice", async () => {
+    renderWithQueryClient(<RegisterTab />);
+    const statusRegion = await screen.findByLabelText("Bookkeeping status summary");
+    expect(statusRegion).toHaveTextContent("2026-02-28");
+    expect(statusRegion).toHaveTextContent("$48.25");
+    expect(statusRegion).toHaveTextContent("Unmatched import lines: 2");
+    expect(statusRegion).toHaveTextContent("older than 60 days");
+  });
+
+  it("opens Record deposit dialog, selects receipt, and records deposit", async () => {
+    renderWithQueryClient(<RegisterTab />);
+    await screen.findByLabelText("Bookkeeping status summary");
+
+    fireEvent.click(screen.getByRole("button", { name: "Record deposit" }));
+    expect(await screen.findByText("Clara Donor")).toBeInTheDocument();
+    const checkbox = screen.getByRole("checkbox", { name: /Clara Donor/i });
+    fireEvent.click(checkbox);
+    expect(screen.getByText(/1 selected/i)).toBeInTheDocument();
+
+    const submitButtons = screen.getAllByRole("button", { name: "Record deposit" });
+    const modalSubmit = submitButtons[submitButtons.length - 1];
+    if (!modalSubmit) throw new Error("Expected Record deposit submit button");
+    fireEvent.click(modalSubmit);
+
+    await screen.findByLabelText("Bookkeeping status summary");
+    expect(mockRecordDeposit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        priorPeriodDeposit: false,
+        receiptIds: ["00000000-0000-4000-8000-000000000091"],
+      }),
+    );
+  });
+
+  it("opens Stripe payout dialog showing expected balance and submits transfer", async () => {
+    renderWithQueryClient(<RegisterTab />);
+    await screen.findByLabelText("Bookkeeping status summary");
+
+    fireEvent.click(screen.getByRole("button", { name: "Stripe payout to bank" }));
+    const dialog = await screen.findByRole("dialog", { name: "Stripe payout to bank" });
+    expect(within(dialog).getByText(/Expected Stripe Balance:/i)).toBeInTheDocument();
+
+    fireEvent.change(within(dialog).getByLabelText("Amount ($)"), { target: { value: "48.25" } });
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /Prior-period payout/i }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Record payout" }));
+
+    await waitFor(() => {
+      expect(mockRecordStripePayout).toHaveBeenCalledWith(
+        expect.objectContaining({
+          amountCents: 4825,
+          priorPeriodTransfer: true,
+        }),
+      );
+    });
+  });
+
+  it("shows open receipts under Checks & cash to deposit and supports Undo deposit", async () => {
+    mockGetRegister.mockResolvedValueOnce({
+      account: "bank",
+      endingBalanceCents: 3500,
+      openingBalanceCents: 0,
+      reconciledThroughDate: null,
+      requestId: "req-dep-row",
+      rows: [
+        {
+          entry: {
+            account: "bank",
+            amountCents: 3500,
+            categoryId: null,
+            categoryName: null,
+            createdAt: "2026-03-10T12:00:00.000Z",
+            createdBy: "user-1",
+            depositId: "00000000-0000-4000-8000-000000000088",
+            entryDate: "2026-03-10",
+            entryKind: "deposit",
+            id: "00000000-0000-4000-8000-000000000089",
+            importLineId: null,
+            isSplit: false,
+            memo: "",
+            payee: "Bank deposit",
+            priorPeriodTransfer: false,
+            reconciliationId: null,
+            sourceId: "00000000-0000-4000-8000-000000000088",
+            sourceRole: "deposit_in",
+            sourceType: "deposit",
+            status: "active",
+            transferGroupId: "00000000-0000-4000-8000-000000000088",
+            updatedAt: "2026-03-10T12:00:00.000Z",
+            updatedBy: "user-1",
+          },
+          id: "entry-dep-1",
+          rowType: "entry",
+          runningBalanceCents: 3500,
+        },
+      ],
+    });
+
+    renderWithQueryClient(<RegisterTab />);
+    const undoBtn = await screen.findByRole("button", { name: "Undo deposit" });
+    fireEvent.click(undoBtn);
+    await waitFor(() => {
+      expect(mockUndoDeposit).toHaveBeenCalledWith("00000000-0000-4000-8000-000000000088");
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Checks & cash to deposit" }));
+    expect(await screen.findByText("Clara Donor")).toBeInTheDocument();
+    expect(screen.getByText("72 days old")).toBeInTheDocument();
+  });
+});

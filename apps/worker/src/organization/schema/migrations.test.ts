@@ -779,4 +779,85 @@ describe("organization schema migrations", () => {
     expect(rehearsalLookupPlan).toContain("idx_events_linked_series_id");
     adapter.db.close();
   });
+
+  it("v182 adds bookkeeping tables, constraints, and justified indexes", () => {
+    const adapter = setupThrough(181);
+    applyVersion(adapter, 182);
+
+    const catId = crypto.randomUUID();
+    adapter.storage.sql.exec(
+      `INSERT INTO bookkeeping_categories
+        (id, name, kind, form990_line, functional_class, system_key, built_in, archived, sort_order, created_at, updated_at)
+       VALUES (?, 'Ticket sales', 'income', 'program_service_revenue', NULL, 'tickets', 1, 0, 20, '2026-12-29T00:00:00.000Z', '2026-12-29T00:00:00.000Z')`,
+      catId,
+    );
+    // Expense category requires functional_class
+    expect(() => {
+      adapter.storage.sql.exec(
+        `INSERT INTO bookkeeping_categories
+          (id, name, kind, form990_line, functional_class, system_key, built_in, archived, sort_order, created_at, updated_at)
+         VALUES (?, 'Bad expense', 'expense', NULL, NULL, NULL, 0, 0, 10, '2026-12-29T00:00:00.000Z', '2026-12-29T00:00:00.000Z')`,
+        crypto.randomUUID(),
+      );
+    }).toThrow();
+
+    // Unique derived entry source key prevents duplicate postings
+    const entryId = crypto.randomUUID();
+    adapter.storage.sql.exec(
+      `INSERT INTO ledger_entries
+        (id, account, entry_date, amount_cents, entry_kind, category_id, source_type, source_id, source_role, created_by, updated_by, created_at, updated_at)
+       VALUES (?, 'stripe_balance', '2026-01-15', 5000, 'income', ?, 'ticket', 'order-1', 'gross', 'sys', 'sys', '2026-01-15T00:00:00.000Z', '2026-01-15T00:00:00.000Z')`,
+      entryId,
+      catId,
+    );
+    expect(() => {
+      adapter.storage.sql.exec(
+        `INSERT INTO ledger_entries
+          (id, account, entry_date, amount_cents, entry_kind, category_id, source_type, source_id, source_role, created_by, updated_by, created_at, updated_at)
+         VALUES (?, 'stripe_balance', '2026-01-15', 5000, 'income', ?, 'ticket', 'order-1', 'gross', 'sys', 'sys', '2026-01-15T00:00:00.000Z', '2026-01-15T00:00:00.000Z')`,
+        crypto.randomUUID(),
+        catId,
+      );
+    }).toThrow();
+
+    const plan = adapter.storage.sql
+      .exec<{ readonly detail: string }>(
+        `EXPLAIN QUERY PLAN
+         SELECT id, amount_cents FROM ledger_entries
+         WHERE account = 'bank' AND entry_date >= '2026-01-01'
+         ORDER BY entry_date, id`,
+      )
+      .toArray()
+      .map((row) => row.detail)
+      .join(" ");
+    expect(plan).toContain("idx_ledger_entries_account_date");
+    adapter.db.close();
+  });
+
+  it("v183 adds cleared_entry_ids_json to reconciliations while preserving existing rows", () => {
+    const adapter = setupThrough(182);
+    const recId = crypto.randomUUID();
+    adapter.storage.sql.exec(
+      `INSERT INTO reconciliations
+        (id, account, statement_end_date, opening_balance_cents, statement_ending_balance_cents, cleared_net_cents, status, created_at)
+       VALUES (?, 'bank', '2026-01-31', 10000, 15000, 5000, 'completed', '2026-02-01T00:00:00.000Z')`,
+      recId,
+    );
+    applyVersion(adapter, 183);
+
+    const row = adapter.storage.sql
+      .exec<{
+        readonly cleared_entry_ids_json: string;
+        readonly id: string;
+        readonly status: string;
+      }>("SELECT id, status, cleared_entry_ids_json FROM reconciliations WHERE id = ?", recId)
+      .toArray()
+      .at(0);
+    expect(row).toEqual({
+      cleared_entry_ids_json: "[]",
+      id: recId,
+      status: "completed",
+    });
+    adapter.db.close();
+  });
 });

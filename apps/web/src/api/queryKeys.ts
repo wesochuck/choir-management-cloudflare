@@ -150,6 +150,46 @@ export const queryKeys = {
     ticketConfirmationSettings: ["organization", "ticket-confirmation-settings"] as const,
     ticketDoorAccess: (eventId: string) => ["organization", "ticket-door-access", eventId] as const,
     ticketOrders: ["organization", "ticket-orders"] as const,
+    bookkeepingSettings: ["organization", "bookkeeping", "settings"] as const,
+    bookkeepingCategories: ["organization", "bookkeeping", "categories"] as const,
+    bookkeepingRegister: (account: string, search?: string, includeVoided?: boolean) =>
+      [
+        "organization",
+        "bookkeeping",
+        "register",
+        account,
+        search ?? "",
+        includeVoided ? "voided" : "active",
+      ] as const,
+    bookkeepingBackfill: ["organization", "bookkeeping", "backfill"] as const,
+    bookkeepingStatus: ["organization", "bookkeeping", "status"] as const,
+    bookkeepingOpenReceipts: ["organization", "bookkeeping", "undeposited-receipts"] as const,
+    bookkeepingImports: ["organization", "bookkeeping", "imports"] as const,
+    bookkeepingImportDetail: (importId: string) =>
+      ["organization", "bookkeeping", "imports", importId] as const,
+    bookkeepingReconciliations: ["organization", "bookkeeping", "reconciliations"] as const,
+    bookkeepingIncomeExpense: (
+      period: string,
+      fiscalYear: number,
+      quarter: number,
+      compare: boolean,
+      startDate?: string,
+      endDate?: string,
+    ) =>
+      [
+        "organization",
+        "bookkeeping",
+        "reports",
+        "income-expense",
+        period,
+        fiscalYear,
+        quarter,
+        compare,
+        startDate ?? "",
+        endDate ?? "",
+      ] as const,
+    bookkeepingForm990: (fiscalYear: number) =>
+      ["organization", "bookkeeping", "reports", "form-990", fiscalYear] as const,
     venues: ["organization", "venues"] as const,
   },
   platform: {

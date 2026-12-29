@@ -210,6 +210,7 @@ export function createAuth(context: AuthRequestContext) {
         roles: {
           ...defaultRoles,
           box_office: defaultAc.newRole({}),
+          treasurer: defaultAc.newRole({}),
           website_editor: defaultAc.newRole({}),
         },
         allowUserToCreateOrganization: false,

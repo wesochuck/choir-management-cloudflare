@@ -9,7 +9,69 @@ import {
   ungroupPerformanceSeriesInStore,
   type SeriesActorInput,
 } from "./calendarManagementStore/performanceSeries";
-import type { CreatePerformanceSeriesRequest } from "@choir/contracts";
+import {
+  batchConfirmBankImportSuggestionsInStore,
+  completeBankImportInStore,
+  completeReconciliationInStore,
+  confirmBankImportSuggestionInStore,
+  createBankImportDraftInStore,
+  createBookkeepingCategoryInStore,
+  createEntryFromBankImportLineInStore,
+  createManualLedgerEntryInStore,
+  discardBankImportInStore,
+  discardReconciliationInStore,
+  exportBookkeepingLedgerCsvFromStore,
+  listBankImportsFromStore,
+  listBookkeepingCategoriesFromStore,
+  listOpenUndepositedReceiptsFromStore,
+  listRegisterFromStore,
+  queueBookkeepingBackfillInStore,
+  readBackfillStatusFromStore,
+  readBankImportDetailFromStore,
+  readBookkeepingSettingsFromStore,
+  readBookkeepingStatusFromStore,
+  readForm990SummaryFromStore,
+  readIncomeExpenseReportFromStore,
+  readLedgerEntryFromStore,
+  readReconciliationOverviewFromStore,
+  readSavedCsvMappingFromStore,
+  reconstructDepositFromBankImportLineInStore,
+  recordDepositInStore,
+  recordStripePayoutFromBankImportLineInStore,
+  recordStripePayoutInStore,
+  runBookkeepingBackfillBatchInStore,
+  skipBankImportLineInStore,
+  startReconciliationInStore,
+  undoDepositInStore,
+  undoLatestReconciliationInStore,
+  updateBookkeepingCategoryInStore,
+  updateBookkeepingSettingsInStore,
+  updateLedgerEntryInStore,
+  updateReconciliationInStore,
+  voidLedgerEntryInStore,
+  type BookkeepingActor,
+} from "./bookkeeping";
+import type {
+  BookkeepingCategoryCreateRequest,
+  BookkeepingCategoryUpdateRequest,
+  BookkeepingEntryUpdateRequest,
+  BookkeepingForm990Query,
+  BookkeepingImportBatchConfirmFilter,
+  BookkeepingImportCreateEntryRequest,
+  BookkeepingImportCreateRequest,
+  BookkeepingImportReconstructDepositRequest,
+  BookkeepingImportStripePayoutRequest,
+  BookkeepingIncomeExpenseQuery,
+  BookkeepingLedgerCsvQuery,
+  BookkeepingManualEntryCreateRequest,
+  BookkeepingReconciliationStartRequest,
+  BookkeepingReconciliationUpdateRequest,
+  BookkeepingRecordDepositRequest,
+  BookkeepingRecordStripePayoutRequest,
+  BookkeepingRegisterQuery,
+  BookkeepingSettingsUpdateRequest,
+  CreatePerformanceSeriesRequest,
+} from "@choir/contracts";
 import { manageCashBatch } from "./seasonStore/cashBatch";
 import { readTicketGift, requestGiftClaim, confirmGiftClaim } from "./ticketGiftStore";
 import { readCommerceReportFirstSale, readCommerceReportPage } from "./commerceReportStore";
@@ -1556,5 +1618,327 @@ export class OrganizationStore extends DurableObject {
 
   readOrganizationExportTablePage(input: Parameters<typeof readOrganizationExportTablePage>[1]) {
     return readOrganizationExportTablePage(this.ctx.storage, input);
+  }
+
+  readBookkeepingSettings(organizationId: string) {
+    return readBookkeepingSettingsFromStore(this.ctx.storage, organizationId);
+  }
+
+  updateBookkeepingSettings(params: {
+    readonly actor: BookkeepingActor;
+    readonly input: BookkeepingSettingsUpdateRequest;
+  }) {
+    return updateBookkeepingSettingsInStore(this.ctx.storage, params.actor, params.input);
+  }
+
+  listBookkeepingCategories(organizationId: string) {
+    return listBookkeepingCategoriesFromStore(this.ctx.storage, organizationId);
+  }
+
+  createBookkeepingCategory(params: {
+    readonly actor: BookkeepingActor;
+    readonly input: BookkeepingCategoryCreateRequest;
+  }) {
+    return createBookkeepingCategoryInStore(this.ctx.storage, params.actor, params.input);
+  }
+
+  updateBookkeepingCategory(params: {
+    readonly actor: BookkeepingActor;
+    readonly categoryId: string;
+    readonly input: BookkeepingCategoryUpdateRequest;
+  }) {
+    return updateBookkeepingCategoryInStore(
+      this.ctx.storage,
+      params.actor,
+      params.categoryId,
+      params.input,
+    );
+  }
+
+  listBookkeepingRegister(params: {
+    readonly organizationId: string;
+    readonly query: BookkeepingRegisterQuery;
+    readonly requestId: string;
+  }) {
+    return listRegisterFromStore(
+      this.ctx.storage,
+      params.organizationId,
+      params.query,
+      params.requestId,
+    );
+  }
+
+  readBookkeepingEntry(params: { readonly entryId: string; readonly organizationId: string }) {
+    return readLedgerEntryFromStore(this.ctx.storage, params.organizationId, params.entryId);
+  }
+
+  createManualBookkeepingEntry(params: {
+    readonly actor: BookkeepingActor;
+    readonly input: BookkeepingManualEntryCreateRequest;
+  }) {
+    return createManualLedgerEntryInStore(this.ctx.storage, params.actor, params.input);
+  }
+
+  updateBookkeepingEntry(params: {
+    readonly actor: BookkeepingActor;
+    readonly entryId: string;
+    readonly input: BookkeepingEntryUpdateRequest;
+  }) {
+    return updateLedgerEntryInStore(this.ctx.storage, params.actor, params.entryId, params.input);
+  }
+
+  voidBookkeepingEntry(params: { readonly actor: BookkeepingActor; readonly entryId: string }) {
+    return voidLedgerEntryInStore(this.ctx.storage, params.actor, params.entryId);
+  }
+
+  readBookkeepingBackfillStatus(organizationId: string) {
+    return readBackfillStatusFromStore(this.ctx.storage, organizationId);
+  }
+
+  queueBookkeepingBackfill(params: {
+    readonly organizationId: string;
+    readonly targetStartDate?: string;
+  }) {
+    queueBookkeepingBackfillInStore(
+      this.ctx.storage,
+      params.organizationId,
+      params.targetStartDate,
+    );
+    return readBackfillStatusFromStore(this.ctx.storage, params.organizationId);
+  }
+
+  runBookkeepingBackfillBatch(params: {
+    readonly batchSize?: number;
+    readonly organizationId: string;
+  }) {
+    return runBookkeepingBackfillBatchInStore(this.ctx.storage, params.organizationId, {
+      ...(params.batchSize !== undefined ? { batchSize: params.batchSize } : {}),
+    });
+  }
+
+  readBookkeepingStatus(organizationId: string) {
+    return readBookkeepingStatusFromStore(this.ctx.storage, organizationId);
+  }
+
+  listOpenUndepositedReceipts(organizationId: string) {
+    return listOpenUndepositedReceiptsFromStore(this.ctx.storage, organizationId);
+  }
+
+  recordBookkeepingDeposit(params: {
+    readonly actor: BookkeepingActor;
+    readonly input: BookkeepingRecordDepositRequest;
+  }) {
+    return recordDepositInStore(this.ctx.storage, params.actor, params.input);
+  }
+
+  undoBookkeepingDeposit(params: {
+    readonly actor: BookkeepingActor;
+    readonly transferGroupId: string;
+  }) {
+    return undoDepositInStore(this.ctx.storage, params.actor, params.transferGroupId);
+  }
+
+  recordBookkeepingStripePayout(params: {
+    readonly actor: BookkeepingActor;
+    readonly input: BookkeepingRecordStripePayoutRequest;
+  }) {
+    return recordStripePayoutInStore(this.ctx.storage, params.actor, params.input);
+  }
+
+  readBookkeepingSavedCsvMapping(organizationId: string) {
+    return readSavedCsvMappingFromStore(this.ctx.storage, organizationId);
+  }
+
+  listBookkeepingBankImports(organizationId: string) {
+    return listBankImportsFromStore(this.ctx.storage, organizationId);
+  }
+
+  readBookkeepingBankImportDetail(params: {
+    readonly importId: string;
+    readonly organizationId: string;
+  }) {
+    return readBankImportDetailFromStore(this.ctx.storage, params.organizationId, params.importId);
+  }
+
+  createBookkeepingBankImportDraft(params: {
+    readonly actor: BookkeepingActor;
+    readonly input: BookkeepingImportCreateRequest;
+  }) {
+    return createBankImportDraftInStore(this.ctx.storage, params.actor, params.input);
+  }
+
+  confirmBookkeepingBankImportSuggestion(params: {
+    readonly actor: BookkeepingActor;
+    readonly importId: string;
+    readonly lineId: string;
+  }) {
+    return confirmBankImportSuggestionInStore(
+      this.ctx.storage,
+      params.actor,
+      params.importId,
+      params.lineId,
+    );
+  }
+
+  batchConfirmBookkeepingBankImportSuggestions(params: {
+    readonly actor: BookkeepingActor;
+    readonly filter: BookkeepingImportBatchConfirmFilter;
+    readonly importId: string;
+  }) {
+    return batchConfirmBankImportSuggestionsInStore(
+      this.ctx.storage,
+      params.actor,
+      params.importId,
+      params.filter,
+    );
+  }
+
+  createBookkeepingEntryFromImportLine(params: {
+    readonly actor: BookkeepingActor;
+    readonly importId: string;
+    readonly input: BookkeepingImportCreateEntryRequest;
+    readonly lineId: string;
+  }) {
+    return createEntryFromBankImportLineInStore(
+      this.ctx.storage,
+      params.actor,
+      params.importId,
+      params.lineId,
+      params.input,
+    );
+  }
+
+  reconstructBookkeepingDepositFromImportLine(params: {
+    readonly actor: BookkeepingActor;
+    readonly importId: string;
+    readonly input: BookkeepingImportReconstructDepositRequest;
+    readonly lineId: string;
+  }) {
+    return reconstructDepositFromBankImportLineInStore(
+      this.ctx.storage,
+      params.actor,
+      params.importId,
+      params.lineId,
+      params.input,
+    );
+  }
+
+  recordBookkeepingStripePayoutFromImportLine(params: {
+    readonly actor: BookkeepingActor;
+    readonly importId: string;
+    readonly input: BookkeepingImportStripePayoutRequest;
+    readonly lineId: string;
+  }) {
+    return recordStripePayoutFromBankImportLineInStore(
+      this.ctx.storage,
+      params.actor,
+      params.importId,
+      params.lineId,
+      params.input,
+    );
+  }
+
+  skipBookkeepingBankImportLine(params: {
+    readonly actor: BookkeepingActor;
+    readonly importId: string;
+    readonly lineId: string;
+  }) {
+    return skipBankImportLineInStore(
+      this.ctx.storage,
+      params.actor,
+      params.importId,
+      params.lineId,
+    );
+  }
+
+  completeBookkeepingBankImport(params: {
+    readonly actor: BookkeepingActor;
+    readonly importId: string;
+  }) {
+    return completeBankImportInStore(this.ctx.storage, params.actor, params.importId);
+  }
+
+  discardBookkeepingBankImport(params: {
+    readonly actor: BookkeepingActor;
+    readonly importId: string;
+  }) {
+    return discardBankImportInStore(this.ctx.storage, params.actor, params.importId);
+  }
+
+  readBookkeepingReconciliationOverview(params: {
+    readonly organizationId: string;
+    readonly requestId: string;
+  }) {
+    return readReconciliationOverviewFromStore(
+      this.ctx.storage,
+      params.organizationId,
+      params.requestId,
+    );
+  }
+
+  startBookkeepingReconciliation(params: {
+    readonly actor: BookkeepingActor;
+    readonly input: BookkeepingReconciliationStartRequest;
+  }) {
+    return startReconciliationInStore(this.ctx.storage, params.actor, params.input);
+  }
+
+  updateBookkeepingReconciliation(params: {
+    readonly actor: BookkeepingActor;
+    readonly input: BookkeepingReconciliationUpdateRequest;
+    readonly reconciliationId: string;
+  }) {
+    return updateReconciliationInStore(
+      this.ctx.storage,
+      params.actor,
+      params.reconciliationId,
+      params.input,
+    );
+  }
+
+  completeBookkeepingReconciliation(params: {
+    readonly actor: BookkeepingActor;
+    readonly reconciliationId: string;
+  }) {
+    return completeReconciliationInStore(this.ctx.storage, params.actor, params.reconciliationId);
+  }
+
+  discardBookkeepingReconciliation(params: {
+    readonly actor: BookkeepingActor;
+    readonly reconciliationId: string;
+  }) {
+    return discardReconciliationInStore(this.ctx.storage, params.actor, params.reconciliationId);
+  }
+
+  undoLatestBookkeepingReconciliation(params: {
+    readonly actor: BookkeepingActor;
+    readonly reconciliationId: string;
+  }) {
+    return undoLatestReconciliationInStore(this.ctx.storage, params.actor, params.reconciliationId);
+  }
+
+  readBookkeepingIncomeExpenseReport(params: {
+    readonly organizationId: string;
+    readonly query: BookkeepingIncomeExpenseQuery;
+  }) {
+    return readIncomeExpenseReportFromStore(this.ctx.storage, params.organizationId, params.query);
+  }
+
+  readBookkeepingForm990Summary(params: {
+    readonly organizationId: string;
+    readonly query: BookkeepingForm990Query;
+  }) {
+    return readForm990SummaryFromStore(this.ctx.storage, params.organizationId, params.query);
+  }
+
+  exportBookkeepingLedgerCsv(params: {
+    readonly organizationId: string;
+    readonly query: BookkeepingLedgerCsvQuery;
+  }) {
+    return exportBookkeepingLedgerCsvFromStore(
+      this.ctx.storage,
+      params.organizationId,
+      params.query,
+    );
   }
 }

@@ -404,6 +404,8 @@ export type CalendarAuthorization =
       readonly userId: string;
       readonly boxOffice?: boolean | undefined;
       readonly boxOfficeOnly?: boolean | undefined;
+      readonly treasurer?: boolean | undefined;
+      readonly treasurerOnly?: boolean | undefined;
       readonly websiteEditor?: boolean | undefined;
       readonly websiteOnly?: boolean | undefined;
     }
@@ -496,12 +498,14 @@ export function auditionSettingsStoreMessage(code: string, status: number): stri
 function optionalAuthorizationFlags(
   value: Pick<
     Extract<CalendarAuthorization, { readonly ok: true }>,
-    "boxOffice" | "boxOfficeOnly" | "websiteEditor" | "websiteOnly"
+    "boxOffice" | "boxOfficeOnly" | "treasurer" | "treasurerOnly" | "websiteEditor" | "websiteOnly"
   >,
 ) {
   return {
     ...(value.boxOffice ? { boxOffice: true } : {}),
     ...(value.boxOfficeOnly ? { boxOfficeOnly: true } : {}),
+    ...(value.treasurer ? { treasurer: true } : {}),
+    ...(value.treasurerOnly ? { treasurerOnly: true } : {}),
     ...(value.websiteEditor ? { websiteEditor: true } : {}),
     ...(value.websiteOnly ? { websiteOnly: true } : {}),
   };

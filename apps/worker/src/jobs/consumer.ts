@@ -21,6 +21,7 @@ import {
 } from "./deliveries/scheduledEvents";
 import { deliverTicketNotificationJob } from "./deliveries/tickets";
 import { deliverAuditionNotificationJob } from "./deliveries/auditions";
+import { deliverBookkeepingBackfillJob } from "./deliveries/bookkeepingBackfill";
 import { deliverPaymentNotificationJob } from "./deliveries/payments";
 import { deliverOrganizationExportJob } from "./deliveries/export";
 import { cleanupStaleCheckout } from "./deliveries/cleanup";
@@ -36,6 +37,10 @@ import { mutateOrganizationStore } from "../organization/rpc/repository";
 
 // eslint-disable-next-line complexity -- dispatches the bounded delivery-kind union without changing its routing semantics.
 async function dispatchDeliveryJob(env: JobConsumerEnv, job: DeliveryJob): Promise<void> {
+  if (job.kind === "bookkeeping_backfill") {
+    await deliverBookkeepingBackfillJob(env, job);
+    return;
+  }
   if (job.kind === "checkout_reminder") {
     await deliverCheckoutReminder(env, job);
     return;

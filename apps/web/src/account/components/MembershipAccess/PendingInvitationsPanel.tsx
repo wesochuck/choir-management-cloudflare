@@ -26,7 +26,8 @@ function isElevatedInvitation(invitation: OrganizationInvitationSummary): boolea
     invitation.role === "owner" ||
     invitation.role === "administrator" ||
     invitation.role === "website_editor" ||
-    invitation.role === "box_office"
+    invitation.role === "box_office" ||
+    invitation.role === "treasurer"
   );
 }
 

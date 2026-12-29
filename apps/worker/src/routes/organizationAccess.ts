@@ -71,6 +71,8 @@ function formatAuthStatusPayload(params: {
     twoFactorVerified: params.status.twoFactorVerified,
     ...(authorization.boxOffice ? { boxOffice: true } : {}),
     ...(authorization.boxOfficeOnly ? { boxOfficeOnly: true } : {}),
+    ...(authorization.treasurer ? { treasurer: true } : {}),
+    ...(authorization.treasurerOnly ? { treasurerOnly: true } : {}),
     ...(authorization.websiteEditor ? { websiteEditor: true } : {}),
     ...(authorization.websiteOnly ? { websiteOnly: true } : {}),
   };
@@ -145,7 +147,9 @@ async function loadAuthStatusBootstrap(input: {
       )
     : { active: false, adminUserId: null, expiresAt: null, impersonatedProfileId: null };
 
-  const scopedOnly = Boolean(authorization.websiteOnly ?? authorization.boxOfficeOnly);
+  const scopedOnly = Boolean(
+    authorization.websiteOnly ?? authorization.boxOfficeOnly ?? authorization.treasurerOnly,
+  );
   const notificationProfileId =
     !scopedOnly && !impersonation.active ? (authorization.profileId ?? null) : null;
 
@@ -159,6 +163,7 @@ async function loadAuthStatusBootstrap(input: {
       includeDashboardSummary: input.mode === "admin-overview" && isManager,
       notificationProfileId,
       organizationId: input.organizationId,
+      ...(authorization.treasurerOnly ? { treasurerOnly: true } : {}),
       ...(authorization.websiteOnly ? { websiteOnly: true } : {}),
     });
     if (!storeResult) return undefined;
@@ -558,7 +563,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       );
     }
     const rows = await context.env.CONTROL_DB.prepare(
-      `SELECT m.id, m.userId, u.email, u.name, m.profileId, m.role, m.websiteEditor, m.boxOffice
+      `SELECT m.id, m.userId, u.email, u.name, m.profileId, m.role, m.websiteEditor, m.boxOffice, m.treasurer
      FROM member m
      INNER JOIN user u ON u.id = m.userId
      WHERE m.organizationId = ?
@@ -572,7 +577,8 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         id: string;
         name: string;
         profileId: string | null;
-        role: "admin" | "box_office" | "member" | "owner" | "website_editor";
+        role: "admin" | "box_office" | "member" | "owner" | "treasurer" | "website_editor";
+        treasurer: number;
         userId: string;
         websiteEditor: number;
       }>();
@@ -586,6 +592,8 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         userId: row.userId,
         ...(row.boxOffice === 1 || row.role === "box_office" ? { boxOffice: true } : {}),
         ...(row.role === "box_office" ? { boxOfficeOnly: true } : {}),
+        ...(row.treasurer === 1 || row.role === "treasurer" ? { treasurer: true } : {}),
+        ...(row.role === "treasurer" ? { treasurerOnly: true } : {}),
         ...(row.websiteEditor === 1 || row.role === "website_editor"
           ? { websiteEditor: true }
           : {}),
@@ -712,6 +720,77 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         `INSERT INTO platform_audit_events
         (id, actor_user_id, organization_id, action, target_type, target_id, request_id, change_summary, occurred_at)
        SELECT ?, ?, ?, 'organization.box_office_access.updated', 'organization_membership', ?, ?, ?, ?
+       WHERE changes() > 0`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        userId,
+        organizationId,
+        target.data,
+        requestId,
+        JSON.stringify({ enabled: body.data.enabled }),
+        new Date().toISOString(),
+      );
+    const [result] = await db.batch(
+      body.data.enabled ? [change, audit] : [change, audit, update, audit],
+    );
+    if (result?.meta.changes === 0 && body.data.enabled) {
+      return context.json(
+        {
+          code: "not_found",
+          message: "The editable Organization Membership was not found.",
+          requestId,
+        },
+        404,
+      );
+    }
+    return context.json({ requestId });
+  });
+
+  router.put("/api/organization/members/:membershipId/treasurer-access", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    const requestId = context.get("requestId");
+    if (!authorization.ok) {
+      return context.json({ ...authorization, requestId }, authorization.status);
+    }
+    const target = z.string().min(1).max(128).safeParse(context.req.param("membershipId"));
+    const body = z
+      .object({ enabled: z.boolean() })
+      .safeParse(await context.req.json<unknown>().catch(() => null));
+    if (!target.success || !body.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "Choose a Membership and access setting.",
+          requestId,
+        },
+        400,
+      );
+    }
+    const { organizationId, userId } = authorization;
+    const actorCheck = `EXISTS (
+      SELECT 1 FROM member WHERE organizationId = ? AND userId = ? AND role IN ('admin', 'owner')
+    )`;
+    const db = context.env.CONTROL_DB;
+    const update = db
+      .prepare(
+        `UPDATE member SET treasurer = ? WHERE id = ? AND organizationId = ? AND role = 'member'
+       AND ${actorCheck}`,
+      )
+      .bind(body.data.enabled ? 1 : 0, target.data, organizationId, organizationId, userId);
+    const change = body.data.enabled
+      ? update
+      : db
+          .prepare(
+            `DELETE FROM member WHERE id = ? AND organizationId = ? AND role = 'treasurer'
+       AND ${actorCheck}`,
+          )
+          .bind(target.data, organizationId, organizationId, userId);
+    const audit = db
+      .prepare(
+        `INSERT INTO platform_audit_events
+        (id, actor_user_id, organization_id, action, target_type, target_id, request_id, change_summary, occurred_at)
+       SELECT ?, ?, ?, 'organization.treasurer_access.updated', 'organization_membership', ?, ?, ?, ?
        WHERE changes() > 0`,
       )
       .bind(

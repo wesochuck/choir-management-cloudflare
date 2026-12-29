@@ -293,7 +293,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   });
 
   router.get("/api/organization/donations", async (context) => {
-    const authorization = await authorizeCalendarRoute(context, true);
+    const authorization = await authorizeCalendarRoute(context, false, "treasurer");
     if (!authorization.ok) {
       return context.json(
         { ...authorization, requestId: context.get("requestId") },
@@ -316,14 +316,14 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   });
 
   router.get("/api/organization/donations/export.csv", async (context) => {
-    const authorization = await authorizeCalendarRoute(context, false);
+    const authorization = await authorizeCalendarRoute(context, false, "member_or_treasurer");
     if (!authorization.ok) {
       return context.json(
         { ...authorization, requestId: context.get("requestId") },
         authorization.status,
       );
     }
-    if (authorization.role === "member") {
+    if (authorization.role === "member" && !authorization.treasurer) {
       try {
         if (!(await isActiveFinancialAlertRecipient(context, authorization))) {
           return context.json(
@@ -368,7 +368,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   });
 
   router.post("/api/organization/donations/manual", async (context) => {
-    const authorization = await authorizeCalendarRoute(context, true);
+    const authorization = await authorizeCalendarRoute(context, false, "treasurer");
     if (!authorization.ok) {
       return context.json(
         { ...authorization, requestId: context.get("requestId") },
@@ -421,7 +421,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   });
 
   router.post("/api/organization/donations/thank-you", async (context) => {
-    const authorization = await authorizeCalendarRoute(context, true);
+    const authorization = await authorizeCalendarRoute(context, false, "treasurer");
     if (!authorization.ok) {
       return context.json(
         { ...authorization, requestId: context.get("requestId") },

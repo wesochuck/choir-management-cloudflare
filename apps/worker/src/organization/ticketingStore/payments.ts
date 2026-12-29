@@ -1,3 +1,7 @@
+import {
+  recordDerivedTicketPaidInStore,
+  recordDerivedTicketRefundInStore,
+} from "../bookkeeping/derivedEntries";
 import { checkoutMatches, checkoutMismatch } from "../checkoutTerms";
 import { suppressRefundedTicketNotifications } from "../ticketNotificationManagement";
 import { cancelCheckoutReminderAfterPayment } from "../checkoutReminderStore";
@@ -138,6 +142,15 @@ export function refundFakePurchase(
       operation.purchaseId,
     );
     refundLinkedTicketDonation(storage, row.id, occurredAt);
+    recordDerivedTicketRefundInStore(storage, {
+      amountPaidCents: row.amountPaidCents,
+      buyerName: row.buyerName,
+      feeCents: row.feeCents,
+      isBundle: row.bundleId !== null,
+      label: row.bundleTitle || row.eventTitle,
+      occurredAt,
+      purchaseId: row.id,
+    });
     suppressRefundedTicketNotifications(storage, row.id, occurredAt);
     storage.sql.exec(
       `INSERT INTO audit_events
@@ -264,6 +277,15 @@ export function completeStripeTicketPurchase(
         ...(operation.paidAt ? { paidAt: operation.paidAt } : {}),
         providerPaymentId: operation.providerPaymentId,
         providerSessionId: operation.providerSessionId,
+        purchaseId: row.id,
+      });
+      recordDerivedTicketPaidInStore(storage, {
+        amountPaidCents: row.amountPaidCents,
+        buyerName: row.buyerName,
+        feeCents: row.feeCents,
+        isBundle: row.bundleId !== null,
+        label: row.bundleTitle || row.eventTitle,
+        occurredAt: operation.paidAt ?? occurredAt,
         purchaseId: row.id,
       });
       schedulerWorkQueued = queueTicketConfirmation(storage, row, occurredAt);
@@ -467,6 +489,15 @@ export function refundStripeTicketPurchases(
           .toArray().length > 0;
       if (!transitioned) continue;
       refundLinkedTicketDonation(storage, row.id, occurredAt);
+      recordDerivedTicketRefundInStore(storage, {
+        amountPaidCents: row.amountPaidCents,
+        buyerName: row.buyerName,
+        feeCents: row.feeCents,
+        isBundle: row.bundleId !== null,
+        label: row.bundleTitle || row.eventTitle,
+        occurredAt,
+        purchaseId: row.id,
+      });
       suppressRefundedTicketNotifications(storage, row.id, occurredAt);
       schedulerWorkQueued =
         queueTicketRefundNotification(storage, row, occurredAt, {

@@ -6,16 +6,17 @@ retain the stored value `Idle`; the UI may display that value as “On Break.”
 use the Organization's configured Performer label, with `Performer` as the fallback; imports
 continue to recognize legacy `Voice Part` aliases.
 
-| Contract           | Header order                                                                                                          | Reference implementation                                       |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Roster             | `Name,Email,Phone,<Performer label>,Status`                                                                           | `apps/worker/src/routes/profilesRoutes.ts`                     |
-| Music library      | `Title,Composer,Arranger,Copies,Catalog ID,Duration,Voicing,Applies To,Genres,Purchase Date,Notes,Practice Tracks,ID` | `apps/worker/src/routes/organizationMusicCatalog.ts`           |
-| Event RSVP roster  | `Name,Section,<Performer label>,Event Title,RSVP Status`                                                              | `apps/worker/src/routes/eventsRoutes.ts`                       |
-| Donations          | `ID,Donor Name,Donor Email,Amount,Tribute,Tribute Name,Anonymous,Status,Date`                                         | `apps/worker/src/routes/donationsRoutes.ts`                    |
-| Attendance report  | `Name,<Performer label>,Absences,Presence Count,Total Rehearsals,Attendance Rate %`                                   | `apps/worker/src/routes/reportsRoutes.ts`                      |
-| Repertoire history | `Title,Composer,Arranger,Catalog ID,Total Performances,Last Performed`                                                | `apps/worker/src/routes/reportsRoutes.ts`                      |
-| Will call          | `Name,Last Name,Quantity,Status,Order #,Paid,Buyer Email,Created,Type,ID`                                             | `packages/domain/src/ticketing.ts` (`renderTicketWillCallCsv`) |
-| Door will call     | `Name,Last Name,Quantity,Status,Type`                                                                                 | `packages/domain/src/ticketing.ts` (`renderDoorWillCallCsv`)   |
+| Contract           | Header order                                                                                                          | Reference implementation                                                      |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Roster             | `Name,Email,Phone,<Performer label>,Status`                                                                           | `apps/worker/src/routes/profilesRoutes.ts`                                    |
+| Music library      | `Title,Composer,Arranger,Copies,Catalog ID,Duration,Voicing,Applies To,Genres,Purchase Date,Notes,Practice Tracks,ID` | `apps/worker/src/routes/organizationMusicCatalog.ts`                          |
+| Event RSVP roster  | `Name,Section,<Performer label>,Event Title,RSVP Status`                                                              | `apps/worker/src/routes/eventsRoutes.ts`                                      |
+| Donations          | `ID,Donor Name,Donor Email,Amount,Tribute,Tribute Name,Anonymous,Status,Date`                                         | `apps/worker/src/routes/donationsRoutes.ts`                                   |
+| Attendance report  | `Name,<Performer label>,Absences,Presence Count,Total Rehearsals,Attendance Rate %`                                   | `apps/worker/src/routes/reportsRoutes.ts`                                     |
+| Repertoire history | `Title,Composer,Arranger,Catalog ID,Total Performances,Last Performed`                                                | `apps/worker/src/routes/reportsRoutes.ts`                                     |
+| Will call          | `Name,Last Name,Quantity,Status,Order #,Paid,Buyer Email,Created,Type,ID`                                             | `packages/domain/src/ticketing.ts` (`renderTicketWillCallCsv`)                |
+| Door will call     | `Name,Last Name,Quantity,Status,Type`                                                                                 | `packages/domain/src/ticketing.ts` (`renderDoorWillCallCsv`)                  |
+| Bookkeeping ledger | `Entry ID,Date,Account,Type,Amount,Category,Payee,Memo,Split Line,Source,Status,Reconciled`                           | `packages/domain/src/bookkeeping/ledgerCsv.ts` (`renderBookkeepingLedgerCsv`) |
 
 ## Export timestamp
 
@@ -57,5 +58,9 @@ only a matching single-field final record, including during import previews and 
   rows share the buyer email, full purchase ID and Order # (a # followed by the first eight
   uppercase ID characters, using the full ID for duplicate prefixes within the export).
 - Attendance filenames use the performance title with whitespace replaced by underscores.
+- Bookkeeping ledger CSV expands split entries into one row per split line sharing the parent
+  `Entry ID` and recording `N of M` in `Split Line`, so summing `Amount` equals the exact net ledger
+  total with no double-counting. Text fields starting with `=`, `+`, `-`, `@`, `\t`, or `\r` are
+  neutralized with a leading single quote to prevent spreadsheet formula injection.
 - Dates, enum spellings, blank fields, quote escaping, filenames, group ordering, and section-leader
   duplication require fixture tests.

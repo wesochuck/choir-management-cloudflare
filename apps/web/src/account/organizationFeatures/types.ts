@@ -46,6 +46,7 @@ export type OrganizationFeatureId =
   | "donations"
   | "patrons-dashboard"
   | "seasons-dues"
+  | "bookkeeping"
   | "reports"
   | "organization-settings"
   | "modules"

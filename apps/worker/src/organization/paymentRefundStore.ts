@@ -1,3 +1,4 @@
+import { recordDerivedProcessorFeeInStore } from "./bookkeeping/derivedEntries";
 import { z } from "zod";
 import {
   refundStripeTicketPurchases,
@@ -414,6 +415,11 @@ export function reconcilePaymentProcessorFeeInStore(
     occurredAt,
     request.data.providerPaymentId,
   );
+  recordDerivedProcessorFeeInStore(storage, {
+    occurredAt,
+    processorFeeCents: request.data.processorFeeCents,
+    providerPaymentId: request.data.providerPaymentId,
+  });
 
   storage.sql.exec(
     `INSERT OR IGNORE INTO audit_events

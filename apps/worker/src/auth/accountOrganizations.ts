@@ -19,6 +19,7 @@ function normalizeRole(role: string): AccountOrganization["role"] | null {
     case "owner":
       return role;
     case "box_office":
+    case "treasurer":
     case "website_editor":
       return "member";
     default:
@@ -61,6 +62,7 @@ export async function listAccountOrganizations(
             ...row,
             role,
             ...(row.role === "box_office" ? { boxOfficeOnly: true } : {}),
+            ...(row.role === "treasurer" ? { treasurerOnly: true } : {}),
             ...(row.role === "website_editor" ? { websiteOnly: true } : {}),
           },
         ]

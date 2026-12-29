@@ -172,6 +172,14 @@ export const MODULE_DEFINITIONS: readonly ModuleDefinition[] = [
     legacyParent: "people",
   },
   {
+    category: "finance",
+    defaultEnabled: false,
+    description:
+      "Simple cash-basis ledger, bank statement import, reconciliation, and Form 990 summary.",
+    id: "bookkeeping",
+    label: "Bookkeeping",
+  },
+  {
     category: "insights",
     defaultEnabled: true,
     description: "Attendance, repertoire, roster, and music folder reports.",

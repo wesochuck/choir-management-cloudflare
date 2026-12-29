@@ -1,4 +1,8 @@
 import {
+  recordDerivedDonationPaidInStore,
+  recordDerivedDonationRefundInStore,
+} from "../bookkeeping/derivedEntries";
+import {
   captureDonationPublication,
   currentDonationPublication,
 } from "../donationPublicationStore";
@@ -95,6 +99,15 @@ export function insertLinkedTicketDonation(
   if (input.status === "paid") {
     upsertPatronAfterDonation(storage, patronId, input.amountCents, input.occurredAt);
     enqueuePaidGiftForRecognition(storage, input.donationId, input.occurredAt);
+    recordDerivedDonationPaidInStore(storage, {
+      amountCents: input.amountCents,
+      buyerName: input.buyerName,
+      donationId: input.donationId,
+      feeCents: input.feeCents,
+      memo: "Ticket checkout donation",
+      occurredAt: input.occurredAt,
+      paymentMethod: "stripe",
+    });
   }
 }
 
@@ -117,6 +130,8 @@ export function attachLinkedDonationStripeSession(
 interface LinkedDonationRow {
   readonly [column: string]: SqlStorageValue;
   readonly amountCents: number;
+  readonly buyerName: string;
+  readonly feeCents: number;
   readonly id: string;
   readonly patronId: string | null;
   readonly status: string;
@@ -138,7 +153,8 @@ export function completeLinkedTicketDonation(
 ): string | null {
   const row = storage.sql
     .exec<LinkedDonationRow>(
-      `SELECT id, status, amount_cents AS amountCents, patron_id AS patronId
+      `SELECT id, status, amount_cents AS amountCents, fee_cents AS feeCents,
+              buyer_name AS buyerName, patron_id AS patronId
        FROM donations
        WHERE ticket_purchase_id = ?
        LIMIT 1`,
@@ -172,6 +188,15 @@ export function completeLinkedTicketDonation(
     upsertPatronAfterDonation(storage, row.patronId, row.amountCents, input.occurredAt);
   }
   enqueuePaidGiftForRecognition(storage, row.id, paidAt);
+  recordDerivedDonationPaidInStore(storage, {
+    amountCents: row.amountCents,
+    buyerName: row.buyerName,
+    donationId: row.id,
+    feeCents: row.feeCents,
+    memo: "Ticket checkout donation",
+    occurredAt: paidAt,
+    paymentMethod: "stripe",
+  });
   return row.id;
 }
 
@@ -212,7 +237,8 @@ export function refundLinkedTicketDonation(
 ): void {
   const row = storage.sql
     .exec<LinkedDonationRow>(
-      `SELECT id, status, amount_cents AS amountCents, patron_id AS patronId
+      `SELECT id, status, amount_cents AS amountCents, fee_cents AS feeCents,
+              buyer_name AS buyerName, patron_id AS patronId
        FROM donations
        WHERE ticket_purchase_id = ? AND status = 'paid'
        LIMIT 1`,
@@ -227,6 +253,14 @@ export function refundLinkedTicketDonation(
     row.id,
   );
   unlinkRefundedGiftFromRecognition(storage, row.id);
+  recordDerivedDonationRefundInStore(storage, {
+    amountCents: row.amountCents,
+    buyerName: row.buyerName,
+    donationId: row.id,
+    feeCents: row.feeCents,
+    occurredAt,
+    paymentMethod: "stripe",
+  });
   if (row.patronId) {
     storage.sql.exec(
       `UPDATE patrons

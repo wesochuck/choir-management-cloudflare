@@ -151,14 +151,17 @@ export function InviteMemberDialog({
             <option value="member">Organization Member</option>
             <option value="website_editor">Website Editor (website only)</option>
             <option value="box_office">Box Office (ticket check-in only)</option>
+            <option value="treasurer">Treasurer (bookkeeping &amp; finance only)</option>
             <option value="administrator">Organization Administrator</option>
             {actorRole === "owner" ? <option value="owner">Organization Owner</option> : null}
           </select>
           <p className="field-help" id="organization-invitation-role-help">
             Members can use member-facing features and auto-link to a matching Roster Profile.
-            Website Editors invited here have website-only access, and Box Office accounts have
-            will-call and ticket-scanning access only. Administrators manage operational data,
-            Profiles, and Memberships. Owners also manage security, domains, and Owner roles.
+            Website Editors invited here have website-only access, Box Office accounts have
+            will-call and ticket-scanning access only, and Treasurer accounts have Bookkeeping,
+            Financial Summary, manual donation, thank-you letter, and cash dues access only.
+            Administrators manage operational data, Profiles, and Memberships. Owners also manage
+            security, domains, and Owner roles.
           </p>
         </div>
       </form>

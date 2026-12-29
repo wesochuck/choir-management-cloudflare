@@ -49,6 +49,7 @@ export const moduleIdSchema = z.enum([
   "ticketing",
   "donations",
   "dues",
+  "bookkeeping",
   "reports",
 ]);
 

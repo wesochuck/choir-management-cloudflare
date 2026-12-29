@@ -8,6 +8,9 @@ export async function isActiveFinancialAlertRecipient(
   context: Context<WorkerHonoEnvironment>,
   authorization: Extract<CalendarAuthorization, { readonly ok: true }>,
 ): Promise<boolean> {
+  if (authorization.treasurer) {
+    return true;
+  }
   const profileId = await linkedOrganizationProfileId(
     context.env.CONTROL_DB,
     authorization.organizationId,

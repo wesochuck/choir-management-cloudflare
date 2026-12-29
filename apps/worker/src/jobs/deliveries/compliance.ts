@@ -1,3 +1,4 @@
+import { BOOKKEEPING_REVIEW_TASK_TEMPLATE_KEY } from "@choir/contracts";
 import { formatCommunicationCalendarDate } from "@choir/domain";
 import { queueAutomatedOrganizationCommunication } from "../../organization/organizationCommunications";
 import { organizationStoreStub } from "../../organization/rpc/client";
@@ -8,6 +9,7 @@ import { deliveryOrigin, readOrganizationBrandingConfig } from "./shared";
 interface DueComplianceTask {
   readonly description: string;
   readonly id: string;
+  readonly isBookkeepingReview: boolean;
   readonly lastCompletedDate: string | null;
   readonly nextDueDate: string;
   readonly referenceUrl: string | null;
@@ -74,7 +76,10 @@ async function resolveEligibleComplianceTask(
   }
   if (task.archived) return null;
   const source = task.source;
-  if (source !== "custom" && !compliance.enabled) {
+  const isBookkeepingReview =
+    task.kind === BOOKKEEPING_REVIEW_TASK_TEMPLATE_KEY ||
+    task.templateKey === BOOKKEEPING_REVIEW_TASK_TEMPLATE_KEY;
+  if (source !== "custom" && !isBookkeepingReview && !compliance.enabled) {
     return null;
   }
 
@@ -87,6 +92,7 @@ async function resolveEligibleComplianceTask(
   return {
     description: task.description,
     id: task.id,
+    isBookkeepingReview,
     lastCompletedDate: task.lastCompletedDate,
     nextDueDate: task.nextDueDate,
     referenceUrl: task.referenceUrl,
@@ -111,24 +117,31 @@ interface AdministratorRecipientsResult {
 async function resolveAdministratorRecipients(
   env: JobConsumerEnv,
   organizationId: string,
+  options: { readonly includeTreasurers?: boolean } = {},
 ): Promise<AdministratorRecipientsResult> {
   if (!env.CONTROL_DB) {
     throw new Error("CONTROL_DB is required for nonprofit compliance notification delivery.");
   }
 
-  const result = await env.CONTROL_DB.prepare(
-    `SELECT u.email AS email, u.name AS name, m.profileId AS profileId
-     FROM member m
-     JOIN user u ON u.id = m.userId
-     WHERE m.organizationId = ?
-       AND m.role IN ('owner', 'admin')`,
-  )
-    .bind(organizationId)
-    .all<{
-      readonly email: string;
-      readonly name: string | null;
-      readonly profileId: string | null;
-    }>();
+  const query = options.includeTreasurers
+    ? `SELECT u.email AS email, u.name AS name, m.profileId AS profileId, m.role AS role, m.treasurer AS treasurer
+       FROM member m
+       JOIN user u ON u.id = m.userId
+       WHERE m.organizationId = ?
+         AND (m.role IN ('owner', 'admin', 'treasurer') OR m.treasurer = 1)`
+    : `SELECT u.email AS email, u.name AS name, m.profileId AS profileId, m.role AS role, 0 AS treasurer
+       FROM member m
+       JOIN user u ON u.id = m.userId
+       WHERE m.organizationId = ?
+         AND m.role IN ('owner', 'admin')`;
+
+  const result = await env.CONTROL_DB.prepare(query).bind(organizationId).all<{
+    readonly email: string;
+    readonly name: string | null;
+    readonly profileId: string | null;
+    readonly role: string;
+    readonly treasurer: number;
+  }>();
 
   const seenEmails = new Set<string>();
   const recipients: {
@@ -143,7 +156,13 @@ async function resolveAdministratorRecipients(
     if (profileId) {
       profileIds.add(profileId);
     }
-    if (typeof row.email === "string" && row.email.trim().length > 0 && profileId) {
+    const isTreasurer = row.role === "treasurer" || row.treasurer === 1;
+    const eligibleWithoutProfile = Boolean(options.includeTreasurers && isTreasurer);
+    if (
+      typeof row.email === "string" &&
+      row.email.trim().length > 0 &&
+      (profileId || eligibleWithoutProfile)
+    ) {
       const email = row.email.trim().toLowerCase();
       const trimmedName = row.name?.trim();
       const name = trimmedName && trimmedName.length > 0 ? trimmedName : "Choir Administrator";
@@ -216,7 +235,9 @@ export async function deliverComplianceReminderJob(
     return;
   }
 
-  const adminRecipients = await resolveAdministratorRecipients(env, job.organizationId);
+  const adminRecipients = await resolveAdministratorRecipients(env, job.organizationId, {
+    includeTreasurers: task.isBookkeepingReview,
+  });
   if (adminRecipients.recipients.length === 0) {
     console.warn(`No active owners or administrators found for organization ${job.organizationId}`);
     return;

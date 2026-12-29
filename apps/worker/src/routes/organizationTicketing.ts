@@ -26,7 +26,7 @@ import { isActiveFinancialAlertRecipient } from "./helpers/financialAlertAccess"
 
 export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   router.get("/api/organization/tickets/orders", async (context) => {
-    const authorization = await authorizeCalendarRoute(context, false, "box_office");
+    const authorization = await authorizeCalendarRoute(context, false, "box_office_or_treasurer");
     if (!authorization.ok) {
       return context.json(
         { ...authorization, requestId: context.get("requestId") },

@@ -33,6 +33,7 @@ export function normalizeInvitationRole(
       return "administrator";
     case "member":
     case "box_office":
+    case "treasurer":
     case "website_editor":
     case "owner":
       return role;

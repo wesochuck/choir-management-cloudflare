@@ -7,6 +7,7 @@ export const nonprofitComplianceTaskKindSchema = z.enum([
   "ohio_ag_annual_report",
   "ohio_continued_existence",
   "ohio_unclaimed_funds_annual_report",
+  "bookkeeping_review",
 ]);
 export type NonprofitComplianceTaskKind = z.infer<typeof nonprofitComplianceTaskKindSchema>;
 

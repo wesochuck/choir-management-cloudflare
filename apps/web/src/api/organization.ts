@@ -458,3 +458,13 @@ export async function updateOrganizationBoxOfficeAccess(
     method: "PUT",
   });
 }
+
+export async function updateOrganizationTreasurerAccess(
+  membershipId: string,
+  enabled: boolean,
+): Promise<void> {
+  await request(`/api/organization/members/${encodeURIComponent(membershipId)}/treasurer-access`, {
+    body: JSON.stringify({ enabled }),
+    method: "PUT",
+  });
+}

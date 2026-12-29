@@ -42,6 +42,13 @@ export const EXPORT_TABLES = [
   "audit_events",
   "public_website_documents",
   "public_website_document_slugs",
+  "bookkeeping_settings",
+  "bookkeeping_categories",
+  "ledger_entries",
+  "ledger_entry_splits",
+  "bank_imports",
+  "bank_import_lines",
+  "reconciliations",
 ] as const;
 
 export type ExportTableName = (typeof EXPORT_TABLES)[number];

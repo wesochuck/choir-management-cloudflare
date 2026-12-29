@@ -23,7 +23,7 @@ function problem(
 
 export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   router.get("/api/organization/reports/commerce", async (context) => {
-    const auth = await authorizeCalendarRoute(context, true);
+    const auth = await authorizeCalendarRoute(context, false, "treasurer");
     const requestId = context.get("requestId");
     if (!auth.ok) return context.json({ ...auth, requestId }, auth.status);
     const parsed = commerceReportPageRequestSchema.safeParse(context.req.query());
@@ -44,7 +44,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   });
 
   router.get("/api/organization/reports/commerce/first-sale", async (context) => {
-    const auth = await authorizeCalendarRoute(context, true);
+    const auth = await authorizeCalendarRoute(context, false, "treasurer");
     const requestId = context.get("requestId");
     if (!auth.ok) return context.json({ ...auth, requestId }, auth.status);
     const parsed = commerceReportFirstSaleRequestSchema.safeParse(context.req.query());

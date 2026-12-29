@@ -521,6 +521,33 @@ export const organizationFeatures: readonly OrganizationFeature[] = [
     },
   },
   {
+    id: "bookkeeping",
+    href: "/admin/bookkeeping",
+    requiredModule: "bookkeeping",
+    label: "Bookkeeping",
+    description: "Cash-basis ledger, bank statement imports, reconciliation, and Form 990 summary.",
+    iconId: "wallet",
+    sidebar: {
+      position: 5,
+    },
+    pageTitle: "Bookkeeping",
+    dashboard: {
+      label: "Bookkeeping",
+      description: "Cash-basis ledger, bank reconciliation, and 990 summary",
+      tone: "green",
+      position: 5,
+    },
+    palette: {
+      badge: "Module",
+      category: "navigation",
+      id: "nav-bookkeeping",
+      position: 14,
+      subtitle: "Cash-basis ledger, bank imports, reconciliation, and Form 990 summary",
+      title: "Bookkeeping",
+    },
+    groupId: "finance",
+  },
+  {
     id: "reports",
     href: "/admin/reports",
     requiredModule: "reports",

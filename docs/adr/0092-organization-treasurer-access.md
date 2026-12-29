@@ -55,10 +55,11 @@ Bookkeeping is disabled, treasurer-only accounts see an explanation instead of t
 while retaining their allowed donation and dues access when those modules are enabled. All changes
 are attributed to the acting identity in Organization Audit History.
 
-Financial alert delivery is unchanged. It still follows Profile notification preferences, so a
-treasurer-only account without a Profile receives no alerts. The one exception is the Bookkeeping
-review reminder (ADR 0093). Treasurer Access holders receive it by email whether or not they have a
-Profile.
+Holders of Treasurer Access (both standalone `treasurer` accounts without a Profile and Members with
+the Treasurer grant, regardless of their Profile's `receiveFinancialAlerts` toggle) automatically
+receive Organization financial alert emails and the Bookkeeping review reminder (ADR 0093). Profile
+suppression flags (`doNotEmail` and provider suppression) are still respected when a Profile is
+linked. Other alert types continue to follow Profile notification preferences.
 
 ## Considered Options
 

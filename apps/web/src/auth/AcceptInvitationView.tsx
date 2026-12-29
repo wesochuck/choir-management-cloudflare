@@ -31,6 +31,8 @@ function roleLabel(role: OrganizationInvitationDetails["role"]): string {
       return "Organization Administrator";
     case "box_office":
       return "Box Office";
+    case "treasurer":
+      return "Treasurer";
     case "member":
       return "Organization Member";
     case "owner":
@@ -202,13 +204,15 @@ export function AcceptInvitationView({ invitationId }: { readonly invitationId: 
                 ? "Your Website Editor access is ready."
                 : state.invitation.role === "box_office"
                   ? "Your Box Office access is ready."
-                  : state.profileLinkStatus === "linked"
-                    ? "Your Membership is ready, and your existing roster Profile is connected. Your Profile and history are preserved."
-                    : state.profileLinkStatus === "review_required"
-                      ? "Your Membership is ready. An Organization administrator needs to review the roster Profile before it can be connected."
-                      : state.profileLinkStatus === "pending"
-                        ? "Your Membership is ready. The Profile connection is still finishing. Retry below to complete it."
-                        : "Your Organization Membership is ready. An Organization administrator can link your roster Profile if needed."
+                  : state.invitation.role === "treasurer"
+                    ? "Your Treasurer access is ready."
+                    : state.profileLinkStatus === "linked"
+                      ? "Your Membership is ready, and your existing roster Profile is connected. Your Profile and history are preserved."
+                      : state.profileLinkStatus === "review_required"
+                        ? "Your Membership is ready. An Organization administrator needs to review the roster Profile before it can be connected."
+                        : state.profileLinkStatus === "pending"
+                          ? "Your Membership is ready. The Profile connection is still finishing. Retry below to complete it."
+                          : "Your Organization Membership is ready. An Organization administrator can link your roster Profile if needed."
               : `You did not join ${state.organizationName}.`}
           </p>
           {accepted && state.profileLinkStatus === "pending" ? (
@@ -230,14 +234,18 @@ export function AcceptInvitationView({ invitationId }: { readonly invitationId: 
                 ? "/admin/website"
                 : accepted && state.invitation.role === "box_office"
                   ? "/admin/tickets"
-                  : "/account"
+                  : accepted && state.invitation.role === "treasurer"
+                    ? "/admin/bookkeeping"
+                    : "/account"
             }
           >
             {accepted && state.invitation.role === "website_editor"
               ? "Open Public website"
               : accepted && state.invitation.role === "box_office"
                 ? "Open Box Office"
-                : "Open your account"}
+                : accepted && state.invitation.role === "treasurer"
+                  ? "Open Bookkeeping"
+                  : "Open your account"}
           </a>
         </section>
       </main>

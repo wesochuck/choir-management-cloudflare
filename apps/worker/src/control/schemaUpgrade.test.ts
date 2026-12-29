@@ -228,6 +228,45 @@ const populatedUpgrades = [
       `);
     },
   },
+  {
+    file: "0031_member_treasurer.sql",
+    exercise: (db: DatabaseSync, upgrade: () => void) => {
+      db.exec(`
+        INSERT INTO organizations (id, name, slug, lifecycle_state, durable_object_key, created_at, updated_at)
+          VALUES ('org-a', 'Choir A', 'choir-a', 'active', 'org-a', 1, 1);
+        INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt)
+          VALUES
+            ('user-owner', 'Owner', 'owner@example.test', 1, 1, 1),
+            ('user-member', 'Member', 'member@example.test', 1, 1, 1),
+            ('user-treasurer', 'Treasurer', 'treasurer@example.test', 1, 1, 1);
+        INSERT INTO member (id, organizationId, userId, role, createdAt, profileId, websiteEditor, boxOffice)
+          VALUES
+            ('mem-owner', 'org-a', 'user-owner', 'owner', 1, 'profile-owner', 0, 0),
+            ('mem-member', 'org-a', 'user-member', 'member', 1, 'profile-member', 1, 1);
+        INSERT INTO invitation (id, organizationId, email, role, status, expiresAt, createdAt, inviterId)
+          VALUES ('inv-1', 'org-a', 'invitee@example.test', 'box_office', 'pending', 9999999999999, 1, 'user-owner');
+      `);
+      upgrade();
+      const priorMember = db
+        .prepare(
+          "SELECT role, websiteEditor, boxOffice, treasurer FROM member WHERE id = 'mem-member'",
+        )
+        .get() as { boxOffice: number; role: string; treasurer: number; websiteEditor: number };
+      expect(priorMember).toEqual({ role: "member", websiteEditor: 1, boxOffice: 1, treasurer: 0 });
+      db.exec(`
+        INSERT INTO member (id, organizationId, userId, role, createdAt, profileId, treasurer)
+          VALUES ('mem-treasurer', 'org-a', 'user-treasurer', 'treasurer', 1, NULL, 1);
+        INSERT INTO invitation (id, organizationId, email, role, status, expiresAt, createdAt, inviterId)
+          VALUES ('inv-treasurer', 'org-a', 'books@example.test', 'treasurer', 'pending', 9999999999999, 1, 'user-owner');
+      `);
+      expect(() => {
+        db.exec(`
+          INSERT INTO member (id, organizationId, userId, role, createdAt, profileId)
+            VALUES ('mem-bad', 'org-a', 'user-treasurer', 'treasurer', 1, 'profile-should-fail');
+        `);
+      }).toThrow();
+    },
+  },
 ];
 
 it("requires a populated upgrade and prior-schema compatibility case for each new D1 migration", () => {

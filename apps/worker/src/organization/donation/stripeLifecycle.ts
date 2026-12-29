@@ -1,3 +1,7 @@
+import {
+  recordDerivedDonationPaidInStore,
+  recordDerivedDonationRefundInStore,
+} from "../bookkeeping/derivedEntries";
 import { checkoutMatches, checkoutMismatch } from "../checkoutTerms";
 import { cancelCheckoutReminderAfterPayment } from "../checkoutReminderStore";
 import { publicationContext } from "../donationPublicationStore";
@@ -268,6 +272,14 @@ export function completeStripeDonation(
         upsertPatronAfterDonation(storage, row.patronId, row.amountCents, occurredAt);
       }
       enqueuePaidGiftForRecognition(storage, row.id, operation.paidAt ?? occurredAt);
+      recordDerivedDonationPaidInStore(storage, {
+        amountCents: row.amountCents,
+        buyerName: row.buyerName,
+        donationId: row.id,
+        feeCents: row.feeCents,
+        occurredAt: operation.paidAt ?? occurredAt,
+        paymentMethod: "stripe",
+      });
       syncPaidDonationContactListsSql(storage.sql, {
         contactId: donationContactId,
         marketingConsent: row.marketingConsent === 1,
@@ -411,6 +423,14 @@ export function refundStripeDonation(
         row.id,
       );
       unlinkRefundedGiftFromRecognition(storage, row.id);
+      recordDerivedDonationRefundInStore(storage, {
+        amountCents: row.amountCents,
+        buyerName: row.buyerName,
+        donationId: row.id,
+        feeCents: row.feeCents,
+        occurredAt,
+        paymentMethod: row.paymentMethod,
+      });
       if (row.patronId)
         storage.sql.exec(
           `UPDATE patrons SET total_donated_cents = MAX(0, total_donated_cents - ?), donation_count = MAX(0, donation_count - 1), updated_at = ? WHERE id = ?`,

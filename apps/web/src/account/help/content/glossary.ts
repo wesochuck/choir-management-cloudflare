@@ -495,4 +495,119 @@ export const glossaryTerms: readonly GlossaryTerm[] = [
       },
     ],
   },
+  {
+    id: "bookkeeping",
+    term: "Bookkeeping",
+    category: "finance",
+    audiences: ["admin", "owner"],
+    definition:
+      "The optional module for simple cash-basis books: recording income and expenses, importing bank statements, reconciling your Bank account, and preparing year-end Form 990 figures.",
+    relatedArticleSlugs: ["bookkeeping-getting-started", "bookkeeping-reports-990"],
+    relatedLinks: [{ label: "Bookkeeping", target: { kind: "feature", featureId: "bookkeeping" } }],
+  },
+  {
+    id: "treasurer-access",
+    term: "Treasurer Access",
+    category: "finance",
+    audiences: ["admin", "owner"],
+    definition:
+      "Organization-scoped access to Bookkeeping, financial reports, Manual Donation recording, Thank-You Letter Status updates, and cash dues—without roster, email, payment-setting, refund, or access management.",
+    relatedArticleSlugs: ["bookkeeping-getting-started"],
+    relatedLinks: [
+      {
+        label: "Team & Access",
+        target: { kind: "feature", featureId: "organization-settings", query: "tab=team" },
+      },
+    ],
+  },
+  {
+    id: "money-account",
+    term: "Money Account",
+    category: "finance",
+    audiences: ["admin", "owner"],
+    definition:
+      "One of the three places where your group's money sits: Bank (the one reconciled account), Stripe Balance awaiting payout, or Checks & cash to deposit (Undeposited Funds).",
+    relatedArticleSlugs: ["bookkeeping-getting-started", "bookkeeping-deposits-payouts"],
+    relatedLinks: [
+      {
+        label: "Register",
+        target: { kind: "feature", featureId: "bookkeeping", query: "tab=register" },
+      },
+    ],
+  },
+  {
+    id: "ledger-entry",
+    term: "Ledger Entry",
+    category: "finance",
+    audiences: ["admin", "owner"],
+    definition:
+      "One dated dollar amount moving into or out of one Money Account, with a Finance Category (or split across multiple categories summing to the exact total), payee, memo, and source.",
+    relatedArticleSlugs: ["bookkeeping-register-entries"],
+    relatedLinks: [
+      {
+        label: "Register",
+        target: { kind: "feature", featureId: "bookkeeping", query: "tab=register" },
+      },
+    ],
+  },
+  {
+    id: "derived-entry",
+    term: "Derived Entry",
+    category: "finance",
+    audiences: ["admin", "owner"],
+    definition:
+      "A Ledger Entry created automatically from a ticket, donation, dues, fee, refund, or dispute record. Its amount and date always follow the source record.",
+    relatedArticleSlugs: ["bookkeeping-register-entries"],
+    relatedLinks: [
+      {
+        label: "Register",
+        target: { kind: "feature", featureId: "bookkeeping", query: "tab=register" },
+      },
+    ],
+  },
+  {
+    id: "books-start-date",
+    term: "Books Start Date",
+    category: "finance",
+    audiences: ["admin", "owner"],
+    definition:
+      "The date your Organization's books begin, paired with opening balances for Bank, Stripe Balance, and Checks & cash to deposit. Records before this date stay in their modules and do not create Derived Entries.",
+    relatedArticleSlugs: ["bookkeeping-getting-started"],
+    relatedLinks: [
+      {
+        label: "Settings",
+        target: { kind: "feature", featureId: "bookkeeping", query: "tab=settings" },
+      },
+    ],
+  },
+  {
+    id: "bank-reconciliation",
+    term: "Bank Reconciliation",
+    category: "finance",
+    audiences: ["admin", "owner"],
+    definition:
+      "A completed check confirming the Bank Money Account agrees with a bank statement's ending balance. It locks the date, total amount, Money Account, and void status of cleared entries while keeping categories and memos editable.",
+    relatedArticleSlugs: ["bookkeeping-reconciliation"],
+    relatedLinks: [
+      {
+        label: "Reconcile",
+        target: { kind: "feature", featureId: "bookkeeping", query: "tab=reconcile" },
+      },
+    ],
+  },
+  {
+    id: "form-990-summary",
+    term: "Form 990 Summary",
+    category: "finance",
+    audiences: ["admin", "owner"],
+    definition:
+      "A year-end preparation worksheet showing annual gross receipts (for the IRS $50,000 Form 990-N check) plus revenue by Form 990 line and expenses by functional class. It is not tax advice and does not file anything.",
+    relatedArticleSlugs: ["bookkeeping-reports-990"],
+    relatedLinks: [
+      {
+        label: "Reports",
+        target: { kind: "feature", featureId: "bookkeeping", query: "tab=reports" },
+      },
+    ],
+  },
 ];

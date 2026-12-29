@@ -1,4 +1,5 @@
 import { cancelCheckoutReminderAfterPayment } from "../checkoutReminderStore";
+import { recordDerivedDonationPaidInStore } from "../bookkeeping/derivedEntries";
 function manualPublication(storage: DurableObjectStorage, id: string | null | undefined) {
   const publication = currentDonationPublication(storage);
   const publicationId = id === undefined ? (publication?.id ?? null) : id;
@@ -200,6 +201,14 @@ export function createManualDonation(
       artworkUploadedAt ?? now,
     );
     enqueuePaidGiftForRecognition(storage, operation.donationId, occurredAt);
+    recordDerivedDonationPaidInStore(storage, {
+      amountCents: donation.amountCents,
+      buyerName: donation.buyerName,
+      donationId: operation.donationId,
+      feeCents: 0,
+      occurredAt,
+      paymentMethod: donation.paymentMethod,
+    });
     syncPaidDonationContactListsSql(storage.sql, {
       contactId: manualContactId,
       marketingConsent: donation.marketingConsent,

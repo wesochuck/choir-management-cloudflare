@@ -19,6 +19,7 @@ export const accountOrganizationSchema = z.object({
   profileId: z.uuid().nullable(),
   role: z.enum(["owner", "administrator", "member"]),
   slug: z.string().min(1).max(63),
+  treasurerOnly: z.boolean().optional(),
   websiteOnly: z.boolean().optional(),
 });
 
@@ -181,6 +182,8 @@ export const organizationAuthStatusResponseSchema = z.preprocess(
     publicOrigin: z.url().nullable().optional(),
     requestId: requestIdSchema,
     role: z.enum(["owner", "administrator", "member"]),
+    treasurer: z.boolean().optional(),
+    treasurerOnly: z.boolean().optional(),
     twoFactorEnabled: z.boolean(),
     twoFactorVerified: z.boolean(),
     websiteEditor: z.boolean().optional(),
@@ -210,7 +213,8 @@ export type OrganizationMfaVerificationResponse = z.infer<
 export const organizationInvitationRoleSchema = z.enum(["owner", "administrator", "member"]);
 const invitedOrganizationRoleSchema = organizationInvitationRoleSchema
   .or(z.literal("website_editor"))
-  .or(z.literal("box_office"));
+  .or(z.literal("box_office"))
+  .or(z.literal("treasurer"));
 
 export const organizationInvitationRequestSchema = z.object({
   email: z.email().max(320),
@@ -291,6 +295,8 @@ export const organizationMembershipSummarySchema = z.object({
   name: z.string().min(1).max(200),
   profileId: z.uuid().nullable(),
   role: organizationInvitationRoleSchema,
+  treasurer: z.boolean().optional(),
+  treasurerOnly: z.boolean().optional(),
   userId: z.string().min(1).max(128).optional(),
   websiteEditor: z.boolean().optional(),
   websiteOnly: z.boolean().optional(),
