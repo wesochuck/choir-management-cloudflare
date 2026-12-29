@@ -19,6 +19,7 @@ describe("bookkeeping API client", () => {
               bankOpeningBalanceCents: 0,
               booksStartDate: "2026-01-01",
               fiscalYearStartMonth: 1,
+              form990NThresholdCents: 5_000_000,
               hasCompletedReconciliation: false,
               reviewCadence: "quarterly",
               reviewReminderTaskId: "280d1c3c-02d5-45fb-8910-739094b2fbc4",
