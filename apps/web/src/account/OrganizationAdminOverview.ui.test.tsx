@@ -98,7 +98,7 @@ describe("OrganizationAdminOverview", () => {
       ["Events & attendance", 5],
       ["Music & content", 4],
       ["Communications", 2],
-      ["Finance", 4],
+      ["Finance", 5],
       ["Insights & settings", 2],
     ] as const) {
       const region = screen.getByRole("region", { name });
