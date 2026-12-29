@@ -1372,6 +1372,51 @@ const populatedUpgrades = [
       ).toEqual({ series_id: seriesId });
     },
   },
+  {
+    version: 182,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      upgrade();
+      sql.exec(
+        `INSERT INTO bookkeeping_settings (singleton, fiscal_year_start_month, books_start_date, updated_at)
+         VALUES (1, 7, '2026-07-01', '2026-12-29T00:00:00.000Z')`,
+      );
+      sql.exec(
+        `INSERT INTO bookkeeping_categories (id, name, kind, functional_class, created_at, updated_at)
+         VALUES ('cat-v182-venue', 'Venue', 'expense', 'program', '2026-12-29T00:00:00.000Z', '2026-12-29T00:00:00.000Z')`,
+      );
+      sql.exec(
+        `INSERT INTO ledger_entries (id, account, entry_date, amount_cents, entry_kind, category_id, source_type, created_by, updated_by, created_at, updated_at)
+         VALUES ('entry-v182-1', 'bank', '2026-07-15', -12500, 'expense', 'cat-v182-venue', 'manual', 'user-1', 'user-1', '2026-12-29T00:00:00.000Z', '2026-12-29T00:00:00.000Z')`,
+      );
+      expect(
+        sql
+          .exec<{ readonly id: string; readonly amount_cents: number }>(
+            "SELECT id, amount_cents FROM ledger_entries WHERE id = 'entry-v182-1'",
+          )
+          .one(),
+      ).toEqual({ amount_cents: -12500, id: "entry-v182-1" });
+    },
+  },
+  {
+    version: 183,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      sql.exec(
+        `INSERT INTO reconciliations (id, account, statement_end_date, opening_balance_cents, statement_ending_balance_cents, status, created_at)
+         VALUES ('rec-v183-existing', 'bank', '2026-12-31', 100000, 125000, 'in_progress', '2026-12-29T00:00:00.000Z')`,
+      );
+      upgrade();
+      expect(
+        sql
+          .exec<{ readonly cleared_entry_ids_json: string; readonly id: string }>(
+            "SELECT id, cleared_entry_ids_json FROM reconciliations WHERE id = 'rec-v183-existing'",
+          )
+          .one(),
+      ).toEqual({
+        cleared_entry_ids_json: "[]",
+        id: "rec-v183-existing",
+      });
+    },
+  },
 ];
 
 afterEach(async () => {
