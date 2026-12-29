@@ -283,4 +283,49 @@ describe("AuditionTable", () => {
       subject: "Welcome Alice Smith",
     });
   });
+
+  it("shows where replies go when replyToEmail is provided and links to email settings", () => {
+    const inquiry = SAMPLE_AUDITIONS[0];
+    if (!inquiry) throw new Error("Expected a sample audition.");
+
+    render(
+      <AuditionDialogs
+        confirm={null}
+        createAudition={vi.fn()}
+        createOpen={false}
+        customScheduleTime=""
+        editing={null}
+        executeConfirm={vi.fn()}
+        message={inquiry}
+        messageDefaults={{
+          contentMarkdown: "Default body",
+          subject: "Default subject",
+        }}
+        mode="open_inquiry"
+        onCancelConfirm={vi.fn()}
+        onCancelCreate={vi.fn()}
+        onCancelEdit={vi.fn()}
+        onCancelMessage={vi.fn()}
+        onCancelSchedule={vi.fn()}
+        onCustomScheduleTimeChange={vi.fn()}
+        onScheduleTimeChange={vi.fn()}
+        replyToEmail="director@choir.example.com"
+        rosterConfiguration={null}
+        saveEdit={vi.fn()}
+        schedule={null}
+        scheduleAudition={vi.fn()}
+        scheduleOpen={false}
+        scheduleTime=""
+        sendMessage={vi.fn()}
+        timezone="America/New_York"
+      />,
+    );
+
+    expect(screen.getByText("director@choir.example.com")).toBeInTheDocument();
+    expect(screen.getByText(/Replies go to/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Email settings" })).toHaveAttribute(
+      "href",
+      "/admin/settings?tab=email",
+    );
+  });
 });

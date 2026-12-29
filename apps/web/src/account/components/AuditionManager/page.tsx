@@ -8,6 +8,8 @@ import type {
   OrganizationAuditionCreateRequest,
   OrganizationAuditionMessageRequest,
   OrganizationAuditionSettings,
+  OrganizationEmailSettings,
+  OrganizationProviderStatusResponse,
   OrganizationVenue,
 } from "@choir/contracts";
 import { auditionStatusSchema } from "@choir/contracts";
@@ -22,7 +24,11 @@ import {
   updateOrganizationAudition,
   updateOrganizationAuditionSettings,
 } from "../../../api/auditions";
-import { listOrganizationCommunicationTemplates } from "../../../api/communications";
+import {
+  getOrganizationEmailSettings,
+  listOrganizationCommunicationTemplates,
+} from "../../../api/communications";
+import { getOrganizationProviderStatus } from "../../../api/platform";
 import { queryKeys } from "../../../api/queryKeys";
 import {
   organizationEventsQueryOptions,
@@ -87,6 +93,21 @@ function useAuditionResourceQueries(enabled: boolean) {
   };
 }
 
+function resolveAuditionReplyToEmail(
+  emailSettings: OrganizationEmailSettings | undefined,
+  providerStatus: OrganizationProviderStatusResponse | undefined,
+): string | null {
+  if (!emailSettings) return null;
+  const configuredReplyTo = emailSettings.replyToEmail?.trim();
+  if (configuredReplyTo) return configuredReplyTo;
+  if (emailSettings.customDomainStatus === "active" && emailSettings.customDomain) {
+    return `announcements@${emailSettings.customDomain}`;
+  }
+  const platformFromEmail = providerStatus?.emailSender.fromEmail?.trim();
+  if (platformFromEmail) return platformFromEmail;
+  return null;
+}
+
 function signupShareDescription(
   settings: OrganizationAuditionSettings,
   performerLabelPlural: string,
@@ -149,6 +170,20 @@ export function AuditionManager({ enabled }: Props) {
   const emailTemplates = useMemo(
     () => (templatesQuery.data ?? []).filter((template) => template.channel !== "SMS"),
     [templatesQuery.data],
+  );
+  const emailSettingsQuery = useQuery({
+    enabled: messageTarget !== null,
+    queryFn: ({ signal }) => getOrganizationEmailSettings(signal),
+    queryKey: queryKeys.organization.emailSettings,
+  });
+  const providerStatusQuery = useQuery({
+    enabled: messageTarget !== null,
+    queryFn: ({ signal }) => getOrganizationProviderStatus(signal),
+    queryKey: queryKeys.organization.providerStatus,
+  });
+  const replyToEmail = resolveAuditionReplyToEmail(
+    emailSettingsQuery.data,
+    providerStatusQuery.data,
   );
   const [schedule, setSchedule] = useState<OrganizationAudition | null>(null);
   const [scheduleTime, setScheduleTime] = useState("");
@@ -541,6 +576,7 @@ export function AuditionManager({ enabled }: Props) {
             setCustomScheduleTime("");
             setScheduleTime(value);
           }}
+          replyToEmail={replyToEmail}
           rosterConfiguration={rosterConfiguration}
           saveEdit={saveEdit}
           schedule={schedule}

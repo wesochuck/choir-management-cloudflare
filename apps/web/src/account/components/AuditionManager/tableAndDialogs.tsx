@@ -277,6 +277,7 @@ function SendAuditionMessageForm({
   initialSubject,
   onCancel,
   onSend,
+  replyToEmail,
   templates,
 }: {
   readonly audition: OrganizationAudition;
@@ -284,6 +285,7 @@ function SendAuditionMessageForm({
   readonly initialSubject: string;
   readonly onCancel: () => void;
   readonly onSend: (payload: OrganizationAuditionMessageRequest) => Promise<void>;
+  readonly replyToEmail?: string | null | undefined;
   readonly templates: readonly CommunicationTemplate[];
 }) {
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
@@ -332,8 +334,17 @@ function SendAuditionMessageForm({
         </p>
       ) : null}
       <p className="field-help">
-        Sends an email to <strong>{audition.email}</strong> using your organization&apos;s
-        configured email sender.
+        {replyToEmail ? (
+          <>
+            Sends an email to <strong>{audition.email}</strong>. Replies go to{" "}
+            <strong>{replyToEmail}</strong>. <a href="/admin/settings?tab=email">Email settings</a>
+          </>
+        ) : (
+          <>
+            Sends an email to <strong>{audition.email}</strong> using your organization&apos;s
+            configured email sender. <a href="/admin/settings?tab=email">Email settings</a>
+          </>
+        )}
       </p>
       {templates.length > 0 ? (
         <label className="field">
@@ -424,12 +435,14 @@ function SendMessageDialog({
   messageDefaults,
   onCancel,
   onSend,
+  replyToEmail,
   templates,
 }: {
   readonly message: OrganizationAudition | null;
   readonly messageDefaults: { readonly contentMarkdown: string; readonly subject: string } | null;
   readonly onCancel: () => void;
   readonly onSend: (payload: OrganizationAuditionMessageRequest) => Promise<void>;
+  readonly replyToEmail?: string | null | undefined;
   readonly templates?: readonly CommunicationTemplate[] | undefined;
 }) {
   return (
@@ -451,6 +464,7 @@ function SendMessageDialog({
           key={message.id}
           onCancel={onCancel}
           onSend={onSend}
+          replyToEmail={replyToEmail}
           templates={templates ?? []}
         />
       ) : null}
@@ -475,6 +489,7 @@ export function AuditionDialogs({
   onCancelSchedule,
   onCustomScheduleTimeChange,
   onScheduleTimeChange,
+  replyToEmail,
   rosterConfiguration,
   saveEdit,
   schedule,
@@ -503,6 +518,7 @@ export function AuditionDialogs({
   readonly onCancelSchedule: () => void;
   readonly onCustomScheduleTimeChange: (value: string) => void;
   readonly onScheduleTimeChange: (value: string) => void;
+  readonly replyToEmail?: string | null | undefined;
   readonly rosterConfiguration: OrganizationRosterConfiguration | null;
   readonly saveEdit: (update: {
     readonly adminNotes: string;
@@ -555,6 +571,7 @@ export function AuditionDialogs({
         messageDefaults={messageDefaults}
         onCancel={onCancelMessage}
         onSend={sendMessage}
+        replyToEmail={replyToEmail}
         templates={templates}
       />
       <Dialog
