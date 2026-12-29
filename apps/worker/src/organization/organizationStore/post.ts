@@ -267,6 +267,14 @@ async function auditionCreateHandler(
     return Response.json({ code: "invalid_audition_slot" }, { status: 400 });
   }
   const context = z.object({ actorUserId: z.string().min(1), requestId: z.uuid() }).safeParse(raw);
+  const internalProfileEmails = z
+    .object({
+      profileEmails: z.record(z.string().min(1).max(128), z.string().max(320)).optional(),
+    })
+    .safeParse(raw);
+  const profileEmails = internalProfileEmails.success
+    ? internalProfileEmails.data.profileEmails
+    : undefined;
   const id = createAuditionInStore(
     storage,
     {
@@ -276,6 +284,7 @@ async function auditionCreateHandler(
       name: parsed.data.name,
       performanceId: parsed.data.performanceId ?? null,
       phone: parsed.data.phone ?? "",
+      ...(profileEmails ? { profileEmails } : {}),
       requestedSlots: parsed.data.requestedSlots,
       scheduledTimeSlot: parsed.data.scheduledTimeSlot ?? null,
       status: parsed.data.status,

@@ -36,6 +36,7 @@ export interface AuditionCreateInput {
   readonly name: string;
   readonly performanceId?: string | null;
   readonly phone: string;
+  readonly profileEmails?: Readonly<Record<string, string>>;
   readonly requestedSlots?: readonly string[];
   readonly scheduledTimeSlot?: string | null;
   readonly status?: string;

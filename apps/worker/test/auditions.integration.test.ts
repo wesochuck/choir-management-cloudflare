@@ -664,4 +664,145 @@ describe("Auditions integration", () => {
     const followUp = organizationAuditionMessageResponseSchema.parse(await followUpResponse.json());
     expect(followUp.audition.status).toBe("contacted");
   });
+
+  it("notifies opted-in linked members via their D1 email when no roster contact exists", async () => {
+    const linkedNoContactProfileId = crypto.randomUUID();
+    const contactOverrideProfileId = crypto.randomUUID();
+    const inboxOnlyProfileId = crypto.randomUUID();
+    const otherOrgUserId = crypto.randomUUID();
+    const linkedUserId = crypto.randomUUID();
+    const overrideUserId = crypto.randomUUID();
+    const now = "2026-12-28T18:00:00.000Z";
+
+    await database
+      .prepare(
+        `INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt)
+         VALUES (?, ?, ?, 1, ?, ?), (?, ?, ?, 1, ?, ?), (?, ?, ?, 1, ?, ?)`,
+      )
+      .bind(
+        linkedUserId,
+        "Wes Linked",
+        "wes.linked@example.test",
+        now,
+        now,
+        overrideUserId,
+        "Contact Override",
+        "override.d1@example.test",
+        now,
+        now,
+        otherOrgUserId,
+        "Bravo Leak",
+        "bravo.leak@example.test",
+        now,
+        now,
+      )
+      .run();
+    await database
+      .prepare(
+        `INSERT INTO member (id, organizationId, userId, role, profileId, createdAt)
+         VALUES (?, 'organization-alpha', ?, 'owner', ?, ?),
+                (?, 'organization-alpha', ?, 'admin', ?, ?),
+                (?, 'organization-bravo', ?, 'owner', ?, ?)`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        linkedUserId,
+        linkedNoContactProfileId,
+        now,
+        crypto.randomUUID(),
+        overrideUserId,
+        contactOverrideProfileId,
+        now,
+        crypto.randomUUID(),
+        otherOrgUserId,
+        inboxOnlyProfileId,
+        now,
+      )
+      .run();
+
+    const stub = stores.getByName("organization-alpha");
+    await runInDurableObject(stub, (_instance, { storage }) => {
+      storage.sql.exec(
+        `INSERT INTO profiles
+          (id, display_name, global_status, do_not_email, provider_email_suppressed,
+           receive_audition_notifications, created_at, updated_at)
+         VALUES (?, 'Wes Linked', 'Active', 0, 0, 1, ?, ?),
+                (?, 'Contact Override', 'Active', 0, 0, 1, ?, ?),
+                (?, 'Inbox Only', 'Active', 0, 0, 1, ?, ?)`,
+        linkedNoContactProfileId,
+        now,
+        now,
+        contactOverrideProfileId,
+        now,
+        now,
+        inboxOnlyProfileId,
+        now,
+        now,
+      );
+      storage.sql.exec(
+        `INSERT INTO contacts
+          (id, display_name, email, normalized_email, profile_id, source, created_at, updated_at)
+         VALUES (?, 'Contact Override', 'override.contact@example.test', 'override.contact@example.test',
+                 ?, 'roster', ?, ?)`,
+        crypto.randomUUID(),
+        contactOverrideProfileId,
+        now,
+        now,
+      );
+    });
+
+    const inquiryResponse = await post("alpha.localhost", "/api/public/audition-inquiry", "", {
+      availabilityNotes: "Mondays",
+      email: "jeff.inquiry@example.test",
+      experience: "Barbershop",
+      name: "Jeff Metzger",
+      requestedSlots: [],
+      voicePart: "Tenor",
+    });
+    expect(inquiryResponse.status).toBe(201);
+    const auditionId = publicAuditionInquiryResponseSchema.parse(await inquiryResponse.json()).id;
+
+    await runInDurableObject(stub, (_instance, { storage }) => {
+      const alerts = storage.sql
+        .exec<{
+          readonly destination: string;
+          readonly profileId: string;
+          readonly status: string;
+        }>(
+          `SELECT profile_id AS profileId, destination, status
+           FROM audition_notifications
+           WHERE audition_id = ? AND kind = 'admin_alert'
+           ORDER BY destination ASC`,
+          auditionId,
+        )
+        .toArray();
+      expect(alerts).toEqual([
+        {
+          destination: "override.contact@example.test",
+          profileId: contactOverrideProfileId,
+          status: "queued",
+        },
+        {
+          destination: "wes.linked@example.test",
+          profileId: linkedNoContactProfileId,
+          status: "queued",
+        },
+      ]);
+
+      const expectedPrefix = `audition-admin-alert:${auditionId}:`;
+      const receipts = storage.sql
+        .exec<{ readonly recipientProfileId: string; readonly kind: string }>(
+          `SELECT recipient_profile_id AS recipientProfileId, kind
+           FROM notification_receipts
+           WHERE kind = 'audition' AND substr(source_key, 1, ?) = ?
+           ORDER BY recipient_profile_id ASC`,
+          expectedPrefix.length,
+          expectedPrefix,
+        )
+        .toArray();
+      expect(receipts.map((row) => row.recipientProfileId).sort()).toEqual(
+        [contactOverrideProfileId, inboxOnlyProfileId, linkedNoContactProfileId].sort(),
+      );
+    });
+  });
 });

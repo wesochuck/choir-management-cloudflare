@@ -69,11 +69,23 @@ export function queueAuditionNotification(
   return notificationId;
 }
 
+function resolveAuditionAlertDestination(
+  contactEmail: string | null,
+  fallbackEmail: string | undefined,
+): string | null {
+  const primary = contactEmail?.trim() ?? "";
+  if (z.email().safeParse(primary).success) return primary;
+  const fallback = fallbackEmail?.trim() ?? "";
+  if (z.email().safeParse(fallback).success) return fallback;
+  return null;
+}
+
 export function queueCreateNotifications(
   storage: DurableObjectStorage,
   auditionId: string,
   name: string,
   email: string,
+  profileEmails?: Readonly<Record<string, string>>,
 ): void {
   const now = new Date().toISOString();
   const isOpenInquiry = storedAuditionSettings(storage).mode === "open_inquiry";
@@ -116,29 +128,36 @@ export function queueCreateNotifications(
     )
     .toArray();
 
+  const alertHeading = isOpenInquiry ? "New singer inquiry" : "New audition inquiry";
+  const alertBody = isOpenInquiry
+    ? `**${name}** submitted an inquiry to join.\n\nReview the inquiry in Auditions & Inquiries.`
+    : `**${name}** submitted an audition inquiry.\n\nReview the inquiry in Audition Manager.`;
+  const alertSubject = isOpenInquiry ? `New inquiry: ${name}` : `Audition inquiry: ${name}`;
+  const receiptBody = isOpenInquiry
+    ? `${name} submitted an inquiry to join.`
+    : `${name} submitted an audition inquiry.`;
+
   for (const recipient of recipients) {
-    if (!recipient.email || !z.email().safeParse(recipient.email).success) continue;
+    const destination = resolveAuditionAlertDestination(
+      recipient.email,
+      profileEmails?.[recipient.profileId],
+    );
     const dedupeKey = `audition-admin-alert:${auditionId}:${recipient.profileId}`;
-    const alertHeading = isOpenInquiry ? "New singer inquiry" : "New audition inquiry";
-    const alertBody = isOpenInquiry
-      ? `**${name}** submitted an inquiry to join.\n\nReview the inquiry in Auditions & Inquiries.`
-      : `**${name}** submitted an audition inquiry.\n\nReview the inquiry in Audition Manager.`;
-    const alertSubject = isOpenInquiry ? `New inquiry: ${name}` : `Audition inquiry: ${name}`;
-    queueAuditionNotification(storage, {
-      auditionId,
-      contentMarkdown: `## ${alertHeading}\n\n${alertBody}`,
-      dedupeKey,
-      destination: recipient.email,
-      kind: "admin_alert",
-      profileId: recipient.profileId,
-      recipientName: recipient.displayName || "Organization administrator",
-      scheduledFor: now,
-      subject: alertSubject,
-    });
+    if (destination) {
+      queueAuditionNotification(storage, {
+        auditionId,
+        contentMarkdown: `## ${alertHeading}\n\n${alertBody}`,
+        dedupeKey,
+        destination,
+        kind: "admin_alert",
+        profileId: recipient.profileId,
+        recipientName: recipient.displayName || "Organization administrator",
+        scheduledFor: now,
+        subject: alertSubject,
+      });
+    }
     insertNotificationReceipt(storage, {
-      body: isOpenInquiry
-        ? `${name} submitted an inquiry to join.`
-        : `${name} submitted an audition inquiry.`,
+      body: receiptBody,
       destinationPath: "/admin/auditions",
       kind: "audition",
       now,

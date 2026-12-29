@@ -172,7 +172,7 @@ export function createAuditionInStore(
         now,
       );
     } else {
-      queueCreateNotifications(storage, id, input.name, input.email);
+      queueCreateNotifications(storage, id, input.name, input.email, input.profileEmails);
     }
   });
   return id;

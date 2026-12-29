@@ -8,6 +8,7 @@ import {
   EmailRecipientSuppressedError,
 } from "../../communications/emailFeedback";
 import type { Env } from "../../env";
+import { listOrganizationProfileEmails } from "../../organization/profiles";
 import { invokeOrganizationRpc, organizationStoreStub } from "../../organization/rpc/client";
 import { evaluateEdgeRateLimit } from "../../security/edgeRateLimit";
 
@@ -129,6 +130,7 @@ export async function submitPublicAuditionInquiry(
       }
       throw error;
     }
+    const profileEmails = await listOrganizationProfileEmails(env.CONTROL_DB, organizationId);
     const response = await invokeOrganizationRpc(
       stub,
       "https://organization.internal/internal/audition/create",
@@ -140,6 +142,7 @@ export async function submitPublicAuditionInquiry(
           name: body.name,
           performanceId: settings.data.defaultPerformanceId,
           phone: body.phone ?? "",
+          profileEmails: Object.fromEntries(profileEmails),
           requestedSlots: body.requestedSlots,
           voicePart: body.voicePart ?? "",
         }),
