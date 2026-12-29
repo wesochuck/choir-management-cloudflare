@@ -357,6 +357,24 @@ export function buildAnonymousProbeRows(routes, organizationSlugs) {
   return rows;
 }
 
+export async function retryUnexpectedNotFound(
+  row,
+  perform,
+  {
+    maxAttempts = 6,
+    retryDelayMs = 2000,
+    sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  } = {},
+) {
+  let result = await perform();
+  for (let attempt = 1; attempt < maxAttempts; attempt += 1) {
+    if (result.status !== 404 || isExpectedAnonymousBoundary(row, result)) return result;
+    await sleep(retryDelayMs);
+    result = await perform();
+  }
+  return result;
+}
+
 // Only independent anonymous reads overlap. A mutation is a barrier on both
 // sides, including empty requests expected to fail validation or authorization.
 export async function runAnonymousProbes(rows, request, report) {

@@ -10,6 +10,7 @@ import {
   runAnonymousProbes,
   buildAnonymousProbeRows,
   getApplicationRoutes,
+  retryUnexpectedNotFound,
 } from "./route-probe-plan.mjs";
 
 const sha = "a".repeat(40);
@@ -124,6 +125,43 @@ it("probes every real route in order with at most four reads and exclusive mutat
   );
   expect(reported).toEqual(rows);
   expect(max).toBe(4);
+});
+
+it("retries unexpected 404 responses during propagation but stops on persistent or non-404 outcomes", async () => {
+  const row = {
+    auth: "session",
+    id: "GET /api/organization/bookkeeping/categories",
+    method: "GET",
+    route: "/api/organization/bookkeeping/categories",
+  };
+  const sleep = vi.fn(() => Promise.resolve());
+
+  const transient = vi
+    .fn()
+    .mockResolvedValueOnce({ code: "not_found", status: 404 })
+    .mockResolvedValueOnce({ code: "not_found", status: 404 })
+    .mockResolvedValueOnce({ code: "unauthenticated", status: 401 });
+  expect(
+    await retryUnexpectedNotFound(row, transient, { maxAttempts: 4, retryDelayMs: 5, sleep }),
+  ).toEqual({ code: "unauthenticated", status: 401 });
+  expect(transient).toHaveBeenCalledTimes(3);
+  expect(sleep).toHaveBeenCalledTimes(2);
+
+  sleep.mockClear();
+  const persistent = vi.fn().mockResolvedValue({ code: "not_found", status: 404 });
+  expect(
+    await retryUnexpectedNotFound(row, persistent, { maxAttempts: 3, retryDelayMs: 5, sleep }),
+  ).toEqual({ code: "not_found", status: 404 });
+  expect(persistent).toHaveBeenCalledTimes(3);
+  expect(sleep).toHaveBeenCalledTimes(2);
+
+  sleep.mockClear();
+  const serverError = vi.fn().mockResolvedValue({ code: "internal_error", status: 500 });
+  expect(
+    await retryUnexpectedNotFound(row, serverError, { maxAttempts: 4, retryDelayMs: 5, sleep }),
+  ).toEqual({ code: "internal_error", status: 500 });
+  expect(serverError).toHaveBeenCalledTimes(1);
+  expect(sleep).not.toHaveBeenCalled();
 });
 
 it("protects recent releases, production, rollback, authenticated and unknown artifacts", () => {

@@ -6,6 +6,7 @@ import {
   getApplicationRoutes,
   isExpectedAnonymousBoundary,
   materializeRoutePath,
+  retryUnexpectedNotFound,
   usesOrganizationHost,
 } from "./route-probe-plan.mjs";
 
@@ -91,7 +92,7 @@ if (anonymous) {
     async (row) => {
       const url = `${hostFor(row, row.organizationSlug)}${materializeRoutePath(row.route)}`;
       const method = row.method;
-      return request(url, method);
+      return retryUnexpectedNotFound(row, () => request(url, method));
     },
     (row, result, i) => {
       const statusKey = String(result.status);
