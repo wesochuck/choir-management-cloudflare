@@ -325,6 +325,16 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         404,
       );
     }
+    const linkedMember = await context.env.CONTROL_DB.prepare(
+      `SELECT u.email AS email
+       FROM member m
+       JOIN user u ON u.id = m.userId
+       WHERE m.organizationId = ? AND m.profileId = ?
+       LIMIT 1`,
+    )
+      .bind(input.organizationId, input.profileId)
+      .first<{ readonly email: string }>();
+    const fallbackEmail = linkedMember?.email.trim().toLowerCase();
     const organizationResponse = await invokeOrganizationRpc(
       organizationStoreStub(context.env, input.organizationId),
       "https://organization.internal/internal/email/provider-suppression-release",
@@ -332,6 +342,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         body: JSON.stringify({
           actorUserId: authorization.userId,
           email: input.email,
+          ...(fallbackEmail ? { fallbackEmail } : {}),
           organizationId: input.organizationId,
           profileId: input.profileId,
           reason: input.reason,

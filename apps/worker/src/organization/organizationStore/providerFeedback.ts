@@ -571,6 +571,7 @@ export async function recordProviderEmailFeedback(
 const providerSuppressionReleaseSchema = z.object({
   actorUserId: z.string().trim().min(1).max(128),
   email: z.email(),
+  fallbackEmail: z.email().optional(),
   organizationId: z.string().trim().min(1).max(128),
   profileId: z.uuid(),
   requestId: z.uuid(),
@@ -602,7 +603,10 @@ export async function releaseProviderEmailSuppression(
     )
     .toArray()
     .at(0);
-  if (profile?.email?.trim().toLowerCase() !== input.email.trim().toLowerCase()) {
+  const primaryEmail = profile?.email?.trim() ?? "";
+  const effectiveEmail =
+    primaryEmail.length > 0 ? primaryEmail : (input.fallbackEmail?.trim() ?? "");
+  if (!profile || effectiveEmail.toLowerCase() !== input.email.trim().toLowerCase()) {
     return Response.json({ code: "provider_suppression_not_found" }, { status: 404 });
   }
   const now = new Date().toISOString();

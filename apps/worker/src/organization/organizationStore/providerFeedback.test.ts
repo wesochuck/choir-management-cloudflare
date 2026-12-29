@@ -89,6 +89,66 @@ describe("organizationStore/providerFeedback (real migrated SQLite)", () => {
       .prepare("SELECT provider_email_suppressed AS suppressed FROM profiles WHERE id = ?")
       .get(profileId);
     expect(profileRow).toEqual({ suppressed: 0 });
+  });
+
+  it("releases provider suppression via fallbackEmail when no primary contact row exists", async () => {
+    const { db, storage } = createFreshContactContext(ORG_ID);
+    const doStorage = toDurableObjectStorage(storage);
+    const profileId = uuidFor(20);
+    const now = "2026-06-01T12:00:00.000Z";
+
+    db.prepare(
+      `INSERT INTO profiles
+         (id, display_name, provider_email_suppressed, provider_email_suppressed_at,
+          provider_email_suppressed_reason, last_bounce_at, bounce_reason, created_at, updated_at)
+       VALUES (?, 'Linked Without Contact', 1, ?, 'Hard bounce', ?, 'Hard bounce', ?, ?)`,
+    ).run(profileId, now, now, now, now);
+
+    db.prepare(
+      `INSERT INTO communication_suppressions
+         (id, profile_id, channel, reason, active, created_at, updated_at)
+       VALUES (?, ?, 'email', 'provider', 1, ?, ?)`,
+    ).run(uuidFor(21), profileId, now, now);
+
+    const wrongFallback = await releaseProviderEmailSuppression(
+      doStorage,
+      new Request("https://organization.internal/internal/email-provider/release", {
+        body: JSON.stringify({
+          actorUserId: "platform-admin-1",
+          email: "member@example.test",
+          fallbackEmail: "other@example.test",
+          organizationId: ORG_ID,
+          profileId,
+          reason: "Confirmed bounce was transient",
+          requestId: uuidFor(22),
+        }),
+        method: "POST",
+      }),
+    );
+    expect(wrongFallback.status).toBe(404);
+
+    const released = await releaseProviderEmailSuppression(
+      doStorage,
+      new Request("https://organization.internal/internal/email-provider/release", {
+        body: JSON.stringify({
+          actorUserId: "platform-admin-1",
+          email: "member@example.test",
+          fallbackEmail: "Member@Example.Test",
+          organizationId: ORG_ID,
+          profileId,
+          reason: "Confirmed bounce was transient",
+          requestId: uuidFor(23),
+        }),
+        method: "POST",
+      }),
+    );
+    expect(released.status).toBe(200);
+    expect(await released.json()).toMatchObject({ released: true });
+
+    const profileRow = db
+      .prepare("SELECT provider_email_suppressed AS suppressed FROM profiles WHERE id = ?")
+      .get(profileId);
+    expect(profileRow).toEqual({ suppressed: 0 });
 
     const suppressionRow = db
       .prepare("SELECT active FROM communication_suppressions WHERE profile_id = ?")

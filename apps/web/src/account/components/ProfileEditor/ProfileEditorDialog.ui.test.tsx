@@ -630,15 +630,54 @@ describe("ProfileEditorDialog photo save coordination", () => {
     );
     expect(api.createOrganizationInvitation).not.toHaveBeenCalled();
 
-    // 2. Linked profile sends password reset to linked membership email even if draft email changed
-    rerender(<ProfileEditorHarness sampleToOpen={sampleProfile} />);
+    // 2. Linked profile without a saved contact email keeps the input empty (no false dirty state),
+    // explains the sign-in fallback, and sends password reset to the linked membership email.
+    rerender(<ProfileEditorHarness sampleToOpen={{ ...sampleProfile, email: "" }} />);
     await user.click(screen.getByRole("button", { name: "Open Editor" }));
-    const linkedInput = await screen.findByDisplayValue("linked@example.org");
+    const linkedInput = await screen.findByLabelText("Contact email");
+    expect(linkedInput).toHaveValue("");
+    expect(
+      await screen.findByText(
+        "Linked account — sign-in email: linked@example.org. No separate contact email saved; the sign-in email is used as a fallback.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Profile info" })).not.toHaveAccessibleDescription();
     await user.clear(linkedInput);
     await user.type(linkedInput, "draft-typo@example.org");
     await user.click(screen.getByRole("button", { name: "Send password reset" }));
 
     expect(api.requestPasswordReset).toHaveBeenCalledWith("linked@example.org");
     expect(api.requestPasswordReset).not.toHaveBeenCalledWith("draft-typo@example.org");
+  });
+
+  it("notes when a linked profile's saved contact email differs from the sign-in email", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.listOrganizationMemberships).mockResolvedValue({
+      memberships: [
+        {
+          boxOffice: false,
+          email: "linked@example.org",
+          id: "membership-1",
+          name: "Linked Alex",
+          profileId: sampleProfile.id,
+          role: "member",
+          userId: "user-1",
+          websiteEditor: false,
+        },
+      ],
+      requestId: "req-memberships",
+      truncated: false,
+    });
+
+    render(
+      <ProfileEditorHarness sampleToOpen={{ ...sampleProfile, email: "alternate@example.org" }} />,
+    );
+    await user.click(screen.getByRole("button", { name: "Open Editor" }));
+    expect(await screen.findByLabelText("Contact email")).toHaveValue("alternate@example.org");
+    expect(
+      await screen.findByText(
+        "Linked account — sign-in email: linked@example.org. Contact email above differs from the sign-in email.",
+      ),
+    ).toBeInTheDocument();
   });
 });

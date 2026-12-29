@@ -126,7 +126,13 @@ export function ProfileInfoPanel({
           type="email"
           value={profileEmail}
         />
-        <p className="field-help">{accountDescription(linkedProfileEmail, pendingInvitation)}</p>
+        <p className="field-help">
+          {accountDescription(
+            linkedProfileEmail,
+            editingProfileRecord?.email ?? "",
+            pendingInvitation,
+          )}
+        </p>
         {linkedMembership ? <MembershipRoleBadges membership={linkedMembership} /> : null}
         <ProfileAccountActions
           busy={busy}
@@ -507,11 +513,20 @@ function ProfileAccountActions(
 }
 
 function accountDescription(
-  email: string | undefined,
+  linkedEmail: string | undefined,
+  savedContactEmail: string,
   pendingInvitation?: OrganizationInvitationSummary | null,
 ): string {
-  if (email) {
-    return `Linked account — sign-in email: ${email}`;
+  if (linkedEmail) {
+    const contact = savedContactEmail.trim().toLowerCase();
+    const login = linkedEmail.trim().toLowerCase();
+    if (!contact) {
+      return `Linked account — sign-in email: ${linkedEmail}. No separate contact email saved; the sign-in email is used as a fallback.`;
+    }
+    if (contact !== login) {
+      return `Linked account — sign-in email: ${linkedEmail}. Contact email above differs from the sign-in email.`;
+    }
+    return `Linked account — sign-in email: ${linkedEmail}`;
   }
   if (pendingInvitation) {
     return `Invitation pending for ${pendingInvitation.email} (expires ${displayInvitationDate(pendingInvitation.expiresAt)}).`;

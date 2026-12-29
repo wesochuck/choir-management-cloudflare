@@ -97,7 +97,7 @@ export function useProfileEditor({
     setEditingProfileRecord(record);
     setProfile(profileEditorRequestFrom(record));
     setProfilePhotoFileId(record.photoFileId);
-    setProfileEmail(emailByProfileId.get(record.id) ?? record.email);
+    setProfileEmail(record.email);
     setPhotoPending(false);
     photoSaveFnRef.current = null;
     setProfileTab("info");
@@ -144,8 +144,6 @@ export function useProfileEditor({
       .then((result) => {
         setMemberships(result.memberships);
         setMembershipsReady(true);
-        const email = result.memberships.find((m) => m.profileId === editingId)?.email ?? "";
-        setProfileEmail((current) => current || email);
       })
       .catch((membershipError: unknown) => {
         if (!(membershipError instanceof DOMException && membershipError.name === "AbortError")) {
