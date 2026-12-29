@@ -58,54 +58,67 @@ import {
   type BookkeepingUndoDepositResponse,
 } from "@choir/contracts";
 
-import { request } from "./client";
+import { requestJson } from "./client";
 
 export async function getBookkeepingSettings(): Promise<BookkeepingSettings> {
-  const payload: unknown = await request("/api/organization/bookkeeping/settings", {
-    method: "GET",
-  });
-  return bookkeepingSettingsResponseSchema.parse(payload).settings;
+  const payload = await requestJson(
+    "/api/organization/bookkeeping/settings",
+    bookkeepingSettingsResponseSchema,
+    { method: "GET" },
+  );
+  return payload.settings;
 }
 
 export async function updateBookkeepingSettings(
   input: BookkeepingSettingsUpdateRequest,
 ): Promise<BookkeepingSettings> {
-  const payload: unknown = await request("/api/organization/bookkeeping/settings", {
-    body: JSON.stringify(input),
-    method: "PUT",
-  });
-  return bookkeepingSettingsResponseSchema.parse(payload).settings;
+  const payload = await requestJson(
+    "/api/organization/bookkeeping/settings",
+    bookkeepingSettingsResponseSchema,
+    {
+      body: JSON.stringify(input),
+      method: "PUT",
+    },
+  );
+  return payload.settings;
 }
 
 export async function listBookkeepingCategories(): Promise<readonly BookkeepingCategory[]> {
-  const payload: unknown = await request("/api/organization/bookkeeping/categories", {
-    method: "GET",
-  });
-  return bookkeepingCategoriesResponseSchema.parse(payload).categories;
+  const payload = await requestJson(
+    "/api/organization/bookkeeping/categories",
+    bookkeepingCategoriesResponseSchema,
+    { method: "GET" },
+  );
+  return payload.categories;
 }
 
 export async function createBookkeepingCategory(
   input: BookkeepingCategoryCreateRequest,
 ): Promise<BookkeepingCategory> {
-  const payload: unknown = await request("/api/organization/bookkeeping/categories", {
-    body: JSON.stringify(input),
-    method: "POST",
-  });
-  return bookkeepingCategoryResponseSchema.parse(payload).category;
+  const payload = await requestJson(
+    "/api/organization/bookkeeping/categories",
+    bookkeepingCategoryResponseSchema,
+    {
+      body: JSON.stringify(input),
+      method: "POST",
+    },
+  );
+  return payload.category;
 }
 
 export async function updateBookkeepingCategory(
   categoryId: string,
   input: BookkeepingCategoryUpdateRequest,
 ): Promise<BookkeepingCategory> {
-  const payload: unknown = await request(
+  const payload = await requestJson(
     `/api/organization/bookkeeping/categories/${encodeURIComponent(categoryId)}`,
+    bookkeepingCategoryResponseSchema,
     {
       body: JSON.stringify(input),
       method: "PUT",
     },
   );
-  return bookkeepingCategoryResponseSchema.parse(payload).category;
+  return payload.category;
 }
 
 export async function getBookkeepingRegister(params: {
@@ -121,164 +134,176 @@ export async function getBookkeepingRegister(params: {
   if (params.to) query.set("to", params.to);
   if (params.search?.trim()) query.set("search", params.search.trim());
   if (params.includeVoided) query.set("includeVoided", "true");
-  const payload: unknown = await request(
+  return requestJson(
     `/api/organization/bookkeeping/register?${query.toString()}`,
-    {
-      method: "GET",
-    },
+    bookkeepingRegisterResponseSchema,
+    { method: "GET" },
   );
-  return bookkeepingRegisterResponseSchema.parse(payload);
 }
 
 export async function createManualBookkeepingEntry(
   input: BookkeepingManualEntryCreateRequest,
 ): Promise<BookkeepingLedgerEntry> {
-  const payload: unknown = await request("/api/organization/bookkeeping/entries", {
-    body: JSON.stringify(input),
-    method: "POST",
-  });
-  return bookkeepingEntryResponseSchema.parse(payload).entry;
+  const payload = await requestJson(
+    "/api/organization/bookkeeping/entries",
+    bookkeepingEntryResponseSchema,
+    {
+      body: JSON.stringify(input),
+      method: "POST",
+    },
+  );
+  return payload.entry;
 }
 
 export async function updateBookkeepingEntry(
   entryId: string,
   input: BookkeepingEntryUpdateRequest,
 ): Promise<BookkeepingLedgerEntry> {
-  const payload: unknown = await request(
+  const payload = await requestJson(
     `/api/organization/bookkeeping/entries/${encodeURIComponent(entryId)}`,
+    bookkeepingEntryResponseSchema,
     {
       body: JSON.stringify(input),
       method: "PUT",
     },
   );
-  return bookkeepingEntryResponseSchema.parse(payload).entry;
+  return payload.entry;
 }
 
 export async function voidBookkeepingEntry(entryId: string): Promise<BookkeepingLedgerEntry> {
-  const payload: unknown = await request(
+  const payload = await requestJson(
     `/api/organization/bookkeeping/entries/${encodeURIComponent(entryId)}/void`,
-    {
-      method: "POST",
-    },
+    bookkeepingEntryResponseSchema,
+    { method: "POST" },
   );
-  return bookkeepingEntryResponseSchema.parse(payload).entry;
+  return payload.entry;
 }
 
 export async function getBookkeepingBackfillStatus(): Promise<BookkeepingBackfillStatus> {
-  const payload: unknown = await request("/api/organization/bookkeeping/backfill", {
-    method: "GET",
-  });
-  return bookkeepingBackfillResponseSchema.parse(payload).backfill;
+  const payload = await requestJson(
+    "/api/organization/bookkeeping/backfill",
+    bookkeepingBackfillResponseSchema,
+    { method: "GET" },
+  );
+  return payload.backfill;
 }
 
 export async function getBookkeepingStatus(): Promise<BookkeepingStatusSummary> {
-  const payload: unknown = await request("/api/organization/bookkeeping/status", {
-    method: "GET",
-  });
-  return bookkeepingStatusResponseSchema.parse(payload).status;
+  const payload = await requestJson(
+    "/api/organization/bookkeeping/status",
+    bookkeepingStatusResponseSchema,
+    { method: "GET" },
+  );
+  return payload.status;
 }
 
 export async function listOpenUndepositedReceipts(): Promise<BookkeepingOpenReceiptsResponse> {
-  const payload: unknown = await request("/api/organization/bookkeeping/undeposited-receipts", {
-    method: "GET",
-  });
-  return bookkeepingOpenReceiptsResponseSchema.parse(payload);
+  return requestJson(
+    "/api/organization/bookkeeping/undeposited-receipts",
+    bookkeepingOpenReceiptsResponseSchema,
+    { method: "GET" },
+  );
 }
 
 export async function recordBookkeepingDeposit(
   input: BookkeepingRecordDepositRequest,
 ): Promise<BookkeepingTransferResponse> {
-  const payload: unknown = await request("/api/organization/bookkeeping/deposits", {
+  return requestJson("/api/organization/bookkeeping/deposits", bookkeepingTransferResponseSchema, {
     body: JSON.stringify(input),
     method: "POST",
   });
-  return bookkeepingTransferResponseSchema.parse(payload);
 }
 
 export async function undoBookkeepingDeposit(
   transferGroupId: string,
 ): Promise<BookkeepingUndoDepositResponse> {
-  const payload: unknown = await request(
+  return requestJson(
     `/api/organization/bookkeeping/deposits/${encodeURIComponent(transferGroupId)}/undo`,
-    {
-      method: "POST",
-    },
+    bookkeepingUndoDepositResponseSchema,
+    { method: "POST" },
   );
-  return bookkeepingUndoDepositResponseSchema.parse(payload);
 }
 
 export async function recordBookkeepingStripePayout(
   input: BookkeepingRecordStripePayoutRequest,
 ): Promise<BookkeepingTransferResponse> {
-  const payload: unknown = await request("/api/organization/bookkeeping/transfers/stripe-payout", {
-    body: JSON.stringify(input),
-    method: "POST",
-  });
-  return bookkeepingTransferResponseSchema.parse(payload);
+  return requestJson(
+    "/api/organization/bookkeeping/transfers/stripe-payout",
+    bookkeepingTransferResponseSchema,
+    {
+      body: JSON.stringify(input),
+      method: "POST",
+    },
+  );
 }
 
 export async function listBookkeepingImports(): Promise<BookkeepingBankImportsListResponse> {
-  const payload: unknown = await request("/api/organization/bookkeeping/imports", {
-    method: "GET",
-  });
-  return bookkeepingBankImportsListResponseSchema.parse(payload);
+  return requestJson(
+    "/api/organization/bookkeeping/imports",
+    bookkeepingBankImportsListResponseSchema,
+    { method: "GET" },
+  );
 }
 
 export async function getBookkeepingImportDetail(
   importId: string,
 ): Promise<BookkeepingBankImportDetailResponse> {
-  const payload: unknown = await request(
+  return requestJson(
     `/api/organization/bookkeeping/imports/${encodeURIComponent(importId)}`,
-    {
-      method: "GET",
-    },
+    bookkeepingBankImportDetailResponseSchema,
+    { method: "GET" },
   );
-  return bookkeepingBankImportDetailResponseSchema.parse(payload);
 }
 
 export async function previewBookkeepingBankCsv(
   input: BookkeepingCsvPreviewRequest,
 ): Promise<BookkeepingCsvPreviewResponse> {
-  const payload: unknown = await request("/api/organization/bookkeeping/imports/preview", {
-    body: JSON.stringify(input),
-    method: "POST",
-  });
-  return bookkeepingCsvPreviewResponseSchema.parse(payload);
+  return requestJson(
+    "/api/organization/bookkeeping/imports/preview",
+    bookkeepingCsvPreviewResponseSchema,
+    {
+      body: JSON.stringify(input),
+      method: "POST",
+    },
+  );
 }
 
 export async function createBookkeepingBankImport(
   input: BookkeepingImportCreateRequest,
 ): Promise<BookkeepingBankImportDetailResponse> {
-  const payload: unknown = await request("/api/organization/bookkeeping/imports", {
-    body: JSON.stringify(input),
-    method: "POST",
-  });
-  return bookkeepingBankImportDetailResponseSchema.parse(payload);
+  return requestJson(
+    "/api/organization/bookkeeping/imports",
+    bookkeepingBankImportDetailResponseSchema,
+    {
+      body: JSON.stringify(input),
+      method: "POST",
+    },
+  );
 }
 
 export async function confirmBookkeepingImportSuggestion(
   importId: string,
   lineId: string,
 ): Promise<BookkeepingImportLineActionResponse> {
-  const payload: unknown = await request(
+  return requestJson(
     `/api/organization/bookkeeping/imports/${encodeURIComponent(importId)}/lines/${encodeURIComponent(lineId)}/confirm`,
+    bookkeepingImportLineActionResponseSchema,
     { method: "POST" },
   );
-  return bookkeepingImportLineActionResponseSchema.parse(payload);
 }
 
 export async function batchConfirmBookkeepingImportSuggestions(
   importId: string,
   filter: BookkeepingImportBatchConfirmFilter,
 ): Promise<BookkeepingImportBatchConfirmResponse> {
-  const payload: unknown = await request(
+  return requestJson(
     `/api/organization/bookkeeping/imports/${encodeURIComponent(importId)}/batch-confirm`,
+    bookkeepingImportBatchConfirmResponseSchema,
     {
       body: JSON.stringify({ filter }),
       method: "POST",
     },
   );
-  return bookkeepingImportBatchConfirmResponseSchema.parse(payload);
 }
 
 export async function createBookkeepingEntryFromImportLine(
@@ -286,14 +311,14 @@ export async function createBookkeepingEntryFromImportLine(
   lineId: string,
   input: BookkeepingImportCreateEntryRequest,
 ): Promise<BookkeepingImportLineActionResponse> {
-  const payload: unknown = await request(
+  return requestJson(
     `/api/organization/bookkeeping/imports/${encodeURIComponent(importId)}/lines/${encodeURIComponent(lineId)}/create-entry`,
+    bookkeepingImportLineActionResponseSchema,
     {
       body: JSON.stringify(input),
       method: "POST",
     },
   );
-  return bookkeepingImportLineActionResponseSchema.parse(payload);
 }
 
 export async function reconstructBookkeepingDepositFromImportLine(
@@ -301,14 +326,14 @@ export async function reconstructBookkeepingDepositFromImportLine(
   lineId: string,
   input: BookkeepingImportReconstructDepositRequest,
 ): Promise<BookkeepingImportLineActionResponse> {
-  const payload: unknown = await request(
+  return requestJson(
     `/api/organization/bookkeeping/imports/${encodeURIComponent(importId)}/lines/${encodeURIComponent(lineId)}/reconstruct-deposit`,
+    bookkeepingImportLineActionResponseSchema,
     {
       body: JSON.stringify(input),
       method: "POST",
     },
   );
-  return bookkeepingImportLineActionResponseSchema.parse(payload);
 }
 
 export async function recordBookkeepingStripePayoutFromImportLine(
@@ -316,106 +341,110 @@ export async function recordBookkeepingStripePayoutFromImportLine(
   lineId: string,
   input: BookkeepingImportStripePayoutRequest,
 ): Promise<BookkeepingImportLineActionResponse> {
-  const payload: unknown = await request(
+  return requestJson(
     `/api/organization/bookkeeping/imports/${encodeURIComponent(importId)}/lines/${encodeURIComponent(lineId)}/stripe-payout`,
+    bookkeepingImportLineActionResponseSchema,
     {
       body: JSON.stringify(input),
       method: "POST",
     },
   );
-  return bookkeepingImportLineActionResponseSchema.parse(payload);
 }
 
 export async function skipBookkeepingImportLine(
   importId: string,
   lineId: string,
 ): Promise<BookkeepingImportLineActionResponse> {
-  const payload: unknown = await request(
+  return requestJson(
     `/api/organization/bookkeeping/imports/${encodeURIComponent(importId)}/lines/${encodeURIComponent(lineId)}/skip`,
+    bookkeepingImportLineActionResponseSchema,
     { method: "POST" },
   );
-  return bookkeepingImportLineActionResponseSchema.parse(payload);
 }
 
 export async function completeBookkeepingImport(
   importId: string,
 ): Promise<BookkeepingBankImportDetailResponse> {
-  const payload: unknown = await request(
+  return requestJson(
     `/api/organization/bookkeeping/imports/${encodeURIComponent(importId)}/complete`,
+    bookkeepingBankImportDetailResponseSchema,
     { method: "POST" },
   );
-  return bookkeepingBankImportDetailResponseSchema.parse(payload);
 }
 
 export async function discardBookkeepingImport(
   importId: string,
 ): Promise<BookkeepingBankImportDetailResponse> {
-  const payload: unknown = await request(
+  return requestJson(
     `/api/organization/bookkeeping/imports/${encodeURIComponent(importId)}/discard`,
+    bookkeepingBankImportDetailResponseSchema,
     { method: "POST" },
   );
-  return bookkeepingBankImportDetailResponseSchema.parse(payload);
 }
 
 export async function getBookkeepingReconciliationOverview(): Promise<BookkeepingReconciliationOverviewResponse> {
-  const payload: unknown = await request("/api/organization/bookkeeping/reconciliations", {
-    method: "GET",
-  });
-  return bookkeepingReconciliationOverviewResponseSchema.parse(payload);
+  return requestJson(
+    "/api/organization/bookkeeping/reconciliations",
+    bookkeepingReconciliationOverviewResponseSchema,
+    { method: "GET" },
+  );
 }
 
 export async function startBookkeepingReconciliation(
   input: BookkeepingReconciliationStartRequest,
 ): Promise<BookkeepingReconciliationOverviewResponse> {
-  const payload: unknown = await request("/api/organization/bookkeeping/reconciliations", {
-    body: JSON.stringify(input),
-    method: "POST",
-  });
-  return bookkeepingReconciliationOverviewResponseSchema.parse(payload);
+  return requestJson(
+    "/api/organization/bookkeeping/reconciliations",
+    bookkeepingReconciliationOverviewResponseSchema,
+    {
+      body: JSON.stringify(input),
+      method: "POST",
+    },
+  );
 }
 
 export async function updateBookkeepingReconciliation(
   reconciliationId: string,
   input: BookkeepingReconciliationUpdateRequest,
 ): Promise<BookkeepingReconciliationOverviewResponse> {
-  const payload: unknown = await request(
+  return requestJson(
     `/api/organization/bookkeeping/reconciliations/${encodeURIComponent(reconciliationId)}`,
+    bookkeepingReconciliationOverviewResponseSchema,
     {
       body: JSON.stringify(input),
       method: "PUT",
     },
   );
-  return bookkeepingReconciliationOverviewResponseSchema.parse(payload);
 }
 
 export async function completeBookkeepingReconciliation(
   reconciliationId: string,
 ): Promise<BookkeepingReconciliationCompleteResponse> {
-  const payload: unknown = await request(
+  return requestJson(
     `/api/organization/bookkeeping/reconciliations/${encodeURIComponent(reconciliationId)}/complete`,
+    bookkeepingReconciliationCompleteResponseSchema,
     { method: "POST" },
   );
-  return bookkeepingReconciliationCompleteResponseSchema.parse(payload);
 }
 
 export async function discardBookkeepingReconciliation(
   reconciliationId: string,
 ): Promise<BookkeepingReconciliationDiscardResponse> {
-  const payload: unknown = await request(
+  return requestJson(
     `/api/organization/bookkeeping/reconciliations/${encodeURIComponent(reconciliationId)}/discard`,
+    bookkeepingReconciliationDiscardResponseSchema,
     { method: "POST" },
   );
-  return bookkeepingReconciliationDiscardResponseSchema.parse(payload);
 }
 
 export async function undoLatestBookkeepingReconciliation(
   reconciliationId: string,
 ): Promise<BookkeepingReconciliationUndoResponse> {
-  const payload: unknown = await request(
+  return requestJson(
     `/api/organization/bookkeeping/reconciliations/${encodeURIComponent(reconciliationId)}/undo`,
+    bookkeepingReconciliationUndoResponseSchema,
     { method: "POST" },
   );
-  return bookkeepingReconciliationUndoResponseSchema.parse(payload);
 }
 
 export async function getBookkeepingIncomeExpenseReport(params: {
@@ -433,11 +462,12 @@ export async function getBookkeepingIncomeExpenseReport(params: {
   if (params.compare) query.set("compare", "true");
   if (params.startDate) query.set("startDate", params.startDate);
   if (params.endDate) query.set("endDate", params.endDate);
-  const payload: unknown = await request(
+  const payload = await requestJson(
     `/api/organization/bookkeeping/reports/income-expense?${query.toString()}`,
+    bookkeepingIncomeExpenseResponseSchema,
     { method: "GET" },
   );
-  return bookkeepingIncomeExpenseResponseSchema.parse(payload).report;
+  return payload.report;
 }
 
 export async function getBookkeepingForm990Summary(params?: {
@@ -446,13 +476,12 @@ export async function getBookkeepingForm990Summary(params?: {
   const query = new URLSearchParams();
   if (params?.fiscalYear !== undefined) query.set("fiscalYear", String(params.fiscalYear));
   const suffix = query.toString() ? `?${query.toString()}` : "";
-  const payload: unknown = await request(
+  const payload = await requestJson(
     `/api/organization/bookkeeping/reports/form-990${suffix}`,
-    {
-      method: "GET",
-    },
+    bookkeepingForm990ResponseSchema,
+    { method: "GET" },
   );
-  return bookkeepingForm990ResponseSchema.parse(payload).summary;
+  return payload.summary;
 }
 
 export function getBookkeepingLedgerCsvUrl(params?: {
