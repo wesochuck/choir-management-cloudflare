@@ -1417,6 +1417,73 @@ const populatedUpgrades = [
       });
     },
   },
+  {
+    version: 184,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      sql.exec(
+        `INSERT INTO ticket_purchases (
+           id, checkout_request_id, event_id, event_title, event_starts_at, event_timezone,
+           buyer_name, buyer_email, quantity, unit_price_cents, fee_cents, amount_paid_cents,
+           provider_session_id, status, created_at, updated_at
+         ) VALUES (
+           'tp-v184-single', 'chk-v184-1', 'event-v184-concert', 'Winter Concert',
+           '2026-12-20T19:00:00.000Z', 'America/New_York',
+           'Ada Buyer', 'ada@example.org', 2, 2000, 150, 4150,
+           'cs_v184_1', 'paid', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'
+         )`,
+      );
+      sql.exec(
+        `INSERT INTO ledger_entries (
+           id, account, entry_date, amount_cents, entry_kind, source_type, source_id,
+           created_by, updated_by, created_at, updated_at
+         ) VALUES
+         ('entry-v184-ticket', 'stripe_balance', '2026-12-01', 4000, 'income', 'ticket', 'tp-v184-single', 'user-1', 'user-1', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+         ('entry-v184-manual', 'bank', '2026-12-02', -5000, 'expense', 'manual', NULL, 'user-1', 'user-1', '2026-12-02T00:00:00.000Z', '2026-12-02T00:00:00.000Z')`,
+      );
+      upgrade();
+      expect(
+        sql
+          .exec<{
+            readonly event_id: string | null;
+            readonly id: string;
+            readonly reference_number: string;
+          }>(
+            "SELECT id, event_id, reference_number FROM ledger_entries WHERE id IN ('entry-v184-ticket', 'entry-v184-manual') ORDER BY id",
+          )
+          .toArray(),
+      ).toEqual([
+        { event_id: null, id: "entry-v184-manual", reference_number: "" },
+        { event_id: "event-v184-concert", id: "entry-v184-ticket", reference_number: "" },
+      ]);
+      expect(
+        sql
+          .exec<{ readonly name: string }>(
+            `SELECT name FROM sqlite_master
+             WHERE type = 'index'
+               AND name IN ('idx_ledger_entries_event', 'idx_ledger_entry_splits_event')
+             ORDER BY name`,
+          )
+          .toArray(),
+      ).toEqual([{ name: "idx_ledger_entries_event" }, { name: "idx_ledger_entry_splits_event" }]);
+    },
+  },
+  {
+    version: 185,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      sql.exec(
+        `INSERT INTO bookkeeping_settings (singleton, fiscal_year_start_month, books_start_date, updated_at)
+         VALUES (1, 1, '2026-01-01', '2026-12-29T00:00:00.000Z')`,
+      );
+      upgrade();
+      expect(
+        sql
+          .exec<{ readonly form_990_n_threshold_cents: number }>(
+            "SELECT form_990_n_threshold_cents FROM bookkeeping_settings WHERE singleton = 1",
+          )
+          .one(),
+      ).toEqual({ form_990_n_threshold_cents: 5_000_000 });
+    },
+  },
 ];
 
 afterEach(async () => {
