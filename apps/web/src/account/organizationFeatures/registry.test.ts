@@ -26,8 +26,8 @@ describe("Organization feature registry characterization", () => {
   it("derives the approved shared groups and full primary-feature parity", () => {
     const sidebar = getOrganizationSidebarGroups(ready);
     const dashboard = getOrganizationDashboardSections(ready);
-    expect(sidebar.flatMap((g) => g.items)).toHaveLength(24);
-    expect(dashboard.map((g) => g.cards.length)).toEqual([4, 5, 4, 2, 4, 2]);
+    expect(sidebar.flatMap((g) => g.items)).toHaveLength(25);
+    expect(dashboard.map((g) => g.cards.length)).toEqual([4, 5, 4, 2, 5, 2]);
     expect(sidebar.slice(1).map((g) => [g.id, g.label])).toEqual(
       dashboard.map((g) => [g.id, g.label]),
     );
@@ -36,7 +36,7 @@ describe("Organization feature registry characterization", () => {
     ).toEqual(["communications", "polls"]);
     expect(
       sidebar.find((group) => group.id === "finance")?.items.map((item) => item.featureId),
-    ).toEqual(["ticketing", "donations", "seasons-dues"]);
+    ).toEqual(["ticketing", "donations", "seasons-dues", "bookkeeping"]);
     const byId = new Map(organizationFeatures.map((f) => [f.id, f]));
     for (const context of [
       ready,
@@ -100,7 +100,9 @@ describe("Organization feature registry characterization", () => {
     const actual = getOrganizationPaletteEntries(ready);
     const settingsIdx = original.findIndex((p) => p.id === "nav-settings");
     expect(actual.map((p) => p.id)).toEqual([
-      ...original.slice(0, settingsIdx + 1).map((p) => p.id),
+      ...original.slice(0, settingsIdx).map((p) => p.id),
+      "nav-bookkeeping",
+      original[settingsIdx]?.id,
       "set-team-access",
       ...original.slice(settingsIdx + 1).map((p) => p.id),
       "nav-contacts",
