@@ -294,6 +294,85 @@ online and manual donations and can be toggled by Organization Administrators wi
 financial accounting records. _Avoid_: Automated receipt when referring to physical/formal
 acknowledgment letters
 
+## Bookkeeping
+
+The optional Module in which an Organization keeps simple cash-basis books: recording money in and
+out, reconciling its bank statement, and producing year-end figures. It appears in the Finance
+navigation group. _Avoid_: Accounting system, general ledger, Financial Summary (an existing report)
+
+## Treasurer Access
+
+Organization-scoped access to Bookkeeping, financial reports, Manual Donation recording, Thank-You
+Letter Status updates, and cash dues recording, without roster, communications, payment-setting,
+refund, or access management. It may be granted to an existing Organization Member or held alone.
+_Avoid_: Finance administrator, read-only treasurer
+
+## Money Account
+
+A place where the Organization's money sits: its one Bank account, its Stripe Balance awaiting
+payout, or Undeposited Funds received but not yet banked. Only the Bank is reconciled. _Avoid_:
+Ledger account, wallet
+
+## Ledger Entry
+
+One dated amount of money moving into or out of one Money Account, with a Finance Category (or split
+across multiple Finance Categories whose lines sum to the entry total), payee, and memo. _Avoid_:
+Transaction (ambiguous with payments), journal entry
+
+## Derived Entry
+
+A Ledger Entry produced from an existing ticket, donation, dues, fee, refund, or dispute record. Its
+amount and date always follow the source record. _Avoid_: Synced entry, imported income
+
+## Transfer
+
+Movement of money between Money Accounts, such as a Stripe payout to the Bank. A Transfer is never
+income or expense. _Avoid_: Income from Stripe, payout income
+
+## Deposit
+
+A Transfer from Undeposited Funds to the Bank that names the specific checks and cash it contains.
+_Avoid_: Bank deposit line, batch
+
+## Finance Category
+
+An income or expense label applied to Ledger Entries, optionally mapped to a Form 990 reporting line
+and, for expenses, a functional class. _Avoid_: Account, GL code, tag
+
+## Books Start Date
+
+The date an Organization's books begin, with its Bank opening balance and optional opening balances
+for money in transit in Stripe Balance and Undeposited Funds. Payment records before this date are
+not part of the books. _Avoid_: Go-live date, import cutoff
+
+## Fiscal Year
+
+The Organization's twelve-month reporting period, starting in its chosen month. _Avoid_: Season
+(member dues period), calendar year when they differ
+
+## Bank Statement Import
+
+A bank-provided statement file brought into Bookkeeping, whose lines are matched to existing Ledger
+Entries or confirmed as new ones. _Avoid_: Bank feed, bank sync
+
+## Bank Reconciliation
+
+A completed check that the Bank Money Account agrees with a chosen bank statement's ending balance.
+It covers everything since the previous Bank Reconciliation, which may span several statements, and
+locks the date, total amount, Money Account, and void status of the entries it cleared. _Avoid_:
+Monthly close, fee reconciliation, payment reconciliation (existing provider processes)
+
+## Review Cadence
+
+How often an Organization intends to bring its Bookkeeping up to date, such as monthly or quarterly.
+It sets reminders only; it never makes work overdue or blocks it. _Avoid_: Closing period, deadline
+
+## Form 990 Summary
+
+A year-end worksheet summarizing an Organization's gross receipts (for Form 990-N eligibility) along
+with Form 990 reporting lines and functional expense classes to help with filing. It is not a tax
+return or tax advice. _Avoid_: Tax report, 990 filing
+
 ## Platform Access
 
 The free, Platform Administrator-provisioned right for an Organization to use the software. Modules
