@@ -114,6 +114,45 @@ interface AdministratorRecipientsResult {
   }[];
 }
 
+function collectAdministratorRecipient(
+  row: {
+    readonly email: string;
+    readonly name: string | null;
+    readonly profileId: string | null;
+    readonly role: string;
+    readonly treasurer: number;
+  },
+  includeTreasurers: boolean,
+  seenEmails: Set<string>,
+  recipients: {
+    readonly email: string;
+    readonly name: string;
+    readonly phone: string;
+    readonly profileId: string;
+  }[],
+  profileIds: Set<string>,
+): void {
+  const profileId = typeof row.profileId === "string" ? row.profileId.trim() : "";
+  if (profileId) {
+    profileIds.add(profileId);
+  }
+  const isTreasurer = row.role === "treasurer" || row.treasurer === 1;
+  const eligibleWithoutProfile = includeTreasurers && isTreasurer;
+  if (typeof row.email !== "string") return;
+  const email = row.email.trim().toLowerCase();
+  if (!email || (!profileId && !eligibleWithoutProfile) || seenEmails.has(email)) return;
+
+  const trimmedName = row.name?.trim();
+  const name = trimmedName && trimmedName.length > 0 ? trimmedName : "Choir Administrator";
+  seenEmails.add(email);
+  recipients.push({
+    email,
+    name,
+    phone: "",
+    profileId,
+  });
+}
+
 async function resolveAdministratorRecipients(
   env: JobConsumerEnv,
   organizationId: string,
@@ -123,7 +162,8 @@ async function resolveAdministratorRecipients(
     throw new Error("CONTROL_DB is required for nonprofit compliance notification delivery.");
   }
 
-  const query = options.includeTreasurers
+  const includeTreasurers = Boolean(options.includeTreasurers);
+  const query = includeTreasurers
     ? `SELECT u.email AS email, u.name AS name, m.profileId AS profileId, m.role AS role, m.treasurer AS treasurer
        FROM member m
        JOIN user u ON u.id = m.userId
@@ -152,30 +192,7 @@ async function resolveAdministratorRecipients(
   }[] = [];
   const profileIds = new Set<string>();
   for (const row of result.results) {
-    const profileId = typeof row.profileId === "string" ? row.profileId.trim() : "";
-    if (profileId) {
-      profileIds.add(profileId);
-    }
-    const isTreasurer = row.role === "treasurer" || row.treasurer === 1;
-    const eligibleWithoutProfile = Boolean(options.includeTreasurers && isTreasurer);
-    if (
-      typeof row.email === "string" &&
-      row.email.trim().length > 0 &&
-      (profileId || eligibleWithoutProfile)
-    ) {
-      const email = row.email.trim().toLowerCase();
-      const trimmedName = row.name?.trim();
-      const name = trimmedName && trimmedName.length > 0 ? trimmedName : "Choir Administrator";
-      if (!seenEmails.has(email)) {
-        seenEmails.add(email);
-        recipients.push({
-          email,
-          name,
-          phone: "",
-          profileId,
-        });
-      }
-    }
+    collectAdministratorRecipient(row, includeTreasurers, seenEmails, recipients, profileIds);
   }
   return { profileIds: [...profileIds], recipients };
 }

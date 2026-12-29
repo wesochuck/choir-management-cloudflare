@@ -54,10 +54,13 @@ describe("bookkeeping reportStore (real SQLite)", () => {
         adapter.storage,
         DEFAULT_CONTACT_TEST_ORG_ID,
       );
-      const donationsCat = categories.find((c) => c.systemKey === "donations")!;
-      const duesCat = categories.find((c) => c.systemKey === "dues")!;
-      const venueCat = categories.find((c) => c.name === "Venue & rehearsal space")!;
-      const marketingCat = categories.find((c) => c.name === "Printing & marketing")!;
+      const donationsCat = categories.find((c) => c.systemKey === "donations");
+      const duesCat = categories.find((c) => c.systemKey === "dues");
+      const venueCat = categories.find((c) => c.name === "Venue & rehearsal space");
+      const marketingCat = categories.find((c) => c.name === "Printing & marketing");
+      if (!donationsCat || !duesCat || !venueCat || !marketingCat) {
+        throw new Error("Expected starter bookkeeping categories to exist.");
+      }
 
       createManualLedgerEntryInStore(adapter.storage, actor, {
         account: "bank",

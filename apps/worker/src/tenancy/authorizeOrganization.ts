@@ -145,6 +145,30 @@ function scopedStandaloneRole(
   return null;
 }
 
+function checkMemberScope(
+  scope: OrganizationAuthorizationScope | undefined,
+  flags: {
+    readonly boxOffice: boolean;
+    readonly treasurer: boolean;
+    readonly websiteEditor: boolean;
+  },
+): string | null {
+  switch (scope) {
+    case "website":
+      return flags.websiteEditor ? null : "Website Editor access is required.";
+    case "box_office":
+      return flags.boxOffice ? null : "Box Office access is required.";
+    case "treasurer":
+      return flags.treasurer ? null : "Treasurer access is required.";
+    case "box_office_or_treasurer":
+      return flags.boxOffice || flags.treasurer
+        ? null
+        : "Box Office or Treasurer access is required.";
+    default:
+      return null;
+  }
+}
+
 function scopedMemberRole(
   row: BetterAuthMemberRow,
   scope: OrganizationAuthorizationScope | undefined,
@@ -171,17 +195,9 @@ function scopedMemberRole(
   const websiteEditor = row.websiteEditor === 1;
   const boxOffice = row.boxOffice === 1;
   const treasurer = row.treasurer === 1;
-  if (scope === "website" && role === "member" && !websiteEditor) {
-    return failure("forbidden", "Website Editor access is required.");
-  }
-  if (scope === "box_office" && role === "member" && !boxOffice) {
-    return failure("forbidden", "Box Office access is required.");
-  }
-  if (scope === "treasurer" && role === "member" && !treasurer) {
-    return failure("forbidden", "Treasurer access is required.");
-  }
-  if (scope === "box_office_or_treasurer" && role === "member" && !boxOffice && !treasurer) {
-    return failure("forbidden", "Box Office or Treasurer access is required.");
+  if (role === "member") {
+    const scopeError = checkMemberScope(scope, { boxOffice, treasurer, websiteEditor });
+    if (scopeError) return failure("forbidden", scopeError);
   }
   return success({
     role,

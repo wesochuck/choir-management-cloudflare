@@ -251,7 +251,7 @@ const populatedUpgrades = [
         .prepare(
           "SELECT role, websiteEditor, boxOffice, treasurer FROM member WHERE id = 'mem-member'",
         )
-        .get() as { boxOffice: number; role: string; treasurer: number; websiteEditor: number };
+        .get();
       expect(priorMember).toEqual({ role: "member", websiteEditor: 1, boxOffice: 1, treasurer: 0 });
       db.exec(`
         INSERT INTO member (id, organizationId, userId, role, createdAt, profileId, treasurer)
