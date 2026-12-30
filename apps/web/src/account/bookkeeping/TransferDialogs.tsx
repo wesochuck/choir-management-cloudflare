@@ -295,9 +295,17 @@ function RecordDepositForm({ defaultDate, onClose }: Omit<RecordDepositDialogPro
           </button>
         </div>
 
+        <p className="field-help">
+          Fields marked{" "}
+          <span aria-hidden="true" className="field__required">
+            *
+          </span>{" "}
+          are required.
+        </p>
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="field">
-            <span className="field__label">Deposit date</span>
+            <span className="field__label field__label--required">Deposit date</span>
             <input
               onChange={(event) => {
                 setEntryDate(event.target.value);
@@ -308,7 +316,7 @@ function RecordDepositForm({ defaultDate, onClose }: Omit<RecordDepositDialogPro
             />
           </label>
           <label className="field">
-            <span className="field__label">Description</span>
+            <span className="field__label field__label--required">Description</span>
             <input
               maxLength={200}
               onChange={(event) => {
@@ -339,7 +347,7 @@ function RecordDepositForm({ defaultDate, onClose }: Omit<RecordDepositDialogPro
         ) : (
           <div className="form-stack">
             <label className="field">
-              <span className="field__label">Deposit amount ($)</span>
+              <span className="field__label field__label--required">Deposit amount ($)</span>
               <input
                 inputMode="decimal"
                 onChange={(event) => {
@@ -493,9 +501,17 @@ function RecordStripePayoutForm({
           </div>
         ) : null}
 
+        <p className="field-help">
+          Fields marked{" "}
+          <span aria-hidden="true" className="field__required">
+            *
+          </span>{" "}
+          are required.
+        </p>
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="field">
-            <span className="field__label">Payout date</span>
+            <span className="field__label field__label--required">Payout date</span>
             <input
               onChange={(event) => {
                 setEntryDate(event.target.value);
@@ -506,7 +522,7 @@ function RecordStripePayoutForm({
             />
           </label>
           <label className="field">
-            <span className="field__label">Amount ($)</span>
+            <span className="field__label field__label--required">Amount ($)</span>
             <input
               inputMode="decimal"
               onChange={(event) => {
@@ -521,7 +537,7 @@ function RecordStripePayoutForm({
         </div>
 
         <label className="field">
-          <span className="field__label">Description</span>
+          <span className="field__label field__label--required">Description</span>
           <input
             maxLength={200}
             onChange={(event) => {

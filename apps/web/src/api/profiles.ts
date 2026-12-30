@@ -35,6 +35,8 @@ import {
   type OrganizationDirectoryProfile,
   type OrganizationMembershipsResponse,
   type OrganizationProfile,
+  type OrganizationProfileImportMode,
+  type OrganizationProfileImportResponse,
   type OrganizationProfileFolderNumber,
   type OrganizationProfileFolderNumberUpdate,
   type OrganizationProfileRequest,
@@ -99,14 +101,23 @@ export async function createOrganizationProfile(
 
 export async function importOrganizationProfilesCsv(
   csv: string,
-): Promise<ReturnType<typeof organizationProfileImportResponseSchema.parse>> {
-  const response = await request("/api/organization/profiles/import", {
+  options: {
+    readonly createNew?: boolean;
+    readonly dryRun?: boolean;
+    readonly mode?: OrganizationProfileImportMode;
+  } = {},
+): Promise<OrganizationProfileImportResponse> {
+  const params = new URLSearchParams();
+  if (options.mode) params.set("mode", options.mode);
+  if (options.createNew !== undefined) params.set("createNew", String(options.createNew));
+  if (options.dryRun) params.set("dryRun", "true");
+  const query = params.toString();
+  const response = await request(`/api/organization/profiles/import${query ? `?${query}` : ""}`, {
     body: csv,
     headers: { "content-type": "text/csv; charset=utf-8" },
     method: "POST",
   });
-  const parsed = organizationProfileImportResponseSchema.parse(await response.json());
-  return parsed;
+  return organizationProfileImportResponseSchema.parse(await response.json());
 }
 
 export async function updateOrganizationProfile(

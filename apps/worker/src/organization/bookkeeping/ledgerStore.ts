@@ -61,6 +61,7 @@ interface LedgerEntryRow {
   readonly transfer_group_id: string | null;
   readonly updated_at: string;
   readonly updated_by: string;
+  readonly void_reason: string;
 }
 
 interface SplitRow {
@@ -136,6 +137,7 @@ function rowToEntry(
     transferGroupId: row.transfer_group_id,
     updatedAt: row.updated_at,
     updatedBy: row.updated_by,
+    voidReason: row.void_reason,
   };
 }
 
@@ -721,8 +723,10 @@ export function voidLedgerEntryInStore(
   storage: BookkeepingStorage,
   actor: BookkeepingActor,
   entryId: string,
+  reason = "",
 ): BookkeepingLedgerEntry {
   const nowIso = new Date().toISOString();
+  const trimmedReason = reason.trim().slice(0, 500);
   return storage.transactionSync(() => {
     ensureBookkeepingInitialized(storage, actor.organizationId, nowIso);
     const existing = storage.sql
@@ -767,8 +771,9 @@ export function voidLedgerEntryInStore(
       }
       storage.sql.exec(
         `UPDATE ledger_entries
-         SET status = 'voided', updated_by = ?, updated_at = ?
+         SET status = 'voided', void_reason = ?, updated_by = ?, updated_at = ?
          WHERE transfer_group_id = ? AND source_type = 'deposit'`,
+        trimmedReason,
         actor.actorUserId,
         nowIso,
         existing.transfer_group_id,
@@ -787,7 +792,11 @@ export function voidLedgerEntryInStore(
         "bookkeeping.deposit.undone",
         "ledger_entry",
         existing.transfer_group_id,
-        { transferGroupId: existing.transfer_group_id, viaEntryId: entryId },
+        {
+          ...(trimmedReason ? { reason: trimmedReason } : {}),
+          transferGroupId: existing.transfer_group_id,
+          viaEntryId: entryId,
+        },
         nowIso,
       );
       return readLedgerEntryFromStore(storage, actor.organizationId, entryId);
@@ -810,8 +819,9 @@ export function voidLedgerEntryInStore(
       }
       storage.sql.exec(
         `UPDATE ledger_entries
-         SET status = 'voided', updated_by = ?, updated_at = ?
+         SET status = 'voided', void_reason = ?, updated_by = ?, updated_at = ?
          WHERE transfer_group_id = ? AND source_type = 'transfer'`,
+        trimmedReason,
         actor.actorUserId,
         nowIso,
         existing.transfer_group_id,
@@ -822,7 +832,11 @@ export function voidLedgerEntryInStore(
         "bookkeeping.transfer.voided",
         "ledger_entry",
         existing.transfer_group_id,
-        { transferGroupId: existing.transfer_group_id, viaEntryId: entryId },
+        {
+          ...(trimmedReason ? { reason: trimmedReason } : {}),
+          transferGroupId: existing.transfer_group_id,
+          viaEntryId: entryId,
+        },
         nowIso,
       );
       return readLedgerEntryFromStore(storage, actor.organizationId, entryId);
@@ -830,8 +844,9 @@ export function voidLedgerEntryInStore(
 
     storage.sql.exec(
       `UPDATE ledger_entries
-       SET status = 'voided', updated_by = ?, updated_at = ?
+       SET status = 'voided', void_reason = ?, updated_by = ?, updated_at = ?
        WHERE id = ?`,
+      trimmedReason,
       actor.actorUserId,
       nowIso,
       entryId,
@@ -847,6 +862,7 @@ export function voidLedgerEntryInStore(
         account: existing.account,
         amountCents: existing.amount_cents,
         entryDate: existing.entry_date,
+        ...(trimmedReason ? { reason: trimmedReason } : {}),
       },
       nowIso,
     );

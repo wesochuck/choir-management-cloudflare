@@ -7,6 +7,7 @@ export interface RosterCsvProfile {
   readonly displayName: string;
   readonly email: string;
   readonly globalStatus: "Active" | "Idle" | "Inactive";
+  readonly id?: string;
   readonly isSectionLeader: boolean;
   readonly phone: string;
   readonly voicePart: string;
@@ -16,10 +17,20 @@ export interface RosterCsvImportProfile {
   readonly displayName: string;
   readonly email: string;
   readonly globalStatus: "Active" | "Idle" | "Inactive";
+  readonly id?: string;
   readonly isSectionLeader: boolean;
   readonly notes: string;
   readonly phone: string;
   readonly voicePart: string;
+}
+
+export interface RosterCsvPresentColumns {
+  readonly email: boolean;
+  readonly notes: boolean;
+  readonly phone: boolean;
+  readonly sectionLeader: boolean;
+  readonly status: boolean;
+  readonly voicePart: boolean;
 }
 
 export interface ConfiguredVoicePartReference {
@@ -70,6 +81,7 @@ export const rosterCsvColumnOptions = [
   "Status",
   "Notes",
   "Section Leader",
+  "ID",
 ] as const;
 
 function parseRows(csv: string): string[][] {
@@ -98,6 +110,7 @@ export function rosterCsvColumnForHeader(
   if (["status", "global status"].includes(normalized)) return "Status";
   if (["notes", "note", "comments"].includes(normalized)) return "Notes";
   if (["section leader", "is section leader"].includes(normalized)) return "Section Leader";
+  if (["id", "profile id"].includes(normalized)) return "ID";
   return null;
 }
 
@@ -119,8 +132,18 @@ function parseStatus(value: string, row: number): RosterCsvImportProfile["global
   throw new RosterCsvError(`Status "${value}" is not recognized.`, row);
 }
 
-function profileKey(name: string, email: string): string {
-  return `${name.toLowerCase()}\0${email.toLowerCase()}`;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function parseProfileId(value: string, row: number): string | undefined {
+  if (!value) return undefined;
+  if (!UUID_PATTERN.test(value)) {
+    throw new RosterCsvError("ID must be a valid UUID.", row);
+  }
+  return value.toLowerCase();
+}
+
+function profileKey(name: string, email: string, id?: string): string {
+  return id ? `id\0${id.toLowerCase()}` : `${name.toLowerCase()}\0${email.toLowerCase()}`;
 }
 
 function isSectionLeaderMarkerRow(row: readonly string[]): boolean {
@@ -130,12 +153,15 @@ function isSectionLeaderMarkerRow(row: readonly string[]): boolean {
   );
 }
 
-export function parseRosterCsv(
+export function parseRosterCsvWithColumns(
   csv: string,
   maximumRows = 500,
   performerLabel = "Performer",
   configuredVoiceParts?: readonly ConfiguredVoicePartReference[],
-): RosterCsvImportProfile[] {
+): {
+  readonly presentColumns: RosterCsvPresentColumns;
+  readonly profiles: RosterCsvImportProfile[];
+} {
   const rows = parseRows(csv.replace(/^\uFEFF/, ""));
   const [headerRow, ...remaining] = rows;
   if (!headerRow) throw new RosterCsvError("The CSV is empty.");
@@ -148,6 +174,7 @@ export function parseRosterCsv(
   const statusIndex = columnIndex(headers, "Status", performerLabel);
   const notesIndex = columnIndex(headers, "Notes", performerLabel);
   const leaderIndex = columnIndex(headers, "Section Leader", performerLabel);
+  const idIndex = columnIndex(headers, "ID", performerLabel);
   const sectionLeaderMarker = remaining.findIndex(isSectionLeaderMarkerRow);
   const profileRows = sectionLeaderMarker < 0 ? remaining : remaining.slice(0, sectionLeaderMarker);
   const leaderRows = sectionLeaderMarker < 0 ? [] : remaining.slice(sectionLeaderMarker + 2);
@@ -157,12 +184,19 @@ export function parseRosterCsv(
     );
   }
   const leaders = new Set(
-    leaderRows.map((row) => profileKey(valueAt(row, nameIndex), valueAt(row, emailIndex))),
+    leaderRows.map((row) =>
+      profileKey(
+        valueAt(row, nameIndex),
+        valueAt(row, emailIndex),
+        valueAt(row, idIndex) || undefined,
+      ),
+    ),
   );
-  return profileRows.map((row, index) => {
+  const profiles = profileRows.map((row, index) => {
     const rowNumber = index + 2;
     const displayName = valueAt(row, nameIndex);
     const email = valueAt(row, emailIndex);
+    const id = parseProfileId(valueAt(row, idIndex), rowNumber);
     if (!displayName)
       throw new RosterCsvError("Every imported Profile requires a name.", rowNumber);
     if (email && !emailAddressSchema.safeParse(email).success) {
@@ -188,15 +222,36 @@ export function parseRosterCsv(
       displayName,
       email,
       globalStatus: parseStatus(valueAt(row, statusIndex), rowNumber),
+      ...(id ? { id } : {}),
       isSectionLeader:
         ["1", "true", "yes", "y"].includes(explicitLeader) ||
-        leaders.has(profileKey(displayName, email)),
+        leaders.has(profileKey(displayName, email, id)),
       notes: valueAt(row, notesIndex),
       // Undo only the export safety prefix on a telephone number; formulas stay escaped on export.
       phone: valueAt(row, phoneIndex).replace(/^'(?=\+[\d ().-]+$)/, ""),
       voicePart,
     };
   });
+  return {
+    presentColumns: {
+      email: emailIndex >= 0,
+      notes: notesIndex >= 0,
+      phone: phoneIndex >= 0,
+      sectionLeader: leaderIndex >= 0 || sectionLeaderMarker >= 0,
+      status: statusIndex >= 0,
+      voicePart: voicePartIndex >= 0,
+    },
+    profiles,
+  };
+}
+
+export function parseRosterCsv(
+  csv: string,
+  maximumRows = 500,
+  performerLabel = "Performer",
+  configuredVoiceParts?: readonly ConfiguredVoicePartReference[],
+): RosterCsvImportProfile[] {
+  return parseRosterCsvWithColumns(csv, maximumRows, performerLabel, configuredVoiceParts).profiles;
 }
 
 export interface RosterCsvColumnWarning {
@@ -324,6 +379,7 @@ function profileRow(profile: RosterCsvProfile): string {
     profile.phone,
     profile.voicePart,
     profile.globalStatus,
+    profile.id ?? "",
   ]
     .map(escapeCsvField)
     .join(",");
@@ -333,10 +389,12 @@ export function renderRosterCsv(
   profiles: readonly RosterCsvProfile[],
   performerLabel = "Performer",
 ): string {
-  const header = `Name,Last Name,Email,Phone,${performerLabel},Status`;
+  const header = `Name,Last Name,Email,Phone,${performerLabel},Status,ID`;
   const rows = profiles.map(profileRow);
   const leaders = profiles.filter(({ isSectionLeader }) => isSectionLeader).map(profileRow);
-  const leaderSectionHeader = ["Section Leaders", "", "", "", "", ""].map(escapeCsvField).join(",");
+  const leaderSectionHeader = ["Section Leaders", "", "", "", "", "", ""]
+    .map(escapeCsvField)
+    .join(",");
   return leaders.length === 0
     ? [header, ...rows].join("\n")
     : [header, ...rows, "", leaderSectionHeader, header, ...leaders].join("\n");

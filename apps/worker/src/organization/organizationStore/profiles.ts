@@ -6,6 +6,8 @@ import {
 } from "@choir/domain";
 import {
   organizationRosterConfigurationRequestSchema,
+  type OrganizationProfileImportChange,
+  type OrganizationProfileImportMode,
   type OrganizationProfileRequest,
 } from "@choir/contracts";
 import {
@@ -366,6 +368,255 @@ export async function createProfile(
   return Response.json(readProfile(storage, parsed.data.profileId));
 }
 
+interface ExistingProfileImportRow {
+  readonly [column: string]: SqlStorageValue;
+  readonly displayName: string;
+  readonly email: string | null;
+  readonly globalStatus: "Active" | "Idle" | "Inactive";
+  readonly id: string;
+  readonly isSectionLeader: number;
+  readonly notes: string;
+  readonly phone: string;
+  readonly statusIsManual: number;
+  readonly voicePart: string;
+}
+
+function mergeRosterString(
+  existing: string,
+  incoming: string,
+  mode: OrganizationProfileImportMode,
+): string {
+  if (mode === "fill_blanks") return existing.trim() ? existing : incoming;
+  if (mode === "overwrite_non_blank") return incoming.trim() ? incoming : existing;
+  return incoming;
+}
+
+interface RosterImportPresentColumns {
+  readonly email: boolean;
+  readonly notes: boolean;
+  readonly phone: boolean;
+  readonly sectionLeader: boolean;
+  readonly status: boolean;
+  readonly voicePart: boolean;
+}
+
+interface MergedProfileImportFields {
+  readonly changedFields: string[];
+  readonly displayName: string;
+  readonly email: string | undefined;
+  readonly globalStatus: "Active" | "Idle" | "Inactive";
+  readonly isSectionLeader: boolean;
+  readonly notes: string;
+  readonly phone: string;
+  readonly voicePart: string;
+}
+
+function mergeRosterDisplayName(
+  existing: string,
+  incoming: string,
+  mode: OrganizationProfileImportMode,
+): string {
+  if (mode === "fill_blanks") return existing.trim() ? existing : incoming;
+  return incoming.trim() ? incoming : existing;
+}
+
+function mergeRosterVoicePart(
+  storage: DurableObjectStorage,
+  existing: string,
+  incoming: string,
+  mode: OrganizationProfileImportMode,
+  isPresent: boolean,
+): string {
+  if (!isPresent) return existing;
+  const candidate = mergeRosterString(existing, incoming, mode);
+  if (candidate === existing) return existing;
+  const resolution = resolveConfiguredVoicePart(storage, candidate);
+  return resolution.valid ? resolution.canonicalLabel : existing;
+}
+
+function diffProfileFields(
+  storage: DurableObjectStorage,
+  existing: ExistingProfileImportRow,
+  next: Omit<MergedProfileImportFields, "changedFields">,
+): string[] {
+  const existingEmail = existing.email ?? "";
+  const existingLeader = existing.isSectionLeader === 1;
+  const checks: readonly [boolean, string][] = [
+    [next.displayName !== existing.displayName, "Name"],
+    [next.email !== undefined && next.email !== existingEmail, "Email"],
+    [next.phone !== existing.phone, "Phone"],
+    [next.voicePart !== existing.voicePart, performerLabel(storage)],
+    [next.globalStatus !== existing.globalStatus, "Status"],
+    [next.notes !== existing.notes, "Notes"],
+    [next.isSectionLeader !== existingLeader, "Section Leader"],
+  ];
+  return checks.filter(([changed]) => changed).map(([, label]) => label);
+}
+
+function mergeProfileImportFields(
+  storage: DurableObjectStorage,
+  existing: ExistingProfileImportRow,
+  incoming: OrganizationProfileRequest,
+  mode: OrganizationProfileImportMode,
+  presentColumns: RosterImportPresentColumns,
+): MergedProfileImportFields {
+  const existingEmail = existing.email ?? "";
+  const existingLeader = existing.isSectionLeader === 1;
+  const next = {
+    displayName: mergeRosterDisplayName(existing.displayName, incoming.displayName, mode),
+    email: presentColumns.email
+      ? mergeRosterString(existingEmail, incoming.email ?? "", mode)
+      : undefined,
+    globalStatus:
+      presentColumns.status && mode !== "fill_blanks"
+        ? incoming.globalStatus
+        : existing.globalStatus,
+    isSectionLeader: presentColumns.sectionLeader
+      ? mode === "fill_blanks"
+        ? existingLeader || incoming.isSectionLeader
+        : incoming.isSectionLeader
+      : existingLeader,
+    notes: presentColumns.notes
+      ? mergeRosterString(existing.notes, incoming.notes, mode)
+      : existing.notes,
+    phone: presentColumns.phone
+      ? mergeRosterString(existing.phone, incoming.phone, mode)
+      : existing.phone,
+    voicePart: mergeRosterVoicePart(
+      storage,
+      existing.voicePart,
+      incoming.voicePart,
+      mode,
+      presentColumns.voicePart,
+    ),
+  };
+  return { ...next, changedFields: diffProfileFields(storage, existing, next) };
+}
+
+function writeImportedProfileUpdate(
+  storage: DurableObjectStorage,
+  context: {
+    readonly actorUserId: string;
+    readonly mode: OrganizationProfileImportMode;
+    readonly occurredAt: string;
+    readonly organizationId: string;
+    readonly requestId: string;
+  },
+  existing: ExistingProfileImportRow,
+  profile: OrganizationProfileRequest,
+  merged: MergedProfileImportFields,
+  emailChanged: boolean,
+): void {
+  if (merged.globalStatus !== existing.globalStatus) {
+    recordProfileStatusChange(storage, {
+      actor: {
+        actorId: context.actorUserId,
+        actorType: "organization_member",
+        requestId: context.requestId,
+      },
+      newStatus: merged.globalStatus,
+      occurredAt: context.occurredAt,
+      profileId: existing.id,
+      reason: "Updated by roster CSV import.",
+      triggerId: "",
+      triggerType: "manual_status_selection",
+    });
+  }
+  storage.sql.exec(
+    `UPDATE profiles
+        SET display_name = ?,
+            phone = ?,
+            voice_part = ?,
+            global_status = ?,
+            notes = ?,
+            is_section_leader = ?,
+            updated_at = ?
+      WHERE id = ?`,
+    merged.displayName,
+    merged.phone,
+    merged.voicePart,
+    merged.globalStatus,
+    merged.notes,
+    toSqlBit(merged.isSectionLeader),
+    context.occurredAt,
+    existing.id,
+  );
+  if (emailChanged) {
+    saveRosterContact(
+      storage,
+      {
+        actorUserId: context.actorUserId,
+        organizationId: context.organizationId,
+        profileId: existing.id,
+        requestId: context.requestId,
+      },
+      { ...profile, displayName: merged.displayName, email: merged.email },
+    );
+  }
+  storage.sql.exec(
+    `INSERT INTO audit_events
+      (id, actor_type, actor_id, action, target_type, target_id,
+       request_id, change_summary, occurred_at)
+     VALUES (?, 'organization_member', ?, 'profile.updated', 'profile', ?, ?, ?, ?)`,
+    crypto.randomUUID(),
+    context.actorUserId,
+    existing.id,
+    context.requestId,
+    JSON.stringify({
+      changedFields: merged.changedFields,
+      displayName: merged.displayName,
+      globalStatus: merged.globalStatus,
+      mode: context.mode,
+      source: "csv_import",
+    }),
+    context.occurredAt,
+  );
+}
+
+function claimEmailOrConflict(
+  storage: DurableObjectStorage,
+  claimedEmails: Map<string, string>,
+  profileId: string,
+  email: string | undefined,
+): boolean {
+  if (!email) return true;
+  const normalized = email.trim().toLowerCase();
+  const claimedBy = claimedEmails.get(normalized);
+  if ((claimedBy && claimedBy !== profileId) || rosterContactConflict(storage, profileId, email)) {
+    return false;
+  }
+  claimedEmails.set(normalized, profileId);
+  return true;
+}
+
+const DUPLICATE_CONTACT_EMAIL_MESSAGE =
+  "Email already belongs to a Contact. Correct the row or explicitly resolve the existing Contact/Profile link.";
+
+function readExistingProfilesForImport(
+  storage: DurableObjectStorage,
+  ids: readonly string[],
+): Map<string, ExistingProfileImportRow> {
+  const existing = new Map<string, ExistingProfileImportRow>();
+  if (ids.length === 0) return existing;
+  for (let offset = 0; offset < ids.length; offset += 80) {
+    const chunk = ids.slice(offset, offset + 80);
+    const placeholders = chunk.map(() => "?").join(", ");
+    const rows = storage.sql
+      .exec<ExistingProfileImportRow>(
+        `SELECT p.id, (SELECT c.email FROM contacts c WHERE c.id = ${primaryRosterContactSql}) AS email,
+                p.display_name AS displayName, p.phone, p.voice_part AS voicePart,
+                p.global_status AS globalStatus, p.notes, p.is_section_leader AS isSectionLeader,
+                p.status_is_manual AS statusIsManual
+         FROM profiles p
+         WHERE p.id IN (${placeholders})`,
+        ...chunk,
+      )
+      .toArray();
+    for (const row of rows) existing.set(row.id.toLowerCase(), row);
+  }
+  return existing;
+}
+
 export async function importProfiles(
   storage: DurableObjectStorage,
   request: Request,
@@ -390,28 +641,127 @@ export async function importProfiles(
       { status: 400 },
     );
   }
+
+  const { createNew, dryRun, mode } = parsed.data;
+  const presentColumns: RosterImportPresentColumns = parsed.data.presentColumns ?? {
+    email: true,
+    notes: true,
+    phone: true,
+    sectionLeader: true,
+    status: true,
+    voicePart: true,
+  };
+  const requestedIds = [
+    ...new Set(
+      parsed.data.profiles.flatMap((entry) =>
+        entry.existingProfileId ? [entry.existingProfileId.toLowerCase()] : [],
+      ),
+    ),
+  ];
+  const existingById = readExistingProfilesForImport(storage, requestedIds);
+  const seenExistingIds = new Set<string>();
+  const claimedEmails = new Map<string, string>();
   const occurredAt = new Date().toISOString();
-  let imported = 0;
+  const updateContext = {
+    actorUserId: parsed.data.actorUserId,
+    mode,
+    occurredAt,
+    organizationId: parsed.data.organizationId,
+    requestId: parsed.data.requestId,
+  };
+
+  let created = 0;
+  let updated = 0;
+  let unchanged = 0;
+  let skippedWithoutId = 0;
   let emailsPersisted = 0;
   let phonesPersisted = 0;
+  const changes: OrganizationProfileImportChange[] = [];
   const conflicts: { row: number; message: string }[] = [];
-  storage.transactionSync(() => {
-    for (const [index, { profile, profileId }] of parsed.data.profiles.entries()) {
-      if (rosterContactConflict(storage, profileId, profile.email)) {
-        conflicts.push({
-          row: index + 2,
-          message:
-            "Email already belongs to a Contact. Correct the row or explicitly resolve the existing Contact/Profile link.",
-        });
+
+  const handleExistingEntry = (
+    row: number,
+    existingProfileId: string,
+    profile: OrganizationProfileRequest,
+  ): void => {
+    const lookupId = existingProfileId.toLowerCase();
+    if (seenExistingIds.has(lookupId)) {
+      conflicts.push({ row, message: "Duplicate Profile ID in CSV." });
+      return;
+    }
+    seenExistingIds.add(lookupId);
+    const existing = existingById.get(lookupId);
+    if (!existing) {
+      conflicts.push({ row, message: "Profile ID was not found in this Organization." });
+      return;
+    }
+    const merged = mergeProfileImportFields(storage, existing, profile, mode, presentColumns);
+    if (merged.changedFields.length === 0) {
+      unchanged += 1;
+      return;
+    }
+    const emailChanged = merged.email !== undefined && merged.email !== (existing.email ?? "");
+    if (emailChanged && !claimEmailOrConflict(storage, claimedEmails, existing.id, merged.email)) {
+      conflicts.push({ row, message: DUPLICATE_CONTACT_EMAIL_MESSAGE });
+      return;
+    }
+    if (!dryRun) {
+      writeImportedProfileUpdate(storage, updateContext, existing, profile, merged, emailChanged);
+    }
+    changes.push({
+      changedFields: merged.changedFields,
+      displayName: merged.displayName,
+      profileId: existing.id,
+      row,
+    });
+    updated += 1;
+    if (emailChanged && merged.email) emailsPersisted += 1;
+    if (merged.phone !== existing.phone && merged.phone) phonesPersisted += 1;
+  };
+
+  const applyAll = () => {
+    for (const [index, entry] of parsed.data.profiles.entries()) {
+      const row = entry.row ?? index + 2;
+      if (entry.existingProfileId) {
+        handleExistingEntry(row, entry.existingProfileId, entry.profile);
         continue;
       }
-      persistImportedProfile(storage, parsed.data, profile, profileId, occurredAt);
-      imported += 1;
-      emailsPersisted += Number(Boolean(profile.email));
-      phonesPersisted += Number(Boolean(profile.phone));
+      if (!createNew) {
+        skippedWithoutId += 1;
+        continue;
+      }
+      if (!claimEmailOrConflict(storage, claimedEmails, entry.profileId, entry.profile.email)) {
+        conflicts.push({ row, message: DUPLICATE_CONTACT_EMAIL_MESSAGE });
+        continue;
+      }
+      if (!dryRun) {
+        persistImportedProfile(storage, parsed.data, entry.profile, entry.profileId, occurredAt);
+      }
+      created += 1;
+      emailsPersisted += Number(Boolean(entry.profile.email));
+      phonesPersisted += Number(Boolean(entry.profile.phone));
     }
+  };
+
+  if (dryRun) {
+    applyAll();
+  } else {
+    storage.transactionSync(applyAll);
+  }
+
+  return Response.json({
+    changes,
+    conflicts,
+    created,
+    dryRun,
+    emailsPersisted,
+    imported: created + updated,
+    mode,
+    phonesPersisted,
+    skipped: conflicts.length + skippedWithoutId,
+    unchanged,
+    updated,
   });
-  return Response.json({ imported, emailsPersisted, phonesPersisted, conflicts });
 }
 
 export async function updateProfile(

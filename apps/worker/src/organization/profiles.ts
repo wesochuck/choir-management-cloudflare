@@ -1,6 +1,8 @@
 import {
   memberProfileUpdateRequestSchema,
   organizationDirectoryProfileSchema,
+  organizationProfileImportChangeSchema,
+  organizationProfileImportModeSchema,
   organizationProfileSchema,
   organizationProfileImportResponseSchema,
   organizationProfileStatusHistoryResponseSchema,
@@ -8,9 +10,11 @@ import {
   type MemberProfileUpdateRequest,
   type OrganizationDirectoryProfile,
   type OrganizationProfile,
+  type OrganizationProfileImportMode,
   type OrganizationProfileRequest,
   type OrganizationProfileStatusHistoryResponse,
 } from "@choir/contracts";
+import type { RosterCsvPresentColumns } from "@choir/domain";
 import { z } from "zod";
 
 import { assertEmailProviderRecipientAvailable } from "../communications/emailFeedback";
@@ -276,9 +280,20 @@ export async function importOrganizationProfiles(
   env: Env,
   input: {
     readonly actorUserId: string;
+    readonly createNew?: boolean;
+    readonly dryRun?: boolean;
     readonly email?: string;
+    readonly mode?: OrganizationProfileImportMode;
     readonly organizationId: string;
-    readonly profiles: readonly OrganizationProfileRequest[];
+    readonly presentColumns?: RosterCsvPresentColumns;
+    readonly profiles: readonly (
+      | OrganizationProfileRequest
+      | {
+          readonly existingProfileId?: string;
+          readonly profile: OrganizationProfileRequest;
+          readonly row?: number;
+        }
+    )[];
     readonly requestId: string;
   },
 ): Promise<z.infer<typeof organizationProfileImportResponseSchema>> {
@@ -287,8 +302,24 @@ export async function importOrganizationProfiles(
     "https://organization.internal/internal/profiles/import",
     {
       body: JSON.stringify({
-        ...input,
-        profiles: input.profiles.map((profile) => ({ profile, profileId: crypto.randomUUID() })),
+        actorUserId: input.actorUserId,
+        createNew: input.createNew ?? true,
+        dryRun: input.dryRun ?? false,
+        mode: input.mode ?? "fill_blanks",
+        organizationId: input.organizationId,
+        ...(input.presentColumns ? { presentColumns: input.presentColumns } : {}),
+        profiles: input.profiles.map((entry, index) => {
+          if ("profile" in entry) {
+            return {
+              ...(entry.existingProfileId ? { existingProfileId: entry.existingProfileId } : {}),
+              profile: entry.profile,
+              profileId: crypto.randomUUID(),
+              row: entry.row ?? index + 2,
+            };
+          }
+          return { profile: entry, profileId: crypto.randomUUID(), row: index + 2 };
+        }),
+        requestId: input.requestId,
       }),
       headers: { "content-type": "application/json" },
       method: "POST",
@@ -298,10 +329,17 @@ export async function importOrganizationProfiles(
   return organizationProfileImportResponseSchema.parse({
     ...z
       .object({
-        imported: z.number(),
-        emailsPersisted: z.number(),
-        phonesPersisted: z.number(),
+        changes: z.array(organizationProfileImportChangeSchema).default([]),
         conflicts: z.array(z.object({ row: z.number(), message: z.string() })),
+        created: z.number().default(0),
+        dryRun: z.boolean().default(false),
+        emailsPersisted: z.number(),
+        imported: z.number(),
+        mode: organizationProfileImportModeSchema.default("fill_blanks"),
+        phonesPersisted: z.number(),
+        skipped: z.number().default(0),
+        unchanged: z.number().default(0),
+        updated: z.number().default(0),
       })
       .parse(await response.json()),
     requestId: input.requestId,

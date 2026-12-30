@@ -8,7 +8,7 @@ continue to recognize legacy `Voice Part` aliases.
 
 | Contract           | Header order                                                                                                          | Reference implementation                                                      |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Roster             | `Name,Email,Phone,<Performer label>,Status`                                                                           | `apps/worker/src/routes/profilesRoutes.ts`                                    |
+| Roster             | `Name,Last Name,Email,Phone,<Performer label>,Status,ID`                                                              | `apps/worker/src/routes/organizationProfileRecords.ts`                        |
 | Music library      | `Title,Composer,Arranger,Copies,Catalog ID,Duration,Voicing,Applies To,Genres,Purchase Date,Notes,Practice Tracks,ID` | `apps/worker/src/routes/organizationMusicCatalog.ts`                          |
 | Event RSVP roster  | `Name,Section,<Performer label>,Event Title,RSVP Status`                                                              | `apps/worker/src/routes/eventsRoutes.ts`                                      |
 | Donations          | `ID,Donor Name,Donor Email,Amount,Tribute,Tribute Name,Anonymous,Status,Date`                                         | `apps/worker/src/routes/donationsRoutes.ts`                                   |
@@ -30,6 +30,15 @@ only a matching single-field final record, including during import previews and 
 
 ## Structural behavior
 
+- Roster import accepts the standard header (with or without the trailing `ID` column). When a row
+  contains a valid `ID` UUID matching an existing Profile in the Organization, import updates only
+  the columns present in the CSV according to the selected mode (`fill_blanks` by default,
+  `overwrite_non_blank`, or `full_sync`) while preserving unexported settings such as notification
+  preferences, directory visibility, photo, and account access. Unknown or duplicate `ID` values and
+  conflicting contact emails produce row conflicts rather than creating duplicates. Rows without an
+  `ID` create Profiles when `createNew` is enabled (the default) and are skipped otherwise. The
+  endpoint supports `dryRun=true` for a non-mutating preview and validates at most 500 rows and 2 MB
+  before one Organization-store transaction.
 - Roster and event RSVP exports append a blank line, a `Section Leaders` marker, the header again,
   and section-leader rows when section leaders exist.
 - Event RSVP rows are grouped in Yes, No, and Pending order and preserve the group labels defined by

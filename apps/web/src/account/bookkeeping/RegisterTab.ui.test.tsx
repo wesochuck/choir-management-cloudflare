@@ -14,6 +14,7 @@ const mockListOpenReceipts = vi.fn();
 const mockRecordDeposit = vi.fn();
 const mockUndoDeposit = vi.fn();
 const mockRecordStripePayout = vi.fn();
+const mockVoidEntry = vi.fn();
 
 vi.mock("../../api/bookkeeping", () => ({
   createManualBookkeepingEntry: (...args: unknown[]) => mockCreateEntry(...args) as unknown,
@@ -26,7 +27,7 @@ vi.mock("../../api/bookkeeping", () => ({
   recordBookkeepingStripePayout: (...args: unknown[]) => mockRecordStripePayout(...args) as unknown,
   undoBookkeepingDeposit: (...args: unknown[]) => mockUndoDeposit(...args) as unknown,
   updateBookkeepingEntry: vi.fn(),
-  voidBookkeepingEntry: vi.fn(),
+  voidBookkeepingEntry: (...args: unknown[]) => mockVoidEntry(...args) as unknown,
 }));
 
 const otherIncomeCategoryId = "00000000-0000-4000-8000-000000000013";
@@ -357,7 +358,7 @@ describe("RegisterTab", () => {
     await screen.findByText("Show 2 donations");
     fireEvent.click(screen.getByRole("button", { name: "Add other income" }));
 
-    const input = await screen.findByLabelText("Received from");
+    const input = await screen.findByLabelText("Received from (optional)");
     expect(input).toHaveAttribute("list", "bookkeeping-payee-suggestions");
     const datalist = document.getElementById("bookkeeping-payee-suggestions");
     expect(datalist).not.toBeNull();
@@ -720,6 +721,103 @@ describe("RegisterTab", () => {
     expect(within(details).getByText(/Bob Admin/)).toBeInTheDocument();
   });
 
+  it("lets the user enter an optional void reason when voiding an entry", async () => {
+    const id = "00000000-0000-4000-8000-000000000902";
+    mockVoidEntry.mockReset();
+    mockVoidEntry.mockResolvedValueOnce({
+      account: "bank",
+      amountCents: -5000,
+      categoryId: "00000000-0000-4000-8000-000000000010",
+      categoryName: "Supplies",
+      createdAt: "2026-12-10T15:30:00.000Z",
+      createdBy: "user-alice",
+      depositId: null,
+      entryDate: "2026-12-10",
+      entryKind: "expense",
+      eventId: null,
+      eventTitle: null,
+      id,
+      importLineId: null,
+      isSplit: false,
+      memo: "Folders",
+      payee: "Voidable Shop",
+      priorPeriodTransfer: false,
+      reconciliationId: null,
+      referenceNumber: "",
+      seriesId: null,
+      seriesName: null,
+      sourceId: null,
+      sourceRole: null,
+      sourceType: "manual",
+      status: "voided",
+      transferGroupId: null,
+      updatedAt: "2026-12-12T18:45:00.000Z",
+      updatedBy: "user-bob",
+      voidReason: "Duplicate entry",
+    });
+    mockGetRegister.mockResolvedValueOnce({
+      account: "bank",
+      endingBalanceCents: -5000,
+      hasMore: false,
+      nextCursor: null,
+      openingBalanceCents: 0,
+      periodEndDate: "2026-12-31",
+      periodStartDate: "2026-01-01",
+      reconciledThroughDate: null,
+      requestId: "req-void",
+      rows: [
+        {
+          entry: {
+            account: "bank",
+            amountCents: -5000,
+            categoryId: "00000000-0000-4000-8000-000000000010",
+            categoryName: "Supplies",
+            createdAt: "2026-12-10T15:30:00.000Z",
+            createdBy: "user-alice",
+            depositId: null,
+            entryDate: "2026-12-10",
+            entryKind: "expense",
+            eventId: null,
+            eventTitle: null,
+            id,
+            importLineId: null,
+            isSplit: false,
+            memo: "Folders",
+            payee: "Voidable Shop",
+            priorPeriodTransfer: false,
+            reconciliationId: null,
+            referenceNumber: "",
+            seriesId: null,
+            seriesName: null,
+            sourceId: null,
+            sourceRole: null,
+            sourceType: "manual",
+            status: "active",
+            transferGroupId: null,
+            updatedAt: "2026-12-12T18:45:00.000Z",
+            updatedBy: "user-bob",
+          },
+          id,
+          rowType: "entry",
+          runningBalanceCents: -5000,
+        },
+      ],
+    });
+
+    renderWithQueryClient(<RegisterTab />);
+    expect(await screen.findByText("Voidable Shop")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Voidable Shop"));
+    fireEvent.click(await screen.findByRole("button", { name: "Void entry" }));
+
+    const reasonInput = await screen.findByLabelText("Reason for void (optional)");
+    fireEvent.change(reasonInput, { target: { value: "Duplicate entry" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm void" }));
+
+    await waitFor(() => {
+      expect(mockVoidEntry).toHaveBeenCalledWith(id, "Duplicate entry");
+    });
+  });
+
   it("paginates and opens edit drawer when clicking an open receipt row in Checks & cash to deposit", async () => {
     const receipts = Array.from({ length: 12 }, (_, index) => {
       const id = `00000000-0000-4000-8000-${String(index + 101).padStart(12, "0")}`;
@@ -820,7 +918,7 @@ describe("RegisterTab", () => {
     fireEvent.click(screen.getByText("Receipt Donor 11"));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toBeInTheDocument();
-    expect(screen.getByLabelText("Received from")).toHaveValue("Receipt Donor 11");
+    expect(screen.getByLabelText("Received from (optional)")).toHaveValue("Receipt Donor 11");
     expect(within(dialog).getByRole("link", { name: "Donations" })).toHaveAttribute(
       "href",
       "/admin/donations?donationId=don-11",

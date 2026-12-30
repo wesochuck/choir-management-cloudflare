@@ -1,10 +1,11 @@
 import {
+  organizationProfileImportModeSchema,
   organizationProfileRequestSchema,
   organizationProfileDeleteRequestSchema,
   type ProblemDetails,
 } from "@choir/contracts";
 import { z } from "zod";
-import { parseRosterCsv, RosterCsvError } from "@choir/domain";
+import { parseRosterCsvWithColumns, RosterCsvError } from "@choir/domain";
 import { createAuth } from "../auth/config";
 import { readOrganizationRosterConfiguration } from "../calendar/organizationCalendar";
 import {
@@ -33,6 +34,36 @@ const organizationProfileMutationRequestSchema = organizationProfileRequestSchem
   email: z.union([z.literal(""), z.email().max(320)]).optional(),
 });
 
+function rosterImportFailureResponse(
+  error: unknown,
+  requestId: string,
+): { readonly body: Record<string, unknown>; readonly status: 400 | 409 | 503 } {
+  if (error instanceof RosterCsvError) {
+    const row =
+      error.row === null || error.message.includes(`row ${String(error.row)}`)
+        ? ""
+        : ` (row ${String(error.row)})`;
+    return {
+      body: { code: "validation_failed", message: `${error.message}${row}`, requestId },
+      status: 400,
+    };
+  }
+  if (error instanceof OrganizationProfileMutationError) {
+    return { body: { code: error.code, message: error.message, requestId }, status: 400 };
+  }
+  if (error instanceof EmailRecipientSuppressedError) {
+    return { body: { code: error.code, message: error.message, requestId }, status: error.status };
+  }
+  return {
+    body: {
+      code: "service_unavailable",
+      message: "The roster CSV could not be imported.",
+      requestId,
+    },
+    status: 503,
+  };
+}
+
 export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   router.post("/api/organization/profiles/import", async (context) => {
     const authorization = await authorizeCalendarRoute(context, true);
@@ -42,6 +73,22 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         authorization.status,
       );
     }
+    const parsedMode = organizationProfileImportModeSchema.safeParse(
+      context.req.query("mode") ?? "fill_blanks",
+    );
+    if (!parsedMode.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "Import mode must be fill_blanks, overwrite_non_blank, or full_sync.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    const mode = parsedMode.data;
+    const createNew = context.req.query("createNew") !== "false";
+    const dryRun = context.req.query("dryRun") === "true";
     const declaredLength = Number(context.req.header("content-length") ?? "0");
     if (Number.isFinite(declaredLength) && declaredLength > 2_000_000) {
       return context.json(
@@ -96,7 +143,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         context.env,
         authorization.organizationId,
       );
-      const parsed = parseRosterCsv(
+      const { presentColumns, profiles: parsed } = parseRosterCsvWithColumns(
         csv,
         500,
         rosterConfiguration.performerLabel,
@@ -109,52 +156,25 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       );
       const imported = await importOrganizationProfiles(context.env, {
         actorUserId: authorization.userId,
+        createNew,
+        dryRun,
+        mode,
         organizationId: authorization.organizationId,
-        profiles: parsed.map((profile) => organizationProfileRequestSchema.parse(profile)),
+        presentColumns,
+        profiles: parsed.map((profile, index) => {
+          const { id: existingProfileId, ...fields } = profile;
+          return {
+            ...(existingProfileId ? { existingProfileId } : {}),
+            profile: organizationProfileRequestSchema.parse(fields),
+            row: index + 2,
+          };
+        }),
         requestId: context.get("requestId"),
       });
-      return context.json(
-        {
-          ...imported,
-          requestId: context.get("requestId"),
-        },
-        201,
-      );
+      return context.json({ ...imported, requestId: context.get("requestId") }, dryRun ? 200 : 201);
     } catch (error: unknown) {
-      if (error instanceof RosterCsvError) {
-        const row =
-          error.row === null || error.message.includes(`row ${String(error.row)}`)
-            ? ""
-            : ` (row ${String(error.row)})`;
-        return context.json(
-          {
-            code: "validation_failed",
-            message: `${error.message}${row}`,
-            requestId: context.get("requestId"),
-          } satisfies ProblemDetails,
-          400,
-        );
-      }
-      if (error instanceof OrganizationProfileMutationError) {
-        return context.json(
-          { code: error.code, message: error.message, requestId: context.get("requestId") },
-          400,
-        );
-      }
-      if (error instanceof EmailRecipientSuppressedError) {
-        return context.json(
-          { code: error.code, message: error.message, requestId: context.get("requestId") },
-          error.status,
-        );
-      }
-      return context.json(
-        {
-          code: "service_unavailable",
-          message: "The roster CSV could not be imported.",
-          requestId: context.get("requestId"),
-        } satisfies ProblemDetails,
-        503,
-      );
+      const failure = rosterImportFailureResponse(error, context.get("requestId"));
+      return context.json(failure.body, failure.status);
     }
   });
 

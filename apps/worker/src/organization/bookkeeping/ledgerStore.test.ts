@@ -114,9 +114,10 @@ describe("bookkeeping ledger, derived entries, parity, and backfill (real SQLite
       expect(updated.memo).toBe("Updated concert supplies");
       expect(updated.splits?.map((s) => s.amountCents)).toEqual([-7000, -3000]);
 
-      // Void entry removes it from balance
-      const voided = voidLedgerEntryInStore(storage, actor, created.id);
+      // Void entry removes it from balance and persists optional void reason
+      const voided = voidLedgerEntryInStore(storage, actor, created.id, "Duplicate check");
       expect(voided.status).toBe("voided");
+      expect(voided.voidReason).toBe("Duplicate check");
 
       const register = listRegisterFromStore(
         storage,

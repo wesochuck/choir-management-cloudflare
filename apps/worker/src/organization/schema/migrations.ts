@@ -3479,6 +3479,14 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
        WHERE series_id IS NOT NULL`,
     ],
   },
+  {
+    // Optional reason recorded when voiding a ledger entry.
+    version: 187,
+    statements: [
+      `ALTER TABLE ledger_entries
+       ADD COLUMN void_reason TEXT NOT NULL DEFAULT ''`,
+    ],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

@@ -179,11 +179,20 @@ export async function updateBookkeepingEntry(
   return payload.entry;
 }
 
-export async function voidBookkeepingEntry(entryId: string): Promise<BookkeepingLedgerEntry> {
+export async function voidBookkeepingEntry(
+  entryId: string,
+  reason?: string,
+): Promise<BookkeepingLedgerEntry> {
+  const trimmedReason = reason?.trim() ?? "";
   const payload = await requestJson(
     `/api/organization/bookkeeping/entries/${encodeURIComponent(entryId)}/void`,
     bookkeepingEntryResponseSchema,
-    { method: "POST" },
+    trimmedReason
+      ? {
+          body: JSON.stringify({ reason: trimmedReason }),
+          method: "POST",
+        }
+      : { method: "POST" },
   );
   return payload.entry;
 }

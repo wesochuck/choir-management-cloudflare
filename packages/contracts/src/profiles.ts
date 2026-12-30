@@ -54,17 +54,43 @@ export const organizationProfilesResponseSchema = z.object({
   requestId: requestIdSchema,
 });
 
+export const organizationProfileImportModeSchema = z.enum([
+  "fill_blanks",
+  "overwrite_non_blank",
+  "full_sync",
+]);
+
+export const organizationProfileImportChangeSchema = z.object({
+  changedFields: z.array(z.string().min(1).max(64)).max(20),
+  displayName: z.string().max(200),
+  profileId: z.uuid(),
+  row: z.number().int().min(2),
+});
+
 export const organizationProfileImportResponseSchema = z.object({
-  imported: z.number().int().min(0).max(500),
-  invitationCandidates: z.number().int().min(0).max(500).default(0),
-  emailsPersisted: z.number().int().min(0).max(500).default(0),
-  phonesPersisted: z.number().int().min(0).max(500).default(0),
+  changes: z.array(organizationProfileImportChangeSchema).max(500).default([]),
   conflicts: z
     .array(z.object({ row: z.number().int().min(2), message: z.string() }))
     .max(500)
     .default([]),
+  created: z.number().int().min(0).max(500).default(0),
+  dryRun: z.boolean().default(false),
+  emailsPersisted: z.number().int().min(0).max(500).default(0),
+  imported: z.number().int().min(0).max(500),
+  invitationCandidates: z.number().int().min(0).max(500).default(0),
+  mode: organizationProfileImportModeSchema.default("fill_blanks"),
+  phonesPersisted: z.number().int().min(0).max(500).default(0),
   requestId: requestIdSchema,
+  skipped: z.number().int().min(0).max(500).default(0),
+  unchanged: z.number().int().min(0).max(500).default(0),
+  updated: z.number().int().min(0).max(500).default(0),
 });
+
+export type OrganizationProfileImportMode = z.infer<typeof organizationProfileImportModeSchema>;
+export type OrganizationProfileImportChange = z.infer<typeof organizationProfileImportChangeSchema>;
+export type OrganizationProfileImportResponse = z.infer<
+  typeof organizationProfileImportResponseSchema
+>;
 
 export const organizationProfileDeleteRequestSchema = z.object({
   contacts: z.enum(["keep", "delete_unused"]).default("keep"),

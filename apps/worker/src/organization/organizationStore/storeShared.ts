@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   memberProfileUpdateRequestSchema,
+  organizationProfileImportModeSchema,
   organizationProfileRequestSchema,
   organizationProfileDeleteRequestSchema,
 } from "@choir/contracts";
@@ -49,14 +50,29 @@ export const profileDeleteSchema = organizationProfileDeleteRequestSchema.extend
   profileId: z.uuid(),
   requestId: z.uuid(),
 });
+export const profileImportPresentColumnsSchema = z.object({
+  email: z.boolean(),
+  notes: z.boolean(),
+  phone: z.boolean(),
+  sectionLeader: z.boolean(),
+  status: z.boolean(),
+  voicePart: z.boolean(),
+});
+
 export const profileImportSchema = z.object({
   actorUserId: z.string().min(1).max(128),
+  createNew: z.boolean().default(true),
+  dryRun: z.boolean().default(false),
+  mode: organizationProfileImportModeSchema.default("fill_blanks"),
   organizationId: z.string().min(1).max(128),
+  presentColumns: profileImportPresentColumnsSchema.optional(),
   profiles: z
     .array(
       z.object({
+        existingProfileId: z.uuid().optional(),
         profile: organizationProfileRequestSchema,
         profileId: z.uuid(),
+        row: z.number().int().min(2).optional(),
       }),
     )
     .min(1)

@@ -129,6 +129,172 @@ describe("Organization Profiles", () => {
     }
   });
 
+  it("mass-updates roster entries by ID with dryRun, modes, createNew=false, and conflict reporting", async () => {
+    const cookie = await signIn();
+    const create = async (body: Record<string, unknown>) => {
+      const response = await exports.default.fetch(
+        apiRequest("alpha.localhost", "/api/organization/profiles", cookie, {
+          body: JSON.stringify(body),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        }),
+      );
+      expect(response.status).toBe(201);
+      return organizationProfileSchema.parse(await response.json());
+    };
+    const noEmail = await create({
+      displayName: "No Email Singer",
+      email: "",
+      globalStatus: "Active",
+      notes: "Keep this note",
+      phone: "",
+      voicePart: "S1",
+    });
+    const hasEmail = await create({
+      displayName: "Has Email Singer",
+      email: "existing@example.test",
+      globalStatus: "Idle",
+      notes: "Also keep this note",
+      phone: "555-0199",
+      voicePart: "A1",
+    });
+
+    const exported = await exports.default.fetch(
+      apiRequest("alpha.localhost", "/api/organization/profiles/export.csv", cookie),
+    );
+    expect(exported.status).toBe(200);
+    const exportedText = await exported.text();
+    expect(exportedText).toContain(noEmail.id);
+    expect(exportedText).toContain(hasEmail.id);
+
+    const csv = [
+      "Name,Last Name,Email,Phone,Performer,Status,ID",
+      `No Email Singer,Singer,filled@example.test,555-0111,S1,Active,${noEmail.id}`,
+      `Has Email Singer,Singer,replaced@example.test,,A1,Idle,${hasEmail.id}`,
+      `Duplicate Row,Row,dup@example.test,,S2,Active,${noEmail.id}`,
+      "Unknown ID,ID,unknown@example.test,,T1,Active,99999999-9999-4999-8999-999999999999",
+      "Brand New Singer,Singer,new@example.test,,B1,Active,",
+    ].join("\n");
+
+    const previewRes = await exports.default.fetch(
+      apiRequest(
+        "alpha.localhost",
+        "/api/organization/profiles/import?mode=fill_blanks&createNew=false&dryRun=true",
+        cookie,
+        {
+          body: csv,
+          headers: { "content-type": "text/csv" },
+          method: "POST",
+        },
+      ),
+    );
+    expect(previewRes.status).toBe(200);
+    expect(await previewRes.json()).toMatchObject({
+      created: 0,
+      dryRun: true,
+      updated: 1,
+      unchanged: 1,
+      conflicts: [
+        expect.objectContaining({ message: "Duplicate Profile ID in CSV.", row: 4 }),
+        expect.objectContaining({
+          message: "Profile ID was not found in this Organization.",
+          row: 5,
+        }),
+      ],
+    });
+
+    const listProfiles = async () =>
+      organizationProfilesResponseSchema.parse(
+        await (
+          await exports.default.fetch(
+            apiRequest("alpha.localhost", "/api/organization/profiles", cookie),
+          )
+        ).json(),
+      ).profiles;
+
+    // dryRun must not mutate data
+    expect((await listProfiles()).find((p) => p.id === noEmail.id)?.email).toBe("");
+
+    // Apply fill_blanks with createNew=false
+    const applyRes = await exports.default.fetch(
+      apiRequest(
+        "alpha.localhost",
+        "/api/organization/profiles/import?mode=fill_blanks&createNew=false",
+        cookie,
+        {
+          body: csv,
+          headers: { "content-type": "text/csv" },
+          method: "POST",
+        },
+      ),
+    );
+    expect(applyRes.status).toBe(201);
+    expect(await applyRes.json()).toMatchObject({
+      created: 0,
+      dryRun: false,
+      emailsPersisted: 1,
+      phonesPersisted: 1,
+      updated: 1,
+      unchanged: 1,
+    });
+
+    const afterFill = await listProfiles();
+    expect(afterFill).toHaveLength(2);
+    expect(afterFill.find((p) => p.id === noEmail.id)).toMatchObject({
+      email: "filled@example.test",
+      notes: "Keep this note",
+      phone: "555-0111",
+    });
+    expect(afterFill.find((p) => p.id === hasEmail.id)).toMatchObject({
+      email: "existing@example.test",
+      notes: "Also keep this note",
+      phone: "555-0199",
+    });
+
+    // Apply overwrite_non_blank: updates email, keeps blank phone intact
+    const overwriteRes = await exports.default.fetch(
+      apiRequest(
+        "alpha.localhost",
+        "/api/organization/profiles/import?mode=overwrite_non_blank&createNew=false",
+        cookie,
+        {
+          body: [
+            "Name,Email,Phone,ID",
+            `Has Email Singer,replaced@example.test,,${hasEmail.id}`,
+          ].join("\n"),
+          headers: { "content-type": "text/csv" },
+          method: "POST",
+        },
+      ),
+    );
+    expect(overwriteRes.status).toBe(201);
+    expect((await listProfiles()).find((p) => p.id === hasEmail.id)).toMatchObject({
+      email: "replaced@example.test",
+      notes: "Also keep this note",
+      phone: "555-0199",
+    });
+
+    // Apply full_sync with Email + Phone only: clears blank email/phone, preserves omitted Notes
+    const syncRes = await exports.default.fetch(
+      apiRequest(
+        "alpha.localhost",
+        "/api/organization/profiles/import?mode=full_sync&createNew=false",
+        cookie,
+        {
+          body: ["Name,Email,Phone,ID", `Has Email Singer,,,${hasEmail.id}`].join("\n"),
+          headers: { "content-type": "text/csv" },
+          method: "POST",
+        },
+      ),
+    );
+    expect(syncRes.status).toBe(201);
+    expect((await listProfiles()).find((p) => p.id === hasEmail.id)).toMatchObject({
+      email: "",
+      notes: "Also keep this note",
+      phone: "",
+    });
+  });
+
   it("rejects suppressed email recipients before Profile creation or CSV import", async () => {
     await controlDatabase
       .prepare(
@@ -532,12 +698,12 @@ describe("Organization Profiles", () => {
     );
     expect(lines.join("\n")).toBe(
       [
-        "Name,Last Name,Email,Phone,Performer,Status",
-        '"Alpha ""Ace"", Singer","Singer","profile.manager@example.test","555-0100","S1","Idle"',
+        "Name,Last Name,Email,Phone,Performer,Status,ID",
+        `"Alpha ""Ace"", Singer","Singer","profile.manager@example.test","555-0100","S1","Idle","${created.id}"`,
         "",
-        '"Section Leaders","","","","",""',
-        "Name,Last Name,Email,Phone,Performer,Status",
-        '"Alpha ""Ace"", Singer","Singer","profile.manager@example.test","555-0100","S1","Idle"',
+        '"Section Leaders","","","","","",""',
+        "Name,Last Name,Email,Phone,Performer,Status,ID",
+        `"Alpha ""Ace"", Singer","Singer","profile.manager@example.test","555-0100","S1","Idle","${created.id}"`,
       ].join("\n"),
     );
     expect(

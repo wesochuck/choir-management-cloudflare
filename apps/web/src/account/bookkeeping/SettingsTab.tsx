@@ -533,8 +533,17 @@ function CategoryDialog({
             {error}
           </p>
         ) : null}
+        <p className="field-help">
+          Fields marked{" "}
+          <span aria-hidden="true" className="field__required">
+            *
+          </span>{" "}
+          are required.
+        </p>
         <div className="field">
-          <label htmlFor="bookkeeping-category-name">Name</label>
+          <label className="field__label--required" htmlFor="bookkeeping-category-name">
+            Name
+          </label>
           <input
             disabled={mutation.isPending}
             id="bookkeeping-category-name"
@@ -567,7 +576,9 @@ function CategoryDialog({
         </div>
         {effectiveKind === "expense" ? (
           <div className="field">
-            <label htmlFor="bookkeeping-category-class">Functional expense class</label>
+            <label className="field__label--required" htmlFor="bookkeeping-category-class">
+              Functional expense class
+            </label>
             <select
               disabled={mutation.isPending}
               id="bookkeeping-category-class"

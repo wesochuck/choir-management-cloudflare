@@ -421,6 +421,7 @@ export const bookkeepingLedgerEntrySchema = z.object({
   updatedAt: z.iso.datetime(),
   updatedBy: z.string(),
   updatedByName: z.string().nullable().optional(),
+  voidReason: z.string().optional(),
 });
 export type BookkeepingLedgerEntry = z.infer<typeof bookkeepingLedgerEntrySchema>;
 
@@ -520,6 +521,13 @@ export const bookkeepingEntryUpdateRequestSchema = z
     }
   });
 export type BookkeepingEntryUpdateRequest = z.infer<typeof bookkeepingEntryUpdateRequestSchema>;
+
+export const bookkeepingVoidEntryRequestSchema = z
+  .object({
+    reason: z.string().trim().max(500).optional().default(""),
+  })
+  .strict();
+export type BookkeepingVoidEntryRequest = z.infer<typeof bookkeepingVoidEntryRequestSchema>;
 
 export const bookkeepingEntryResponseSchema = z.object({
   entry: bookkeepingLedgerEntrySchema,

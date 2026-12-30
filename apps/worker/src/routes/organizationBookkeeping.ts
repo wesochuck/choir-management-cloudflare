@@ -46,6 +46,7 @@ import {
   bookkeepingTransactionDetailResponseSchema,
   bookkeepingTransferResponseSchema,
   bookkeepingUndoDepositResponseSchema,
+  bookkeepingVoidEntryRequestSchema,
   type ProblemDetails,
   type BookkeepingRegisterResponse,
 } from "@choir/contracts";
@@ -562,6 +563,35 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         400,
       );
     }
+    let reason = "";
+    const rawBody = await context.req.text();
+    if (rawBody.trim().length > 0) {
+      let jsonBody: unknown;
+      try {
+        jsonBody = JSON.parse(rawBody);
+      } catch {
+        return context.json(
+          {
+            code: "validation_failed",
+            message: "Invalid JSON body.",
+            requestId,
+          } satisfies ProblemDetails,
+          400,
+        );
+      }
+      const parsedBody = bookkeepingVoidEntryRequestSchema.safeParse(jsonBody);
+      if (!parsedBody.success) {
+        return context.json(
+          {
+            code: "validation_failed",
+            message: parsedBody.error.issues[0]?.message ?? "Invalid void request.",
+            requestId,
+          } satisfies ProblemDetails,
+          400,
+        );
+      }
+      reason = parsedBody.data.reason;
+    }
     try {
       const entry = await organizationStoreStub(
         context.env,
@@ -573,6 +603,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
           requestId,
         },
         entryId: entryId.data,
+        ...(reason ? { reason } : {}),
       });
       return context.json(bookkeepingEntryResponseSchema.parse({ entry, requestId }));
     } catch (error: unknown) {

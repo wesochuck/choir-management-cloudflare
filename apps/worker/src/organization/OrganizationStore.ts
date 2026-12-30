@@ -1694,8 +1694,12 @@ export class OrganizationStore extends DurableObject {
     return updateLedgerEntryInStore(this.ctx.storage, params.actor, params.entryId, params.input);
   }
 
-  voidBookkeepingEntry(params: { readonly actor: BookkeepingActor; readonly entryId: string }) {
-    return voidLedgerEntryInStore(this.ctx.storage, params.actor, params.entryId);
+  voidBookkeepingEntry(params: {
+    readonly actor: BookkeepingActor;
+    readonly entryId: string;
+    readonly reason?: string;
+  }) {
+    return voidLedgerEntryInStore(this.ctx.storage, params.actor, params.entryId, params.reason);
   }
 
   readBookkeepingBackfillStatus(organizationId: string) {

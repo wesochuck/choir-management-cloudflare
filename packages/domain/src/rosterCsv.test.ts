@@ -5,6 +5,7 @@ import {
   inspectRosterCsv,
   mapRosterCsvColumns,
   parseRosterCsv,
+  parseRosterCsvWithColumns,
   renderRosterCsv,
   resolveVoicePartLabel,
   RosterCsvError,
@@ -32,6 +33,7 @@ describe("roster CSV", () => {
           displayName: 'Alex "Ace", Singer',
           email: "alex@example.test",
           globalStatus: "Idle",
+          id: "11111111-1111-4111-8111-111111111111",
           isSectionLeader: true,
           phone: "555-0100",
           voicePart: "T2",
@@ -47,13 +49,13 @@ describe("roster CSV", () => {
       ]),
     ).toBe(
       [
-        "Name,Last Name,Email,Phone,Performer,Status",
-        '"Alex ""Ace"", Singer","Singer","alex@example.test","555-0100","T2","Idle"',
-        '"Sam Singer","Singer","","","B2","Active"',
+        "Name,Last Name,Email,Phone,Performer,Status,ID",
+        '"Alex ""Ace"", Singer","Singer","alex@example.test","555-0100","T2","Idle","11111111-1111-4111-8111-111111111111"',
+        '"Sam Singer","Singer","","","B2","Active",""',
         "",
-        '"Section Leaders","","","","",""',
-        "Name,Last Name,Email,Phone,Performer,Status",
-        '"Alex ""Ace"", Singer","Singer","alex@example.test","555-0100","T2","Idle"',
+        '"Section Leaders","","","","","",""',
+        "Name,Last Name,Email,Phone,Performer,Status,ID",
+        '"Alex ""Ace"", Singer","Singer","alex@example.test","555-0100","T2","Idle","11111111-1111-4111-8111-111111111111"',
       ].join("\n"),
     );
   });
@@ -94,6 +96,7 @@ describe("roster CSV", () => {
         displayName: "Singer, One",
         email: "one@example.test",
         globalStatus: "Idle",
+        id: "22222222-2222-4222-8222-222222222222",
         isSectionLeader: true,
         phone: "555-0101",
         voicePart: "S1",
@@ -104,12 +107,46 @@ describe("roster CSV", () => {
         displayName: "Singer, One",
         email: "one@example.test",
         globalStatus: "Idle",
+        id: "22222222-2222-4222-8222-222222222222",
         isSectionLeader: true,
         notes: "",
         phone: "555-0101",
         voicePart: "S1",
       },
     ]);
+  });
+
+  it("rejects non-UUID ID values and reports present columns accurately", () => {
+    expect(() => parseRosterCsv("Name,ID\nSinger One,not-a-uuid")).toThrow(/valid UUID/);
+    const withColumns = parseRosterCsvWithColumns(
+      "Name,Email,ID\nSinger One,one@example.test,33333333-3333-4333-8333-333333333333",
+    );
+    expect(withColumns.presentColumns).toEqual({
+      email: true,
+      notes: false,
+      phone: false,
+      sectionLeader: false,
+      status: false,
+      voicePart: false,
+    });
+    expect(withColumns.profiles[0]?.id).toBe("33333333-3333-4333-8333-333333333333");
+  });
+
+  it("matches section leaders by ID even when the main row email is edited", () => {
+    const id = "44444444-4444-4444-8444-444444444444";
+    const csv = [
+      "Name,Last Name,Email,Phone,Performer,Status,ID",
+      `Leader One,One,new@example.test,,S1,Active,${id}`,
+      "",
+      '"Section Leaders","","","","","",""',
+      "Name,Last Name,Email,Phone,Performer,Status,ID",
+      `Leader One,One,,old@example.test,S1,Active,${id}`,
+    ].join("\n");
+    expect(parseRosterCsv(csv)[0]).toMatchObject({
+      email: "new@example.test",
+      id,
+      isSectionLeader: true,
+    });
   });
 
   it("exports compound surnames, middle names, and suffixes to Last Name column", () => {

@@ -186,6 +186,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
             displayName: profile.displayName,
             email: profile.email || (emails.get(profile.id) ?? ""),
             globalStatus: profile.globalStatus,
+            id: profile.id,
             isSectionLeader: profile.isSectionLeader,
             phone: profile.phone,
             voicePart: profile.voicePart,

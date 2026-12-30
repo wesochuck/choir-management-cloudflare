@@ -474,7 +474,7 @@ function SplitLinesEditor({
   return (
     <div className="form-stack rounded-md border border-[var(--color-border)] p-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium">Split lines</span>
+        <span className="field__label--required text-sm font-medium">Split lines</span>
         <span
           aria-live="polite"
           className={
@@ -597,8 +597,10 @@ function EntryDrawerNotices(props: {
   readonly isReconciled: boolean;
   readonly onCancelVoid: () => void;
   readonly onConfirmVoid: () => void;
+  readonly onVoidReasonChange: (value: string) => void;
   readonly sourceLink: { readonly href: string; readonly label: string } | null;
   readonly voidPending: boolean;
+  readonly voidReason: string;
 }) {
   return (
     <>
@@ -640,9 +642,22 @@ function EntryDrawerNotices(props: {
       ) : null}
       {props.confirmVoid ? (
         <div className="notice notice--error" role="alert">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="form-stack">
             <span>Void this entry? It will stop counting toward your running balance.</span>
-            <div className="flex items-center gap-2">
+            <label className="field">
+              <span className="field__label">Reason for void (optional)</span>
+              <textarea
+                disabled={props.voidPending}
+                maxLength={500}
+                onChange={(event) => {
+                  props.onVoidReasonChange(event.target.value);
+                }}
+                placeholder="e.g. Duplicate entry, check canceled"
+                rows={2}
+                value={props.voidReason}
+              />
+            </label>
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <button
                 className="button button--secondary button--control-height"
                 onClick={props.onCancelVoid}
@@ -735,9 +750,16 @@ function EntryDrawerFields(props: {
   );
   return (
     <>
+      <p className="field-help">
+        Fields marked{" "}
+        <span aria-hidden="true" className="field__required">
+          *
+        </span>{" "}
+        are required.
+      </p>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label className="field">
-          <span className="field__label">Date</span>
+          <span className="field__label field__label--required">Date</span>
           <input
             disabled={props.lockCoreFields}
             onChange={(event) => {
@@ -749,7 +771,7 @@ function EntryDrawerFields(props: {
           />
         </label>
         <label className="field">
-          <span className="field__label">Amount ($)</span>
+          <span className="field__label field__label--required">Amount ($)</span>
           <input
             disabled={props.lockCoreFields}
             inputMode="decimal"
@@ -765,8 +787,12 @@ function EntryDrawerFields(props: {
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label className="field">
-          <span className="field__label">
-            {props.entryKind === "income" ? "Received from" : "Payee"}
+          <span
+            className={
+              props.entryKind === "income" ? "field__label" : "field__label field__label--required"
+            }
+          >
+            {props.entryKind === "income" ? "Received from (optional)" : "Payee"}
           </span>
           <input
             list={props.payeeSuggestions.length > 0 ? "bookkeeping-payee-suggestions" : undefined}
@@ -805,7 +831,7 @@ function EntryDrawerFields(props: {
       <div className="flex flex-wrap items-end justify-between gap-2">
         {!props.isSplit ? (
           <label className="field min-w-0 flex-1">
-            <span className="field__label">Category</span>
+            <span className="field__label field__label--required">Category</span>
             <select
               onChange={(event) => {
                 props.onCategoryChange(event.target.value);
@@ -936,6 +962,7 @@ function EntryAuditMetadata({
 }) {
   if (!isEditing || !entry) return null;
   const showUpdated = entry.updatedAt !== entry.createdAt || entry.updatedBy !== entry.createdBy;
+  const trimmedVoidReason = entry.voidReason?.trim() ?? "";
   return (
     <dl
       aria-label="Entry details"
@@ -956,6 +983,12 @@ function EntryAuditMetadata({
             {formatAuditActor(entry.updatedByName, entry.updatedBy)} ·{" "}
             {formatAuditTimestamp(entry.updatedAt)}
           </dd>
+        </div>
+      ) : null}
+      {entry.status === "voided" && trimmedVoidReason ? (
+        <div className="flex flex-wrap justify-between gap-2">
+          <dt className="font-medium">Void reason</dt>
+          <dd style={{ margin: 0 }}>{trimmedVoidReason}</dd>
         </div>
       ) : null}
     </dl>
@@ -999,6 +1032,7 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [confirmVoid, setConfirmVoid] = useState(false);
+  const [voidReason, setVoidReason] = useState("");
 
   const parsedParentCents = parseOptionalPositiveCents(amountText);
   const remainingCents = useMemo(() => {
@@ -1068,7 +1102,7 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
   const voidMutation = useMutation({
     mutationFn: () => {
       if (!editingEntry) throw new Error("No entry selected.");
-      return voidBookkeepingEntry(editingEntry.id);
+      return voidBookkeepingEntry(editingEntry.id, voidReason);
     },
     onError: (error: unknown) => {
       handleError(error, "Unable to void ledger entry.");
@@ -1129,12 +1163,15 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
           isReconciled={ctx.isReconciled}
           onCancelVoid={() => {
             setConfirmVoid(false);
+            setVoidReason("");
           }}
           onConfirmVoid={() => {
             voidMutation.mutate();
           }}
+          onVoidReasonChange={setVoidReason}
           sourceLink={editingEntry ? bookkeepingSourceLink(editingEntry) : null}
           voidPending={voidMutation.isPending}
+          voidReason={voidReason}
         />
         <EntryDrawerFields
           amountText={amountText}

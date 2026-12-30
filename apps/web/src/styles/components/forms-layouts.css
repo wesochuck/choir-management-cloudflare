@@ -24,6 +24,17 @@
     justify-content: space-between;
   }
 
+  .field__required {
+    color: var(--color-danger-text);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .field__label--required::after {
+    content: " *";
+    color: var(--color-danger-text);
+    font-weight: var(--font-weight-semibold);
+  }
+
   .field-help {
     display: block;
     color: var(--color-text-muted);
