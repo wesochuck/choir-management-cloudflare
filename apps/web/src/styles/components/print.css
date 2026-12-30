@@ -676,7 +676,7 @@
     }
 
     .dialog--reconciliation-snapshot .data-table th {
-      padding: 0.4rem 0.5rem !important;
+      padding: var(--spacing-2xs) var(--spacing-xs) !important;
       border-bottom: 1.5px solid #9ca3af !important;
       background: #f3f4f6 !important;
       color: #000000 !important;
@@ -689,7 +689,7 @@
     }
 
     .dialog--reconciliation-snapshot .data-table td {
-      padding: 0.35rem 0.5rem !important;
+      padding: var(--spacing-2xs) var(--spacing-xs) !important;
       border-bottom: 1px solid #d1d5db !important;
       color: #000000 !important;
       font-size: 0.8125rem !important;
