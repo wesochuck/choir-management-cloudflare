@@ -1484,6 +1484,42 @@ const populatedUpgrades = [
       ).toEqual({ form_990_n_threshold_cents: 5_000_000 });
     },
   },
+  {
+    version: 186,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      sql.exec(
+        `INSERT INTO ledger_entries
+          (id, account, entry_date, amount_cents, entry_kind, category_id, is_split,
+           payee, normalized_payee, memo, source_type, status, created_by, updated_by,
+           created_at, updated_at)
+         VALUES
+          ('entry-v186-existing', 'bank', '2026-12-23', -32115, 'expense', NULL, 0,
+           'North End Press', 'north end press', 'Programs', 'manual', 'active',
+           'user-1', 'user-1', '2026-12-23T00:00:00.000Z', '2026-12-23T00:00:00.000Z')`,
+      );
+      upgrade();
+      expect(
+        sql
+          .exec<{ readonly id: string; readonly series_id: string | null }>(
+            "SELECT id, series_id FROM ledger_entries WHERE id = 'entry-v186-existing'",
+          )
+          .one(),
+      ).toEqual({ id: "entry-v186-existing", series_id: null });
+      expect(
+        sql
+          .exec<{ readonly name: string }>(
+            `SELECT name FROM sqlite_master
+             WHERE type = 'index'
+               AND name IN ('idx_ledger_entries_series', 'idx_ledger_entry_splits_series')
+             ORDER BY name`,
+          )
+          .toArray(),
+      ).toEqual([
+        { name: "idx_ledger_entries_series" },
+        { name: "idx_ledger_entry_splits_series" },
+      ]);
+    },
+  },
 ];
 
 afterEach(async () => {
