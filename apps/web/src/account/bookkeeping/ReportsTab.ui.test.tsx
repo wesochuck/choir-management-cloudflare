@@ -1,9 +1,23 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { BookkeepingForm990Summary, BookkeepingIncomeExpenseReport } from "@choir/contracts";
+import type {
+  BookkeepingCategory,
+  BookkeepingEventFinancialReport,
+  BookkeepingEventOption,
+  BookkeepingForm990Summary,
+  BookkeepingIncomeExpenseReport,
+  BookkeepingTransactionDetailReport,
+} from "@choir/contracts";
 import { fiscalYearRangeForDate } from "@choir/domain";
 
-import { getBookkeepingIncomeExpenseReport, getBookkeepingSettings } from "../../api/bookkeeping";
+import {
+  getBookkeepingEventFinancialReport,
+  getBookkeepingIncomeExpenseReport,
+  getBookkeepingSettings,
+  getBookkeepingTransactionDetailReport,
+  listBookkeepingCategories,
+  listBookkeepingEvents,
+} from "../../api/bookkeeping";
 import { renderWithQueryClient } from "../../shared/queryTestUtils";
 import { ReportsTab } from "./ReportsTab";
 
@@ -111,6 +125,7 @@ vi.mock("../../api/bookkeeping", () => ({
     undepositedOpeningBalanceCents: 0,
     updatedAt: "2026-12-29T00:00:00.000Z",
   }),
+  getBookkeepingEventFinancialReport: vi.fn(),
   getBookkeepingForm990Summary: vi.fn().mockResolvedValue(sampleForm990),
   getBookkeepingIncomeExpenseReport: vi.fn().mockResolvedValue(sampleIeReport),
   getBookkeepingLedgerCsvUrl: vi.fn(() => "/api/organization/bookkeeping/reports/ledger.csv"),
@@ -122,6 +137,9 @@ vi.mock("../../api/bookkeeping", () => ({
     reconciledThroughDate: null,
     requestId: "req-1",
   }),
+  getBookkeepingTransactionDetailReport: vi.fn(),
+  listBookkeepingCategories: vi.fn().mockResolvedValue([]),
+  listBookkeepingEvents: vi.fn().mockResolvedValue([]),
 }));
 
 describe("ReportsTab", () => {
@@ -186,5 +204,157 @@ describe("ReportsTab", () => {
       period: "fiscal_year",
     });
     expect(await screen.findByLabelText("Fiscal year")).toHaveValue(String(expectedFiscalYear));
+  });
+
+  it("auto-selects the event closest to today with financial activity and supports searching", async () => {
+    const todayMs = Date.now();
+    const isoOffsetDays = (days: number) => new Date(todayMs + days * 86_400_000).toISOString();
+    const recentEvent = {
+      hasFinancialActivity: true,
+      id: "00000000-0000-4000-8000-000000000103",
+      startsAt: isoOffsetDays(-10),
+      title: "Recent Funded Concert",
+    } satisfies BookkeepingEventOption;
+    const olderEvent = {
+      hasFinancialActivity: true,
+      id: "00000000-0000-4000-8000-000000000104",
+      startsAt: isoOffsetDays(-90),
+      title: "Older Spring Gala",
+    } satisfies BookkeepingEventOption;
+    const events: BookkeepingEventOption[] = [
+      {
+        hasFinancialActivity: false,
+        id: "00000000-0000-4000-8000-000000000101",
+        startsAt: isoOffsetDays(350),
+        title: "Future Empty Concert",
+      },
+      {
+        hasFinancialActivity: false,
+        id: "00000000-0000-4000-8000-000000000102",
+        startsAt: isoOffsetDays(1),
+        title: "Tomorrow Empty Event",
+      },
+      recentEvent,
+      olderEvent,
+    ];
+    vi.mocked(listBookkeepingEvents).mockResolvedValueOnce(events);
+    vi.mocked(getBookkeepingEventFinancialReport).mockImplementation(({ eventId }) => {
+      const matched = events.find((ev) => ev.id === eventId) ?? recentEvent;
+      return Promise.resolve({
+        bundleAllocation: "even",
+        eventId: matched.id,
+        eventStartsAt: matched.startsAt,
+        eventTitle: matched.title,
+        expenseItems: [],
+        incomeRows: [],
+        netCents: 12_500,
+        totalExpenseCents: 0,
+        totalIncomeCents: 12_500,
+      } satisfies BookkeepingEventFinancialReport);
+    });
+
+    renderWithQueryClient(<ReportsTab />);
+    fireEvent.click(await screen.findByRole("button", { name: "Event Financial" }));
+
+    await waitFor(() => {
+      expect(getBookkeepingEventFinancialReport).toHaveBeenCalledWith({
+        bundleAllocation: "even",
+        eventId: recentEvent.id,
+      });
+    });
+
+    const picker = await screen.findByRole("combobox", { name: "Concert / Event" });
+    expect(picker).toHaveValue(`Recent Funded Concert (${recentEvent.startsAt.slice(0, 10)})`);
+
+    fireEvent.focus(picker);
+    fireEvent.change(picker, { target: { value: "gala" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Older Spring Gala/i }));
+
+    await waitFor(() => {
+      expect(getBookkeepingEventFinancialReport).toHaveBeenCalledWith({
+        bundleAllocation: "even",
+        eventId: olderEvent.id,
+      });
+    });
+    expect(picker).toHaveValue(`Older Spring Gala (${olderEvent.startsAt.slice(0, 10)})`);
+  });
+
+  it("supports multi-selecting categories in Transaction Detail report", async () => {
+    const catDonations: BookkeepingCategory = {
+      archived: false,
+      builtIn: false,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      form990Line: null,
+      functionalClass: null,
+      id: "00000000-0000-4000-8000-000000000201",
+      kind: "income",
+      name: "Donations",
+      sortOrder: 1,
+      systemKey: null,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+    const catVenue: BookkeepingCategory = {
+      archived: false,
+      builtIn: false,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      form990Line: null,
+      functionalClass: null,
+      id: "00000000-0000-4000-8000-000000000202",
+      kind: "expense",
+      name: "Venue Rental",
+      sortOrder: 2,
+      systemKey: null,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+    const catEmpty: BookkeepingCategory = {
+      archived: false,
+      builtIn: false,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      form990Line: null,
+      functionalClass: null,
+      id: "00000000-0000-4000-8000-000000000203",
+      kind: "expense",
+      name: "Unused Category",
+      sortOrder: 3,
+      systemKey: null,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+    vi.mocked(listBookkeepingCategories).mockResolvedValueOnce([catDonations, catVenue, catEmpty]);
+    vi.mocked(getBookkeepingTransactionDetailReport).mockResolvedValue({
+      account: null,
+      availableCategoryIds: [catDonations.id, catVenue.id],
+      categoryId: null,
+      endDate: "2026-12-31",
+      groups: [],
+      label: "FY2026",
+      netCents: 0,
+      startDate: "2026-01-01",
+      totalExpenseCents: 0,
+      totalIncomeCents: 0,
+    } satisfies BookkeepingTransactionDetailReport);
+
+    renderWithQueryClient(<ReportsTab />);
+    fireEvent.click(await screen.findByRole("button", { name: "Transaction Detail" }));
+
+    const trigger = await screen.findByText("All categories");
+    fireEvent.click(trigger);
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Donations/i }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Venue Rental/i }));
+    expect(screen.queryByRole("checkbox", { name: /Unused Category/i })).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(getBookkeepingTransactionDetailReport).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          categoryIds: [catDonations.id, catVenue.id],
+        }),
+      );
+    });
+    expect(screen.getByText("2 categories")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    await waitFor(() => {
+      expect(screen.getByText("All categories")).toBeInTheDocument();
+    });
   });
 });

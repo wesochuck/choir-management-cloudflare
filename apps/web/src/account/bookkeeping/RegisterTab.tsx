@@ -227,6 +227,18 @@ function entryAssignmentLabel(entry: BookkeepingLedgerEntry): string | null {
   return null;
 }
 
+function shouldOpenRowOnClick(event: { readonly target: EventTarget | null }): boolean {
+  const target = event.target;
+  if (target instanceof Element && target.closest("a, button, input, select, textarea")) {
+    return false;
+  }
+  const selection = window.getSelection();
+  if (selection && selection.toString().trim().length > 0) {
+    return false;
+  }
+  return true;
+}
+
 function RegisterEntryRow(props: {
   readonly entry: BookkeepingLedgerEntry;
   readonly onEdit: (entry: BookkeepingLedgerEntry) => void;
@@ -242,7 +254,16 @@ function RegisterEntryRow(props: {
     entry.status === "active" &&
     entry.reconciliationId === null;
   return (
-    <tr className={entry.status === "voided" ? "opacity-60 line-through" : undefined}>
+    <tr
+      className={
+        entry.status === "voided" ? "cursor-pointer opacity-60 line-through" : "cursor-pointer"
+      }
+      onClick={(event) => {
+        if (shouldOpenRowOnClick(event)) {
+          props.onEdit(entry);
+        }
+      }}
+    >
       <td className="tabular-nums whitespace-nowrap">{entry.entryDate}</td>
       <td>
         <div>
@@ -347,7 +368,15 @@ function RegisterGroupRow(props: {
         ? row.entries.map((entry) => {
             const href = sourceHref(entry);
             return (
-              <tr key={entry.id}>
+              <tr
+                className="cursor-pointer"
+                key={entry.id}
+                onClick={(event) => {
+                  if (shouldOpenRowOnClick(event)) {
+                    props.onEdit(entry);
+                  }
+                }}
+              >
                 <td className="pl-6 tabular-nums whitespace-nowrap text-sm">{entry.entryDate}</td>
                 <td className="pl-6 text-sm">
                   <div>{entry.payee || entry.memo || "—"}</div>
@@ -388,14 +417,20 @@ function RegisterGroupRow(props: {
   );
 }
 
+const REGISTER_PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const;
+
 function RegisterTableContent(props: {
   readonly account: BookkeepingAccount;
   readonly expandedGroups: ReadonlySet<string>;
   readonly isError: boolean;
   readonly isPending: boolean;
   readonly onEdit: (entry: BookkeepingLedgerEntry) => void;
+  readonly onPageChange: (page: number) => void;
+  readonly onPageSizeChange: (pageSize: number) => void;
   readonly onToggleGroup: (groupId: string) => void;
   readonly onUndoDeposit: (transferGroupId: string) => void;
+  readonly page: number;
+  readonly pageSize: number;
   readonly rows: readonly BookkeepingRegisterRow[];
   readonly undoPending: boolean;
 }) {
@@ -423,6 +458,11 @@ function RegisterTableContent(props: {
       </div>
     );
   }
+  const pageCount = Math.max(1, Math.ceil(props.rows.length / props.pageSize));
+  const currentPage = Math.min(Math.max(1, props.page), pageCount);
+  const startIndex = (currentPage - 1) * props.pageSize;
+  const visibleRows = props.rows.slice(startIndex, startIndex + props.pageSize);
+  const showPagination = props.rows.length > 0;
   return (
     <div className="data-table-container" style={{ minWidth: 0 }}>
       <table className="data-table" style={{ minWidth: 0, width: "100%" }}>
@@ -444,7 +484,7 @@ function RegisterTableContent(props: {
           </tr>
         </thead>
         <tbody>
-          {props.rows.map((row) =>
+          {visibleRows.map((row) =>
             row.rowType === "group" ? (
               <RegisterGroupRow
                 expanded={props.expandedGroups.has(row.id)}
@@ -466,6 +506,73 @@ function RegisterTableContent(props: {
           )}
         </tbody>
       </table>
+      {showPagination ? (
+        <nav aria-label="Pagination" className="data-table-pagination">
+          <label className="data-table-pagination__size">
+            Items per page:{" "}
+            <select
+              aria-label="Items per page"
+              onChange={(event) => {
+                props.onPageSizeChange(Number(event.target.value));
+              }}
+              value={String(props.pageSize)}
+            >
+              {REGISTER_PAGE_SIZE_OPTIONS.map((option) => (
+                <option key={option} value={String(option)}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span aria-live="polite" className="data-table-pagination__range">
+            {startIndex + 1}–{startIndex + visibleRows.length} of {props.rows.length} items
+          </span>
+          <div className="data-table-pagination__controls">
+            <label className="data-table-pagination__page">
+              <select
+                aria-label="Page number"
+                onChange={(event) => {
+                  props.onPageChange(Number(event.target.value));
+                }}
+                value={String(currentPage)}
+              >
+                {Array.from({ length: pageCount }, (_, index) => (
+                  <option key={index + 1} value={String(index + 1)}>
+                    {index + 1}
+                  </option>
+                ))}
+              </select>{" "}
+              of {pageCount} pages
+            </label>
+            <button
+              aria-label="Previous page"
+              className="data-table-pagination__button"
+              disabled={currentPage === 1}
+              onClick={() => {
+                props.onPageChange(currentPage - 1);
+              }}
+              type="button"
+            >
+              <svg aria-hidden="true" viewBox="0 0 16 16">
+                <path d="M10 3 5 8l5 5" />
+              </svg>
+            </button>
+            <button
+              aria-label="Next page"
+              className="data-table-pagination__button"
+              disabled={currentPage === pageCount}
+              onClick={() => {
+                props.onPageChange(currentPage + 1);
+              }}
+              type="button"
+            >
+              <svg aria-hidden="true" viewBox="0 0 16 16">
+                <path d="m6 3 5 5-5 5" />
+              </svg>
+            </button>
+          </div>
+        </nav>
+      ) : null}
     </div>
   );
 }
@@ -560,6 +667,55 @@ function filterOpenReceipts(
   });
 }
 
+function entrySearchText(entry: BookkeepingLedgerEntry): string {
+  return [
+    entry.payee,
+    entry.memo,
+    entry.referenceNumber ?? "",
+    entry.eventTitle ?? "",
+    entry.seriesName ?? "",
+    entry.categoryName ?? "",
+    SOURCE_TYPE_LABELS[entry.sourceType],
+    ...(entry.splits?.flatMap((s) => [
+      s.categoryName,
+      s.memo,
+      s.eventTitle ?? "",
+      s.seriesName ?? "",
+    ]) ?? []),
+  ]
+    .join(" ")
+    .toLowerCase();
+}
+
+function filterRegisterRowsBySearch(
+  rows: readonly BookkeepingRegisterRow[],
+  search: string,
+  searchIndex: ReadonlyMap<string, string>,
+): readonly BookkeepingRegisterRow[] {
+  const query = search.trim().toLowerCase();
+  if (!query) return rows;
+  const filtered: BookkeepingRegisterRow[] = [];
+  for (const row of rows) {
+    if (row.rowType === "entry") {
+      const hay = searchIndex.get(row.id) ?? entrySearchText(row.entry);
+      if (hay.includes(query)) {
+        filtered.push(row);
+      }
+    } else {
+      const groupHay = searchIndex.get(row.id) ?? "";
+      if (groupHay.includes(query)) {
+        filtered.push(row);
+        continue;
+      }
+      const matchingEntries = row.entries.filter((entry) => entrySearchText(entry).includes(query));
+      if (matchingEntries.length > 0) {
+        filtered.push({ ...row, entries: matchingEntries });
+      }
+    }
+  }
+  return filtered;
+}
+
 function filterRowsExcludingIds(
   rows: readonly BookkeepingRegisterRow[],
   excludedIds: ReadonlySet<string>,
@@ -652,16 +808,15 @@ function RegisterDialogs(props: {
   );
 }
 
-function useRegisterQueries(account: BookkeepingAccount, search: string, includeVoided: boolean) {
+function useRegisterQueries(account: BookkeepingAccount, includeVoided: boolean) {
   const registerQuery = useQuery({
     placeholderData: keepPreviousData,
     queryFn: () =>
       getBookkeepingRegister({
         account,
         includeVoided,
-        ...(search.trim() ? { search: search.trim() } : {}),
       }),
-    queryKey: queryKeys.organization.bookkeepingRegister(account, search.trim(), includeVoided),
+    queryKey: queryKeys.organization.bookkeepingRegister(account, "", includeVoided),
   });
 
   const statusQuery = useQuery({
@@ -717,6 +872,8 @@ export function RegisterTab() {
   const [account, setAccount] = useState<BookkeepingAccount>("bank");
   const [search, setSearch] = useState("");
   const [includeVoided, setIncludeVoided] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [actionError, setActionError] = useState<string | null>(null);
   const [depositOpen, setDepositOpen] = useState(false);
@@ -726,10 +883,21 @@ export function RegisterTab() {
     readonly mode: "create_expense" | "create_income" | "edit";
   } | null>(null);
 
-  const data = useRegisterQueries(account, search, includeVoided);
+  const data = useRegisterQueries(account, includeVoided);
   const isUndeposited = account === "undeposited_funds";
 
   const entryById = useMemo(() => collectEntriesById(data.rows), [data.rows]);
+  const registerSearchIndex = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const row of data.rows) {
+      if (row.rowType === "entry") {
+        map.set(row.id, entrySearchText(row.entry));
+      } else {
+        map.set(row.id, `${row.label} ${SOURCE_TYPE_LABELS[row.sourceType]}`.toLowerCase());
+      }
+    }
+    return map;
+  }, [data.rows]);
   const openReceiptIds = useMemo(
     () => (isUndeposited ? new Set(data.openReceipts.map((r) => r.id)) : new Set<string>()),
     [data.openReceipts, isUndeposited],
@@ -738,10 +906,10 @@ export function RegisterTab() {
     () => (isUndeposited ? filterOpenReceipts(data.openReceipts, search) : []),
     [data.openReceipts, isUndeposited, search],
   );
-  const ledgerRows = useMemo(
-    () => (isUndeposited ? filterRowsExcludingIds(data.rows, openReceiptIds) : data.rows),
-    [data.rows, isUndeposited, openReceiptIds],
-  );
+  const ledgerRows = useMemo(() => {
+    const baseRows = isUndeposited ? filterRowsExcludingIds(data.rows, openReceiptIds) : data.rows;
+    return filterRegisterRowsBySearch(baseRows, search, registerSearchIndex);
+  }, [data.rows, isUndeposited, openReceiptIds, registerSearchIndex, search]);
   const showRegisterTable =
     !isUndeposited ||
     data.isPending ||
@@ -783,7 +951,10 @@ export function RegisterTab() {
         activeAccount={account}
         activeBalanceCents={data.endingBalanceCents}
         activeReconciledThroughDate={data.reconciledThroughDate}
-        onSelect={setAccount}
+        onSelect={(nextAccount) => {
+          setAccount(nextAccount);
+          setPage(1);
+        }}
         status={data.status}
       />
 
@@ -827,6 +998,7 @@ export function RegisterTab() {
             <input
               onChange={(event) => {
                 setSearch(event.target.value);
+                setPage(1);
               }}
               placeholder="Search payee, memo, or category…"
               type="search"
@@ -838,6 +1010,7 @@ export function RegisterTab() {
               checked={includeVoided}
               onChange={(event) => {
                 setIncludeVoided(event.target.checked);
+                setPage(1);
               }}
               type="checkbox"
             />
@@ -869,10 +1042,17 @@ export function RegisterTab() {
               onEdit={(entry) => {
                 setDrawerState({ entry, mode: "edit" });
               }}
+              onPageChange={setPage}
+              onPageSizeChange={(nextPageSize) => {
+                setPageSize(nextPageSize);
+                setPage(1);
+              }}
               onToggleGroup={toggleGroup}
               onUndoDeposit={(transferGroupId) => {
                 undoDepositMutation.mutate(transferGroupId);
               }}
+              page={page}
+              pageSize={pageSize}
               rows={ledgerRows}
               undoPending={undoDepositMutation.isPending}
             />

@@ -535,6 +535,7 @@ export async function getBookkeepingEventFinancialReport(params: {
 export async function getBookkeepingTransactionDetailReport(params: {
   readonly account?: BookkeepingAccount;
   readonly categoryId?: string;
+  readonly categoryIds?: readonly string[];
   readonly endDate?: string;
   readonly fiscalYear?: number;
   readonly period: "fiscal_year" | "fiscal_quarter" | "custom";
@@ -548,7 +549,16 @@ export async function getBookkeepingTransactionDetailReport(params: {
   if (params.startDate) query.set("startDate", params.startDate);
   if (params.endDate) query.set("endDate", params.endDate);
   if (params.account) query.set("account", params.account);
-  if (params.categoryId) query.set("categoryId", params.categoryId);
+  if (params.categoryIds && params.categoryIds.length > 0) {
+    for (const id of params.categoryIds) {
+      query.append("categoryIds", id);
+    }
+    if (params.categoryIds.length === 1 && params.categoryIds[0]) {
+      query.set("categoryId", params.categoryIds[0]);
+    }
+  } else if (params.categoryId) {
+    query.set("categoryId", params.categoryId);
+  }
   const payload = await requestJson(
     `/api/organization/bookkeeping/reports/transaction-detail?${query.toString()}`,
     bookkeepingTransactionDetailResponseSchema,

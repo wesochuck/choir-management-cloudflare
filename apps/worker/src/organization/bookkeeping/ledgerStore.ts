@@ -281,14 +281,12 @@ export function listRegisterFromStore(
   const includeVoided = query.includeVoided;
   const searchLower = (query.search ?? "").trim().toLowerCase();
 
-  // Compute true running balance across all active rows for this account.
+  // Compute ending balance across all active rows for this account.
   let running = baseOpening;
-  const balanceMap = new Map<string, number>();
   for (const entry of allEntries) {
     if (entry.status === "active") {
       running += entry.amountCents;
     }
-    balanceMap.set(entry.id, running);
   }
 
   const filtered = allEntries.filter((entry) => {

@@ -76,6 +76,7 @@ describe("bookkeeping extendedReportStore (real SQLite)", () => {
 
       const events = listBookkeepingEventsFromStore(adapter.storage, DEFAULT_CONTACT_TEST_ORG_ID);
       expect(events.map((e) => e.id)).toEqual([EVENT_XMAS, EVENT_SPRING]);
+      expect(events.map((e) => e.hasFinancialActivity)).toEqual([false, false]);
 
       // Seed single-ticket pre-sale purchase + day-of purchase + bundle purchase
       const pPresale = "aaaaaaaa-aaaa-4aaa-8aaa-000000000001";
@@ -241,6 +242,18 @@ describe("bookkeeping extendedReportStore (real SQLite)", () => {
         { bundleAllocation: "exclude", eventId: EVENT_XMAS },
       );
       expect(exclReport.totalIncomeCents).toBe(4000 + 2500);
+
+      // Events with direct or bundle ledger entries report hasFinancialActivity = true
+      const eventsAfter = listBookkeepingEventsFromStore(
+        adapter.storage,
+        DEFAULT_CONTACT_TEST_ORG_ID,
+      );
+      expect(
+        eventsAfter.map((e) => ({ hasFinancialActivity: e.hasFinancialActivity, id: e.id })),
+      ).toEqual([
+        { hasFinancialActivity: true, id: EVENT_XMAS },
+        { hasFinancialActivity: true, id: EVENT_SPRING },
+      ]);
 
       // 2. Transaction Detail by Category
       const detail = readTransactionDetailReportFromStore(

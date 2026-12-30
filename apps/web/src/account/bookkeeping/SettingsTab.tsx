@@ -11,11 +11,7 @@ import {
   type BookkeepingReviewCadence,
   type BookkeepingSettings,
 } from "@choir/contracts";
-import {
-  formatCentsForInput,
-  parsePositiveMoneyToCents,
-  parseSignedMoneyToCents,
-} from "@choir/domain";
+import { parsePositiveMoneyToCents, parseSignedMoneyToCents } from "@choir/domain";
 import { Dialog, DialogClose } from "@choir/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -96,16 +92,25 @@ interface SettingsDraft {
   readonly undepositedOpeningBalance: string;
 }
 
+const GROUPED_MONEY_FORMATTER = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 2,
+  minimumFractionDigits: 2,
+});
+
+function formatCentsForGroupedInput(cents: number): string {
+  return GROUPED_MONEY_FORMATTER.format(cents === 0 ? 0 : cents / 100);
+}
+
 function draftFromSettings(settings: BookkeepingSettings): SettingsDraft {
   return {
     bankAccountName: settings.bankAccountName,
-    bankOpeningBalance: formatCentsForInput(settings.bankOpeningBalanceCents),
+    bankOpeningBalance: formatCentsForGroupedInput(settings.bankOpeningBalanceCents),
     booksStartDate: settings.booksStartDate,
     fiscalYearStartMonth: settings.fiscalYearStartMonth,
-    form990NThreshold: formatCentsForInput(settings.form990NThresholdCents),
+    form990NThreshold: formatCentsForGroupedInput(settings.form990NThresholdCents),
     reviewCadence: settings.reviewCadence,
-    stripeOpeningBalance: formatCentsForInput(settings.stripeOpeningBalanceCents),
-    undepositedOpeningBalance: formatCentsForInput(settings.undepositedOpeningBalanceCents),
+    stripeOpeningBalance: formatCentsForGroupedInput(settings.stripeOpeningBalanceCents),
+    undepositedOpeningBalance: formatCentsForGroupedInput(settings.undepositedOpeningBalanceCents),
   };
 }
 
@@ -274,6 +279,15 @@ function SettingsForm({
             disabled={locked || saveMutation.isPending}
             id="bookkeeping-bank-opening"
             inputMode="decimal"
+            onBlur={(event) => {
+              const cents = parseSignedMoneyToCents(event.target.value);
+              if (cents !== null) {
+                setDraft((current) => ({
+                  ...current,
+                  bankOpeningBalance: formatCentsForGroupedInput(cents),
+                }));
+              }
+            }}
             onChange={(event) => {
               setDraft((current) => ({ ...current, bankOpeningBalance: event.target.value }));
             }}
@@ -289,6 +303,15 @@ function SettingsForm({
             disabled={locked || saveMutation.isPending}
             id="bookkeeping-stripe-opening"
             inputMode="decimal"
+            onBlur={(event) => {
+              const cents = parseSignedMoneyToCents(event.target.value);
+              if (cents !== null) {
+                setDraft((current) => ({
+                  ...current,
+                  stripeOpeningBalance: formatCentsForGroupedInput(cents),
+                }));
+              }
+            }}
             onChange={(event) => {
               setDraft((current) => ({ ...current, stripeOpeningBalance: event.target.value }));
             }}
@@ -305,6 +328,15 @@ function SettingsForm({
             disabled={locked || saveMutation.isPending}
             id="bookkeeping-undeposited-opening"
             inputMode="decimal"
+            onBlur={(event) => {
+              const cents = parseSignedMoneyToCents(event.target.value);
+              if (cents !== null) {
+                setDraft((current) => ({
+                  ...current,
+                  undepositedOpeningBalance: formatCentsForGroupedInput(cents),
+                }));
+              }
+            }}
             onChange={(event) => {
               setDraft((current) => ({
                 ...current,
@@ -327,6 +359,15 @@ function SettingsForm({
             disabled={saveMutation.isPending}
             id="bookkeeping-990n-threshold"
             inputMode="decimal"
+            onBlur={(event) => {
+              const cents = parsePositiveMoneyToCents(event.target.value);
+              if (cents !== null && cents > 0) {
+                setDraft((current) => ({
+                  ...current,
+                  form990NThreshold: formatCentsForGroupedInput(cents),
+                }));
+              }
+            }}
             onChange={(event) => {
               setDraft((current) => ({
                 ...current,

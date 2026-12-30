@@ -396,6 +396,7 @@ export const bookkeepingLedgerEntrySchema = z.object({
   categoryName: z.string().nullable(),
   createdAt: z.iso.datetime(),
   createdBy: z.string(),
+  createdByName: z.string().nullable().optional(),
   depositId: z.string().nullable(),
   entryDate: dateOnlyStringSchema,
   entryKind: bookkeepingEntryKindSchema,
@@ -419,6 +420,7 @@ export const bookkeepingLedgerEntrySchema = z.object({
   transferGroupId: z.string().nullable(),
   updatedAt: z.iso.datetime(),
   updatedBy: z.string(),
+  updatedByName: z.string().nullable().optional(),
 });
 export type BookkeepingLedgerEntry = z.infer<typeof bookkeepingLedgerEntrySchema>;
 
@@ -439,6 +441,13 @@ const bookkeepingManualEntryCreateBaseSchema = z.object({
 export const bookkeepingManualEntryCreateRequestSchema = bookkeepingManualEntryCreateBaseSchema
   .strict()
   .superRefine((value, ctx) => {
+    if (value.entryKind === "expense" && value.payee.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Enter a payee for this expense.",
+        path: ["payee"],
+      });
+    }
     const hasSplits = value.splits !== undefined && value.splits.length > 0;
     if (hasSplits && value.account !== "bank") {
       ctx.addIssue({
@@ -1304,6 +1313,7 @@ export type BookkeepingLedgerCsvQuery = z.infer<typeof bookkeepingLedgerCsvQuery
 // ---------------------------------------------------------------------------
 
 export const bookkeepingEventOptionSchema = z.object({
+  hasFinancialActivity: z.boolean().optional(),
   id: z.uuid(),
   seriesId: z.uuid().nullable().optional(),
   seriesName: z.string().nullable().optional(),
@@ -1381,6 +1391,7 @@ export type BookkeepingEventFinancialResponse = z.infer<
 export const bookkeepingTransactionDetailQuerySchema = z.object({
   account: bookkeepingAccountSchema.optional(),
   categoryId: z.uuid().optional(),
+  categoryIds: z.array(z.uuid()).optional(),
   endDate: dateOnlyStringSchema.optional(),
   fiscalYear: z.coerce.number().int().min(1900).max(2200).optional(),
   period: z.enum(["fiscal_year", "fiscal_quarter", "custom"]).optional().default("fiscal_year"),
@@ -1419,7 +1430,9 @@ export type BookkeepingTransactionDetailCategoryGroup = z.infer<
 
 export const bookkeepingTransactionDetailReportSchema = z.object({
   account: bookkeepingAccountSchema.nullable(),
+  availableCategoryIds: z.array(z.uuid()).optional(),
   categoryId: z.uuid().nullable(),
+  categoryIds: z.array(z.uuid()).optional(),
   endDate: dateOnlyStringSchema,
   groups: z.array(bookkeepingTransactionDetailCategoryGroupSchema),
   label: z.string(),

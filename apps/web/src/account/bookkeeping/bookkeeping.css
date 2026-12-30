@@ -214,12 +214,23 @@
     gap: var(--spacing-xs);
   }
 
-  /* Match shared control height because buttons.css loads after shell-refinements.css.
-   * Include #bookkeeping-entry-form because EntryDrawer renders inside a Dialog portal.
-   * Use min-height (not fixed height) so buttons match input/select padding and line-height. */
+  /* Match shared control height because buttons.css loads after shell-refinements.css
+   * and Dialog portals render outside .signed-in-main (where .field controls inherit
+   * min-height: 3.25rem from auth-account.css). Keep inputs, selects, and inline
+   * buttons aligned at --control-height inside #bookkeeping-entry-form. */
+  #bookkeeping-entry-form
+    .field
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  #bookkeeping-entry-form .field select {
+    height: var(--control-height);
+    min-height: var(--control-height);
+    padding-block: var(--spacing-3xs);
+    box-sizing: border-box;
+  }
+
   .bookkeeping-workspace .button--control-height,
   #bookkeeping-entry-form .button--control-height {
-    height: auto;
+    height: var(--control-height);
     min-height: var(--control-height);
     padding: var(--spacing-xs) var(--spacing-md);
     box-sizing: border-box;
@@ -417,5 +428,119 @@
     font: inherit;
     text-decoration: underline;
     cursor: pointer;
+  }
+
+  .bookkeeping-workspace .bookkeeping-category-filter {
+    position: relative;
+    min-width: 13rem;
+  }
+
+  .bookkeeping-workspace .bookkeeping-category-filter summary {
+    display: flex;
+    height: var(--control-height);
+    min-height: var(--control-height);
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    color: var(--color-text);
+    cursor: pointer;
+    font-size: var(--font-size-md);
+    list-style: none;
+    white-space: nowrap;
+  }
+
+  .bookkeeping-workspace .bookkeeping-category-filter summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .bookkeeping-workspace .bookkeeping-category-filter summary::after {
+    display: inline-block;
+    content: "⌃";
+    color: var(--color-text-muted);
+    line-height: var(--line-height-none);
+    transform: rotate(180deg);
+    transition: transform 120ms ease;
+  }
+
+  .bookkeeping-workspace .bookkeeping-category-filter[open] summary::after {
+    transform: rotate(0deg);
+  }
+
+  .bookkeeping-workspace .bookkeeping-category-filter__summary-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 14rem;
+  }
+
+  .bookkeeping-workspace .bookkeeping-category-filter__panel {
+    position: absolute;
+    z-index: 40;
+    top: calc(100% + 0.35rem);
+    left: 0;
+    display: grid;
+    width: min(20rem, calc(100vw - 2rem));
+    gap: var(--spacing-xs);
+    padding: var(--spacing-sm);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-xl);
+  }
+
+  .bookkeeping-workspace .bookkeeping-category-filter__options {
+    display: grid;
+    gap: var(--spacing-3xs);
+    max-height: 15rem;
+    overflow-y: auto;
+  }
+
+  .bookkeeping-workspace .bookkeeping-category-filter__option {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    padding: var(--spacing-2xs) var(--spacing-xs);
+    border-radius: calc(var(--radius-control) - 2px);
+    color: var(--color-text);
+    cursor: pointer;
+    font-size: var(--font-size-sm);
+    margin: 0;
+  }
+
+  .bookkeeping-workspace .bookkeeping-category-filter__option:hover {
+    background: var(--color-surface-subtle);
+  }
+
+  .bookkeeping-workspace .bookkeeping-category-filter__option input[type="checkbox"] {
+    width: auto;
+    margin: 0;
+    flex-shrink: 0;
+  }
+
+  .bookkeeping-workspace .bookkeeping-category-filter__kind {
+    margin-left: auto;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  .bookkeeping-workspace .bookkeeping-category-filter__empty {
+    padding: var(--spacing-xs);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+  }
+
+  .bookkeeping-workspace .bookkeeping-category-filter__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+    padding-top: var(--spacing-2xs);
+    border-top: 1px solid var(--color-border-subtle);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
   }
 }

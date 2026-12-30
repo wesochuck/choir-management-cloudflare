@@ -112,11 +112,85 @@ interface RawEventOptionRow {
   readonly title: string;
 }
 
+interface RawEventIdRow {
+  readonly [key: string]: SqlStorageValue;
+  readonly eventId: string;
+}
+
+function loadEventIdsWithFinancialActivity(storage: BookkeepingStorage): Set<string> {
+  const rows = storage.sql
+    .exec<RawEventIdRow>(
+      `SELECT DISTINCT eventId FROM (
+         SELECT le.event_id AS eventId
+         FROM ledger_entries le
+         WHERE le.status = 'active'
+           AND le.entry_kind IN ('income', 'expense')
+           AND le.amount_cents != 0
+           AND le.event_id IS NOT NULL
+         UNION
+         SELECT s.event_id AS eventId
+         FROM ledger_entry_splits s
+         INNER JOIN ledger_entries le ON le.id = s.entry_id
+         WHERE le.status = 'active'
+           AND le.entry_kind IN ('income', 'expense')
+           AND s.amount_cents != 0
+           AND s.event_id IS NOT NULL
+         UNION
+         SELECT a.event_id AS eventId
+         FROM ticket_bundle_allocations a
+         INNER JOIN ticket_purchases tp ON tp.id = a.purchase_id
+         INNER JOIN ledger_entries le ON le.source_type = 'bundle' AND le.source_id = tp.id
+         WHERE tp.bundle_id IS NOT NULL
+           AND tp.status IN ('paid', 'refunded')
+           AND le.status = 'active'
+           AND le.entry_kind IN ('income', 'expense')
+           AND le.amount_cents != 0
+         UNION
+         SELECT be.event_id AS eventId
+         FROM ticket_bundle_events be
+         INNER JOIN ticket_purchases tp ON tp.bundle_id = be.bundle_id
+         INNER JOIN ledger_entries le ON le.source_type = 'bundle' AND le.source_id = tp.id
+         WHERE tp.bundle_id IS NOT NULL
+           AND tp.status IN ('paid', 'refunded')
+           AND le.status = 'active'
+           AND le.entry_kind IN ('income', 'expense')
+           AND le.amount_cents != 0
+         UNION
+         SELECT a.event_id AS eventId
+         FROM ticket_bundle_allocations a
+         INNER JOIN ticket_purchases tp ON tp.id = a.purchase_id
+         INNER JOIN donations d ON d.ticket_purchase_id = tp.id
+         INNER JOIN ledger_entries le ON le.source_type = 'donation' AND le.source_id = d.id
+         WHERE tp.bundle_id IS NOT NULL
+           AND tp.status IN ('paid', 'refunded')
+           AND le.status = 'active'
+           AND le.entry_kind IN ('income', 'expense')
+           AND le.event_id IS NULL
+           AND le.amount_cents != 0
+         UNION
+         SELECT be.event_id AS eventId
+         FROM ticket_bundle_events be
+         INNER JOIN ticket_purchases tp ON tp.bundle_id = be.bundle_id
+         INNER JOIN donations d ON d.ticket_purchase_id = tp.id
+         INNER JOIN ledger_entries le ON le.source_type = 'donation' AND le.source_id = d.id
+         WHERE tp.bundle_id IS NOT NULL
+           AND tp.status IN ('paid', 'refunded')
+           AND le.status = 'active'
+           AND le.entry_kind IN ('income', 'expense')
+           AND le.event_id IS NULL
+           AND le.amount_cents != 0
+       )`,
+    )
+    .toArray();
+  return new Set(rows.map((row) => row.eventId));
+}
+
 export function listBookkeepingEventsFromStore(
   storage: BookkeepingStorage,
   organizationId: string,
 ): BookkeepingEventOption[] {
   assertOrganizationIdentity(storage, organizationId);
+  const activeEventIds = loadEventIdsWithFinancialActivity(storage);
   return storage.sql
     .exec<RawEventOptionRow>(
       `SELECT e.id, e.title, e.starts_at AS startsAt,
@@ -130,6 +204,7 @@ export function listBookkeepingEventsFromStore(
     )
     .toArray()
     .map((row) => ({
+      hasFinancialActivity: activeEventIds.has(row.id),
       id: row.id,
       seriesId: row.seriesId,
       seriesName: row.seriesName,
@@ -520,10 +595,18 @@ export function readTransactionDetailReportFromStore(
     status: row.status,
   }));
 
+  const categoryIds =
+    query.categoryIds && query.categoryIds.length > 0
+      ? query.categoryIds
+      : query.categoryId
+        ? [query.categoryId]
+        : [];
+
   return buildTransactionDetailReport({
     account: query.account ?? null,
     categories,
-    categoryId: query.categoryId ?? null,
+    categoryId: categoryIds.length === 1 ? (categoryIds[0] ?? null) : null,
+    categoryIds,
     endDate: period.endDate,
     entries,
     label: period.label,

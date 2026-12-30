@@ -47,6 +47,7 @@ import {
   bookkeepingTransferResponseSchema,
   bookkeepingUndoDepositResponseSchema,
   type ProblemDetails,
+  type BookkeepingRegisterResponse,
 } from "@choir/contracts";
 import { BankCsvImportError, previewBankCsv } from "@choir/domain";
 import type { Context, Hono } from "hono";
@@ -331,6 +332,72 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     }
   });
 
+  async function resolveRegisterActorNames(
+    db: D1Database,
+    organizationId: string,
+    register: BookkeepingRegisterResponse,
+  ): Promise<BookkeepingRegisterResponse> {
+    const actorIds = new Set<string>();
+    const collectActor = (raw: string): void => {
+      const id = raw.trim();
+      if (!id || id === "system" || id.startsWith("system:")) return;
+      actorIds.add(id);
+    };
+    for (const row of register.rows) {
+      if (row.rowType === "entry") {
+        collectActor(row.entry.createdBy);
+        collectActor(row.entry.updatedBy);
+      } else {
+        for (const entry of row.entries) {
+          collectActor(entry.createdBy);
+          collectActor(entry.updatedBy);
+        }
+      }
+    }
+    if (actorIds.size === 0) return register;
+
+    const nameByUserId = new Map<string, string>();
+    const allIds = [...actorIds];
+    const CHUNK_SIZE = 80;
+    for (let i = 0; i < allIds.length; i += CHUNK_SIZE) {
+      const chunk = allIds.slice(i, i + CHUNK_SIZE);
+      const placeholders = chunk.map(() => "?").join(", ");
+      const result = await db
+        .prepare(
+          `SELECT m.userId, u.name, u.email
+         FROM member m
+         INNER JOIN user u ON u.id = m.userId
+         WHERE m.organizationId = ?
+           AND m.userId IN (${placeholders})`,
+        )
+        .bind(organizationId, ...chunk)
+        .all<{ email: string; name: string; userId: string }>();
+      for (const row of result.results) {
+        const display = row.name.trim() || row.email.trim();
+        if (display) {
+          nameByUserId.set(row.userId, display);
+        }
+      }
+    }
+
+    const attachNames = (
+      entry: Extract<BookkeepingRegisterResponse["rows"][number], { rowType: "entry" }>["entry"],
+    ) => ({
+      ...entry,
+      createdByName: nameByUserId.get(entry.createdBy) ?? null,
+      updatedByName: nameByUserId.get(entry.updatedBy) ?? null,
+    });
+
+    return {
+      ...register,
+      rows: register.rows.map((row) =>
+        row.rowType === "entry"
+          ? { ...row, entry: attachNames(row.entry) }
+          : { ...row, entries: row.entries.map(attachNames) },
+      ),
+    };
+  }
+
   router.get("/api/organization/bookkeeping/register", async (context) => {
     const auth = await authorizeCalendarRoute(context, false, "treasurer");
     const requestId = context.get("requestId");
@@ -361,7 +428,12 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         query: parsedQuery.data,
         requestId,
       });
-      return context.json(bookkeepingRegisterResponseSchema.parse(register));
+      const enriched = await resolveRegisterActorNames(
+        context.env.CONTROL_DB,
+        auth.organizationId,
+        register,
+      );
+      return context.json(bookkeepingRegisterResponseSchema.parse(enriched));
     } catch (error: unknown) {
       return mapBookkeepingError(context, error);
     }
@@ -1549,9 +1621,15 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     const auth = await authorizeCalendarRoute(context, false, "treasurer");
     const requestId = context.get("requestId");
     if (!auth.ok) return context.json({ ...auth, requestId }, auth.status);
+    const rawCategoryIds = (context.req.queries("categoryIds") ?? [])
+      .flatMap((value) => value.split(","))
+      .map((value) => value.trim())
+      .filter((value) => value.length > 0);
+    const uniqueCategoryIds = rawCategoryIds.length > 0 ? [...new Set(rawCategoryIds)] : undefined;
     const parsed = bookkeepingTransactionDetailQuerySchema.safeParse({
       account: queryParamOrUndefined(context.req.query("account")),
       categoryId: queryParamOrUndefined(context.req.query("categoryId")),
+      ...(uniqueCategoryIds ? { categoryIds: uniqueCategoryIds } : {}),
       endDate: queryParamOrUndefined(context.req.query("endDate")),
       fiscalYear: queryParamOrUndefined(context.req.query("fiscalYear")),
       period: queryParamOrUndefined(context.req.query("period")),

@@ -104,6 +104,8 @@ describe("Bookkeeping SettingsTab", () => {
     render(<SettingsTab />, { wrapper: createQueryClientWrapper() });
 
     expect(await screen.findByLabelText("Bank account name")).toHaveValue("Primary checking");
+    expect(screen.getByLabelText("Bank opening balance ($)")).toHaveValue("1,250.00");
+    expect(screen.getByLabelText("IRS Form 990-N threshold ($)")).toHaveValue("50,000.00");
     expect(screen.getByText(/Choose a Form 990 line for/i)).toBeInTheDocument();
     expect(screen.getByText("Venue & rehearsal space")).toBeInTheDocument();
 
@@ -156,5 +158,27 @@ describe("Bookkeeping SettingsTab", () => {
     expect(
       within(expenseSection).getByRole("cell", { name: "Retired printing vendor" }),
     ).toBeInTheDocument();
+  });
+
+  it("formats edited dollar inputs with thousand separators on blur while saving integer cents", async () => {
+    const user = userEvent.setup();
+    render(<SettingsTab />, { wrapper: createQueryClientWrapper() });
+
+    const bankOpeningInput = await screen.findByLabelText("Bank opening balance ($)");
+    await user.clear(bankOpeningInput);
+    await user.type(bankOpeningInput, "19254.55");
+    await user.tab();
+    expect(bankOpeningInput).toHaveValue("19,254.55");
+
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+
+    await waitFor(() => {
+      expect(vi.mocked(updateBookkeepingSettings).mock.calls.at(-1)?.[0]).toEqual(
+        expect.objectContaining({
+          bankOpeningBalanceCents: 1_925_455,
+          form990NThresholdCents: 5_000_000,
+        }),
+      );
+    });
   });
 });

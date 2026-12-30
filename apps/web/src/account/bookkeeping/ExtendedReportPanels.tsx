@@ -1,13 +1,16 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   ACCOUNT_LABELS,
   type BookkeepingAccount,
   type BookkeepingBundleAllocationMode,
   type BookkeepingCashFlowReport,
+  type BookkeepingCategory,
   type BookkeepingEventFinancialReport,
+  type BookkeepingEventOption,
 } from "@choir/contracts";
 import { formatCents } from "@choir/domain";
+import { Autocomplete, type AutocompleteOption } from "@choir/ui";
 
 import {
   getBookkeepingCashFlowReport,
@@ -163,16 +166,92 @@ function EventFinancialContent({ report }: { readonly report: BookkeepingEventFi
   );
 }
 
+interface EventFinancialChoice extends AutocompleteOption {
+  readonly date: string;
+  readonly hasFinancialActivity: boolean;
+  readonly searchText: string;
+  readonly title: string;
+}
+
+function selectClosestEventId(events: readonly BookkeepingEventOption[], nowMs: number): string {
+  if (events.length === 0) return "";
+  const withActivity = events.filter((ev) => ev.hasFinancialActivity === true);
+  const candidates = withActivity.length > 0 ? withActivity : events;
+
+  let bestId = candidates[0]?.id ?? "";
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const ev of candidates) {
+    const parsed = Date.parse(ev.startsAt);
+    const distance = Number.isNaN(parsed) ? Number.POSITIVE_INFINITY : Math.abs(parsed - nowMs);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      bestId = ev.id;
+    }
+  }
+  return bestId;
+}
+
+function buildEventFinancialChoices(
+  events: readonly BookkeepingEventOption[],
+): EventFinancialChoice[] {
+  return events.map((ev) => {
+    const date = ev.startsAt.slice(0, 10);
+    return {
+      date,
+      hasFinancialActivity: ev.hasFinancialActivity === true,
+      id: ev.id,
+      label: `${ev.title} (${date})`,
+      searchText: `${ev.title} ${date} ${ev.seriesName ?? ""}`.toLowerCase(),
+      title: ev.title,
+    };
+  });
+}
+
+function filterEventFinancialChoices(
+  choices: readonly EventFinancialChoice[],
+  query: string,
+): EventFinancialChoice[] {
+  const tokens = query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((token) => token.length > 0);
+  if (tokens.length === 0) return [...choices];
+  return choices.filter((choice) => tokens.every((token) => choice.searchText.includes(token)));
+}
+
 export function EventFinancialPanel() {
   const eventsQuery = useQuery({
     queryFn: listBookkeepingEvents,
     queryKey: queryKeys.organization.bookkeepingEvents,
   });
-  const events = eventsQuery.data ?? [];
+  const events = useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]);
   const [selectedEventId, setSelectedEventId] = useState<string>("");
+  const [searchText, setSearchText] = useState<string | null>(null);
   const [bundleAllocation, setBundleAllocation] = useState<BookkeepingBundleAllocationMode>("even");
+  const [referenceNowMs] = useState(() => Date.now());
+  const eventPickerId = useId();
 
-  const effectiveEventId = selectedEventId || (events[0]?.id ?? "");
+  const defaultEventId = useMemo(
+    () => selectClosestEventId(events, referenceNowMs),
+    [events, referenceNowMs],
+  );
+  const effectiveEventId = selectedEventId || defaultEventId;
+
+  const allChoices = useMemo(() => buildEventFinancialChoices(events), [events]);
+  const choiceById = useMemo(
+    () => new Map(allChoices.map((choice) => [choice.id, choice])),
+    [allChoices],
+  );
+  const selectedLabel = effectiveEventId ? (choiceById.get(effectiveEventId)?.label ?? "") : "";
+  const inputValue = searchText ?? selectedLabel;
+  const filteredChoices = useMemo(
+    () =>
+      searchText === null || searchText === selectedLabel
+        ? allChoices
+        : filterEventFinancialChoices(allChoices, searchText),
+    [allChoices, searchText, selectedLabel],
+  );
 
   const reportQuery = useQuery({
     enabled: effectiveEventId.length > 0,
@@ -188,25 +267,45 @@ export function EventFinancialPanel() {
   return (
     <section className="panel bookkeeping-report-panel">
       <div className="flex flex-wrap items-end gap-3 no-print">
-        <label className="field" style={{ minWidth: "16rem", width: "auto" }}>
+        <label
+          className="field"
+          htmlFor={eventPickerId}
+          style={{ minWidth: "18rem", width: "auto" }}
+        >
           <span>Concert / Event</span>
-          <select
+          <Autocomplete
             disabled={events.length === 0}
-            onChange={(event) => {
-              setSelectedEventId(event.target.value);
+            id={eventPickerId}
+            onBlur={() => {
+              setSearchText(null);
             }}
-            value={effectiveEventId}
-          >
-            {events.length === 0 ? (
-              <option value="">No performances or events found</option>
-            ) : (
-              events.map((ev) => (
-                <option key={ev.id} value={ev.id}>
-                  {ev.title} ({ev.startsAt.slice(0, 10)})
-                </option>
-              ))
-            )}
-          </select>
+            onSelect={(option) => {
+              setSelectedEventId(option.id);
+              setSearchText(null);
+            }}
+            onValueChange={(next) => {
+              setSearchText(next);
+            }}
+            openOnFocus
+            options={filteredChoices}
+            placeholder={
+              events.length === 0 ? "No performances or events found" : "Search concerts or events…"
+            }
+            renderOption={(option) => {
+              const choice = choiceById.get(option.id);
+              if (!choice) return option.label;
+              return (
+                <>
+                  <span>{choice.title}</span>{" "}
+                  <span className="autocomplete__option-meta">({choice.date})</span>
+                  {choice.hasFinancialActivity ? (
+                    <span className="autocomplete__badge">Has entries</span>
+                  ) : null}
+                </>
+              );
+            }}
+            value={inputValue}
+          />
         </label>
 
         <label className="field" style={{ width: "auto" }}>
@@ -246,6 +345,171 @@ export function EventFinancialPanel() {
   );
 }
 
+function CategoryMultiSelect({
+  categories,
+  onChange,
+  selectedIds,
+}: {
+  readonly categories: readonly BookkeepingCategory[];
+  readonly onChange: (nextIds: string[]) => void;
+  readonly selectedIds: readonly string[];
+}) {
+  const detailsRef = useRef<HTMLDetailsElement | null>(null);
+  const summaryRef = useRef<HTMLElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const labelId = useId();
+
+  useEffect(() => {
+    function closeWhenClickedAway(event: PointerEvent): void {
+      const details = detailsRef.current;
+      if (!details?.open || !(event.target instanceof Node) || details.contains(event.target)) {
+        return;
+      }
+      details.open = false;
+      setIsOpen(false);
+    }
+
+    function closeOnEscape(event: KeyboardEvent): void {
+      if (event.key === "Escape" && detailsRef.current?.open) {
+        detailsRef.current.open = false;
+        setIsOpen(false);
+        summaryRef.current?.focus();
+      }
+    }
+
+    document.addEventListener("pointerdown", closeWhenClickedAway);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeWhenClickedAway);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, []);
+
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const categoryNameById = useMemo(
+    () => new Map(categories.map((cat) => [cat.id, cat.name])),
+    [categories],
+  );
+  const filteredCategories = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return categories;
+    return categories.filter((cat) => {
+      const haystack = `${cat.name} ${cat.kind}`.toLowerCase();
+      return haystack.includes(query);
+    });
+  }, [categories, search]);
+
+  const summaryText =
+    selectedIds.length === 0
+      ? "All categories"
+      : selectedIds.length === 1
+        ? (categoryNameById.get(selectedIds[0] ?? "") ?? "1 category")
+        : `${String(selectedIds.length)} categories`;
+
+  function toggleCategory(categoryId: string): void {
+    if (selectedSet.has(categoryId)) {
+      onChange(selectedIds.filter((id) => id !== categoryId));
+    } else {
+      onChange([...selectedIds, categoryId]);
+    }
+  }
+
+  return (
+    <div className="field" style={{ width: "auto" }}>
+      <span id={labelId}>Category</span>
+      <details
+        className="bookkeeping-category-filter"
+        onToggle={(event) => {
+          const nextOpen = event.currentTarget.open;
+          setIsOpen(nextOpen);
+          if (nextOpen && document.activeElement !== searchInputRef.current) {
+            searchInputRef.current?.focus();
+          }
+        }}
+        ref={detailsRef}
+      >
+        <summary
+          aria-expanded={isOpen}
+          aria-labelledby={labelId}
+          onClick={(event) => {
+            const details = detailsRef.current;
+            if (details && !details.open) {
+              event.preventDefault();
+              details.open = true;
+              setIsOpen(true);
+              searchInputRef.current?.focus();
+            }
+          }}
+          ref={summaryRef}
+        >
+          <span className="bookkeeping-category-filter__summary-text">{summaryText}</span>
+        </summary>
+        <div
+          className="bookkeeping-category-filter__panel"
+          onClick={(event) => {
+            event.stopPropagation();
+          }}
+        >
+          <input
+            aria-label="Filter categories"
+            onChange={(event) => {
+              setSearch(event.target.value);
+            }}
+            placeholder="Filter categories…"
+            ref={searchInputRef}
+            type="search"
+            value={search}
+          />
+          <div
+            className="bookkeeping-category-filter__options"
+            role="group"
+            aria-label="Categories"
+          >
+            {filteredCategories.length === 0 ? (
+              <span className="bookkeeping-category-filter__empty">No matching categories.</span>
+            ) : (
+              filteredCategories.map((cat) => (
+                <label className="bookkeeping-category-filter__option" key={cat.id}>
+                  <input
+                    checked={selectedSet.has(cat.id)}
+                    onChange={() => {
+                      toggleCategory(cat.id);
+                    }}
+                    type="checkbox"
+                  />
+                  <span>{cat.name}</span>
+                  <span className="bookkeeping-category-filter__kind">
+                    {cat.kind === "income" ? "Income" : "Expense"}
+                  </span>
+                </label>
+              ))
+            )}
+          </div>
+          <div className="bookkeeping-category-filter__footer">
+            <span>
+              {selectedIds.length === 0
+                ? "Showing all categories"
+                : `${String(selectedIds.length)} selected`}
+            </span>
+            <button
+              className="button button--secondary button--control-height"
+              disabled={selectedIds.length === 0}
+              onClick={() => {
+                onChange([]);
+              }}
+              type="button"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      </details>
+    </div>
+  );
+}
+
 export function TransactionDetailPanel() {
   const fiscalYears = useBookkeepingFiscalYears();
   const [period, setPeriod] = useState<"fiscal_year" | "fiscal_quarter" | "custom">("fiscal_year");
@@ -255,19 +519,22 @@ export function TransactionDetailPanel() {
   const [customStart, setCustomStart] = useState<string>(`${String(currentYear)}-01-01`);
   const [customEnd, setCustomEnd] = useState<string>(`${String(currentYear)}-12-31`);
   const [accountFilter, setAccountFilter] = useState<"" | BookkeepingAccount>("");
-  const [categoryFilter, setCategoryFilter] = useState<string>("");
+  const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
 
   const categoriesQuery = useQuery({
     queryFn: listBookkeepingCategories,
     queryKey: queryKeys.organization.bookkeepingCategories,
   });
 
+  const sortedCategoryIds = useMemo(() => [...selectedCategoryIds].sort(), [selectedCategoryIds]);
+  const categoryKey = sortedCategoryIds.join(",");
+
   const reportQuery = useQuery({
     placeholderData: keepPreviousData,
     queryFn: () =>
       getBookkeepingTransactionDetailReport({
         ...(accountFilter ? { account: accountFilter } : {}),
-        ...(categoryFilter ? { categoryId: categoryFilter } : {}),
+        ...(sortedCategoryIds.length > 0 ? { categoryIds: sortedCategoryIds } : {}),
         ...(period === "custom"
           ? { endDate: customEnd, period, startDate: customStart }
           : period === "fiscal_quarter"
@@ -279,13 +546,20 @@ export function TransactionDetailPanel() {
       fiscalYear,
       quarter,
       accountFilter,
-      categoryFilter,
+      categoryKey,
       period === "custom" ? customStart : undefined,
       period === "custom" ? customEnd : undefined,
     ),
   });
 
   const report = reportQuery.data;
+  const availableCategories = useMemo(() => {
+    const allCategories = categoriesQuery.data ?? [];
+    const availableIds = report?.availableCategoryIds;
+    if (!availableIds) return allCategories;
+    const allowedSet = new Set([...availableIds, ...selectedCategoryIds]);
+    return allCategories.filter((cat) => allowedSet.has(cat.id));
+  }, [categoriesQuery.data, report?.availableCategoryIds, selectedCategoryIds]);
 
   return (
     <section className="panel bookkeeping-report-panel">
@@ -391,22 +665,11 @@ export function TransactionDetailPanel() {
           </select>
         </label>
 
-        <label className="field" style={{ width: "auto" }}>
-          <span>Category</span>
-          <select
-            onChange={(event) => {
-              setCategoryFilter(event.target.value);
-            }}
-            value={categoryFilter}
-          >
-            <option value="">All categories</option>
-            {(categoriesQuery.data ?? []).map((cat) => (
-              <option key={cat.id} value={cat.id}>
-                {cat.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <CategoryMultiSelect
+          categories={availableCategories}
+          onChange={setSelectedCategoryIds}
+          selectedIds={selectedCategoryIds}
+        />
       </div>
 
       {reportQuery.isPending ? (

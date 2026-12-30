@@ -487,6 +487,7 @@ export function buildTransactionDetailReport(input: {
   readonly account: BookkeepingAccount | null;
   readonly categories: readonly BookkeepingCategory[];
   readonly categoryId: string | null;
+  readonly categoryIds?: readonly string[];
   readonly endDate: string;
   readonly entries: readonly TransactionDetailEntryInput[];
   readonly label: string;
@@ -496,6 +497,13 @@ export function buildTransactionDetailReport(input: {
   for (const cat of input.categories) {
     categoryMap.set(cat.id, cat);
   }
+  const selectedCategoryIds =
+    input.categoryIds && input.categoryIds.length > 0
+      ? [...new Set(input.categoryIds)]
+      : input.categoryId !== null
+        ? [input.categoryId]
+        : [];
+  const selectedCategorySet = new Set(selectedCategoryIds);
 
   interface MutableGroup {
     categoryId: string | null;
@@ -506,6 +514,7 @@ export function buildTransactionDetailReport(input: {
   }
 
   const groupMap = new Map<string, MutableGroup>();
+  const availableCategoryIdSet = new Set<string>();
   let totalIncomeCents = 0;
   let totalExpenseCents = 0;
 
@@ -537,7 +546,15 @@ export function buildTransactionDetailReport(input: {
     readonly referenceNumber: string;
     readonly sourceType: BookkeepingSourceType;
   }) => {
-    if (input.categoryId !== null && line.categoryId !== input.categoryId) return;
+    if (line.categoryId !== null) {
+      availableCategoryIdSet.add(line.categoryId);
+    }
+    if (
+      selectedCategorySet.size > 0 &&
+      (line.categoryId === null || !selectedCategorySet.has(line.categoryId))
+    ) {
+      return;
+    }
     const category = line.categoryId ? categoryMap.get(line.categoryId) : undefined;
     const categoryName = category?.name ?? "Uncategorized";
     const groupKey = `${line.entryKind}:${line.categoryId ?? "__uncategorized__"}`;
@@ -624,7 +641,9 @@ export function buildTransactionDetailReport(input: {
 
   return {
     account: input.account,
-    categoryId: input.categoryId,
+    availableCategoryIds: [...availableCategoryIdSet],
+    categoryId: selectedCategoryIds.length === 1 ? (selectedCategoryIds[0] ?? null) : null,
+    categoryIds: selectedCategoryIds,
     endDate: input.endDate,
     groups,
     label: input.label,

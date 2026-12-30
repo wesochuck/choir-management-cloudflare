@@ -766,6 +766,7 @@ function EntryDrawerFields(props: {
             placeholder={
               props.entryKind === "income" ? "e.g. Grant foundation" : "e.g. Sheet Music Plus"
             }
+            required={props.entryKind === "expense"}
             type="text"
             value={props.payee}
           />
@@ -896,6 +897,78 @@ function isEntryDraftDirty(
   );
 }
 
+function formatAuditActor(name: string | null | undefined, actorId: string): string {
+  const trimmedName = name?.trim();
+  if (trimmedName) return trimmedName;
+  const trimmedId = actorId.trim();
+  if (!trimmedId || trimmedId === "system" || trimmedId.startsWith("system:")) {
+    return "System";
+  }
+  return "Team member";
+}
+
+function formatAuditTimestamp(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(parsed);
+}
+
+function EntryAuditMetadata({
+  entry,
+  isEditing,
+}: {
+  readonly entry: BookkeepingLedgerEntry | null | undefined;
+  readonly isEditing: boolean;
+}) {
+  if (!isEditing || !entry) return null;
+  const showUpdated = entry.updatedAt !== entry.createdAt || entry.updatedBy !== entry.createdBy;
+  return (
+    <dl
+      aria-label="Entry details"
+      className="rounded border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-3 text-xs text-[var(--color-text-muted)]"
+      style={{ display: "grid", gap: "var(--spacing-3xs)", margin: 0 }}
+    >
+      <div className="flex flex-wrap justify-between gap-2">
+        <dt className="font-medium">Created</dt>
+        <dd style={{ margin: 0 }}>
+          {formatAuditActor(entry.createdByName, entry.createdBy)} ·{" "}
+          {formatAuditTimestamp(entry.createdAt)}
+        </dd>
+      </div>
+      {showUpdated ? (
+        <div className="flex flex-wrap justify-between gap-2">
+          <dt className="font-medium">Last updated</dt>
+          <dd style={{ margin: 0 }}>
+            {formatAuditActor(entry.updatedByName, entry.updatedBy)} ·{" "}
+            {formatAuditTimestamp(entry.updatedAt)}
+          </dd>
+        </div>
+      ) : null}
+    </dl>
+  );
+}
+
+function isEntrySaveDisabled(input: {
+  readonly entryKind: "income" | "expense";
+  readonly isSplit: boolean;
+  readonly parsedParentCents: number | null;
+  readonly payee: string;
+  readonly remainingCents: number | null;
+  readonly savePending: boolean;
+  readonly splits: readonly DraftSplitRow[];
+}): boolean {
+  const splitInvalid =
+    input.isSplit &&
+    (input.splits.length < 2 ||
+      input.remainingCents !== 0 ||
+      input.splits.some((s) => !s.categoryId));
+  const payeeMissing = input.entryKind === "expense" && input.payee.trim().length === 0;
+  return input.savePending || splitInvalid || input.parsedParentCents === null || payeeMissing;
+}
+
 function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
   const { account, editingEntry, onClose } = props;
   const queryClient = useQueryClient();
@@ -995,8 +1068,15 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
     },
   });
 
-  const splitInvalid =
-    isSplit && (splits.length < 2 || remainingCents !== 0 || splits.some((s) => !s.categoryId));
+  const saveDisabled = isEntrySaveDisabled({
+    entryKind: ctx.entryKind,
+    isSplit,
+    parsedParentCents,
+    payee,
+    remainingCents,
+    savePending: saveMutation.isPending,
+    splits,
+  });
   const canVoid =
     ctx.isEditing && !ctx.lockCoreFields && editingEntry?.status === "active" && !confirmVoid;
 
@@ -1010,7 +1090,7 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
           onRequestVoid={() => {
             setConfirmVoid(true);
           }}
-          saveDisabled={saveMutation.isPending || splitInvalid || parsedParentCents === null}
+          saveDisabled={saveDisabled}
           savePending={saveMutation.isPending}
         />
       }
@@ -1078,6 +1158,7 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
           seriesName={editingEntry?.seriesName ?? null}
           splits={splits}
         />
+        <EntryAuditMetadata entry={editingEntry} isEditing={ctx.isEditing} />
       </form>
     </Dialog>
   );

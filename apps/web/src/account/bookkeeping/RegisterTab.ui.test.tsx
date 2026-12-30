@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { BookkeepingRegisterRow } from "@choir/contracts";
 
 import { renderWithQueryClient } from "../../shared/queryTestUtils";
 import { RegisterTab } from "./RegisterTab";
@@ -229,6 +230,8 @@ describe("RegisterTab", () => {
 
     fireEvent.change(line2Amount, { target: { value: "40.00" } });
     expect(screen.getByText("Remaining: $0.00")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save entry" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Payee"), { target: { value: "Sheet Music Plus" } });
     expect(screen.getByRole("button", { name: "Save entry" })).toBeEnabled();
   });
 
@@ -550,6 +553,11 @@ describe("RegisterTab", () => {
     fireEvent.change(await screen.findByLabelText("Amount ($)"), {
       target: { value: "321.15" },
     });
+    expect(screen.getByRole("button", { name: "Save entry" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Payee"), {
+      target: { value: "North End Press" },
+    });
+    expect(screen.getByRole("button", { name: "Save entry" })).toBeEnabled();
     const assignmentInput = await screen.findByLabelText("Concert series / Event (optional)");
     fireEvent.focus(assignmentInput);
     fireEvent.change(assignmentInput, { target: { value: "christmas" } });
@@ -572,5 +580,143 @@ describe("RegisterTab", () => {
         }),
       );
     });
+  });
+
+  it("paginates register rows using the shared data-table pagination controls", async () => {
+    const manyRows: BookkeepingRegisterRow[] = Array.from({ length: 30 }, (_, index) => {
+      const id = `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
+      const payee = `Payee ${String(index + 1)}`;
+      return {
+        entry: {
+          account: "bank",
+          amountCents: -1000,
+          categoryId: null,
+          categoryName: "Supplies",
+          createdAt: "2026-12-01T00:00:00.000Z",
+          createdBy: "user-1",
+          depositId: null,
+          entryDate: "2026-12-01",
+          entryKind: "expense",
+          eventId: null,
+          eventTitle: null,
+          id,
+          importLineId: null,
+          isSplit: false,
+          memo: "",
+          normalizedPayee: payee.toLowerCase(),
+          payee,
+          priorPeriodTransfer: false,
+          providerPayoutId: null,
+          reconciliationId: null,
+          referenceNumber: "",
+          seriesId: null,
+          seriesName: null,
+          sourceId: null,
+          sourceRole: null,
+          sourceType: "manual",
+          status: "active",
+          transferGroupId: null,
+          updatedAt: "2026-12-01T00:00:00.000Z",
+          updatedBy: "user-1",
+        },
+        id,
+        rowType: "entry",
+        runningBalanceCents: (30 - index) * -1000,
+      };
+    });
+
+    mockGetRegister.mockResolvedValue({
+      account: "bank",
+      endingBalanceCents: -30_000,
+      openingBalanceCents: 0,
+      reconciledThroughDate: null,
+      requestId: "req-page",
+      rows: manyRows,
+    });
+
+    renderWithQueryClient(<RegisterTab />);
+
+    expect(await screen.findByText("Payee 1")).toBeInTheDocument();
+    expect(screen.queryByText("Payee 26")).not.toBeInTheDocument();
+    expect(screen.getByText("1–25 of 30 items")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(await screen.findByText("Payee 26")).toBeInTheDocument();
+    expect(screen.queryByText("Payee 1")).not.toBeInTheDocument();
+    expect(screen.getByText("26–30 of 30 items")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Items per page"), { target: { value: "10" } });
+    expect(await screen.findByText("1–10 of 30 items")).toBeInTheDocument();
+    expect(screen.getByText("Payee 1")).toBeInTheDocument();
+    expect(screen.queryByText("Payee 11")).not.toBeInTheDocument();
+
+    // Searching filters the already-loaded rows instantaneously without extra API requests.
+    const callsBeforeSearch = mockGetRegister.mock.calls.length;
+    fireEvent.change(screen.getByLabelText("Search register"), { target: { value: "Payee 27" } });
+    expect(screen.getByText("Payee 27")).toBeInTheDocument();
+    expect(screen.queryByText("Payee 1")).not.toBeInTheDocument();
+    expect(mockGetRegister.mock.calls.length).toBe(callsBeforeSearch);
+  });
+
+  it("displays creator and last-updated metadata when editing an entry", async () => {
+    const id = "00000000-0000-4000-8000-000000000999";
+    mockGetRegister.mockResolvedValue({
+      account: "bank",
+      endingBalanceCents: -5000,
+      openingBalanceCents: 0,
+      reconciledThroughDate: null,
+      requestId: "req-meta",
+      rows: [
+        {
+          entry: {
+            account: "bank",
+            amountCents: -5000,
+            categoryId: null,
+            categoryName: "Supplies",
+            createdAt: "2026-12-10T15:30:00.000Z",
+            createdBy: "user-alice",
+            createdByName: "Alice Treasurer",
+            depositId: null,
+            entryDate: "2026-12-10",
+            entryKind: "expense",
+            eventId: null,
+            eventTitle: null,
+            id,
+            importLineId: null,
+            isSplit: false,
+            memo: "Folders",
+            normalizedPayee: "music shop",
+            payee: "Music Shop",
+            priorPeriodTransfer: false,
+            providerPayoutId: null,
+            reconciliationId: null,
+            referenceNumber: "",
+            seriesId: null,
+            seriesName: null,
+            sourceId: null,
+            sourceRole: null,
+            sourceType: "manual",
+            status: "active",
+            transferGroupId: null,
+            updatedAt: "2026-12-12T18:45:00.000Z",
+            updatedBy: "user-bob",
+            updatedByName: "Bob Admin",
+          },
+          id,
+          rowType: "entry",
+          runningBalanceCents: -5000,
+        },
+      ],
+    });
+
+    renderWithQueryClient(<RegisterTab />);
+    expect(await screen.findByText("Music Shop")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Music Shop"));
+
+    const details = await screen.findByLabelText("Entry details");
+    expect(within(details).getByText("Created")).toBeInTheDocument();
+    expect(within(details).getByText(/Alice Treasurer/)).toBeInTheDocument();
+    expect(within(details).getByText("Last updated")).toBeInTheDocument();
+    expect(within(details).getByText(/Bob Admin/)).toBeInTheDocument();
   });
 });

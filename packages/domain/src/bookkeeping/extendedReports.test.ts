@@ -342,6 +342,72 @@ describe("buildTransactionDetailReport", () => {
     expect(report.groups[1]?.rows[0]?.referenceNumber).toBe("1283");
     expect(report.groups[1]?.totalCents).toBe(10000);
   });
+
+  it("filters to multiple selected categoryIds when provided", () => {
+    const report = buildTransactionDetailReport({
+      account: null,
+      categories: [CAT_TICKETS, CAT_CONTRACT, CAT_FEES],
+      categoryId: null,
+      categoryIds: [CAT_TICKETS.id, CAT_FEES.id],
+      endDate: "2026-12-31",
+      entries: [
+        {
+          account: "bank",
+          amountCents: 10000,
+          categoryId: CAT_TICKETS.id,
+          entryDate: "2026-12-14",
+          entryKind: "income",
+          eventTitle: null,
+          id: "00000000-0000-4000-8000-000000000001",
+          isSplit: false,
+          memo: "Door",
+          payee: "Deposit",
+          referenceNumber: "",
+          sourceType: "manual",
+          status: "active",
+        },
+        {
+          account: "bank",
+          amountCents: -10000,
+          categoryId: CAT_CONTRACT.id,
+          entryDate: "2026-12-13",
+          entryKind: "expense",
+          eventTitle: null,
+          id: "00000000-0000-4000-8000-000000000002",
+          isSplit: false,
+          memo: "Director",
+          payee: "Mark",
+          referenceNumber: "",
+          sourceType: "manual",
+          status: "active",
+        },
+        {
+          account: "stripe_balance",
+          amountCents: -500,
+          categoryId: CAT_FEES.id,
+          entryDate: "2026-12-14",
+          entryKind: "expense",
+          eventTitle: null,
+          id: "00000000-0000-4000-8000-000000000003",
+          isSplit: false,
+          memo: "Fee",
+          payee: "Stripe",
+          referenceNumber: "",
+          sourceType: "ticket",
+          status: "active",
+        },
+      ],
+      label: "December 2026",
+      startDate: "2026-12-01",
+    });
+
+    expect(report.categoryId).toBeNull();
+    expect(report.categoryIds).toEqual([CAT_TICKETS.id, CAT_FEES.id]);
+    expect(report.availableCategoryIds).toEqual([CAT_CONTRACT.id, CAT_TICKETS.id, CAT_FEES.id]);
+    expect(report.groups.map((g) => g.categoryName)).toEqual([CAT_TICKETS.name, CAT_FEES.name]);
+    expect(report.totalIncomeCents).toBe(10000);
+    expect(report.totalExpenseCents).toBe(500);
+  });
 });
 
 describe("buildCashFlowReport", () => {
