@@ -280,7 +280,7 @@ function SplitLinesEditor({
           className="form-stack rounded border border-[var(--color-border-subtle)] p-2"
           key={row.key}
         >
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_8rem_auto]">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_8rem_auto] sm:items-stretch">
             <label className="field">
               <span className="sr-only">Split line {String(idx + 1)} category</span>
               <select

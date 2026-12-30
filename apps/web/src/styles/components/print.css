@@ -14,6 +14,11 @@
   margin: 0.4in;
 }
 
+@page bookkeeping-report-page {
+  size: portrait;
+  margin: 0.4in;
+}
+
 @layer components-print {
   @media print {
     /* 1. Global Print Resets & Color Adjust */
@@ -472,6 +477,86 @@
       color: inherit;
       font-weight: inherit;
       text-decoration: none;
+    }
+
+    /* 8. Bookkeeping Reports Print View
+     * Print only the active report data panel in portrait, black text on white background. */
+    html:has(.bookkeeping-reports-print),
+    body:has(.bookkeeping-reports-print),
+    #root:has(.bookkeeping-reports-print),
+    .signed-in-shell:has(.bookkeeping-reports-print),
+    .signed-in-body:has(.bookkeeping-reports-print),
+    .signed-in-main:has(.bookkeeping-reports-print) {
+      background: #ffffff !important;
+      color: #000000 !important;
+    }
+
+    .bookkeeping-reports-print {
+      page: bookkeeping-report-page;
+      display: block !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #ffffff !important;
+      color: #000000 !important;
+    }
+
+    .bookkeeping-reports-print .bookkeeping-report-panel {
+      margin: 0 !important;
+      padding: 0 !important;
+      border: 0 !important;
+      border-radius: 0 !important;
+      background: #ffffff !important;
+      color: #000000 !important;
+      box-shadow: none !important;
+    }
+
+    .bookkeeping-reports-print .bookkeeping-report-panel *,
+    .bookkeeping-reports-print .bookkeeping-report-panel *::before,
+    .bookkeeping-reports-print .bookkeeping-report-panel *::after {
+      color: #000000 !important;
+      background: transparent !important;
+      box-shadow: none !important;
+    }
+
+    .bookkeeping-reports-print .summary-card,
+    .bookkeeping-reports-print .bookkeeping-kpi {
+      background: #ffffff !important;
+      border: 1px solid #d1d5db !important;
+      border-top-width: 2px !important;
+      border-top-color: #111827 !important;
+      color: #000000 !important;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .bookkeeping-reports-print .summary-card__label,
+    .bookkeeping-reports-print .field-help,
+    .bookkeeping-reports-print [class*="text-[var(--color-text-muted)]"] {
+      color: #374151 !important;
+    }
+
+    .bookkeeping-reports-print .data-table {
+      width: 100% !important;
+      min-width: 0 !important;
+      background: #ffffff !important;
+      color: #000000 !important;
+    }
+
+    .bookkeeping-reports-print .data-table th {
+      background: #f3f4f6 !important;
+      color: #000000 !important;
+      border-bottom: 1.5px solid #9ca3af !important;
+    }
+
+    .bookkeeping-reports-print .data-table td {
+      color: #000000 !important;
+      border-bottom: 1px solid #d1d5db !important;
+    }
+
+    .bookkeeping-reports-print .badge {
+      background: #ffffff !important;
+      color: #000000 !important;
+      border: 1px solid #9ca3af !important;
     }
   }
 }

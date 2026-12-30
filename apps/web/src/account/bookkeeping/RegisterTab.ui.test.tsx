@@ -361,4 +361,162 @@ describe("RegisterTab", () => {
     );
     expect(values).toEqual(["Alice", "Bob"]);
   });
+
+  it("does not duplicate open receipts in the ledger table and lets users edit them directly", async () => {
+    const openReceiptEntry = {
+      account: "undeposited_funds",
+      amountCents: 3500,
+      categoryId: otherIncomeCategoryId,
+      categoryName: "Donations & contributions",
+      createdAt: "2026-01-02T12:00:00.000Z",
+      createdBy: "user-1",
+      depositId: null,
+      entryDate: "2026-01-02",
+      entryKind: "income",
+      id: "00000000-0000-4000-8000-000000000091",
+      importLineId: null,
+      isSplit: false,
+      memo: "Check #104",
+      payee: "Clara Donor",
+      priorPeriodTransfer: false,
+      reconciliationId: null,
+      sourceId: "don-check-1",
+      sourceRole: "gross",
+      sourceType: "donation",
+      status: "active",
+      transferGroupId: null,
+      updatedAt: "2026-01-02T12:00:00.000Z",
+      updatedBy: "user-1",
+    };
+
+    mockGetRegister.mockImplementation((params: { account: string }) => {
+      if (params.account === "undeposited_funds") {
+        return Promise.resolve({
+          account: "undeposited_funds",
+          endingBalanceCents: 3500,
+          openingBalanceCents: 0,
+          reconciledThroughDate: null,
+          requestId: "req-uf-only",
+          rows: [
+            {
+              entry: openReceiptEntry,
+              id: "row-open-1",
+              rowType: "entry",
+              runningBalanceCents: 3500,
+            },
+          ],
+        });
+      }
+      return Promise.resolve({
+        account: params.account,
+        endingBalanceCents: 0,
+        openingBalanceCents: 0,
+        reconciledThroughDate: null,
+        requestId: "req-other",
+        rows: [],
+      });
+    });
+
+    renderWithQueryClient(<RegisterTab />);
+    fireEvent.click(await screen.findByRole("tab", { name: /Checks & cash to deposit/i }));
+
+    expect(await screen.findByText("Open receipts waiting for deposit (1)")).toBeInTheDocument();
+    expect(screen.getAllByText("Clara Donor")).toHaveLength(1);
+    expect(screen.queryByText("Deposit & transfer history")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(await screen.findByRole("dialog", { name: "Edit entry" })).toBeInTheDocument();
+  });
+
+  it("shows Deposit & transfer history heading when non-open ledger rows exist alongside open receipts", async () => {
+    mockGetRegister.mockImplementation((params: { account: string }) => {
+      if (params.account === "undeposited_funds") {
+        return Promise.resolve({
+          account: "undeposited_funds",
+          endingBalanceCents: 3500,
+          openingBalanceCents: 0,
+          reconciledThroughDate: null,
+          requestId: "req-uf-mixed",
+          rows: [
+            {
+              entry: {
+                account: "undeposited_funds",
+                amountCents: 3500,
+                categoryId: otherIncomeCategoryId,
+                categoryName: "Donations & contributions",
+                createdAt: "2026-01-02T12:00:00.000Z",
+                createdBy: "user-1",
+                depositId: null,
+                entryDate: "2026-01-02",
+                entryKind: "income",
+                id: "00000000-0000-4000-8000-000000000091",
+                importLineId: null,
+                isSplit: false,
+                memo: "Check #104",
+                payee: "Clara Donor",
+                priorPeriodTransfer: false,
+                reconciliationId: null,
+                sourceId: "don-check-1",
+                sourceRole: "gross",
+                sourceType: "donation",
+                status: "active",
+                transferGroupId: null,
+                updatedAt: "2026-01-02T12:00:00.000Z",
+                updatedBy: "user-1",
+              },
+              id: "row-open-1",
+              rowType: "entry",
+              runningBalanceCents: 3500,
+            },
+            {
+              entry: {
+                account: "undeposited_funds",
+                amountCents: -2000,
+                categoryId: null,
+                categoryName: null,
+                createdAt: "2026-01-10T12:00:00.000Z",
+                createdBy: "user-1",
+                depositId: "dep-1",
+                entryDate: "2026-01-10",
+                entryKind: "deposit",
+                id: "00000000-0000-4000-8000-000000000092",
+                importLineId: null,
+                isSplit: false,
+                memo: "Bank run",
+                payee: "Bank deposit",
+                priorPeriodTransfer: false,
+                reconciliationId: null,
+                sourceId: "dep-1",
+                sourceRole: "deposit_out",
+                sourceType: "deposit",
+                status: "active",
+                transferGroupId: "dep-1",
+                updatedAt: "2026-01-10T12:00:00.000Z",
+                updatedBy: "user-1",
+              },
+              id: "row-dep-1",
+              rowType: "entry",
+              runningBalanceCents: 1500,
+            },
+          ],
+        });
+      }
+      return Promise.resolve({
+        account: params.account,
+        endingBalanceCents: 0,
+        openingBalanceCents: 0,
+        reconciledThroughDate: null,
+        requestId: "req-other",
+        rows: [],
+      });
+    });
+
+    renderWithQueryClient(<RegisterTab />);
+    fireEvent.click(await screen.findByRole("tab", { name: /Checks & cash to deposit/i }));
+
+    expect(await screen.findByText("Open receipts waiting for deposit (1)")).toBeInTheDocument();
+    expect(screen.getAllByText("Clara Donor")).toHaveLength(1);
+    expect(await screen.findByText("Deposit & transfer history")).toBeInTheDocument();
+    expect(screen.getByText("Bank deposit")).toBeInTheDocument();
+  });
 });

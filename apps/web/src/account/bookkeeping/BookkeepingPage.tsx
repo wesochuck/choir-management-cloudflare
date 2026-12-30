@@ -80,7 +80,7 @@ export interface BookkeepingPageProps {
 export function BookkeepingPage({
   canUndoReconciliation = false,
   enabled = true,
-  initialTab = "settings",
+  initialTab = "register",
   treasurerOnly = false,
 }: BookkeepingPageProps) {
   const [activeTab, setActiveTab] = useState<BookkeepingTab>(initialTab);
@@ -116,7 +116,7 @@ export function BookkeepingPage({
 
   return (
     <div className="form-stack bookkeeping-workspace">
-      <div className="bookkeeping-nav-bar">
+      <div className="bookkeeping-nav-bar no-print">
         <nav aria-label="Bookkeeping sections" className="ticketing-tabs">
           {TABS.map((tab) => (
             <button
@@ -146,7 +146,7 @@ export function BookkeepingPage({
       </div>
 
       {showGuide ? (
-        <section aria-label="How Bookkeeping works" className="workflow-guide">
+        <section aria-label="How Bookkeeping works" className="workflow-guide no-print">
           <div className="workflow-guide__header">
             <h2>How Bookkeeping works</h2>
             <span className="field-help">Click any step to jump there.</span>

@@ -186,8 +186,8 @@ export function EventFinancialPanel() {
   });
 
   return (
-    <section className="panel">
-      <div className="flex flex-wrap items-end gap-3">
+    <section className="panel bookkeeping-report-panel">
+      <div className="flex flex-wrap items-end gap-3 no-print">
         <label className="field" style={{ minWidth: "16rem", width: "auto" }}>
           <span>Concert / Event</span>
           <select
@@ -287,8 +287,8 @@ export function TransactionDetailPanel() {
   const report = reportQuery.data;
 
   return (
-    <section className="panel">
-      <div className="flex flex-wrap items-end gap-3">
+    <section className="panel bookkeeping-report-panel">
+      <div className="flex flex-wrap items-end gap-3 no-print">
         <label className="field" style={{ width: "auto" }}>
           <span>Period</span>
           <select
@@ -673,8 +673,8 @@ export function CashFlowPanel() {
   });
 
   return (
-    <section className="panel">
-      <div className="flex flex-wrap items-end gap-3">
+    <section className="panel bookkeeping-report-panel">
+      <div className="flex flex-wrap items-end gap-3 no-print">
         <label className="field" style={{ width: "auto" }}>
           <span>Period</span>
           <select

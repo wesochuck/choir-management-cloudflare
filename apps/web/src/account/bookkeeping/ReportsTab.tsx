@@ -111,8 +111,8 @@ function IncomeExpensePanel() {
   const report = query.data;
 
   return (
-    <section className="panel">
-      <div className="flex flex-wrap items-end gap-3">
+    <section className="panel bookkeeping-report-panel">
+      <div className="flex flex-wrap items-end gap-3 no-print">
         <label className="field" style={{ width: "auto" }}>
           <span>Period</span>
           <select
@@ -419,8 +419,8 @@ function Form990Panel({ onGoToSettings }: { readonly onGoToSettings?: (() => voi
   });
 
   return (
-    <section className="panel">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <section className="panel bookkeeping-report-panel">
+      <div className="flex flex-wrap items-end justify-between gap-3 no-print">
         <div className="flex flex-wrap items-end gap-3">
           <label className="field" style={{ width: "auto" }}>
             <span>Fiscal year</span>
@@ -477,7 +477,7 @@ function ReconciliationSnapshotsPanel({
   const completed = (query.data?.history ?? []).filter((item) => item.status === "completed");
 
   return (
-    <section className="panel">
+    <section className="panel bookkeeping-report-panel">
       <div className="section-heading section-heading--actions">
         <div>
           <h3>Completed reconciliation snapshots</h3>
@@ -487,7 +487,7 @@ function ReconciliationSnapshotsPanel({
         </div>
         {onGoToReconcile ? (
           <button
-            className="button button--secondary button--control-height"
+            className="button button--secondary button--control-height no-print"
             onClick={onGoToReconcile}
             type="button"
           >
@@ -544,7 +544,7 @@ function LedgerCsvExportPanel() {
   );
 
   return (
-    <section className="panel">
+    <section className="panel no-print">
       <div className="section-heading section-heading--actions">
         <div>
           <h3>Ledger CSV export</h3>
@@ -606,8 +606,8 @@ export function ReportsTab({
   const [view, setView] = useState<ReportView>("income_expense");
 
   return (
-    <div className="form-stack">
-      <section className="panel">
+    <div className="form-stack bookkeeping-reports-print">
+      <section className="panel no-print">
         <div className="section-heading section-heading--actions">
           <div>
             <h2>Reports &amp; exports</h2>

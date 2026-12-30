@@ -134,7 +134,9 @@ function AccountSwitcherCards(props: {
 }
 
 function OpenReceiptsSection(props: {
+  readonly entryById: ReadonlyMap<string, BookkeepingLedgerEntry>;
   readonly isPending: boolean;
+  readonly onEdit: (entry: BookkeepingLedgerEntry) => void;
   readonly receipts: readonly BookkeepingOpenReceipt[];
 }) {
   if (props.isPending) {
@@ -160,33 +162,52 @@ function OpenReceiptsSection(props: {
               <th className="text-right" scope="col">
                 Amount
               </th>
+              <th scope="col">
+                <span className="sr-only">Actions</span>
+              </th>
             </tr>
           </thead>
           <tbody>
-            {props.receipts.map((receipt) => (
-              <tr key={receipt.id}>
-                <td className="tabular-nums whitespace-nowrap">{receipt.entryDate}</td>
-                <td>
-                  <div>{receipt.payee || receipt.memo || "—"}</div>
-                  {receipt.memo && receipt.payee ? (
-                    <div className="text-xs text-[var(--color-text-muted)]">{receipt.memo}</div>
-                  ) : null}
-                </td>
-                <td>
-                  <span className="badge">{SOURCE_TYPE_LABELS[receipt.sourceType]}</span>
-                </td>
-                <td className="whitespace-nowrap">
-                  {receipt.isStaleOver60Days ? (
-                    <span className="badge">{String(receipt.ageDays)} days old</span>
-                  ) : (
-                    `${String(receipt.ageDays)} days`
-                  )}
-                </td>
-                <td className="text-right tabular-nums whitespace-nowrap">
-                  {formatCents(receipt.amountCents)}
-                </td>
-              </tr>
-            ))}
+            {props.receipts.map((receipt) => {
+              const entry = props.entryById.get(receipt.id);
+              return (
+                <tr key={receipt.id}>
+                  <td className="tabular-nums whitespace-nowrap">{receipt.entryDate}</td>
+                  <td>
+                    <div>{receipt.payee || receipt.memo || "—"}</div>
+                    {receipt.memo && receipt.payee ? (
+                      <div className="text-xs text-[var(--color-text-muted)]">{receipt.memo}</div>
+                    ) : null}
+                  </td>
+                  <td>
+                    <span className="badge">{SOURCE_TYPE_LABELS[receipt.sourceType]}</span>
+                  </td>
+                  <td className="whitespace-nowrap">
+                    {receipt.isStaleOver60Days ? (
+                      <span className="badge">{String(receipt.ageDays)} days old</span>
+                    ) : (
+                      `${String(receipt.ageDays)} days`
+                    )}
+                  </td>
+                  <td className="text-right tabular-nums whitespace-nowrap">
+                    {formatCents(receipt.amountCents)}
+                  </td>
+                  <td className="text-right whitespace-nowrap">
+                    {entry ? (
+                      <button
+                        className="button button--secondary button--control-height"
+                        onClick={() => {
+                          props.onEdit(entry);
+                        }}
+                        type="button"
+                      >
+                        Edit
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -498,6 +519,59 @@ function RegisterHeaderActions(props: {
   );
 }
 
+function collectEntriesById(
+  rows: readonly BookkeepingRegisterRow[],
+): ReadonlyMap<string, BookkeepingLedgerEntry> {
+  const byId = new Map<string, BookkeepingLedgerEntry>();
+  for (const row of rows) {
+    if (row.rowType === "entry") {
+      byId.set(row.entry.id, row.entry);
+    } else {
+      for (const entry of row.entries) {
+        byId.set(entry.id, entry);
+      }
+    }
+  }
+  return byId;
+}
+
+function filterOpenReceipts(
+  receipts: readonly BookkeepingOpenReceipt[],
+  rawSearch: string,
+): readonly BookkeepingOpenReceipt[] {
+  const query = rawSearch.trim().toLowerCase();
+  if (!query) return receipts;
+  return receipts.filter((receipt) => {
+    const sourceLabel = SOURCE_TYPE_LABELS[receipt.sourceType].toLowerCase();
+    return (
+      receipt.payee.toLowerCase().includes(query) ||
+      receipt.memo.toLowerCase().includes(query) ||
+      sourceLabel.includes(query)
+    );
+  });
+}
+
+function filterRowsExcludingIds(
+  rows: readonly BookkeepingRegisterRow[],
+  excludedIds: ReadonlySet<string>,
+): readonly BookkeepingRegisterRow[] {
+  if (excludedIds.size === 0) return rows;
+  const filtered: BookkeepingRegisterRow[] = [];
+  for (const row of rows) {
+    if (row.rowType === "entry") {
+      if (!excludedIds.has(row.entry.id)) {
+        filtered.push(row);
+      }
+    } else {
+      const remainingEntries = row.entries.filter((entry) => !excludedIds.has(entry.id));
+      if (remainingEntries.length > 0) {
+        filtered.push({ ...row, entries: remainingEntries });
+      }
+    }
+  }
+  return filtered;
+}
+
 function collectPayeeSuggestions(
   rows: readonly BookkeepingRegisterRow[],
   openReceipts: readonly BookkeepingOpenReceipt[],
@@ -644,6 +718,27 @@ export function RegisterTab() {
   } | null>(null);
 
   const data = useRegisterQueries(account, search, includeVoided);
+  const isUndeposited = account === "undeposited_funds";
+
+  const entryById = useMemo(() => collectEntriesById(data.rows), [data.rows]);
+  const openReceiptIds = useMemo(
+    () => (isUndeposited ? new Set(data.openReceipts.map((r) => r.id)) : new Set<string>()),
+    [data.openReceipts, isUndeposited],
+  );
+  const visibleOpenReceipts = useMemo(
+    () => (isUndeposited ? filterOpenReceipts(data.openReceipts, search) : []),
+    [data.openReceipts, isUndeposited, search],
+  );
+  const ledgerRows = useMemo(
+    () => (isUndeposited ? filterRowsExcludingIds(data.rows, openReceiptIds) : data.rows),
+    [data.rows, isUndeposited, openReceiptIds],
+  );
+  const showRegisterTable =
+    !isUndeposited ||
+    data.isPending ||
+    data.isError ||
+    ledgerRows.length > 0 ||
+    visibleOpenReceipts.length === 0;
 
   const undoDepositMutation = useMutation({
     mutationFn: (transferGroupId: string) => undoBookkeepingDeposit(transferGroupId),
@@ -741,25 +836,39 @@ export function RegisterTab() {
           </label>
         </div>
 
-        {account === "undeposited_funds" ? (
-          <OpenReceiptsSection isPending={data.openReceiptsPending} receipts={data.openReceipts} />
+        {isUndeposited ? (
+          <OpenReceiptsSection
+            entryById={entryById}
+            isPending={data.openReceiptsPending}
+            onEdit={(entry) => {
+              setDrawerState({ entry, mode: "edit" });
+            }}
+            receipts={visibleOpenReceipts}
+          />
         ) : null}
 
-        <RegisterTableContent
-          account={account}
-          expandedGroups={expandedGroups}
-          isError={data.isError}
-          isPending={data.isPending}
-          onEdit={(entry) => {
-            setDrawerState({ entry, mode: "edit" });
-          }}
-          onToggleGroup={toggleGroup}
-          onUndoDeposit={(transferGroupId) => {
-            undoDepositMutation.mutate(transferGroupId);
-          }}
-          rows={data.rows}
-          undoPending={undoDepositMutation.isPending}
-        />
+        {showRegisterTable ? (
+          <div className="register-ledger-section">
+            {isUndeposited && visibleOpenReceipts.length > 0 && ledgerRows.length > 0 ? (
+              <h3 className="register-ledger-heading">Deposit &amp; transfer history</h3>
+            ) : null}
+            <RegisterTableContent
+              account={account}
+              expandedGroups={expandedGroups}
+              isError={data.isError}
+              isPending={data.isPending}
+              onEdit={(entry) => {
+                setDrawerState({ entry, mode: "edit" });
+              }}
+              onToggleGroup={toggleGroup}
+              onUndoDeposit={(transferGroupId) => {
+                undoDepositMutation.mutate(transferGroupId);
+              }}
+              rows={ledgerRows}
+              undoPending={undoDepositMutation.isPending}
+            />
+          </div>
+        ) : null}
       </section>
 
       <RegisterDialogs
