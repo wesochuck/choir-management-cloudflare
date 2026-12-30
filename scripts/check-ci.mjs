@@ -74,6 +74,12 @@ const steps = [
   },
   {
     job: "static",
+    label: "Check SQL compound SELECT limits",
+    command: "node",
+    args: ["scripts/check-sql-compound-select.mjs"],
+  },
+  {
+    job: "static",
     label: "Lint",
     command: "npm",
     args: ["run", "lint"],

@@ -13,6 +13,10 @@ These instructions inherit the repository root `AGENTS.md` and apply under `apps
   input.
 - Do not render editable forms from fallback query values while initial data is loading. Show an
   explicit loading state and initialize drafts from confirmed data.
+- Do not silently hide optional pickers or form fields by falling back to `[]` when a supporting
+  lookup query is loading or errored. Surface an explicit loading state while `isPending` and an
+  error notice with a retry action when `isError`; hide the field only after the query succeeds with
+  no options (when hiding empty pickers is intended).
 - Preserve typed mutation errors through the browser client and UI. Prefer stable error codes and
   actionable messages; test success, validation, authorization, and operational failures.
 - Keep localized date displays, browser control values, and ISO timestamps distinct. Normalize

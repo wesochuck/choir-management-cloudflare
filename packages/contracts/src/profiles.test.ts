@@ -173,6 +173,21 @@ it("defaults profile deletion to retaining Contacts and rejects unknown policies
   );
 });
 
+it("defaults archive contact handling to keeping Contacts", async () => {
+  const { organizationProfileArchiveRequestSchema } = await import("./profiles");
+  expect(organizationProfileArchiveRequestSchema.parse({})).toEqual({ contacts: "keep" });
+  expect(organizationProfileArchiveRequestSchema.parse({ contacts: undefined })).toEqual({
+    contacts: "keep",
+  });
+  expect(organizationProfileArchiveRequestSchema.parse({ contacts: "delete_unused" })).toEqual({
+    contacts: "delete_unused",
+  });
+  expect(organizationProfileArchiveRequestSchema.safeParse({ contacts: null }).success).toBe(false);
+  expect(
+    organizationProfileArchiveRequestSchema.safeParse({ contacts: "delete_all" }).success,
+  ).toBe(false);
+});
+
 describe("organizationProfileActivityResponseSchema", () => {
   const baseProfileId = "11111111-1111-4111-8111-111111111111";
   const baseEventId = "22222222-2222-4222-8222-222222222222";

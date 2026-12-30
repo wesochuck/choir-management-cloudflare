@@ -75,6 +75,11 @@ These instructions inherit the repository root `AGENTS.md` and apply under `apps
   `profileIds` and must enforce cross-tenant isolation (WS1).
 - SQL queries must not broadly swallow errors with empty catch blocks; unexpected SQL syntax or
   schema mismatches must fail fast (WS1).
+- Do not rely on compound `SELECT` queries (`UNION`, `UNION ALL`, `INTERSECT`, `EXCEPT`) with more
+  than 5 terms in D1 or Durable Object SQLite. Local Node/Vitest SQLite permits up to 500 terms,
+  whereas Cloudflare's hosted SQLite enforces `SQLITE_MAX_COMPOUND_SELECT = 5` and throws
+  `too many terms in compound SELECT`. Prefer separate single-`SELECT` queries merged into a `Set`
+  or `Map` (or batched statements).
 - Reads must not arm or advance Organization alarms. Writes that expose scheduler/outbox work use
   the shared wake helper; a wake may move an alarm earlier but never postpone an earlier alarm.
   `runOrganizationAlarm()` owns cadence/retry/continuation rescheduling and the single bounded

@@ -1,4 +1,5 @@
 import {
+  organizationProfileArchiveRequestSchema,
   organizationProfileImportModeSchema,
   organizationProfileRequestSchema,
   organizationProfileDeleteRequestSchema,
@@ -14,6 +15,7 @@ import {
 } from "../communications/emailFeedback";
 import { validateStartupConfig } from "../env";
 import {
+  archiveOrganizationProfile,
   createOrganizationProfile,
   deleteOrganizationProfile,
   importOrganizationProfiles,
@@ -323,6 +325,74 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         {
           code: "service_unavailable",
           message: "The Organization Profile could not be updated.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        503,
+      );
+    }
+  });
+
+  router.post("/api/organization/profiles/:profileId/archive", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    const profileId = z.uuid().safeParse(context.req.param("profileId"));
+    if (!profileId.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "A valid Profile ID is required.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    const rawBody = await context.req.json<unknown>().catch(() => null);
+    const archive = organizationProfileArchiveRequestSchema.safeParse(rawBody ?? {});
+    if (!archive.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "Choose whether to keep Contacts or delete unused roster-email Contacts.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    try {
+      const archived = await archiveOrganizationProfile(context.env, {
+        actorUserId: authorization.userId,
+        contacts: archive.data.contacts,
+        organizationId: authorization.organizationId,
+        profileId: profileId.data,
+        requestId: context.get("requestId"),
+      });
+      if (!archived) {
+        return context.json(
+          {
+            code: "not_found",
+            message: "The requested Profile could not be found.",
+            requestId: context.get("requestId"),
+          } satisfies ProblemDetails,
+          404,
+        );
+      }
+      return context.json({ ...archived, requestId: context.get("requestId") });
+    } catch (error: unknown) {
+      if (error instanceof OrganizationProfileDeletionError) {
+        return context.json(
+          { code: error.code, message: error.message, requestId: context.get("requestId") },
+          409,
+        );
+      }
+      return context.json(
+        {
+          code: "service_unavailable",
+          message: "The Organization Profile could not be archived.",
           requestId: context.get("requestId"),
         } satisfies ProblemDetails,
         503,

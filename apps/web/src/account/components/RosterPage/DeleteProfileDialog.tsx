@@ -3,26 +3,40 @@ import { Dialog, DialogClose } from "@choir/ui";
 import { useState } from "react";
 
 export function DeleteProfileDialog({
+  busy = false,
   candidate,
+  error = null,
   onCancel,
   onConfirm,
 }: {
+  readonly busy?: boolean;
   readonly candidate: OrganizationProfile | null;
+  readonly error?: string | null;
   readonly onCancel: () => void;
   readonly onConfirm: (contacts: OrganizationProfileDeleteRequest["contacts"]) => void;
 }) {
   // Unmount the choice when closed so every deletion starts with Keep Contacts.
   return candidate ? (
-    <DeleteProfileChoice candidate={candidate} onCancel={onCancel} onConfirm={onConfirm} />
+    <DeleteProfileChoice
+      busy={busy}
+      candidate={candidate}
+      error={error}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
   ) : null;
 }
 
 function DeleteProfileChoice({
+  busy,
   candidate,
+  error,
   onCancel,
   onConfirm,
 }: {
+  readonly busy: boolean;
   readonly candidate: OrganizationProfile;
+  readonly error: string | null;
   readonly onCancel: () => void;
   readonly onConfirm: (contacts: OrganizationProfileDeleteRequest["contacts"]) => void;
 }) {
@@ -34,26 +48,34 @@ function DeleteProfileChoice({
       footer={
         <>
           <DialogClose asChild>
-            <button className="button button--secondary" type="button">
+            <button className="button button--secondary" disabled={busy} type="button">
               Cancel
             </button>
           </DialogClose>
           <button
             className="button button--danger"
+            disabled={busy}
             onClick={() => {
               onConfirm(contacts);
             }}
             type="button"
           >
-            Delete permanently
+            {busy ? "Deleting…" : "Delete permanently"}
           </button>
         </>
       }
-      onClose={onCancel}
+      onClose={() => {
+        if (!busy) onCancel();
+      }}
       open
       title={`Permanently delete ${candidate.displayName}?`}
     >
-      <fieldset>
+      {error ? (
+        <p className="notice notice--error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <fieldset disabled={busy}>
         <legend>Linked Contacts</legend>
         <label className="checkbox-row">
           <input

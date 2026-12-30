@@ -117,72 +117,72 @@ interface RawEventIdRow {
   readonly eventId: string;
 }
 
+// Separate single-SELECT queries keep us below Cloudflare SQLite's compound SELECT limit (5 terms).
+const EVENT_ACTIVITY_QUERIES: readonly string[] = [
+  `SELECT DISTINCT le.event_id AS eventId
+   FROM ledger_entries le
+   WHERE le.status = 'active'
+     AND le.entry_kind IN ('income', 'expense')
+     AND le.amount_cents != 0
+     AND le.event_id IS NOT NULL`,
+  `SELECT DISTINCT s.event_id AS eventId
+   FROM ledger_entry_splits s
+   INNER JOIN ledger_entries le ON le.id = s.entry_id
+   WHERE le.status = 'active'
+     AND le.entry_kind IN ('income', 'expense')
+     AND s.amount_cents != 0
+     AND s.event_id IS NOT NULL`,
+  `SELECT DISTINCT a.event_id AS eventId
+   FROM ticket_bundle_allocations a
+   INNER JOIN ticket_purchases tp ON tp.id = a.purchase_id
+   INNER JOIN ledger_entries le ON le.source_type = 'bundle' AND le.source_id = tp.id
+   WHERE tp.bundle_id IS NOT NULL
+     AND tp.status IN ('paid', 'refunded')
+     AND le.status = 'active'
+     AND le.entry_kind IN ('income', 'expense')
+     AND le.amount_cents != 0`,
+  `SELECT DISTINCT be.event_id AS eventId
+   FROM ticket_bundle_events be
+   INNER JOIN ticket_purchases tp ON tp.bundle_id = be.bundle_id
+   INNER JOIN ledger_entries le ON le.source_type = 'bundle' AND le.source_id = tp.id
+   WHERE tp.bundle_id IS NOT NULL
+     AND tp.status IN ('paid', 'refunded')
+     AND le.status = 'active'
+     AND le.entry_kind IN ('income', 'expense')
+     AND le.amount_cents != 0`,
+  `SELECT DISTINCT a.event_id AS eventId
+   FROM ticket_bundle_allocations a
+   INNER JOIN ticket_purchases tp ON tp.id = a.purchase_id
+   INNER JOIN donations d ON d.ticket_purchase_id = tp.id
+   INNER JOIN ledger_entries le ON le.source_type = 'donation' AND le.source_id = d.id
+   WHERE tp.bundle_id IS NOT NULL
+     AND tp.status IN ('paid', 'refunded')
+     AND le.status = 'active'
+     AND le.entry_kind IN ('income', 'expense')
+     AND le.event_id IS NULL
+     AND le.amount_cents != 0`,
+  `SELECT DISTINCT be.event_id AS eventId
+   FROM ticket_bundle_events be
+   INNER JOIN ticket_purchases tp ON tp.bundle_id = be.bundle_id
+   INNER JOIN donations d ON d.ticket_purchase_id = tp.id
+   INNER JOIN ledger_entries le ON le.source_type = 'donation' AND le.source_id = d.id
+   WHERE tp.bundle_id IS NOT NULL
+     AND tp.status IN ('paid', 'refunded')
+     AND le.status = 'active'
+     AND le.entry_kind IN ('income', 'expense')
+     AND le.event_id IS NULL
+     AND le.amount_cents != 0`,
+];
+
 function loadEventIdsWithFinancialActivity(storage: BookkeepingStorage): Set<string> {
-  const rows = storage.sql
-    .exec<RawEventIdRow>(
-      `SELECT DISTINCT eventId FROM (
-         SELECT le.event_id AS eventId
-         FROM ledger_entries le
-         WHERE le.status = 'active'
-           AND le.entry_kind IN ('income', 'expense')
-           AND le.amount_cents != 0
-           AND le.event_id IS NOT NULL
-         UNION
-         SELECT s.event_id AS eventId
-         FROM ledger_entry_splits s
-         INNER JOIN ledger_entries le ON le.id = s.entry_id
-         WHERE le.status = 'active'
-           AND le.entry_kind IN ('income', 'expense')
-           AND s.amount_cents != 0
-           AND s.event_id IS NOT NULL
-         UNION
-         SELECT a.event_id AS eventId
-         FROM ticket_bundle_allocations a
-         INNER JOIN ticket_purchases tp ON tp.id = a.purchase_id
-         INNER JOIN ledger_entries le ON le.source_type = 'bundle' AND le.source_id = tp.id
-         WHERE tp.bundle_id IS NOT NULL
-           AND tp.status IN ('paid', 'refunded')
-           AND le.status = 'active'
-           AND le.entry_kind IN ('income', 'expense')
-           AND le.amount_cents != 0
-         UNION
-         SELECT be.event_id AS eventId
-         FROM ticket_bundle_events be
-         INNER JOIN ticket_purchases tp ON tp.bundle_id = be.bundle_id
-         INNER JOIN ledger_entries le ON le.source_type = 'bundle' AND le.source_id = tp.id
-         WHERE tp.bundle_id IS NOT NULL
-           AND tp.status IN ('paid', 'refunded')
-           AND le.status = 'active'
-           AND le.entry_kind IN ('income', 'expense')
-           AND le.amount_cents != 0
-         UNION
-         SELECT a.event_id AS eventId
-         FROM ticket_bundle_allocations a
-         INNER JOIN ticket_purchases tp ON tp.id = a.purchase_id
-         INNER JOIN donations d ON d.ticket_purchase_id = tp.id
-         INNER JOIN ledger_entries le ON le.source_type = 'donation' AND le.source_id = d.id
-         WHERE tp.bundle_id IS NOT NULL
-           AND tp.status IN ('paid', 'refunded')
-           AND le.status = 'active'
-           AND le.entry_kind IN ('income', 'expense')
-           AND le.event_id IS NULL
-           AND le.amount_cents != 0
-         UNION
-         SELECT be.event_id AS eventId
-         FROM ticket_bundle_events be
-         INNER JOIN ticket_purchases tp ON tp.bundle_id = be.bundle_id
-         INNER JOIN donations d ON d.ticket_purchase_id = tp.id
-         INNER JOIN ledger_entries le ON le.source_type = 'donation' AND le.source_id = d.id
-         WHERE tp.bundle_id IS NOT NULL
-           AND tp.status IN ('paid', 'refunded')
-           AND le.status = 'active'
-           AND le.entry_kind IN ('income', 'expense')
-           AND le.event_id IS NULL
-           AND le.amount_cents != 0
-       )`,
-    )
-    .toArray();
-  return new Set(rows.map((row) => row.eventId));
+  const eventIds = new Set<string>();
+  for (const query of EVENT_ACTIVITY_QUERIES) {
+    const rows = storage.sql.exec<RawEventIdRow>(query).toArray();
+    for (const row of rows) {
+      eventIds.add(row.eventId);
+    }
+  }
+  return eventIds;
 }
 
 export function listBookkeepingEventsFromStore(

@@ -230,6 +230,52 @@ export class OrganizationProfileDeletionError extends Error {
   }
 }
 
+export async function archiveOrganizationProfile(
+  env: Pick<Env, "ORGANIZATION_STORE">,
+  input: {
+    readonly actorUserId: string;
+    readonly contacts?: "keep" | "delete_unused";
+    readonly organizationId: string;
+    readonly profileId: string;
+    readonly requestId: string;
+  },
+): Promise<OrganizationProfile | null> {
+  const response = await invokeOrganizationRpc(
+    organizationStub(env, input.organizationId),
+    "https://organization.internal/internal/profiles/archive",
+    {
+      body: JSON.stringify(input),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    },
+  );
+  if (response.status === 409) {
+    const errorBody: unknown = await response.json().catch(() => null);
+    const code =
+      typeof errorBody === "object" &&
+      errorBody !== null &&
+      "code" in errorBody &&
+      typeof errorBody.code === "string"
+        ? errorBody.code
+        : "profile_contact_history_requires_keep";
+    const message =
+      typeof errorBody === "object" &&
+      errorBody !== null &&
+      "message" in errorBody &&
+      typeof errorBody.message === "string"
+        ? errorBody.message
+        : "This profile can't remove its linked Contacts. Choose Keep Contacts to archive only the roster profile.";
+    throw new OrganizationProfileDeletionError(message, code);
+  }
+  if (response.status === 404) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new Error("The Organization store rejected the Profile archive request.");
+  }
+  return organizationProfileSchema.parse(await response.json());
+}
+
 export async function deleteOrganizationProfile(
   env: Pick<Env, "ORGANIZATION_STORE">,
   input: {

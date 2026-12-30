@@ -312,6 +312,7 @@ export const organizationRpcOperationMap: OrganizationRpcOperationMap = {
       "/internal/profiles/photo",
       "/internal/profiles/import",
       "/internal/profiles/update",
+      "/internal/profiles/archive",
       "/internal/profiles/delete",
       "/internal/roster/automation-preview",
       "/internal/roster/status-automation-fixture",

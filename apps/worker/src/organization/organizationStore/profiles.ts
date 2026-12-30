@@ -109,7 +109,7 @@ export function listProfiles(
   return Response.json({ profiles });
 }
 
-function readProfile(storage: DurableObjectStorage, profileId: string) {
+export function readProfile(storage: DurableObjectStorage, profileId: string) {
   const row = storage.sql
     .exec<OrganizationProfileRow>(
       `SELECT ${PROFILE_SELECT_COLUMNS}

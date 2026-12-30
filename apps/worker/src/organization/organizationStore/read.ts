@@ -119,7 +119,7 @@ import {
 import { readOrganizationReconciliationReport } from "../reconciliationStore";
 import { searchOrganizationEntitiesFromStore } from "../searchStore";
 
-import { deleteProfile } from "./profileDeletion";
+import { archiveProfile, deleteProfile } from "./profileDeletion";
 import {
   getProfileIdentity,
   listProfiles,
@@ -538,6 +538,8 @@ export async function dispatchProfilePostRequest(
       return importProfiles(storage, request);
     case "/internal/profiles/update":
       return updateProfile(storage, request);
+    case "/internal/profiles/archive":
+      return archiveProfile(storage, request);
     case "/internal/profiles/delete":
       return deleteProfile(storage, request);
     default:

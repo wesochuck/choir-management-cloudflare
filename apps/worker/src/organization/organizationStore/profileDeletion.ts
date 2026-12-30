@@ -1,6 +1,8 @@
 import { deleteContactInStore } from "../contactStore/contacts";
+import { recordProfileStatusChange } from "../statusAutomationStore";
+import { readProfile } from "./profiles";
 import { rosterContactDeletionBlocker } from "./rosterContactDeletion";
-import { organizationIdentity, profileDeleteSchema } from "./storeShared";
+import { organizationIdentity, profileArchiveSchema, profileDeleteSchema } from "./storeShared";
 
 class ProfileHistoryDeletionError extends Error {
   readonly code: string;
@@ -236,5 +238,105 @@ export async function deleteProfile(
   }
   return deleted
     ? Response.json({ deleted: true, profileId: parsed.data.profileId })
+    : Response.json({ code: "profile_not_found" }, { status: 404 });
+}
+
+export async function archiveProfile(
+  storage: DurableObjectStorage,
+  request: Request,
+): Promise<Response> {
+  const parsed = profileArchiveSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return Response.json({ code: "invalid_profile_archive" }, { status: 400 });
+  if (organizationIdentity(storage)?.organizationId !== parsed.data.organizationId) {
+    return Response.json({ code: "organization_identity_conflict" }, { status: 409 });
+  }
+  const occurredAt = new Date().toISOString();
+  let archived: boolean;
+  try {
+    archived = storage.transactionSync(() => {
+      const existing = storage.sql
+        .exec<{
+          readonly displayName: string;
+          readonly globalStatus: "Active" | "Idle" | "Inactive";
+        }>(
+          "SELECT display_name AS displayName, global_status AS globalStatus FROM profiles WHERE id = ? LIMIT 1",
+          parsed.data.profileId,
+        )
+        .toArray()
+        .at(0);
+      if (!existing) return false;
+      let deletedContactCount = 0;
+      if (parsed.data.contacts === "delete_unused") {
+        const contactBlocker = rosterContactDeletionBlocker(storage, parsed.data.profileId);
+        if (contactBlocker) {
+          throw new ProfileHistoryDeletionError(
+            `This profile can't remove its linked Contacts. ${contactBlocker} Choose Keep Contacts to archive only the roster profile.`,
+            "profile_contact_history_requires_keep",
+          );
+        }
+        const contacts = storage.sql
+          .exec<{ id: string }>(
+            "SELECT id FROM contacts WHERE profile_id = ?",
+            parsed.data.profileId,
+          )
+          .toArray();
+        for (const contact of contacts) {
+          deleteContactInStore(storage, { ...parsed.data, contactId: contact.id });
+          deletedContactCount += 1;
+        }
+      }
+      if (existing.globalStatus !== "Inactive") {
+        recordProfileStatusChange(storage, {
+          actor: {
+            actorId: parsed.data.actorUserId,
+            actorType: "organization_member",
+            requestId: parsed.data.requestId,
+          },
+          newStatus: "Inactive",
+          occurredAt,
+          profileId: parsed.data.profileId,
+          reason: "Manual status update.",
+          triggerId: "",
+          triggerType: "manual_status_selection",
+        });
+      }
+      storage.sql.exec(
+        "UPDATE profiles SET global_status = 'Inactive', status_is_manual = 1, hidden = 1, updated_at = ? WHERE id = ?",
+        occurredAt,
+        parsed.data.profileId,
+      );
+      storage.sql.exec(
+        `INSERT INTO audit_events
+          (id, actor_type, actor_id, action, target_type, target_id, request_id, change_summary, occurred_at)
+         VALUES (?, 'organization_member', ?, 'profile.archived', 'profile', ?, ?, ?, ?)`,
+        crypto.randomUUID(),
+        parsed.data.actorUserId,
+        parsed.data.profileId,
+        parsed.data.requestId,
+        JSON.stringify({
+          contacts: parsed.data.contacts,
+          contactCount: deletedContactCount,
+          displayName: existing.displayName,
+          globalStatus: "Inactive",
+          hidden: true,
+        }),
+        occurredAt,
+      );
+      return true;
+    });
+  } catch (error: unknown) {
+    if (error instanceof ProfileHistoryDeletionError) {
+      return Response.json(
+        {
+          code: error.code,
+          message: error.message,
+        },
+        { status: 409 },
+      );
+    }
+    throw error;
+  }
+  return archived
+    ? Response.json(readProfile(storage, parsed.data.profileId))
     : Response.json({ code: "profile_not_found" }, { status: 404 });
 }

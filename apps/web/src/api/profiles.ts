@@ -6,6 +6,8 @@ import {
   organizationDirectoryResponseSchema,
   organizationMembershipsResponseSchema,
   organizationProfileResponseSchema,
+  organizationProfileArchiveRequestSchema,
+  type OrganizationProfileArchiveRequest,
   organizationProfileDeleteResponseSchema,
   organizationProfileDeleteRequestSchema,
   type OrganizationProfileDeleteRequest,
@@ -129,6 +131,21 @@ export async function updateOrganizationProfile(
     body: JSON.stringify({ ...profile, ...(email ? { email } : {}) }),
     method: "PUT",
   });
+  return organizationProfileResponseSchema.parse(await response.json());
+}
+
+export async function archiveOrganizationProfile(
+  profileId: string,
+  options: OrganizationProfileArchiveRequest = { contacts: "keep" },
+): Promise<OrganizationProfile> {
+  const { contacts } = organizationProfileArchiveRequestSchema.parse(options);
+  const response = await request(
+    `/api/organization/profiles/${encodeURIComponent(profileId)}/archive`,
+    {
+      body: JSON.stringify({ contacts }),
+      method: "POST",
+    },
+  );
   return organizationProfileResponseSchema.parse(await response.json());
 }
 

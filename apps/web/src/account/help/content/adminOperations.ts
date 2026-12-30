@@ -84,6 +84,11 @@ export const adminOperationsArticles: readonly HelpArticle[] = [
               "I want to see every email sent to a member (including receipts, invitations, and reminders)",
             fix: "Open the member's profile → **Activity**, then switch the view filter to **Emails**. Turn on **Show suppressed / skipped** to inspect blocked attempts. Global sign-in codes and password resets remain separate for multi-Organization privacy.",
           },
+          {
+            issue:
+              "I can't permanently delete a profile, or I want to remove someone from Contacts when archiving",
+            fix: "Profiles with attendance, RSVP, dues, folder, poll, message, or suppression history must be archived instead of deleted. From the profile's **⋯** menu choose **Archive**, then select **Keep Contacts** (default) or **Delete unused roster-email Contacts**. Removing unused Contacts also clears the profile's email address—restoring the profile later won't restore the email.",
+          },
         ],
       },
     ],

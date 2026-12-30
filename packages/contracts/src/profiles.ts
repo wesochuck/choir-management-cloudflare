@@ -92,6 +92,13 @@ export type OrganizationProfileImportResponse = z.infer<
   typeof organizationProfileImportResponseSchema
 >;
 
+export const organizationProfileArchiveRequestSchema = z.object({
+  contacts: z.enum(["keep", "delete_unused"]).default("keep"),
+});
+export type OrganizationProfileArchiveRequest = z.infer<
+  typeof organizationProfileArchiveRequestSchema
+>;
+
 export const organizationProfileDeleteRequestSchema = z.object({
   contacts: z.enum(["keep", "delete_unused"]).default("keep"),
 });

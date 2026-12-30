@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   memberProfileUpdateRequestSchema,
+  organizationProfileArchiveRequestSchema,
   organizationProfileImportModeSchema,
   organizationProfileRequestSchema,
   organizationProfileDeleteRequestSchema,
@@ -44,6 +45,12 @@ export const profileCreateSchema = z.object({
   requestId: z.uuid(),
 });
 export const profileUpdateSchema = profileCreateSchema;
+export const profileArchiveSchema = organizationProfileArchiveRequestSchema.extend({
+  actorUserId: z.string().min(1).max(128),
+  organizationId: z.string().min(1).max(128),
+  profileId: z.uuid(),
+  requestId: z.uuid(),
+});
 export const profileDeleteSchema = organizationProfileDeleteRequestSchema.extend({
   actorUserId: z.string().min(1).max(128),
   organizationId: z.string().min(1).max(128),

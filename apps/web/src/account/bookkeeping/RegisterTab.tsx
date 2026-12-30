@@ -818,10 +818,13 @@ function RegisterDialogs(props: {
     readonly mode: "create_expense" | "create_income" | "edit";
   } | null;
   readonly events: readonly BookkeepingEventOption[];
+  readonly eventsError: boolean;
+  readonly eventsLoading: boolean;
   readonly expectedStripeBalanceCents: number | null;
   readonly onCloseDeposit: () => void;
   readonly onCloseDrawer: () => void;
   readonly onClosePayout: () => void;
+  readonly onRetryEvents: () => void;
   readonly payeeSuggestions: readonly string[];
   readonly payoutOpen: boolean;
 }) {
@@ -835,8 +838,11 @@ function RegisterDialogs(props: {
           defaultDate={defaultDate}
           editingEntry={props.drawerState.entry ?? null}
           events={props.events}
+          eventsError={props.eventsError}
+          eventsLoading={props.eventsLoading}
           mode={props.drawerState.mode}
           onClose={props.onCloseDrawer}
+          onRetryEvents={props.onRetryEvents}
           open
           payeeSuggestions={props.payeeSuggestions}
         />
@@ -905,6 +911,8 @@ function useRegisterQueries(account: BookkeepingAccount, includeVoided: boolean)
     categories: categoriesQuery.data ?? [],
     endingBalanceCents: registerQuery.data?.endingBalanceCents ?? null,
     events: eventsQuery.data ?? [],
+    eventsError: eventsQuery.isError,
+    eventsLoading: eventsQuery.isPending,
     expectedStripeBalanceCents: statusQuery.data?.expectedStripeBalanceCents ?? null,
     isError: registerQuery.isError,
     isPending: registerQuery.isPending,
@@ -912,6 +920,9 @@ function useRegisterQueries(account: BookkeepingAccount, includeVoided: boolean)
     openReceiptsPending: openReceiptsQuery.isPending,
     payeeSuggestions,
     reconciledThroughDate: registerQuery.data?.reconciledThroughDate ?? null,
+    retryEvents: () => {
+      void eventsQuery.refetch();
+    },
     rows,
     status: statusQuery.data,
   };
@@ -1127,6 +1138,8 @@ export function RegisterTab() {
         depositOpen={depositOpen}
         drawerState={drawerState}
         events={data.events}
+        eventsError={data.eventsError}
+        eventsLoading={data.eventsLoading}
         expectedStripeBalanceCents={data.expectedStripeBalanceCents}
         onCloseDeposit={() => {
           setDepositOpen(false);
@@ -1137,6 +1150,7 @@ export function RegisterTab() {
         onClosePayout={() => {
           setPayoutOpen(false);
         }}
+        onRetryEvents={data.retryEvents}
         payeeSuggestions={data.payeeSuggestions}
         payoutOpen={payoutOpen}
       />

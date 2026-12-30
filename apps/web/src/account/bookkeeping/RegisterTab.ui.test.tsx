@@ -15,6 +15,7 @@ const mockRecordDeposit = vi.fn();
 const mockUndoDeposit = vi.fn();
 const mockRecordStripePayout = vi.fn();
 const mockVoidEntry = vi.fn();
+const mockUpdateEntry = vi.fn();
 
 vi.mock("../../api/bookkeeping", () => ({
   createManualBookkeepingEntry: (...args: unknown[]) => mockCreateEntry(...args) as unknown,
@@ -26,7 +27,7 @@ vi.mock("../../api/bookkeeping", () => ({
   recordBookkeepingDeposit: (...args: unknown[]) => mockRecordDeposit(...args) as unknown,
   recordBookkeepingStripePayout: (...args: unknown[]) => mockRecordStripePayout(...args) as unknown,
   undoBookkeepingDeposit: (...args: unknown[]) => mockUndoDeposit(...args) as unknown,
-  updateBookkeepingEntry: vi.fn(),
+  updateBookkeepingEntry: (...args: unknown[]) => mockUpdateEntry(...args) as unknown,
   voidBookkeepingEntry: (...args: unknown[]) => mockVoidEntry(...args) as unknown,
 }));
 
@@ -923,5 +924,193 @@ describe("RegisterTab", () => {
       "href",
       "/admin/donations?donationId=don-11",
     );
+  });
+
+  it("formats entry and split line dollar inputs with thousand separators while saving integer cents", async () => {
+    const id = "00000000-0000-4000-8000-000000000099";
+    mockUpdateEntry.mockResolvedValueOnce({ id });
+    mockGetRegister.mockResolvedValueOnce({
+      account: "bank",
+      endingBalanceCents: 348_700,
+      hasMore: false,
+      nextCursor: null,
+      openingBalanceCents: 0,
+      periodEndDate: "2026-12-31",
+      periodStartDate: "2026-01-01",
+      reconciledThroughDate: null,
+      requestId: "req-split-format",
+      rows: [
+        {
+          entry: {
+            account: "bank",
+            amountCents: -348_700,
+            categoryId: null,
+            categoryName: null,
+            createdAt: "2026-12-21T15:30:00.000Z",
+            createdBy: "user-alice",
+            depositId: null,
+            entryDate: "2026-12-21",
+            entryKind: "expense",
+            eventId: null,
+            eventTitle: null,
+            id,
+            importLineId: null,
+            isSplit: true,
+            memo: "Concert costs",
+            payee: "Holiday Concert Deposit",
+            priorPeriodTransfer: false,
+            reconciliationId: null,
+            referenceNumber: "",
+            seriesId: null,
+            seriesName: null,
+            sourceId: null,
+            sourceRole: null,
+            sourceType: "manual",
+            splits: [
+              {
+                amountCents: -318_700,
+                categoryId: "00000000-0000-4000-8000-000000000011",
+                categoryName: "Venue & rehearsal space",
+                eventId: null,
+                id: "split-1",
+                memo: "",
+                seriesId: null,
+              },
+              {
+                amountCents: -30_000,
+                categoryId: "00000000-0000-4000-8000-000000000012",
+                categoryName: "Music & licensing",
+                eventId: null,
+                id: "split-2",
+                memo: "",
+                seriesId: null,
+              },
+            ],
+            status: "active",
+            transferGroupId: null,
+            updatedAt: "2026-12-21T15:30:00.000Z",
+            updatedBy: "user-alice",
+          },
+          id,
+          rowType: "entry",
+          runningBalanceCents: -348_700,
+        },
+      ],
+    });
+
+    renderWithQueryClient(<RegisterTab />);
+    expect(await screen.findByText("Holiday Concert Deposit")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Holiday Concert Deposit"));
+
+    const dialog = await screen.findByRole("dialog", { name: "Edit entry" });
+    const amountInput = within(dialog).getByLabelText("Amount ($)");
+    const split1Input = within(dialog).getByLabelText("Split line 1 amount");
+    const split2Input = within(dialog).getByLabelText("Split line 2 amount");
+
+    expect(amountInput).toHaveValue("3,487.00");
+    expect(split1Input).toHaveValue("3,187.00");
+    expect(split2Input).toHaveValue("300.00");
+
+    fireEvent.change(amountInput, { target: { value: "4000" } });
+    fireEvent.blur(amountInput);
+    expect(amountInput).toHaveValue("4,000.00");
+
+    fireEvent.change(split1Input, { target: { value: "3500.0" } });
+    fireEvent.blur(split1Input);
+    expect(split1Input).toHaveValue("3,500.00");
+
+    fireEvent.change(split2Input, { target: { value: "500" } });
+    fireEvent.blur(split2Input);
+    expect(split2Input).toHaveValue("500.00");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => {
+      expect(mockUpdateEntry).toHaveBeenCalledWith(
+        id,
+        expect.objectContaining({
+          amountCents: 400_000,
+          splits: [
+            expect.objectContaining({ amountCents: 350_000 }),
+            expect.objectContaining({ amountCents: 50_000 }),
+          ],
+        }),
+      );
+    });
+  });
+
+  it("shows loading and error states instead of hiding Concert series / Event when events fail to load", async () => {
+    const id = "00000000-0000-4000-8000-000000000098";
+    mockListEvents.mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce([
+      {
+        id: "00000000-0000-4000-8000-000000000051",
+        seriesId: "00000000-0000-4000-8000-000000000061",
+        seriesName: "Winter Season",
+        startsAt: "2026-12-20T19:00:00.000Z",
+        title: "2026 Christmas Concert",
+      },
+    ]);
+    mockGetRegister.mockResolvedValueOnce({
+      account: "bank",
+      endingBalanceCents: -32_115,
+      hasMore: false,
+      nextCursor: null,
+      openingBalanceCents: 0,
+      periodEndDate: "2026-12-31",
+      periodStartDate: "2026-01-01",
+      reconciledThroughDate: null,
+      requestId: "req-events-fail",
+      rows: [
+        {
+          entry: {
+            account: "bank",
+            amountCents: -32_115,
+            categoryId: "00000000-0000-4000-8000-000000000012",
+            categoryName: "Music & licensing",
+            createdAt: "2026-12-23T15:30:00.000Z",
+            createdBy: "user-alice",
+            depositId: null,
+            entryDate: "2026-12-23",
+            entryKind: "expense",
+            eventId: null,
+            eventTitle: null,
+            id,
+            importLineId: null,
+            isSplit: false,
+            memo: "Programs",
+            payee: "North End Press",
+            priorPeriodTransfer: false,
+            reconciliationId: null,
+            referenceNumber: "1290",
+            seriesId: null,
+            seriesName: null,
+            sourceId: null,
+            sourceRole: null,
+            sourceType: "manual",
+            status: "active",
+            transferGroupId: null,
+            updatedAt: "2026-12-23T15:30:00.000Z",
+            updatedBy: "user-alice",
+          },
+          id,
+          rowType: "entry",
+          runningBalanceCents: -32_115,
+        },
+      ],
+    });
+
+    renderWithQueryClient(<RegisterTab />);
+    expect(await screen.findByText("North End Press")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("North End Press"));
+
+    const dialog = await screen.findByRole("dialog", { name: "Edit entry" });
+    expect(
+      await within(dialog).findByText("Couldn't load concert series or events."),
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Retry" }));
+    expect(
+      await within(dialog).findByLabelText("Concert series / Event (optional)"),
+    ).toBeInTheDocument();
   });
 });

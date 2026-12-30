@@ -1,6 +1,7 @@
 import type {
   OrganizationMembershipsResponse,
   OrganizationProfile,
+  OrganizationProfileArchiveRequest,
   OrganizationProfileDeleteRequest,
   OrganizationProfileFolderNumber,
   OrganizationProfileRequest,
@@ -15,6 +16,7 @@ import { requestPasswordReset } from "../../../api/account";
 import { AuthApiError } from "../../../api/client";
 import { getOrganizationProfileDeliveries } from "../../../api/communications";
 import {
+  archiveOrganizationProfile,
   createOrganizationProfile,
   deleteOrganizationProfile,
   getOrganizationProfileActivity,
@@ -743,20 +745,18 @@ export function useRosterPageController({
     }
   }
 
-  async function archiveProfile(profileId: string): Promise<void> {
+  async function archiveProfile(
+    profileId: string,
+    contacts: OrganizationProfileArchiveRequest["contacts"] = "keep",
+  ): Promise<string | null> {
     const candidate =
       roster.status === "ready" ? roster.profiles.find((p) => p.id === profileId) : undefined;
-    if (!candidate) return;
+    if (!candidate) return null;
     setBusy(true);
     setError(null);
     setSuccess(null);
     try {
-      const updated = await updateOrganizationProfile(profileId, {
-        ...profileRequestFrom(candidate),
-        globalStatus: "Inactive",
-        hidden: true,
-        statusIsManual: true,
-      });
+      const updated = await archiveOrganizationProfile(profileId, { contacts });
       setRoster((current) =>
         current.status === "ready"
           ? {
@@ -770,8 +770,12 @@ export function useRosterPageController({
         setDialogOpen(false);
         setEditingId(null);
       }
+      return null;
     } catch (err: unknown) {
-      setError(err instanceof AuthApiError ? err.message : "The Profile could not be archived.");
+      const message =
+        err instanceof AuthApiError ? err.message : "The Profile could not be archived.";
+      setError(message);
+      return message;
     } finally {
       setBusy(false);
     }
@@ -850,10 +854,10 @@ export function useRosterPageController({
   async function deleteProfilePermanently(
     profileId: string,
     contacts: OrganizationProfileDeleteRequest["contacts"],
-  ): Promise<void> {
+  ): Promise<string | null> {
     const candidate =
       roster.status === "ready" ? roster.profiles.find((p) => p.id === profileId) : undefined;
-    if (!candidate) return;
+    if (!candidate) return null;
     setBusy(true);
     setError(null);
     setSuccess(null);
@@ -873,8 +877,12 @@ export function useRosterPageController({
         setDialogOpen(false);
         setEditingId(null);
       }
+      return null;
     } catch (err: unknown) {
-      setError(err instanceof AuthApiError ? err.message : "The Profile could not be deleted.");
+      const message =
+        err instanceof AuthApiError ? err.message : "The Profile could not be deleted.";
+      setError(message);
+      return message;
     } finally {
       setBusy(false);
     }

@@ -4,12 +4,7 @@ import type {
   BookkeepingEventOption,
   BookkeepingLedgerEntry,
 } from "@choir/contracts";
-import {
-  formatCents,
-  formatCentsForInput,
-  parsePositiveMoneyToCents,
-  splitRemainingCents,
-} from "@choir/domain";
+import { formatCents, parsePositiveMoneyToCents, splitRemainingCents } from "@choir/domain";
 import { Autocomplete, Dialog, DialogClose, type AutocompleteOption } from "@choir/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -224,14 +219,24 @@ export interface EntryDrawerProps {
   readonly defaultDate: string;
   readonly editingEntry?: BookkeepingLedgerEntry | null;
   readonly events?: readonly BookkeepingEventOption[];
+  readonly eventsError?: boolean;
+  readonly eventsLoading?: boolean;
   readonly mode: "create_expense" | "create_income" | "edit";
   readonly onClose: () => void;
+  readonly onRetryEvents?: () => void;
   readonly open: boolean;
   readonly payeeSuggestions?: readonly string[];
 }
 
 function makeSplitKey(): string {
   return `split-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function formatCentsForGroupedInput(cents: number): string {
+  const abs = Math.abs(cents);
+  const dollars = Math.floor(abs / 100).toLocaleString("en-US");
+  const remainder = String(abs % 100).padStart(2, "0");
+  return `${cents < 0 ? "-" : ""}${dollars}.${remainder}`;
 }
 
 function parseOptionalPositiveCents(raw: string): number | null {
@@ -262,7 +267,7 @@ function buildInitialSplits(
 ): DraftSplitRow[] {
   if (editingEntry?.splits && editingEntry.splits.length > 0) {
     return editingEntry.splits.map((s) => ({
-      amountText: formatCentsForInput(Math.abs(s.amountCents)),
+      amountText: formatCentsForGroupedInput(Math.abs(s.amountCents)),
       categoryId: s.categoryId,
       eventId: s.eventId ?? "",
       key: s.id,
@@ -309,7 +314,7 @@ function resolveInitialDraft(
 ) {
   if (editingEntry) {
     return {
-      initialAmount: formatCentsForInput(Math.abs(editingEntry.amountCents)),
+      initialAmount: formatCentsForGroupedInput(Math.abs(editingEntry.amountCents)),
       initialCategoryId: editingEntry.categoryId ?? "",
       initialDate: editingEntry.entryDate,
       initialEventId: editingEntry.eventId ?? "",
@@ -515,6 +520,14 @@ function SplitLinesEditor({
               <span className="sr-only">Split line {String(idx + 1)} amount</span>
               <input
                 inputMode="decimal"
+                onBlur={(event) => {
+                  const cents = parseOptionalPositiveCents(event.target.value);
+                  if (cents !== null) {
+                    const next = [...splits];
+                    next[idx] = { ...row, amountText: formatCentsForGroupedInput(cents) };
+                    onChange(next);
+                  }
+                }}
                 onChange={(event) => {
                   const next = [...splits];
                   next[idx] = { ...row, amountText: event.target.value };
@@ -569,7 +582,7 @@ function SplitLinesEditor({
               {
                 amountText:
                   remainingCents !== null && remainingCents > 0
-                    ? formatCentsForInput(remainingCents)
+                    ? formatCentsForGroupedInput(remainingCents)
                     : "",
                 categoryId: availableCategories[0]?.id ?? "",
                 eventId: "",
@@ -712,6 +725,66 @@ function EntryDrawerFooter(props: {
   );
 }
 
+function EntryEventOrSeriesField(props: {
+  readonly eventId: string;
+  readonly events: readonly BookkeepingEventOption[];
+  readonly eventsError: boolean;
+  readonly eventsLoading: boolean;
+  readonly hasSeriesOptions: boolean;
+  readonly onChange: (next: { readonly eventId: string; readonly seriesId: string }) => void;
+  readonly onRetryEvents?: (() => void) | undefined;
+  readonly seriesId: string;
+  readonly seriesName?: string | null | undefined;
+}) {
+  if (props.events.length > 0 || props.hasSeriesOptions) {
+    return (
+      <label className="field">
+        <span className="field__label">Concert series / Event (optional)</span>
+        <EventOrSeriesPicker
+          eventId={props.eventId}
+          events={props.events}
+          onChange={props.onChange}
+          seriesId={props.seriesId}
+          seriesName={props.seriesName}
+        />
+      </label>
+    );
+  }
+  if (props.eventsError) {
+    return (
+      <div className="field">
+        <span className="field__label">Concert series / Event (optional)</span>
+        <div
+          className="notice notice--error flex flex-wrap items-center justify-between gap-2"
+          role="alert"
+        >
+          <span>Couldn&apos;t load concert series or events.</span>
+          {props.onRetryEvents ? (
+            <button
+              className="button button--secondary button--control-height"
+              onClick={props.onRetryEvents}
+              type="button"
+            >
+              Retry
+            </button>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+  if (props.eventsLoading) {
+    return (
+      <div className="field">
+        <span className="field__label">Concert series / Event (optional)</span>
+        <p className="field-help" role="status">
+          Loading concert series and events…
+        </p>
+      </div>
+    );
+  }
+  return null;
+}
+
 function EntryDrawerFields(props: {
   readonly amountText: string;
   readonly availableCategories: readonly BookkeepingCategory[];
@@ -721,6 +794,8 @@ function EntryDrawerFields(props: {
   readonly entryKind: "income" | "expense";
   readonly eventId: string;
   readonly events: readonly BookkeepingEventOption[];
+  readonly eventsError: boolean;
+  readonly eventsLoading: boolean;
   readonly isSplit: boolean;
   readonly lockCoreFields: boolean;
   readonly memo: string;
@@ -734,6 +809,7 @@ function EntryDrawerFields(props: {
   readonly onMemoChange: (value: string) => void;
   readonly onPayeeChange: (value: string) => void;
   readonly onReferenceChange: (value: string) => void;
+  readonly onRetryEvents?: (() => void) | undefined;
   readonly onSplitsChange: (next: DraftSplitRow[]) => void;
   readonly onToggleSplit: () => void;
   readonly payee: string;
@@ -775,6 +851,12 @@ function EntryDrawerFields(props: {
           <input
             disabled={props.lockCoreFields}
             inputMode="decimal"
+            onBlur={(event) => {
+              const cents = parseOptionalPositiveCents(event.target.value);
+              if (cents !== null) {
+                props.onAmountChange(formatCentsForGroupedInput(cents));
+              }
+            }}
             onChange={(event) => {
               props.onAmountChange(event.target.value);
             }}
@@ -861,17 +943,18 @@ function EntryDrawerFields(props: {
           </button>
         ) : null}
       </div>
-      {!props.isSplit && (props.events.length > 0 || seriesOptions.length > 0) ? (
-        <label className="field">
-          <span className="field__label">Concert series / Event (optional)</span>
-          <EventOrSeriesPicker
-            eventId={props.eventId}
-            events={props.events}
-            onChange={props.onEventOrSeriesChange}
-            seriesId={props.seriesId}
-            seriesName={props.seriesName}
-          />
-        </label>
+      {!props.isSplit ? (
+        <EntryEventOrSeriesField
+          eventId={props.eventId}
+          events={props.events}
+          eventsError={props.eventsError}
+          eventsLoading={props.eventsLoading}
+          hasSeriesOptions={seriesOptions.length > 0}
+          onChange={props.onEventOrSeriesChange}
+          onRetryEvents={props.onRetryEvents}
+          seriesId={props.seriesId}
+          seriesName={props.seriesName}
+        />
       ) : null}
       {props.isSplit ? (
         <SplitLinesEditor
@@ -1182,6 +1265,8 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
           entryKind={ctx.entryKind}
           eventId={eventId}
           events={props.events ?? []}
+          eventsError={props.eventsError ?? false}
+          eventsLoading={props.eventsLoading ?? false}
           isSplit={isSplit}
           lockCoreFields={ctx.lockCoreFields}
           memo={memo}
@@ -1195,6 +1280,7 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
           onMemoChange={setMemo}
           onPayeeChange={setPayee}
           onReferenceChange={setReferenceNumber}
+          onRetryEvents={props.onRetryEvents}
           onSplitsChange={setSplits}
           onToggleSplit={() => {
             setIsSplit((prev) => !prev);

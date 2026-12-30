@@ -23,6 +23,7 @@ import { RosterAutomationSettings } from "../../RosterAutomationSettings";
 import { RosterConfiguration } from "../../RosterConfiguration";
 import { OrganizationMfaPrompt } from "../../OrganizationMfaPrompt";
 import { useOrganizationTerminology } from "../../organizationTerminologyContext";
+import { ArchiveProfileDialog } from "./ArchiveProfileDialog";
 import { DeleteProfileDialog } from "./DeleteProfileDialog";
 import { RosterConfigurationDraftProvider } from "../../RosterConfigurationDraftProvider";
 import { ResolveDuplicateDialog } from "../../ResolveDuplicateDialog";
@@ -285,21 +286,18 @@ export function RosterPageView({
     }
   }
 
-  async function handleArchiveProfile(candidate: OrganizationProfile) {
-    const confirmed = await confirm({
-      confirmLabel: "Archive Profile",
-      description: `Archiving hides ${candidate.displayName} from the active roster while preserving all historical attendance, dues, folder assignments, and voting records. You can restore archived profiles at any time.`,
-      destructive: true,
-      title: `Archive ${candidate.displayName}?`,
-    });
-    if (confirmed) {
-      await model.archiveProfile(candidate.id);
-    }
+  const [archiveCandidate, setArchiveCandidate] = useState<OrganizationProfile | null>(null);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [deleteCandidate, setDeleteCandidate] = useState<OrganizationProfile | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  function handleArchiveProfile(candidate: OrganizationProfile) {
+    setArchiveError(null);
+    setArchiveCandidate(candidate);
   }
 
-  const [deleteCandidate, setDeleteCandidate] = useState<OrganizationProfile | null>(null);
-
   function handleDeleteProfile(candidate: OrganizationProfile) {
+    setDeleteError(null);
     setDeleteCandidate(candidate);
   }
 
@@ -474,7 +472,7 @@ export function RosterPageView({
             </div>
           </div>
 
-          {error && !dialogOpen && !importDialogOpen ? (
+          {error && !dialogOpen && !importDialogOpen && !archiveCandidate && !deleteCandidate ? (
             <p className="notice notice--error" role="alert">
               {error}
             </p>
@@ -643,7 +641,7 @@ export function RosterPageView({
                   hasUnlinkedMemberships: unlinkedMemberships.length > 0,
                   membershipByProfileId,
                   onArchiveProfile: (candidate) => {
-                    void handleArchiveProfile(candidate);
+                    handleArchiveProfile(candidate);
                   },
                   onCancelInvitation: (inv) => {
                     void handleCancelInvitation(inv);
@@ -756,7 +754,7 @@ export function RosterPageView({
         onArchive={
           editingId && editingProfileRecord
             ? () => {
-                void handleArchiveProfile(editingProfileRecord);
+                handleArchiveProfile(editingProfileRecord);
               }
             : undefined
         }
@@ -917,16 +915,46 @@ export function RosterPageView({
         }}
         photoSrc={viewerPhoto?.src ?? null}
       />
+      <ArchiveProfileDialog
+        busy={busy}
+        candidate={archiveCandidate}
+        error={archiveError}
+        onCancel={() => {
+          setArchiveCandidate(null);
+          setArchiveError(null);
+        }}
+        onConfirm={(contacts) => {
+          if (!archiveCandidate) return;
+          const profileId = archiveCandidate.id;
+          setArchiveError(null);
+          void model.archiveProfile(profileId, contacts).then((errMsg) => {
+            if (errMsg) {
+              setArchiveError(errMsg);
+            } else {
+              setArchiveCandidate(null);
+            }
+          });
+        }}
+      />
       <DeleteProfileDialog
+        busy={busy}
         candidate={deleteCandidate}
+        error={deleteError}
         onCancel={() => {
           setDeleteCandidate(null);
+          setDeleteError(null);
         }}
         onConfirm={(contacts) => {
           if (!deleteCandidate) return;
           const profileId = deleteCandidate.id;
-          setDeleteCandidate(null);
-          void model.deleteProfilePermanently(profileId, contacts);
+          setDeleteError(null);
+          void model.deleteProfilePermanently(profileId, contacts).then((errMsg) => {
+            if (errMsg) {
+              setDeleteError(errMsg);
+            } else {
+              setDeleteCandidate(null);
+            }
+          });
         }}
       />
       {inviteDialogState ? (

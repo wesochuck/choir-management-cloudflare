@@ -12,6 +12,7 @@ import { organizationProfileSchema } from "@choir/contracts";
 
 import {
   AuthApiError,
+  archiveOrganizationProfile,
   deleteOrganizationProfile,
   getOrganizationRosterConfiguration,
   listOrganizationMemberships,
@@ -32,6 +33,7 @@ vi.mock("../../../api/profiles", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
+    archiveOrganizationProfile: vi.fn(),
     deleteOrganizationProfile: vi.fn(),
     listOrganizationMemberships: vi.fn(),
     listOrganizationProfiles: vi.fn(),
@@ -141,7 +143,7 @@ describe("RosterPage Safe Profile Removal (#169)", () => {
       hidden: true,
       statusIsManual: true,
     };
-    vi.mocked(updateOrganizationProfile).mockResolvedValue(updated);
+    vi.mocked(archiveOrganizationProfile).mockResolvedValue(updated);
 
     render(<RosterPage enabled />);
 
@@ -163,23 +165,82 @@ describe("RosterPage Safe Profile Removal (#169)", () => {
         /Archiving hides Active Singer from the active roster while preserving all historical attendance/,
       ),
     ).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Keep Contacts" })).toBeChecked();
 
     // Confirm archive
     const confirmBtn = screen.getByRole("button", { name: "Archive Profile" });
     await user.click(confirmBtn);
 
     await waitFor(() => {
-      expect(updateOrganizationProfile).toHaveBeenCalledWith(
-        activeProfile.id,
-        expect.objectContaining({
-          globalStatus: "Inactive",
-          hidden: true,
-          statusIsManual: true,
-        }),
-      );
+      expect(archiveOrganizationProfile).toHaveBeenCalledWith(activeProfile.id, {
+        contacts: "keep",
+      });
     });
 
     expect(await screen.findByText("Active Singer has been archived.")).toBeInTheDocument();
+  });
+
+  it("lets managers delete unused Contacts when archiving and resets to Keep Contacts after cancel", async () => {
+    const user = userEvent.setup();
+    vi.mocked(archiveOrganizationProfile).mockResolvedValue({
+      ...activeProfile,
+      email: "",
+      globalStatus: "Inactive" as const,
+      hidden: true,
+      statusIsManual: true,
+    });
+    render(<RosterPage enabled />);
+    const [menuTrigger] = await screen.findAllByRole("button", {
+      name: "More actions for Active Singer",
+    });
+    if (!menuTrigger) throw new Error("Profile actions missing");
+    await user.click(menuTrigger);
+    const [archiveBtn] = await screen.findAllByRole("menuitem", { name: "Archive" });
+    if (!archiveBtn) throw new Error("archiveBtn not found");
+    await user.click(archiveBtn);
+    expect(screen.getByRole("radio", { name: "Keep Contacts" })).toBeChecked();
+    expect(screen.getByText(/also clears the profile's email address/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Delete unused roster-email Contacts" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(archiveOrganizationProfile).not.toHaveBeenCalled();
+
+    await user.click(menuTrigger);
+    await user.click(screen.getByRole("menuitem", { name: "Archive" }));
+    expect(screen.getByRole("radio", { name: "Keep Contacts" })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "Delete unused roster-email Contacts" }));
+    await user.click(screen.getByRole("button", { name: "Archive Profile" }));
+    await waitFor(() => {
+      expect(archiveOrganizationProfile).toHaveBeenCalledWith(activeProfile.id, {
+        contacts: "delete_unused",
+      });
+    });
+  });
+
+  it("keeps the archive dialog open and shows error inline when contact removal is blocked", async () => {
+    const user = userEvent.setup();
+    vi.mocked(archiveOrganizationProfile).mockRejectedValue(
+      new AuthApiError(
+        "This profile can't remove its linked Contacts. A linked Contact belongs to a contact list. Choose Keep Contacts to archive only the roster profile.",
+        409,
+        "profile_contact_history_requires_keep",
+      ),
+    );
+    render(<RosterPage enabled />);
+    const [menuTrigger] = await screen.findAllByRole("button", {
+      name: "More actions for Active Singer",
+    });
+    if (!menuTrigger) throw new Error("Profile actions missing");
+    await user.click(menuTrigger);
+    await user.click(screen.getByRole("menuitem", { name: "Archive" }));
+    await user.click(screen.getByRole("radio", { name: "Delete unused roster-email Contacts" }));
+    await user.click(screen.getByRole("button", { name: "Archive Profile" }));
+
+    expect(
+      await screen.findByText(
+        "This profile can't remove its linked Contacts. A linked Contact belongs to a contact list. Choose Keep Contacts to archive only the roster profile.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Archive Active Singer?" })).toBeInTheDocument();
   });
 
   it("cancels archive without calling API", async () => {
@@ -200,6 +261,7 @@ describe("RosterPage Safe Profile Removal (#169)", () => {
     const cancelBtn = screen.getByRole("button", { name: "Cancel" });
     await user.click(cancelBtn);
 
+    expect(archiveOrganizationProfile).not.toHaveBeenCalled();
     expect(updateOrganizationProfile).not.toHaveBeenCalled();
     expect(
       screen.queryByRole("heading", { name: "Archive Active Singer?" }),
@@ -370,6 +432,9 @@ describe("RosterPage Safe Profile Removal (#169)", () => {
       await screen.findByText(
         "This profile can't be permanently deleted. It has attendance or RSVP history that must be preserved. Archive Profile instead to remove it from the active roster while retaining its history. You can restore it later.",
       ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Permanently delete Active Singer?" }),
     ).toBeInTheDocument();
   });
 });
