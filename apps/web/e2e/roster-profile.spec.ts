@@ -1087,7 +1087,7 @@ test("saves no-account contact email and phone without an invitation", async ({ 
     voicePart: "",
   });
   api.profiles.set([]);
-  await page.route("**/api/organization/profiles/import", async (route) => {
+  await page.route("**/api/organization/profiles/import*", async (route) => {
     const csv = route.request().postData() ?? "";
     expect(csv).toContain("imported@example.test");
     expect(csv).toContain("+12025550123");
