@@ -232,8 +232,9 @@ describe("member notifications route integration", () => {
 
     const storeStub = stores.get(stores.idFromName("organization-alpha"));
     await runInDurableObject(storeStub, (_instance, state) => {
-      const t1 = "2026-10-01T10:00:00.000Z";
-      const t2 = "2026-10-01T11:00:00.000Z";
+      const nowMs = Date.now();
+      const t1 = new Date(nowMs - 2 * 60 * 60 * 1000).toISOString();
+      const t2 = new Date(nowMs - 1 * 60 * 60 * 1000).toISOString();
       insertNotificationReceipt(state.storage, {
         body: "Inquiry 1",
         destinationPath: "/admin/auditions",
