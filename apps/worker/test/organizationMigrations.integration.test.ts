@@ -1520,6 +1520,29 @@ const populatedUpgrades = [
       ]);
     },
   },
+  {
+    version: 187,
+    exercise: (sql: SqlStorage, upgrade: () => void) => {
+      sql.exec(
+        `INSERT INTO ledger_entries
+          (id, account, entry_date, amount_cents, entry_kind, category_id, is_split,
+           payee, normalized_payee, memo, source_type, status, created_by, updated_by,
+           created_at, updated_at)
+         VALUES
+          ('entry-v187-existing', 'bank', '2026-12-30', -1500, 'expense', NULL, 0,
+           'Office Depot', 'office depot', 'Paper', 'manual', 'voided',
+           'user-1', 'user-1', '2026-12-30T00:00:00.000Z', '2026-12-30T00:00:00.000Z')`,
+      );
+      upgrade();
+      expect(
+        sql
+          .exec<{ readonly id: string; readonly void_reason: string }>(
+            "SELECT id, void_reason FROM ledger_entries WHERE id = 'entry-v187-existing'",
+          )
+          .one(),
+      ).toEqual({ id: "entry-v187-existing", void_reason: "" });
+    },
+  },
 ];
 
 afterEach(async () => {
