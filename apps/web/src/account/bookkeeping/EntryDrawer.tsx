@@ -21,6 +21,7 @@ import {
 } from "../../api/bookkeeping";
 import { AuthApiError } from "../../api/client";
 import { queryKeys } from "../../api/queryKeys";
+import { bookkeepingSourceLink } from "./sourceLinks";
 
 const DERIVED_SOURCES = new Set(["ticket", "bundle", "donation", "dues", "dispute"]);
 
@@ -596,6 +597,7 @@ function EntryDrawerNotices(props: {
   readonly isReconciled: boolean;
   readonly onCancelVoid: () => void;
   readonly onConfirmVoid: () => void;
+  readonly sourceLink: { readonly href: string; readonly label: string } | null;
   readonly voidPending: boolean;
 }) {
   return (
@@ -612,7 +614,16 @@ function EntryDrawerNotices(props: {
       {props.isDerived ? (
         <p className="field-help">
           This entry came from a payment record. Date, amount, and void status are locked—update or
-          refund the source record if needed. You can still update the category, payee, or memo.
+          refund the source record{" "}
+          {props.sourceLink ? (
+            <>
+              in{" "}
+              <a className="underline" href={props.sourceLink.href}>
+                {props.sourceLink.label}
+              </a>{" "}
+            </>
+          ) : null}
+          if needed. You can still update the category, payee, or memo.
         </p>
       ) : null}
       {props.isReconciled ? (
@@ -1122,6 +1133,7 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
           onConfirmVoid={() => {
             voidMutation.mutate();
           }}
+          sourceLink={editingEntry ? bookkeepingSourceLink(editingEntry) : null}
           voidPending={voidMutation.isPending}
         />
         <EntryDrawerFields

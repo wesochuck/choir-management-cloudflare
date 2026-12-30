@@ -719,4 +719,111 @@ describe("RegisterTab", () => {
     expect(within(details).getByText("Last updated")).toBeInTheDocument();
     expect(within(details).getByText(/Bob Admin/)).toBeInTheDocument();
   });
+
+  it("paginates and opens edit drawer when clicking an open receipt row in Checks & cash to deposit", async () => {
+    const receipts = Array.from({ length: 12 }, (_, index) => {
+      const id = `00000000-0000-4000-8000-${String(index + 101).padStart(12, "0")}`;
+      return {
+        ageDays: 10 + index,
+        amountCents: 1500,
+        categoryName: "Donations & contributions",
+        entryDate: "2026-12-01",
+        id,
+        isStaleOver60Days: false,
+        memo: `Check #${String(index + 1)}`,
+        payee: `Receipt Donor ${String(index + 1)}`,
+        sourceType: "donation" as const,
+      };
+    });
+
+    const rows: BookkeepingRegisterRow[] = receipts.map((receipt, index) => ({
+      entry: {
+        account: "undeposited_funds",
+        amountCents: receipt.amountCents,
+        categoryId: null,
+        categoryName: receipt.categoryName,
+        createdAt: "2026-12-01T00:00:00.000Z",
+        createdBy: "user-1",
+        depositId: null,
+        entryDate: receipt.entryDate,
+        entryKind: "income",
+        eventId: null,
+        eventTitle: null,
+        id: receipt.id,
+        importLineId: null,
+        isSplit: false,
+        memo: receipt.memo,
+        normalizedPayee: receipt.payee.toLowerCase(),
+        payee: receipt.payee,
+        priorPeriodTransfer: false,
+        providerPayoutId: null,
+        reconciliationId: null,
+        referenceNumber: "",
+        seriesId: null,
+        seriesName: null,
+        sourceId: `don-${String(index + 1)}`,
+        sourceRole: null,
+        sourceType: "donation",
+        status: "active",
+        transferGroupId: null,
+        updatedAt: "2026-12-01T00:00:00.000Z",
+        updatedBy: "user-1",
+      },
+      id: receipt.id,
+      rowType: "entry",
+      runningBalanceCents: (index + 1) * 1500,
+    }));
+
+    mockListOpenReceipts.mockResolvedValue({
+      receipts,
+      requestId: "req-open-page",
+    });
+    mockGetRegister.mockImplementation((params: { readonly account: string }) => {
+      if (params.account === "undeposited_funds") {
+        return Promise.resolve({
+          account: "undeposited_funds",
+          endingBalanceCents: 18_000,
+          openingBalanceCents: 0,
+          reconciledThroughDate: null,
+          requestId: "req-undep",
+          rows,
+        });
+      }
+      return Promise.resolve({
+        account: params.account,
+        endingBalanceCents: 0,
+        openingBalanceCents: 0,
+        reconciledThroughDate: null,
+        requestId: "req-other",
+        rows: [],
+      });
+    });
+
+    renderWithQueryClient(<RegisterTab />);
+    fireEvent.click(await screen.findByRole("tab", { name: /Checks & cash to deposit/i }));
+
+    expect(await screen.findByText("Open receipts waiting for deposit (12)")).toBeInTheDocument();
+    const pagination = screen.getByRole("navigation", { name: "Open receipts pagination" });
+    expect(within(pagination).getByText("1–12 of 12 items")).toBeInTheDocument();
+
+    fireEvent.change(within(pagination).getByLabelText("Items per page"), {
+      target: { value: "10" },
+    });
+    expect(within(pagination).getByText("1–10 of 12 items")).toBeInTheDocument();
+    expect(screen.queryByText("Receipt Donor 11")).not.toBeInTheDocument();
+
+    fireEvent.click(within(pagination).getByRole("button", { name: "Next page" }));
+    expect(await screen.findByText("Receipt Donor 11")).toBeInTheDocument();
+    expect(within(pagination).getByText("11–12 of 12 items")).toBeInTheDocument();
+
+    // Clicking the receipt row opens the edit drawer with a link to the source section.
+    fireEvent.click(screen.getByText("Receipt Donor 11"));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByLabelText("Received from")).toHaveValue("Receipt Donor 11");
+    expect(within(dialog).getByRole("link", { name: "Donations" })).toHaveAttribute(
+      "href",
+      "/admin/donations?donationId=don-11",
+    );
+  });
 });

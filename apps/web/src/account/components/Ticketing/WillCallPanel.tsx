@@ -13,6 +13,7 @@ import {
   type WillCallSourceTicketCounts,
 } from "./shared";
 import { AppLink } from "../AuthenticatedShell/navigation";
+import { FocusedRecordNotice } from "../../FocusedRecordNotice";
 import { DoorAccessQrDialog } from "./DoorAccessQrDialog";
 
 function compactSaleDate(value: string): string {
@@ -654,6 +655,19 @@ function WillCallExpandedOrderActions({
   );
 }
 
+function filterDisplayedWillCallOrders(
+  visibleOrders: readonly OrganizationTicketOrder[],
+  focusedOrderId: string | null,
+  showRefunded: boolean,
+): readonly OrganizationTicketOrder[] {
+  if (focusedOrderId || showRefunded) return visibleOrders;
+  return visibleOrders.filter((order) => order.status !== "refunded" && order.status !== "expired");
+}
+
+function focusedWillCallFound(status: OrderState["status"], displayedOrderCount: number): boolean {
+  return status !== "ready" || displayedOrderCount > 0;
+}
+
 export function WillCallPanel({
   activeTab,
   boxOfficeOnly = false,
@@ -661,8 +675,10 @@ export function WillCallPanel({
   clearDiscountCodeFilter,
   discountCodeFilter,
   financialSummary,
+  focusedOrderId = null,
   lastOrderRefreshAt,
   navigate,
+  onClearFocusedOrder,
   paidOrderCount,
   performanceOrders,
   refreshOrders,
@@ -692,8 +708,10 @@ export function WillCallPanel({
   readonly clearDiscountCodeFilter: () => void;
   readonly discountCodeFilter: string | null;
   readonly financialSummary: PaymentFinancialSummary;
+  readonly focusedOrderId?: string | null | undefined;
   readonly lastOrderRefreshAt: Date | null;
   readonly navigate?: ((href: string) => void) | undefined;
+  readonly onClearFocusedOrder?: (() => void) | undefined;
   readonly performanceOrders: readonly OrganizationTicketOrder[];
   readonly refreshOrders: () => Promise<void>;
   readonly refreshingOrders: boolean;
@@ -719,7 +737,7 @@ export function WillCallPanel({
 }) {
   const checklist = useRef<HTMLFieldSetElement>(null);
   const { confirm, confirmationDialog } = useConfirmation();
-  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(focusedOrderId);
   const [doorAccessDialogOpen, setDoorAccessDialogOpen] = useState(false);
 
   async function handleRefundClick(order: OrganizationTicketOrder) {
@@ -740,18 +758,22 @@ export function WillCallPanel({
     await refund(order.id);
   }
 
-  const displayedOrders = showRefunded
-    ? visibleOrders
-    : visibleOrders.filter((order) => order.status !== "refunded" && order.status !== "expired");
-  const emptyMessage = willCallEmptyMessage({
-    discountCodeFilter,
-    displayedOrderCount: displayedOrders.length,
-    performanceOrderCount: performanceOrders.length,
-    sourceFilter,
-    sourceFilteredOrderCount,
-    status: state.status,
-    visibleOrderCount: visibleOrders.length,
-  });
+  const displayedOrders = filterDisplayedWillCallOrders(
+    visibleOrders,
+    focusedOrderId,
+    showRefunded,
+  );
+  const emptyMessage = focusedOrderId
+    ? null
+    : willCallEmptyMessage({
+        discountCodeFilter,
+        displayedOrderCount: displayedOrders.length,
+        performanceOrderCount: performanceOrders.length,
+        sourceFilter,
+        sourceFilteredOrderCount,
+        status: state.status,
+        visibleOrderCount: visibleOrders.length,
+      });
 
   return (
     <>
@@ -909,6 +931,15 @@ export function WillCallPanel({
               Clear filter
             </button>
           </div>
+        ) : null}
+        {focusedOrderId ? (
+          <FocusedRecordNotice
+            clearLabel="Show all orders"
+            found={focusedWillCallFound(state.status, displayedOrders.length)}
+            missingMessage="The linked ticket order could not be found."
+            onClear={onClearFocusedOrder}
+            showingMessage="Showing linked ticket order."
+          />
         ) : null}
         {state.status === "loading" ? <p>Loading ticket orders…</p> : null}
         {state.status === "error" ? (

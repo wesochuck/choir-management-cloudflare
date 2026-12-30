@@ -23,6 +23,7 @@ import { CashDuesPanel } from "./components/SeasonsManager/CashDuesPanel";
 import { DuesTab } from "./components/SeasonsManager/DuesTab";
 import { SeasonDialog } from "./components/SeasonsManager/SeasonDialog";
 import { SeasonsTab } from "./components/SeasonsManager/SeasonsTab";
+import { clearQueryParams, readQueryParam } from "./deepLinkQuery";
 import {
   apiError,
   defaultDuesSeasonId,
@@ -115,8 +116,9 @@ export function SeasonsManager({
   const [refundId, setRefundId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [focusedDuesId, setFocusedDuesId] = useState<string | null>(() => readQueryParam("duesId"));
   const [tab, setTab] = useState<"settings" | "dues" | "cash-dues">(() =>
-    showCashDues ? "cash-dues" : "dues",
+    !readQueryParam("duesId") && showCashDues ? "cash-dues" : "dues",
   );
   const [selectedDuesSeasonId, setSelectedDuesSeasonId] = useState<string | null>(null);
 
@@ -373,6 +375,11 @@ export function SeasonsManager({
             <DuesTab
               busy={refundBusy}
               duesState={duesState}
+              focusedDuesId={focusedDuesId}
+              onClearFocusedDues={() => {
+                setFocusedDuesId(null);
+                clearQueryParams(["duesId"]);
+              }}
               onOpenProfile={onOpenProfile}
               onSeasonFilterChange={setSelectedDuesSeasonId}
               profilesById={profilesById}

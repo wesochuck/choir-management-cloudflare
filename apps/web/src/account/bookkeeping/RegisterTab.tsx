@@ -24,6 +24,7 @@ import {
 import { AuthApiError } from "../../api/client";
 import { queryKeys } from "../../api/queryKeys";
 import { EntryDrawer } from "./EntryDrawer";
+import { bookkeepingSourceLink } from "./sourceLinks";
 import { RecordDepositDialog, RecordStripePayoutDialog } from "./TransferDialogs";
 
 const ACCOUNTS: readonly BookkeepingAccount[] = ["bank", "stripe_balance", "undeposited_funds"];
@@ -34,14 +35,6 @@ const ACCOUNT_DESCRIPTIONS: Readonly<Record<BookkeepingAccount, string>> = {
   undeposited_funds:
     "Checks and cash received in person, grouped into deposits when taken to Bank.",
 };
-
-function sourceHref(entry: BookkeepingLedgerEntry): string | null {
-  if (!entry.sourceId) return null;
-  if (entry.sourceType === "donation") return "/admin/donations";
-  if (entry.sourceType === "ticket" || entry.sourceType === "bundle") return "/admin/ticketing";
-  if (entry.sourceType === "dues") return "/admin/seasons";
-  return null;
-}
 
 function todayDateOnly(): string {
   return new Date().toISOString().slice(0, 10);
@@ -133,10 +126,95 @@ function AccountSwitcherCards(props: {
   );
 }
 
+function RegisterPagination(props: {
+  readonly ariaLabel?: string;
+  readonly onPageChange: (page: number) => void;
+  readonly onPageSizeChange: (pageSize: number) => void;
+  readonly page: number;
+  readonly pageSize: number;
+  readonly totalItems: number;
+}) {
+  const pageCount = Math.max(1, Math.ceil(props.totalItems / props.pageSize));
+  const currentPage = Math.min(Math.max(1, props.page), pageCount);
+  const startIndex = (currentPage - 1) * props.pageSize;
+  const visibleCount = Math.min(props.pageSize, Math.max(0, props.totalItems - startIndex));
+  return (
+    <nav aria-label={props.ariaLabel ?? "Pagination"} className="data-table-pagination">
+      <label className="data-table-pagination__size">
+        Items per page:{" "}
+        <select
+          aria-label="Items per page"
+          onChange={(event) => {
+            props.onPageSizeChange(Number(event.target.value));
+          }}
+          value={String(props.pageSize)}
+        >
+          {REGISTER_PAGE_SIZE_OPTIONS.map((option) => (
+            <option key={option} value={String(option)}>
+              {option}
+            </option>
+          ))}
+        </select>
+      </label>
+      <span aria-live="polite" className="data-table-pagination__range">
+        {startIndex + 1}–{startIndex + visibleCount} of {props.totalItems} items
+      </span>
+      <div className="data-table-pagination__controls">
+        <label className="data-table-pagination__page">
+          <select
+            aria-label="Page number"
+            onChange={(event) => {
+              props.onPageChange(Number(event.target.value));
+            }}
+            value={String(currentPage)}
+          >
+            {Array.from({ length: pageCount }, (_, index) => (
+              <option key={index + 1} value={String(index + 1)}>
+                {index + 1}
+              </option>
+            ))}
+          </select>{" "}
+          of {pageCount} pages
+        </label>
+        <button
+          aria-label="Previous page"
+          className="data-table-pagination__button"
+          disabled={currentPage === 1}
+          onClick={() => {
+            props.onPageChange(currentPage - 1);
+          }}
+          type="button"
+        >
+          <svg aria-hidden="true" viewBox="0 0 16 16">
+            <path d="M10 3 5 8l5 5" />
+          </svg>
+        </button>
+        <button
+          aria-label="Next page"
+          className="data-table-pagination__button"
+          disabled={currentPage === pageCount}
+          onClick={() => {
+            props.onPageChange(currentPage + 1);
+          }}
+          type="button"
+        >
+          <svg aria-hidden="true" viewBox="0 0 16 16">
+            <path d="m6 3 5 5-5 5" />
+          </svg>
+        </button>
+      </div>
+    </nav>
+  );
+}
+
 function OpenReceiptsSection(props: {
   readonly entryById: ReadonlyMap<string, BookkeepingLedgerEntry>;
   readonly isPending: boolean;
   readonly onEdit: (entry: BookkeepingLedgerEntry) => void;
+  readonly onPageChange: (page: number) => void;
+  readonly onPageSizeChange: (pageSize: number) => void;
+  readonly page: number;
+  readonly pageSize: number;
   readonly receipts: readonly BookkeepingOpenReceipt[];
 }) {
   if (props.isPending) {
@@ -147,6 +225,11 @@ function OpenReceiptsSection(props: {
     );
   }
   if (props.receipts.length === 0) return null;
+
+  const pageCount = Math.max(1, Math.ceil(props.receipts.length / props.pageSize));
+  const currentPage = Math.min(Math.max(1, props.page), pageCount);
+  const startIndex = (currentPage - 1) * props.pageSize;
+  const visibleReceipts = props.receipts.slice(startIndex, startIndex + props.pageSize);
 
   return (
     <div className="register-open-receipts">
@@ -168,10 +251,22 @@ function OpenReceiptsSection(props: {
             </tr>
           </thead>
           <tbody>
-            {props.receipts.map((receipt) => {
+            {visibleReceipts.map((receipt) => {
               const entry = props.entryById.get(receipt.id);
               return (
-                <tr key={receipt.id}>
+                <tr
+                  className={entry ? "cursor-pointer" : undefined}
+                  key={receipt.id}
+                  onClick={
+                    entry
+                      ? (event) => {
+                          if (shouldOpenRowOnClick(event)) {
+                            props.onEdit(entry);
+                          }
+                        }
+                      : undefined
+                  }
+                >
                   <td className="tabular-nums whitespace-nowrap">{receipt.entryDate}</td>
                   <td>
                     <div>{receipt.payee || receipt.memo || "—"}</div>
@@ -210,6 +305,14 @@ function OpenReceiptsSection(props: {
             })}
           </tbody>
         </table>
+        <RegisterPagination
+          ariaLabel="Open receipts pagination"
+          onPageChange={props.onPageChange}
+          onPageSizeChange={props.onPageSizeChange}
+          page={currentPage}
+          pageSize={props.pageSize}
+          totalItems={props.receipts.length}
+        />
       </div>
     </div>
   );
@@ -239,6 +342,18 @@ function shouldOpenRowOnClick(event: { readonly target: EventTarget | null }): b
   return true;
 }
 
+function SourceBadge({ entry }: { readonly entry: BookkeepingLedgerEntry }) {
+  const href = bookkeepingSourceLink(entry)?.href ?? null;
+  if (href) {
+    return (
+      <a className="badge underline" href={href}>
+        {SOURCE_TYPE_LABELS[entry.sourceType]}
+      </a>
+    );
+  }
+  return <span className="badge">{SOURCE_TYPE_LABELS[entry.sourceType]}</span>;
+}
+
 function RegisterEntryRow(props: {
   readonly entry: BookkeepingLedgerEntry;
   readonly onEdit: (entry: BookkeepingLedgerEntry) => void;
@@ -247,7 +362,6 @@ function RegisterEntryRow(props: {
   readonly undoPending: boolean;
 }) {
   const { entry } = props;
-  const href = sourceHref(entry);
   const canUndoDeposit =
     entry.sourceType === "deposit" &&
     entry.transferGroupId !== null &&
@@ -286,13 +400,7 @@ function RegisterEntryRow(props: {
       </td>
       <td>{entryCategoryLabel(entry)}</td>
       <td>
-        {href ? (
-          <a className="badge underline" href={href}>
-            {SOURCE_TYPE_LABELS[entry.sourceType]}
-          </a>
-        ) : (
-          <span className="badge">{SOURCE_TYPE_LABELS[entry.sourceType]}</span>
-        )}
+        <SourceBadge entry={entry} />
         {entry.priorPeriodTransfer ? <span className="badge ml-1">Prior period</span> : null}
         {entry.reconciliationId ? <span className="badge ml-1">Reconciled</span> : null}
       </td>
@@ -366,7 +474,7 @@ function RegisterGroupRow(props: {
       </tr>
       {props.expanded
         ? row.entries.map((entry) => {
-            const href = sourceHref(entry);
+            const href = bookkeepingSourceLink(entry)?.href ?? null;
             return (
               <tr
                 className="cursor-pointer"
@@ -507,71 +615,13 @@ function RegisterTableContent(props: {
         </tbody>
       </table>
       {showPagination ? (
-        <nav aria-label="Pagination" className="data-table-pagination">
-          <label className="data-table-pagination__size">
-            Items per page:{" "}
-            <select
-              aria-label="Items per page"
-              onChange={(event) => {
-                props.onPageSizeChange(Number(event.target.value));
-              }}
-              value={String(props.pageSize)}
-            >
-              {REGISTER_PAGE_SIZE_OPTIONS.map((option) => (
-                <option key={option} value={String(option)}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span aria-live="polite" className="data-table-pagination__range">
-            {startIndex + 1}–{startIndex + visibleRows.length} of {props.rows.length} items
-          </span>
-          <div className="data-table-pagination__controls">
-            <label className="data-table-pagination__page">
-              <select
-                aria-label="Page number"
-                onChange={(event) => {
-                  props.onPageChange(Number(event.target.value));
-                }}
-                value={String(currentPage)}
-              >
-                {Array.from({ length: pageCount }, (_, index) => (
-                  <option key={index + 1} value={String(index + 1)}>
-                    {index + 1}
-                  </option>
-                ))}
-              </select>{" "}
-              of {pageCount} pages
-            </label>
-            <button
-              aria-label="Previous page"
-              className="data-table-pagination__button"
-              disabled={currentPage === 1}
-              onClick={() => {
-                props.onPageChange(currentPage - 1);
-              }}
-              type="button"
-            >
-              <svg aria-hidden="true" viewBox="0 0 16 16">
-                <path d="M10 3 5 8l5 5" />
-              </svg>
-            </button>
-            <button
-              aria-label="Next page"
-              className="data-table-pagination__button"
-              disabled={currentPage === pageCount}
-              onClick={() => {
-                props.onPageChange(currentPage + 1);
-              }}
-              type="button"
-            >
-              <svg aria-hidden="true" viewBox="0 0 16 16">
-                <path d="m6 3 5 5-5 5" />
-              </svg>
-            </button>
-          </div>
-        </nav>
+        <RegisterPagination
+          onPageChange={props.onPageChange}
+          onPageSizeChange={props.onPageSizeChange}
+          page={currentPage}
+          pageSize={props.pageSize}
+          totalItems={props.rows.length}
+        />
       ) : null}
     </div>
   );
@@ -874,6 +924,8 @@ export function RegisterTab() {
   const [includeVoided, setIncludeVoided] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const [openReceiptsPage, setOpenReceiptsPage] = useState(1);
+  const [openReceiptsPageSize, setOpenReceiptsPageSize] = useState(25);
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [actionError, setActionError] = useState<string | null>(null);
   const [depositOpen, setDepositOpen] = useState(false);
@@ -954,6 +1006,7 @@ export function RegisterTab() {
         onSelect={(nextAccount) => {
           setAccount(nextAccount);
           setPage(1);
+          setOpenReceiptsPage(1);
         }}
         status={data.status}
       />
@@ -999,6 +1052,7 @@ export function RegisterTab() {
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);
+                setOpenReceiptsPage(1);
               }}
               placeholder="Search payee, memo, or category…"
               type="search"
@@ -1025,6 +1079,13 @@ export function RegisterTab() {
             onEdit={(entry) => {
               setDrawerState({ entry, mode: "edit" });
             }}
+            onPageChange={setOpenReceiptsPage}
+            onPageSizeChange={(nextPageSize) => {
+              setOpenReceiptsPageSize(nextPageSize);
+              setOpenReceiptsPage(1);
+            }}
+            page={openReceiptsPage}
+            pageSize={openReceiptsPageSize}
             receipts={visibleOpenReceipts}
           />
         ) : null}

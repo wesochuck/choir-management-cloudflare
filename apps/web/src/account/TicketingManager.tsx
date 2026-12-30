@@ -62,6 +62,7 @@ import {
   type WillCallSourceFilter,
 } from "./components/Ticketing/shared";
 import { TicketScanner } from "./TicketScanner";
+import { clearQueryParams, readQueryParam } from "./deepLinkQuery";
 
 function normalizeDiscountCode(code: string | null): string {
   return code?.trim().toLocaleLowerCase() ?? "";
@@ -361,6 +362,29 @@ function BoxOfficeWillCallView({
   );
 }
 
+function resolveInitialTicketingTab(initialTab: TicketingTab): TicketingTab {
+  return readQueryParam("tab") === "orders" ? "orders" : initialTab;
+}
+
+function resolveVisibleWillCallOrders(params: {
+  readonly focusedOrderId: string | null;
+  readonly sourceFilteredOrders: readonly OrganizationTicketOrder[];
+  readonly state: OrderState;
+  readonly willCallDiscountCode: string | null;
+  readonly willCallSearch: string;
+}): readonly OrganizationTicketOrder[] {
+  if (params.focusedOrderId) {
+    return params.state.status === "ready"
+      ? params.state.orders.filter((order) => order.id === params.focusedOrderId)
+      : [];
+  }
+  return filterVisibleWillCallOrders(
+    params.sourceFilteredOrders,
+    params.willCallDiscountCode,
+    params.willCallSearch,
+  );
+}
+
 // This component coordinates three intentionally co-located manager tools and their shared state.
 export function TicketingManager({
   boxOfficeOnly = false,
@@ -423,7 +447,12 @@ export function TicketingManager({
   const [bundleGraphicFile, setBundleGraphicFile] = useState<File | null>(null);
   const [bundleGraphicFileId, setBundleGraphicFileId] = useState<string | null>(null);
   const [confirmationSaving, setConfirmationSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState<TicketingTab>(initialTab);
+  const [focusedOrderId, setFocusedOrderId] = useState<string | null>(() =>
+    readQueryParam("orderId"),
+  );
+  const [activeTab, setActiveTab] = useState<TicketingTab>(() =>
+    resolveInitialTicketingTab(initialTab),
+  );
   const { discountCodes, discountCodesLoadError, discountCodesLoading, setDiscountCodes } =
     useDiscountCodesQuery(enabled, scanOnly, boxOfficeOnly, activeTab);
   const [discountDialogOpen, setDiscountDialogOpen] = useState(false);
@@ -743,6 +772,11 @@ export function TicketingManager({
     setWillCallShowRefunded(false);
   }
 
+  const clearFocusedOrder = useCallback(() => {
+    setFocusedOrderId(null);
+    clearQueryParams(["orderId", "tab"]);
+  }, []);
+
   const selectedPerformance = ticketEvents.find(({ id }) => id === selectedPerformanceId);
   const performanceOrders =
     state.status === "ready"
@@ -755,11 +789,13 @@ export function TicketingManager({
       : [];
   const sourceTicketCounts = countPaidTicketsBySource(performanceOrders);
   const sourceFilteredOrders = filterOrdersBySource(performanceOrders, willCallSourceFilter);
-  const visibleOrders = filterVisibleWillCallOrders(
+  const visibleOrders = resolveVisibleWillCallOrders({
+    focusedOrderId,
     sourceFilteredOrders,
+    state,
     willCallDiscountCode,
     willCallSearch,
-  );
+  });
   const paidOrders = sourceFilteredOrders.filter((order) => order.status === "paid");
   const ticketsSold = sourceTicketCounts[willCallSourceFilter];
   const financialSummary = calculatePaymentFinancialSummary(sourceFilteredOrders);
@@ -933,8 +969,10 @@ export function TicketingManager({
               clearDiscountCodeFilter={clearWillCallDiscountCode}
               discountCodeFilter={willCallDiscountCode}
               financialSummary={financialSummary}
+              focusedOrderId={focusedOrderId}
               lastOrderRefreshAt={lastOrderRefreshAt}
               navigate={navigate}
+              onClearFocusedOrder={clearFocusedOrder}
               performanceOrders={performanceOrders}
               refreshOrders={refreshOrders}
               refreshingOrders={refreshingOrders}
@@ -1003,6 +1041,8 @@ export function TicketingManager({
               bundleOrders={bundleOrders}
               bundles={bundles}
               busy={busy}
+              focusedOrderId={focusedOrderId}
+              onClearFocusedOrder={clearFocusedOrder}
               refreshOrders={refreshOrders}
               refreshingOrders={refreshingOrders}
               refund={refund}

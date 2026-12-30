@@ -142,6 +142,8 @@ describe("Bookkeeping ReconcileTab", () => {
 
     await user.click(screen.getByRole("button", { name: "View snapshot" }));
     expect(await screen.findByText("Reconciliation report — 2026-01-31")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveClass("dialog--reconciliation-snapshot");
+    expect(document.querySelector(".reconciliation-snapshot__summary")).not.toBeNull();
     expect(screen.getByText("Jane Donor")).toBeInTheDocument();
     const closeButton = screen.getAllByRole("button", { name: "Close" }).at(-1);
     expect(closeButton).toBeDefined();

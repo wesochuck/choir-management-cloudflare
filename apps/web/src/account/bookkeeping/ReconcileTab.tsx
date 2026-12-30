@@ -505,6 +505,7 @@ function ReconciliationSnapshotDialog(props: {
 
   return (
     <Dialog
+      className="dialog--reconciliation-snapshot"
       footer={
         <>
           <button
@@ -529,24 +530,26 @@ function ReconciliationSnapshotDialog(props: {
     >
       {snapshot ? (
         <div className="form-stack">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+          <div className="reconciliation-snapshot__summary grid grid-cols-2 sm:grid-cols-[minmax(0,1.45fr)_repeat(3,minmax(0,1fr))] gap-3 text-sm">
             <div>
               <span className="field-help block">Period</span>
-              <strong>
+              <strong className="whitespace-nowrap">
                 {snapshot.periodStartDate} – {snapshot.statementEndDate}
               </strong>
             </div>
             <div>
               <span className="field-help block">Beginning balance</span>
-              <strong>{formatCents(snapshot.openingBalanceCents)}</strong>
+              <strong className="tabular-nums">{formatCents(snapshot.openingBalanceCents)}</strong>
             </div>
             <div>
               <span className="field-help block">Cleared net</span>
-              <strong>{formatCents(snapshot.clearedNetCents)}</strong>
+              <strong className="tabular-nums">{formatCents(snapshot.clearedNetCents)}</strong>
             </div>
             <div>
               <span className="field-help block">Ending balance</span>
-              <strong>{formatCents(snapshot.statementEndingBalanceCents)}</strong>
+              <strong className="tabular-nums">
+                {formatCents(snapshot.statementEndingBalanceCents)}
+              </strong>
             </div>
           </div>
           <div className="data-table-container min-w-0">
@@ -564,10 +567,10 @@ function ReconciliationSnapshotDialog(props: {
               <tbody>
                 {snapshot.entries.map((entry) => (
                   <tr key={entry.id}>
-                    <td className="whitespace-nowrap">{entry.entryDate}</td>
+                    <td className="whitespace-nowrap tabular-nums">{entry.entryDate}</td>
                     <td>{entry.payee || "—"}</td>
                     <td>{entry.categoryName ?? SOURCE_TYPE_LABELS[entry.sourceType]}</td>
-                    <td className="text-right whitespace-nowrap">
+                    <td className="text-right whitespace-nowrap tabular-nums">
                       {formatCents(entry.amountCents)}
                     </td>
                   </tr>

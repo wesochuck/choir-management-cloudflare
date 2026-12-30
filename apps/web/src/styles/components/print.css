@@ -7,16 +7,19 @@
 @page {
   size: landscape;
   margin: 0.35in;
+  background: #ffffff;
 }
 
 @page ticket-page {
   size: portrait;
   margin: 0.4in;
+  background: #ffffff;
 }
 
 @page bookkeeping-report-page {
   size: portrait;
   margin: 0.4in;
+  background: #ffffff;
 }
 
 @layer components-print {
@@ -30,10 +33,14 @@
       print-color-adjust: exact;
     }
 
+    :root,
     html,
     body {
       width: 100%;
       min-width: 0;
+      color-scheme: light !important;
+      background: #ffffff !important;
+      color: #111;
     }
 
     /* 2. Hide Navigation, Sidebar, and Interactive Screen Chrome
@@ -557,6 +564,135 @@
       background: #ffffff !important;
       color: #000000 !important;
       border: 1px solid #9ca3af !important;
+    }
+
+    /* 9. Reconciliation Snapshot Dialog Print View
+     * Hide the background page, overlay, close button, and action buttons;
+     * render the dialog as a clean portrait white-background report that paginates. */
+    html:has(.dialog--reconciliation-snapshot),
+    body:has(.dialog--reconciliation-snapshot) {
+      background: #ffffff !important;
+      color: #000000 !important;
+      overflow: visible !important;
+    }
+
+    body:has(.dialog--reconciliation-snapshot) #root,
+    body:has(.dialog--reconciliation-snapshot) .dialog__overlay {
+      display: none !important;
+    }
+
+    .dialog--reconciliation-snapshot {
+      page: bookkeeping-report-page;
+      position: static !important;
+      inset: auto !important;
+      transform: none !important;
+      display: block !important;
+      width: 100% !important;
+      max-width: none !important;
+      height: auto !important;
+      max-height: none !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: visible !important;
+      border: 0 !important;
+      border-radius: 0 !important;
+      background: #ffffff !important;
+      color: #000000 !important;
+      box-shadow: none !important;
+    }
+
+    .dialog--reconciliation-snapshot .dialog__close,
+    .dialog--reconciliation-snapshot .dialog__footer {
+      display: none !important;
+    }
+
+    .dialog--reconciliation-snapshot .dialog__header {
+      margin: 0 0 var(--spacing-md) !important;
+      padding: 0 0 var(--spacing-sm) !important;
+      border-bottom: 1.5px solid #111827 !important;
+    }
+
+    .dialog--reconciliation-snapshot .dialog__title {
+      color: #000000 !important;
+      font-size: 1.25rem !important;
+      font-weight: 600 !important;
+    }
+
+    .dialog--reconciliation-snapshot .dialog__body {
+      max-height: none !important;
+      padding: 0 !important;
+      overflow: visible !important;
+      background: #ffffff !important;
+      color: #000000 !important;
+    }
+
+    .dialog--reconciliation-snapshot .dialog__body *,
+    .dialog--reconciliation-snapshot .dialog__body *::before,
+    .dialog--reconciliation-snapshot .dialog__body *::after {
+      color: #000000 !important;
+      background: transparent !important;
+      box-shadow: none !important;
+    }
+
+    .dialog--reconciliation-snapshot .reconciliation-snapshot__summary {
+      display: grid !important;
+      grid-template-columns: minmax(0, 1.45fr) repeat(3, minmax(0, 1fr)) !important;
+      gap: var(--spacing-md) !important;
+      padding: var(--spacing-sm) var(--spacing-md) !important;
+      border: 1px solid #d1d5db !important;
+      border-top: 2px solid #111827 !important;
+      border-radius: var(--radius-sm) !important;
+      background: #ffffff !important;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .dialog--reconciliation-snapshot .field-help {
+      color: #374151 !important;
+    }
+
+    .dialog--reconciliation-snapshot .data-table-container {
+      overflow: visible !important;
+      border: 0 !important;
+      border-radius: 0 !important;
+      background: #ffffff !important;
+    }
+
+    .dialog--reconciliation-snapshot .data-table {
+      width: 100% !important;
+      min-width: 0 !important;
+      border-collapse: collapse !important;
+      background: #ffffff !important;
+      color: #000000 !important;
+    }
+
+    .dialog--reconciliation-snapshot .data-table thead {
+      display: table-header-group;
+    }
+
+    .dialog--reconciliation-snapshot .data-table tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .dialog--reconciliation-snapshot .data-table th {
+      padding: 0.4rem 0.5rem !important;
+      border-bottom: 1.5px solid #9ca3af !important;
+      background: #f3f4f6 !important;
+      color: #000000 !important;
+      font-size: 0.75rem !important;
+      text-align: left;
+    }
+
+    .dialog--reconciliation-snapshot .data-table th.text-right {
+      text-align: right !important;
+    }
+
+    .dialog--reconciliation-snapshot .data-table td {
+      padding: 0.35rem 0.5rem !important;
+      border-bottom: 1px solid #d1d5db !important;
+      color: #000000 !important;
+      font-size: 0.8125rem !important;
     }
   }
 }

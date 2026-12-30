@@ -35,6 +35,7 @@ import {
 } from "./components/DonationsManager/hooks";
 import { ManualDonationModal } from "./components/DonationsManager/ManualDonationModal";
 import type { DonationTab } from "./components/DonationsManager/types";
+import { clearQueryParams, readQueryParam } from "./deepLinkQuery";
 
 export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
   const queryClient = useQueryClient();
@@ -45,8 +46,11 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
   const [refundId, setRefundId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [focusedDonationId, setFocusedDonationId] = useState<string | null>(() =>
+    readQueryParam("donationId"),
+  );
   const [tab, setTab] = useState<DonationTab>(() =>
-    new URLSearchParams(window.location.search).get("view") === "patrons" ? "patrons" : "history",
+    !readQueryParam("donationId") && readQueryParam("view") === "patrons" ? "patrons" : "history",
   );
   const jumpToPublication = useRef(false);
   const [manualModalOpen, setManualModalOpen] = useState(false);
@@ -332,6 +336,11 @@ export function DonationsManager({ enabled }: { readonly enabled: boolean }) {
             afterSummary={<PublicationReview />}
             busy={busy}
             donationState={donationState}
+            focusedDonationId={focusedDonationId}
+            onClearFocusedDonation={() => {
+              setFocusedDonationId(null);
+              clearQueryParams(["donationId"]);
+            }}
             onOpenManualModal={() => {
               setManualModalOpen(true);
             }}

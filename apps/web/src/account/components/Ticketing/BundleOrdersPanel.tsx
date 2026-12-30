@@ -8,6 +8,7 @@ import {
   ticketOrderStatusDisplay,
   type OrderState,
 } from "./shared";
+import { FocusedRecordNotice } from "../../FocusedRecordNotice";
 
 function compactSaleDate(value: string): string {
   const date = new Date(value);
@@ -23,10 +24,31 @@ function compactSaleDate(value: string): string {
   return new Intl.DateTimeFormat(undefined, options).format(date);
 }
 
+function filterDisplayedBundleOrders(
+  bundleOrders: readonly OrganizationTicketOrder[],
+  focusedOrderId: string | null,
+  showRefunded: boolean,
+): readonly OrganizationTicketOrder[] {
+  if (focusedOrderId) return bundleOrders.filter((order) => order.id === focusedOrderId);
+  return showRefunded ? bundleOrders : bundleOrders.filter((order) => order.status !== "refunded");
+}
+
+function bundleOrdersEmptyMessage(
+  focusedOrderId: string | null,
+  status: OrderState["status"],
+  totalCount: number,
+  displayedCount: number,
+): string | null {
+  if (focusedOrderId || status !== "ready" || displayedCount > 0) return null;
+  return totalCount === 0 ? "No bundle orders received yet." : "All bundle orders are refunded.";
+}
+
 export function BundleOrdersPanel({
   bundleOrders,
   bundles,
   busy,
+  focusedOrderId = null,
+  onClearFocusedOrder,
   refreshOrders,
   refreshingOrders,
   refund,
@@ -36,6 +58,8 @@ export function BundleOrdersPanel({
   readonly bundleOrders: readonly OrganizationTicketOrder[];
   readonly bundles: readonly TicketBundle[];
   readonly busy: boolean;
+  readonly focusedOrderId?: string | null | undefined;
+  readonly onClearFocusedOrder?: (() => void) | undefined;
   readonly refreshOrders: () => Promise<void>;
   readonly refreshingOrders: boolean;
   readonly refund: (purchaseId: string) => Promise<void>;
@@ -43,7 +67,7 @@ export function BundleOrdersPanel({
   readonly state: OrderState;
 }) {
   const { confirm, confirmationDialog } = useConfirmation();
-  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(focusedOrderId);
   const [showRefunded, setShowRefunded] = useState(false);
   const bundleTitlesById = useMemo(
     () => new Map(bundles.map(({ id, title }) => [id, title])),
@@ -75,9 +99,13 @@ export function BundleOrdersPanel({
     await refund(order.id);
   }
 
-  const displayedOrders = showRefunded
-    ? bundleOrders
-    : bundleOrders.filter((order) => order.status !== "refunded");
+  const displayedOrders = filterDisplayedBundleOrders(bundleOrders, focusedOrderId, showRefunded);
+  const emptyMessage = bundleOrdersEmptyMessage(
+    focusedOrderId,
+    state.status,
+    bundleOrders.length,
+    displayedOrders.length,
+  );
 
   return (
     <>
@@ -118,18 +146,22 @@ export function BundleOrdersPanel({
               Show refunded
             </label>
           </div>
+          {focusedOrderId ? (
+            <FocusedRecordNotice
+              clearLabel="Show all orders"
+              found={state.status !== "ready" || displayedOrders.length > 0}
+              missingMessage="The linked bundle order could not be found."
+              onClear={onClearFocusedOrder}
+              showingMessage="Showing linked bundle order."
+            />
+          ) : null}
           {state.status === "loading" ? <p>Loading bundle orders…</p> : null}
           {state.status === "error" ? (
             <p className="notice notice--error">Bundle orders could not be loaded.</p>
           ) : null}
-          {state.status === "ready" && bundleOrders.length === 0 ? (
+          {emptyMessage ? (
             <div className="empty-state">
-              <p>No bundle orders received yet.</p>
-            </div>
-          ) : null}
-          {state.status === "ready" && bundleOrders.length > 0 && displayedOrders.length === 0 ? (
-            <div className="empty-state">
-              <p>All bundle orders are refunded.</p>
+              <p>{emptyMessage}</p>
             </div>
           ) : null}
           {displayedOrders.length > 0 ? (

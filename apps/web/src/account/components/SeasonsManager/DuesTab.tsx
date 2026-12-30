@@ -4,10 +4,47 @@ import { DataTable } from "@choir/ui";
 import { useState } from "react";
 
 import { money, type DuesState, type SeasonState } from "./types";
+import { FocusedRecordNotice } from "../../FocusedRecordNotice";
+
+function filterVisibleDues(params: {
+  readonly dues: readonly DuesRecord[];
+  readonly focusedDuesId: string | null;
+  readonly normalizedSearchQuery: string;
+  readonly profileName: (record: DuesRecord) => string;
+  readonly seasonFilterId: string | null;
+  readonly seasonName: (record: DuesRecord) => string;
+}): readonly DuesRecord[] {
+  if (params.focusedDuesId) {
+    return params.dues.filter((record) => record.id === params.focusedDuesId);
+  }
+  return params.dues.filter((record) => {
+    if (params.seasonFilterId && record.seasonId !== params.seasonFilterId) return false;
+    if (!params.normalizedSearchQuery) return true;
+    return [params.profileName(record), params.seasonName(record), record.status].some((value) =>
+      value.toLocaleLowerCase().includes(params.normalizedSearchQuery),
+    );
+  });
+}
+
+function duesEmptyMessage(params: {
+  readonly hasSearchQuery: boolean;
+  readonly seasonFilterId: string | null;
+  readonly totalCount: number;
+}): string | null {
+  if (params.totalCount === 0) return "No dues records created yet.";
+  if (params.hasSearchQuery) {
+    return params.seasonFilterId
+      ? "No dues records match the selected season and search."
+      : "No dues records match your search.";
+  }
+  return "No dues records for the selected season.";
+}
 
 export function DuesTab({
   busy,
   duesState,
+  focusedDuesId = null,
+  onClearFocusedDues,
   onOpenProfile,
   onSeasonFilterChange,
   profilesById,
@@ -19,6 +56,8 @@ export function DuesTab({
 }: {
   readonly busy: boolean;
   readonly duesState: DuesState;
+  readonly focusedDuesId?: string | null | undefined;
+  readonly onClearFocusedDues?: (() => void) | undefined;
   readonly onOpenProfile: (profileId: string) => void;
   readonly onSeasonFilterChange: (seasonId: string | null) => void;
   readonly profilesById: ReadonlyMap<string, OrganizationProfile>;
@@ -39,14 +78,22 @@ export function DuesTab({
   const seasonName = (record: DuesRecord): string =>
     seasonsById.get(record.seasonId)?.name ?? "Season unavailable";
   const normalizedSearchQuery = searchQuery.trim().toLocaleLowerCase();
-  const filteredDues = duesState.dues.filter((record) => {
-    if (seasonFilterId && record.seasonId !== seasonFilterId) return false;
-    if (!normalizedSearchQuery) return true;
-    return [profileName(record), seasonName(record), record.status].some((value) =>
-      value.toLocaleLowerCase().includes(normalizedSearchQuery),
-    );
+  const filteredDues = filterVisibleDues({
+    dues: duesState.dues,
+    focusedDuesId,
+    normalizedSearchQuery,
+    profileName,
+    seasonFilterId,
+    seasonName,
   });
-  const hasSearchQuery = normalizedSearchQuery.length > 0;
+  const emptyMessage =
+    !focusedDuesId && filteredDues.length === 0
+      ? duesEmptyMessage({
+          hasSearchQuery: normalizedSearchQuery.length > 0,
+          seasonFilterId,
+          totalCount: duesState.dues.length,
+        })
+      : null;
   const paidTotalCents = filteredDues.reduce(
     (sum, record) => (record.status === "paid" ? sum + record.amountCents : sum),
     0,
@@ -101,20 +148,18 @@ export function DuesTab({
           Edit dues payment receipt template
         </a>
       </div>
-      {duesState.dues.length === 0 ? (
-        <div className="empty-state">
-          <p>No dues records created yet.</p>
-        </div>
+      {focusedDuesId ? (
+        <FocusedRecordNotice
+          clearLabel="Show all records"
+          found={filteredDues.length > 0}
+          missingMessage="The linked dues record could not be found."
+          onClear={onClearFocusedDues}
+          showingMessage="Showing linked dues record."
+        />
       ) : null}
-      {duesState.dues.length > 0 && filteredDues.length === 0 ? (
+      {emptyMessage ? (
         <div className="empty-state">
-          <p>
-            {hasSearchQuery
-              ? seasonFilterId
-                ? "No dues records match the selected season and search."
-                : "No dues records match your search."
-              : "No dues records for the selected season."}
-          </p>
+          <p>{emptyMessage}</p>
         </div>
       ) : null}
       {filteredDues.length > 0 ? (

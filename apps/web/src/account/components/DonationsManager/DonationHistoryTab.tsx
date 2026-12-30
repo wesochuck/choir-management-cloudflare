@@ -12,6 +12,7 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 
 import { BulkThankYouEmailDialog } from "./BulkThankYouEmailDialog";
 import { SendThankYouEmailDialog } from "./SendThankYouEmailDialog";
+import { FocusedRecordNotice } from "../../FocusedRecordNotice";
 import {
   EMPTY_DONATIONS,
   canRefundDonation,
@@ -344,10 +345,84 @@ function emptyDonationsMessage(
   return "Matching donations are hidden. Select Show refunded or Show expired to see them.";
 }
 
+function filterMatchingDonations(params: {
+  readonly artworkFilter: "all" | "missing" | "received";
+  readonly donations: readonly DonationRecord[];
+  readonly focusedDonationId: string | null;
+  readonly fromDate: string;
+  readonly paymentSourceFilter: "all" | "online" | "manual";
+  readonly query: string;
+  readonly thankYouFilter: ThankYouFilter;
+  readonly timezone: string;
+  readonly toDate: string;
+}): readonly DonationRecord[] {
+  if (params.focusedDonationId) {
+    return params.donations.filter((donation) => donation.id === params.focusedDonationId);
+  }
+  const normalizedQuery = params.query.trim().toLocaleLowerCase();
+  return params.donations.filter((donation) => {
+    const donationDate = datePartInTimeZone(new Date(donation.createdAt), params.timezone);
+    return (
+      matchesDonationSearch(donation, normalizedQuery) &&
+      (!params.fromDate || donationDate >= params.fromDate) &&
+      (!params.toDate || donationDate <= params.toDate) &&
+      matchesThankYouFilter(donation, params.thankYouFilter) &&
+      matchesPaymentSourceFilter(donation.paymentMethod, params.paymentSourceFilter) &&
+      matchesArtworkFilter(donation, params.artworkFilter)
+    );
+  });
+}
+
+function filterVisibleDonations(
+  matchingDonations: readonly DonationRecord[],
+  focusedDonationId: string | null,
+  showRefunded: boolean,
+  showExpired: boolean,
+): readonly DonationRecord[] {
+  if (focusedDonationId) return matchingDonations;
+  return matchingDonations.filter(
+    ({ status }) =>
+      (showRefunded || status !== "refunded") && (showExpired || status !== "expired"),
+  );
+}
+
+function DonationFocusedBanner({
+  focusedDonationId,
+  found,
+  onClear,
+}: {
+  readonly focusedDonationId: string | null;
+  readonly found: boolean;
+  readonly onClear?: (() => void) | undefined;
+}) {
+  if (!focusedDonationId) return null;
+  return (
+    <FocusedRecordNotice
+      clearLabel="Show all donations"
+      found={found}
+      missingMessage="The linked donation could not be found."
+      onClear={onClear}
+      showingMessage="Showing linked donation."
+    />
+  );
+}
+
+function donationTableEmptyMessage(
+  focusedDonationId: string | null,
+  totalCount: number,
+  matchingDonations: readonly DonationRecord[],
+  filteredCount: number,
+): string {
+  if (focusedDonationId) return "The linked donation could not be found.";
+  return emptyDonationsMessage(totalCount, matchingDonations, filteredCount);
+}
+
 export function DonationHistoryTab({
   afterSummary,
   busy,
   donationState,
+  focusedDonationId = null,
+  onClearFocusedDonation,
   onOpenManualModal,
   onOpenPageSettings,
   onRefresh,
@@ -365,6 +440,8 @@ export function DonationHistoryTab({
   readonly afterSummary?: ReactNode;
   readonly busy: boolean;
   readonly donationState: DonationState;
+  readonly focusedDonationId?: string | null | undefined;
+  readonly onClearFocusedDonation?: (() => void) | undefined;
   readonly onOpenManualModal: () => void;
   readonly onOpenPageSettings?: (() => void) | undefined;
   readonly onRefresh: () => Promise<void>;
@@ -419,36 +496,34 @@ export function DonationHistoryTab({
     ? Math.round(totalRaisedCents / paidDonations.length)
     : 0;
 
-  const matchingDonations = useMemo(() => {
-    const normalizedQuery = query.trim().toLocaleLowerCase();
-    return donations.filter((donation) => {
-      const donationDate = datePartInTimeZone(new Date(donation.createdAt), timezone);
-      return (
-        matchesDonationSearch(donation, normalizedQuery) &&
-        (!fromDate || donationDate >= fromDate) &&
-        (!toDate || donationDate <= toDate) &&
-        matchesThankYouFilter(donation, thankYouFilter) &&
-        matchesPaymentSourceFilter(donation.paymentMethod, paymentSourceFilter) &&
-        matchesArtworkFilter(donation, artworkFilter)
-      );
-    });
-  }, [
-    artworkFilter,
-    donations,
-    fromDate,
-    paymentSourceFilter,
-    query,
-    thankYouFilter,
-    timezone,
-    toDate,
-  ]);
-  const filteredDonations = useMemo(
+  const matchingDonations = useMemo(
     () =>
-      matchingDonations.filter(
-        ({ status }) =>
-          (showRefunded || status !== "refunded") && (showExpired || status !== "expired"),
-      ),
-    [matchingDonations, showExpired, showRefunded],
+      filterMatchingDonations({
+        artworkFilter,
+        donations,
+        focusedDonationId,
+        fromDate,
+        paymentSourceFilter,
+        query,
+        thankYouFilter,
+        timezone,
+        toDate,
+      }),
+    [
+      artworkFilter,
+      donations,
+      focusedDonationId,
+      fromDate,
+      paymentSourceFilter,
+      query,
+      thankYouFilter,
+      timezone,
+      toDate,
+    ],
+  );
+  const filteredDonations = useMemo(
+    () => filterVisibleDonations(matchingDonations, focusedDonationId, showRefunded, showExpired),
+    [focusedDonationId, matchingDonations, showExpired, showRefunded],
   );
   const eligiblePendingEmailDonations = useMemo(
     () =>
@@ -844,9 +919,15 @@ export function DonationHistoryTab({
                 Show expired
               </label>
             </div>
+            <DonationFocusedBanner
+              focusedDonationId={focusedDonationId}
+              found={filteredDonations.length > 0}
+              onClear={onClearFocusedDonation}
+            />
             <DataTable
               columns={donationColumns}
-              emptyMessage={emptyDonationsMessage(
+              emptyMessage={donationTableEmptyMessage(
+                focusedDonationId,
                 donations.length,
                 matchingDonations,
                 filteredDonations.length,
