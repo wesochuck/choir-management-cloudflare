@@ -62,13 +62,13 @@ function renderEntryRows(entry: BookkeepingLedgerEntry): string[] {
   const typeLabel = ENTRY_TYPE_LABELS[entry.entryKind];
 
   const referenceLabel = entry.referenceNumber ?? "";
-  const entryEventLabel = entry.eventTitle ?? "";
+  const entryEventLabel = entry.eventTitle ?? entry.seriesName ?? "";
 
   if (entry.isSplit && entry.splits && entry.splits.length > 0) {
     const splitCount = entry.splits.length;
     return entry.splits.map((split, i) => {
       const memo = split.memo.trim() || entry.memo;
-      const splitEventLabel = split.eventTitle ?? entryEventLabel;
+      const splitEventLabel = split.eventTitle ?? split.seriesName ?? entryEventLabel;
       return [
         escapeCsvField(entry.id),
         escapeCsvField(entry.entryDate),

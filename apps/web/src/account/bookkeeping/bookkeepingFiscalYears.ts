@@ -40,6 +40,8 @@ export function useBookkeepingFiscalYears() {
     fiscalYearStartMonth,
     formatFiscalYearRange,
     getFiscalYearOptions,
+    isError: settingsQuery.isError,
+    isPending: settingsQuery.isPending,
     settings: settingsQuery.data ?? null,
   };
 }

@@ -556,6 +556,8 @@ export function SettingsTab() {
   const [editingCategory, setEditingCategory] = useState<BookkeepingCategory | null>(null);
   const [addingKind, setAddingKind] = useState<BookkeepingCategoryKind | null>(null);
   const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
+  const [showArchivedIncome, setShowArchivedIncome] = useState(false);
+  const [showArchivedExpense, setShowArchivedExpense] = useState(false);
 
   const settingsQuery = useQuery({
     queryFn: getBookkeepingSettings,
@@ -591,6 +593,12 @@ export function SettingsTab() {
   const categories = categoriesQuery.data;
   const incomeCategories = categories.filter((c) => c.kind === "income");
   const expenseCategories = categories.filter((c) => c.kind === "expense");
+  const visibleIncomeCategories = showArchivedIncome
+    ? incomeCategories
+    : incomeCategories.filter((c) => !c.archived);
+  const visibleExpenseCategories = showArchivedExpense
+    ? expenseCategories
+    : expenseCategories.filter((c) => !c.archived);
   const hasUnmappedDues = incomeCategories.some(
     (c) => c.systemKey === "dues" && c.form990Line === null && !c.archived,
   );
@@ -619,23 +627,35 @@ export function SettingsTab() {
         />
       </section>
 
-      <section className="panel">
+      <section aria-labelledby="income-categories-heading" className="panel">
         <div className="section-heading section-heading--actions">
           <div>
-            <h2>Income categories</h2>
+            <h2 id="income-categories-heading">Income categories</h2>
             <p className="field-help">
               Form 990 mappings apply retroactively to reports without altering past entries.
             </p>
           </div>
-          <button
-            className="button button--secondary button--control-height"
-            onClick={() => {
-              setAddingKind("income");
-            }}
-            type="button"
-          >
-            Add income category
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="checkbox-row" style={{ height: "var(--control-height)" }}>
+              <input
+                checked={showArchivedIncome}
+                onChange={(event) => {
+                  setShowArchivedIncome(event.target.checked);
+                }}
+                type="checkbox"
+              />
+              <span>Show archived</span>
+            </label>
+            <button
+              className="button button--secondary button--control-height"
+              onClick={() => {
+                setAddingKind("income");
+              }}
+              type="button"
+            >
+              Add income category
+            </button>
+          </div>
         </div>
 
         {hasUnmappedDues ? (
@@ -656,7 +676,7 @@ export function SettingsTab() {
               </tr>
             </thead>
             <tbody>
-              {incomeCategories.map((cat) => (
+              {visibleIncomeCategories.map((cat) => (
                 <tr key={cat.id}>
                   <td>{cat.name}</td>
                   <td>{cat.form990Line ? FORM_990_LINE_LABELS[cat.form990Line] : "Unmapped"}</td>
@@ -691,23 +711,35 @@ export function SettingsTab() {
         </div>
       </section>
 
-      <section className="panel">
+      <section aria-labelledby="expense-categories-heading" className="panel">
         <div className="section-heading section-heading--actions">
           <div>
-            <h2>Expense categories</h2>
+            <h2 id="expense-categories-heading">Expense categories</h2>
             <p className="field-help">
               Each expense category carries a functional class for Form 990 preparation.
             </p>
           </div>
-          <button
-            className="button button--secondary button--control-height"
-            onClick={() => {
-              setAddingKind("expense");
-            }}
-            type="button"
-          >
-            Add expense category
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="checkbox-row" style={{ height: "var(--control-height)" }}>
+              <input
+                checked={showArchivedExpense}
+                onChange={(event) => {
+                  setShowArchivedExpense(event.target.checked);
+                }}
+                type="checkbox"
+              />
+              <span>Show archived</span>
+            </label>
+            <button
+              className="button button--secondary button--control-height"
+              onClick={() => {
+                setAddingKind("expense");
+              }}
+              type="button"
+            >
+              Add expense category
+            </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -722,7 +754,7 @@ export function SettingsTab() {
               </tr>
             </thead>
             <tbody>
-              {expenseCategories.map((cat) => (
+              {visibleExpenseCategories.map((cat) => (
                 <tr key={cat.id}>
                   <td>{cat.name}</td>
                   <td>{cat.form990Line ? FORM_990_LINE_LABELS[cat.form990Line] : "Unmapped"}</td>

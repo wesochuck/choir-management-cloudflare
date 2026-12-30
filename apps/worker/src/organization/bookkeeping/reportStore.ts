@@ -49,6 +49,8 @@ interface RawSplitRow {
   readonly eventTitle: string | null;
   readonly id: string;
   readonly memo: string;
+  readonly seriesId: string | null;
+  readonly seriesName: string | null;
   readonly sortOrder: number;
 }
 
@@ -73,6 +75,8 @@ interface RawFullEntryRow {
   readonly priorPeriodTransfer: number;
   readonly reconciliationId: string | null;
   readonly referenceNumber: string;
+  readonly seriesId: string | null;
+  readonly seriesName: string | null;
   readonly sourceId: string | null;
   readonly sourceRole: BookkeepingLedgerEntry["sourceRole"];
   readonly sourceType: BookkeepingLedgerEntry["sourceType"];
@@ -111,10 +115,12 @@ export function loadSplitsByEntryId(
         `SELECT s.id, s.entry_id AS entryId, s.category_id AS categoryId,
                 c.name AS categoryName, s.amount_cents AS amountCents,
                 s.memo, s.event_id AS eventId, ev.title AS eventTitle,
+                s.series_id AS seriesId, ps.name AS seriesName,
                 s.sort_order AS sortOrder
          FROM ledger_entry_splits s
          INNER JOIN bookkeeping_categories c ON c.id = s.category_id
          LEFT JOIN events ev ON ev.id = s.event_id
+         LEFT JOIN performance_series ps ON ps.id = s.series_id
          WHERE s.entry_id IN (${placeholders})
          ORDER BY s.entry_id, s.sort_order`,
         ...chunk,
@@ -134,6 +140,8 @@ export function loadSplitsByEntryId(
         eventTitle: row.eventTitle,
         id: row.id,
         memo: row.memo,
+        seriesId: row.seriesId,
+        seriesName: row.seriesName,
         sortOrder: row.sortOrder,
       });
     }
@@ -393,6 +401,7 @@ export function exportBookkeepingLedgerCsvFromStore(
       `SELECT e.id, e.account, e.entry_date AS entryDate, e.amount_cents AS amountCents,
               e.entry_kind AS entryKind, e.category_id AS categoryId, c.name AS categoryName,
               e.event_id AS eventId, ev.title AS eventTitle,
+              e.series_id AS seriesId, ps.name AS seriesName,
               e.reference_number AS referenceNumber,
               e.is_split AS isSplit, e.payee, e.memo, e.source_type AS sourceType,
               e.source_id AS sourceId, e.source_role AS sourceRole,
@@ -404,6 +413,7 @@ export function exportBookkeepingLedgerCsvFromStore(
        FROM ledger_entries e
        LEFT JOIN bookkeeping_categories c ON c.id = e.category_id
        LEFT JOIN events ev ON ev.id = e.event_id
+       LEFT JOIN performance_series ps ON ps.id = e.series_id
        ${where}
        ORDER BY e.entry_date ASC, e.id ASC`,
       ...bindings,
@@ -434,6 +444,8 @@ export function exportBookkeepingLedgerCsvFromStore(
       priorPeriodTransfer: row.priorPeriodTransfer === 1,
       reconciliationId: row.reconciliationId,
       referenceNumber: row.referenceNumber,
+      seriesId: row.seriesId,
+      seriesName: row.seriesName,
       sourceId: row.sourceId,
       sourceRole: row.sourceRole,
       sourceType: row.sourceType,

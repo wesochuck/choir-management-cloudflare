@@ -249,7 +249,8 @@ export function EventFinancialPanel() {
 export function TransactionDetailPanel() {
   const fiscalYears = useBookkeepingFiscalYears();
   const [period, setPeriod] = useState<"fiscal_year" | "fiscal_quarter" | "custom">("fiscal_year");
-  const [fiscalYear, setFiscalYear] = useState<number>(fiscalYears.currentFiscalYear);
+  const [selectedFiscalYear, setSelectedFiscalYear] = useState<number | null>(null);
+  const fiscalYear = selectedFiscalYear ?? fiscalYears.currentFiscalYear;
   const [quarter, setQuarter] = useState<number>(1);
   const [customStart, setCustomStart] = useState<string>(`${String(currentYear)}-01-01`);
   const [customEnd, setCustomEnd] = useState<string>(`${String(currentYear)}-12-31`);
@@ -312,7 +313,7 @@ export function TransactionDetailPanel() {
             <select
               onChange={(event) => {
                 const parsed = Number.parseInt(event.target.value, 10);
-                if (Number.isInteger(parsed)) setFiscalYear(parsed);
+                if (Number.isInteger(parsed)) setSelectedFiscalYear(parsed);
               }}
               value={fiscalYear}
             >
@@ -646,7 +647,8 @@ function CashFlowContent({ report }: { readonly report: BookkeepingCashFlowRepor
 export function CashFlowPanel() {
   const fiscalYears = useBookkeepingFiscalYears();
   const [period, setPeriod] = useState<"fiscal_year" | "fiscal_quarter" | "custom">("fiscal_year");
-  const [fiscalYear, setFiscalYear] = useState<number>(fiscalYears.currentFiscalYear);
+  const [selectedFiscalYear, setSelectedFiscalYear] = useState<number | null>(null);
+  const fiscalYear = selectedFiscalYear ?? fiscalYears.currentFiscalYear;
   const [quarter, setQuarter] = useState<number>(1);
   const [compare, setCompare] = useState<boolean>(false);
   const [customStart, setCustomStart] = useState<string>(`${String(currentYear)}-01-01`);
@@ -698,7 +700,7 @@ export function CashFlowPanel() {
             <select
               onChange={(event) => {
                 const parsed = Number.parseInt(event.target.value, 10);
-                if (Number.isInteger(parsed)) setFiscalYear(parsed);
+                if (Number.isInteger(parsed)) setSelectedFiscalYear(parsed);
               }}
               value={fiscalYear}
             >

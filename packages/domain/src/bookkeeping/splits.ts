@@ -5,6 +5,7 @@ export interface SplitCandidate {
   readonly categoryId: string;
   readonly eventId?: string | null | undefined;
   readonly memo?: string | undefined;
+  readonly seriesId?: string | null | undefined;
 }
 
 export interface SignedSplitLine {
@@ -12,6 +13,7 @@ export interface SignedSplitLine {
   readonly categoryId: string;
   readonly eventId: string | null;
   readonly memo: string;
+  readonly seriesId: string | null;
   readonly sortOrder: number;
 }
 
@@ -89,11 +91,13 @@ export function validateSimpleSplits(
       };
     }
     sumPositive = nextSum;
+    const seriesId = line.seriesId ?? null;
     signedSplits.push({
       amountCents: sign * line.amountCents,
       categoryId: line.categoryId,
-      eventId: line.eventId ?? null,
+      eventId: seriesId ? null : (line.eventId ?? null),
       memo: (line.memo ?? "").trim(),
+      seriesId,
       sortOrder: i,
     });
   }

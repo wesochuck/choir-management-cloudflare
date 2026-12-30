@@ -10,7 +10,7 @@ import {
   parsePositiveMoneyToCents,
   splitRemainingCents,
 } from "@choir/domain";
-import { Dialog, DialogClose } from "@choir/ui";
+import { Autocomplete, Dialog, DialogClose, type AutocompleteOption } from "@choir/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
@@ -30,6 +30,191 @@ interface DraftSplitRow {
   eventId: string;
   key: string;
   memo: string;
+  seriesId: string;
+}
+
+interface SeriesOption {
+  readonly id: string;
+  readonly name: string;
+}
+
+function collectSeriesOptions(
+  events: readonly BookkeepingEventOption[],
+  preserved?: { readonly id: string; readonly name: string | null | undefined } | null,
+): SeriesOption[] {
+  const byId = new Map<string, string>();
+  for (const ev of events) {
+    if (ev.seriesId && ev.seriesName && !byId.has(ev.seriesId)) {
+      byId.set(ev.seriesId, ev.seriesName);
+    }
+  }
+  if (preserved?.id && !byId.has(preserved.id)) {
+    byId.set(preserved.id, preserved.name ?? "Assigned concert series");
+  }
+  return [...byId.entries()]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function encodeEventOrSeriesValue(eventId: string, seriesId: string): string {
+  if (seriesId) return `series:${seriesId}`;
+  if (eventId) return `event:${eventId}`;
+  return "";
+}
+
+interface EventOrSeriesChoice extends AutocompleteOption {
+  readonly date?: string;
+  readonly eventId: string;
+  readonly kind: "event" | "none" | "series";
+  readonly searchText: string;
+  readonly seriesId: string;
+  readonly title: string;
+}
+
+function buildEventOrSeriesChoices(
+  events: readonly BookkeepingEventOption[],
+  preservedSeries?: { readonly id: string; readonly name: string | null | undefined } | null,
+): EventOrSeriesChoice[] {
+  const seriesOptions = collectSeriesOptions(events, preservedSeries);
+  const choices: EventOrSeriesChoice[] = [
+    {
+      eventId: "",
+      id: "",
+      kind: "none",
+      label: "",
+      searchText: "none general organization-wide",
+      seriesId: "",
+      title: "None (general / organization-wide)",
+    },
+  ];
+  for (const series of seriesOptions) {
+    choices.push({
+      eventId: "",
+      id: `series:${series.id}`,
+      kind: "series",
+      label: series.name,
+      searchText: `${series.name} series`.toLowerCase(),
+      seriesId: series.id,
+      title: series.name,
+    });
+  }
+  for (const ev of events) {
+    const date = ev.startsAt.slice(0, 10);
+    choices.push({
+      date,
+      eventId: ev.id,
+      id: `event:${ev.id}`,
+      kind: "event",
+      label: `${ev.title} (${date})`,
+      searchText: `${ev.title} ${date} ${ev.seriesName ?? ""} event`.toLowerCase(),
+      seriesId: "",
+      title: ev.title,
+    });
+  }
+  return choices;
+}
+
+function filterEventOrSeriesChoices(
+  choices: readonly EventOrSeriesChoice[],
+  query: string,
+): EventOrSeriesChoice[] {
+  const tokens = query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((token) => token.length > 0);
+  if (tokens.length === 0) return [...choices];
+  return choices.filter(
+    (choice) =>
+      choice.kind !== "none" && tokens.every((token) => choice.searchText.includes(token)),
+  );
+}
+
+function EventOrSeriesPicker({
+  ariaLabel,
+  eventId,
+  events,
+  onChange,
+  placeholder = "Search concert series or event…",
+  seriesId,
+  seriesName,
+}: {
+  readonly ariaLabel?: string | undefined;
+  readonly eventId: string;
+  readonly events: readonly BookkeepingEventOption[];
+  readonly onChange: (next: { readonly eventId: string; readonly seriesId: string }) => void;
+  readonly placeholder?: string | undefined;
+  readonly seriesId: string;
+  readonly seriesName?: string | null | undefined;
+}) {
+  const [searchText, setSearchText] = useState<string | null>(null);
+  const preservedSeries = useMemo(
+    () => (seriesId ? { id: seriesId, name: seriesName } : null),
+    [seriesId, seriesName],
+  );
+  const allChoices = useMemo(
+    () => buildEventOrSeriesChoices(events, preservedSeries),
+    [events, preservedSeries],
+  );
+  const choiceById = useMemo(
+    () => new Map(allChoices.map((choice) => [choice.id, choice])),
+    [allChoices],
+  );
+  const selectedKey = encodeEventOrSeriesValue(eventId, seriesId);
+  const selectedLabel = selectedKey ? (choiceById.get(selectedKey)?.label ?? "") : "";
+  const inputValue = searchText ?? selectedLabel;
+  const filteredChoices = useMemo(
+    () =>
+      searchText === null || searchText === selectedLabel
+        ? allChoices
+        : filterEventOrSeriesChoices(allChoices, searchText),
+    [allChoices, searchText, selectedLabel],
+  );
+
+  return (
+    <Autocomplete
+      {...(ariaLabel ? { ariaLabel } : {})}
+      onBlur={() => {
+        setSearchText(null);
+      }}
+      onSelect={(option) => {
+        const choice = choiceById.get(option.id);
+        setSearchText(null);
+        if (!choice) return;
+        onChange({ eventId: choice.eventId, seriesId: choice.seriesId });
+      }}
+      onValueChange={(next) => {
+        setSearchText(next);
+        if (next.trim() === "") {
+          onChange({ eventId: "", seriesId: "" });
+        }
+      }}
+      openOnFocus
+      options={filteredChoices}
+      placeholder={placeholder}
+      renderOption={(option) => {
+        const choice = choiceById.get(option.id);
+        if (!choice) return option.label;
+        if (choice.kind === "none") {
+          return <span className="autocomplete__option-meta">{choice.title}</span>;
+        }
+        return (
+          <>
+            <span>{choice.title}</span>{" "}
+            {choice.date ? (
+              <>
+                <span className="autocomplete__option-meta">({choice.date})</span>{" "}
+              </>
+            ) : null}
+            <span className="autocomplete__badge">
+              {choice.kind === "series" ? "Series" : "Event"}
+            </span>
+          </>
+        );
+      }}
+      value={inputValue}
+    />
+  );
 }
 
 export interface EntryDrawerProps {
@@ -63,8 +248,9 @@ function parseSplitRows(splits: readonly DraftSplitRow[]) {
     return {
       amountCents: cents,
       categoryId: row.categoryId,
-      eventId: row.eventId || null,
+      eventId: row.seriesId ? null : row.eventId || null,
       memo: row.memo.trim(),
+      seriesId: row.seriesId || null,
     };
   });
 }
@@ -80,13 +266,28 @@ function buildInitialSplits(
       eventId: s.eventId ?? "",
       key: s.id,
       memo: s.memo,
+      seriesId: s.seriesId ?? "",
     }));
   }
   const firstId = availableCategories[0]?.id ?? "";
   const secondId = availableCategories[1]?.id ?? firstId;
   return [
-    { amountText: "", categoryId: firstId, eventId: "", key: makeSplitKey(), memo: "" },
-    { amountText: "", categoryId: secondId, eventId: "", key: makeSplitKey(), memo: "" },
+    {
+      amountText: "",
+      categoryId: firstId,
+      eventId: "",
+      key: makeSplitKey(),
+      memo: "",
+      seriesId: "",
+    },
+    {
+      amountText: "",
+      categoryId: secondId,
+      eventId: "",
+      key: makeSplitKey(),
+      memo: "",
+      seriesId: "",
+    },
   ];
 }
 
@@ -114,6 +315,7 @@ function resolveInitialDraft(
       initialMemo: editingEntry.memo,
       initialPayee: editingEntry.payee,
       initialReferenceNumber: editingEntry.referenceNumber ?? "",
+      initialSeriesId: editingEntry.seriesId ?? "",
       initialSplitMode: editingEntry.isSplit,
     };
   }
@@ -125,6 +327,7 @@ function resolveInitialDraft(
     initialMemo: "",
     initialPayee: "",
     initialReferenceNumber: "",
+    initialSeriesId: "",
     initialSplitMode: false,
   };
 }
@@ -174,6 +377,7 @@ function submitEntryForm(params: {
   readonly parsedParentCents: number | null;
   readonly payee: string;
   readonly referenceNumber: string;
+  readonly seriesId: string;
   readonly splits: readonly DraftSplitRow[];
 }): Promise<BookkeepingLedgerEntry> {
   const {
@@ -191,8 +395,11 @@ function submitEntryForm(params: {
     parsedParentCents,
     payee,
     referenceNumber,
+    seriesId,
     splits,
   } = params;
+  const resolvedSeriesId = seriesId || null;
+  const resolvedEventId = resolvedSeriesId ? null : eventId || null;
   if (isEditing && editingEntry) {
     const core =
       !lockCoreFields && parsedParentCents !== null
@@ -210,10 +417,11 @@ function submitEntryForm(params: {
     return updateBookkeepingEntry(editingEntry.id, {
       ...core,
       categoryId: categoryId || null,
-      eventId: eventId || null,
+      eventId: resolvedEventId,
       memo: memo.trim(),
       payee: payee.trim(),
       referenceNumber: referenceNumber.trim(),
+      seriesId: resolvedSeriesId,
       ...(editingEntry.isSplit ? { splits: null } : {}),
     });
   }
@@ -230,6 +438,7 @@ function submitEntryForm(params: {
       memo: memo.trim(),
       payee: payee.trim(),
       referenceNumber: referenceNumber.trim(),
+      seriesId: null,
       splits: parseSplitRows(splits),
     });
   }
@@ -240,10 +449,11 @@ function submitEntryForm(params: {
     categoryId,
     entryDate,
     entryKind,
-    eventId: eventId || null,
+    eventId: resolvedEventId,
     memo: memo.trim(),
     payee: payee.trim(),
     referenceNumber: referenceNumber.trim(),
+    seriesId: resolvedSeriesId,
   });
 }
 
@@ -327,25 +537,25 @@ function SplitLinesEditor({
               Remove
             </button>
           </div>
-          {events.length > 0 ? (
-            <label className="field">
-              <span className="sr-only">Split line {String(idx + 1)} event</span>
-              <select
-                onChange={(event) => {
+          {events.length > 0 || row.seriesId ? (
+            <div className="field">
+              <EventOrSeriesPicker
+                ariaLabel={`Split line ${String(idx + 1)} concert series or event`}
+                eventId={row.eventId}
+                events={events}
+                onChange={(nextAssignment) => {
                   const next = [...splits];
-                  next[idx] = { ...row, eventId: event.target.value };
+                  next[idx] = {
+                    ...row,
+                    eventId: nextAssignment.eventId,
+                    seriesId: nextAssignment.seriesId,
+                  };
                   onChange(next);
                 }}
-                value={row.eventId}
-              >
-                <option value="">No event (general)</option>
-                {events.map((ev) => (
-                  <option key={ev.id} value={ev.id}>
-                    {ev.title} ({ev.startsAt.slice(0, 10)})
-                  </option>
-                ))}
-              </select>
-            </label>
+                placeholder="Search series or event (optional)…"
+                seriesId={row.seriesId}
+              />
+            </div>
           ) : null}
         </div>
       ))}
@@ -364,6 +574,7 @@ function SplitLinesEditor({
                 eventId: "",
                 key: makeSplitKey(),
                 memo: "",
+                seriesId: "",
               },
             ]);
           }}
@@ -490,7 +701,10 @@ function EntryDrawerFields(props: {
   readonly onAmountChange: (value: string) => void;
   readonly onCategoryChange: (value: string) => void;
   readonly onDateChange: (value: string) => void;
-  readonly onEventChange: (value: string) => void;
+  readonly onEventOrSeriesChange: (next: {
+    readonly eventId: string;
+    readonly seriesId: string;
+  }) => void;
   readonly onMemoChange: (value: string) => void;
   readonly onPayeeChange: (value: string) => void;
   readonly onReferenceChange: (value: string) => void;
@@ -500,8 +714,14 @@ function EntryDrawerFields(props: {
   readonly payeeSuggestions: readonly string[];
   readonly referenceNumber: string;
   readonly remainingCents: number | null;
+  readonly seriesId: string;
+  readonly seriesName?: string | null;
   readonly splits: readonly DraftSplitRow[];
 }) {
+  const seriesOptions = collectSeriesOptions(
+    props.events,
+    props.seriesId ? { id: props.seriesId, name: props.seriesName } : null,
+  );
   return (
     <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -603,22 +823,16 @@ function EntryDrawerFields(props: {
           </button>
         ) : null}
       </div>
-      {!props.isSplit && props.events.length > 0 ? (
+      {!props.isSplit && (props.events.length > 0 || seriesOptions.length > 0) ? (
         <label className="field">
-          <span className="field__label">Concert / Event (optional)</span>
-          <select
-            onChange={(event) => {
-              props.onEventChange(event.target.value);
-            }}
-            value={props.eventId}
-          >
-            <option value="">None (general / organization-wide)</option>
-            {props.events.map((ev) => (
-              <option key={ev.id} value={ev.id}>
-                {ev.title} ({ev.startsAt.slice(0, 10)})
-              </option>
-            ))}
-          </select>
+          <span className="field__label">Concert series / Event (optional)</span>
+          <EventOrSeriesPicker
+            eventId={props.eventId}
+            events={props.events}
+            onChange={props.onEventOrSeriesChange}
+            seriesId={props.seriesId}
+            seriesName={props.seriesName}
+          />
         </label>
       ) : null}
       {props.isSplit ? (
@@ -655,6 +869,7 @@ function isEntryDraftDirty(
     readonly memo: string;
     readonly payee: string;
     readonly referenceNumber: string;
+    readonly seriesId: string;
   },
   initial: {
     readonly initialAmount: string;
@@ -664,6 +879,7 @@ function isEntryDraftDirty(
     readonly initialMemo: string;
     readonly initialPayee: string;
     readonly initialReferenceNumber: string;
+    readonly initialSeriesId: string;
     readonly initialSplitMode: boolean;
   },
 ): boolean {
@@ -673,6 +889,7 @@ function isEntryDraftDirty(
     current.payee !== initial.initialPayee ||
     current.referenceNumber !== initial.initialReferenceNumber ||
     current.eventId !== initial.initialEventId ||
+    current.seriesId !== initial.initialSeriesId ||
     current.memo !== initial.initialMemo ||
     current.categoryId !== initial.initialCategoryId ||
     current.isSplit !== initial.initialSplitMode
@@ -689,6 +906,7 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
   const [payee, setPayee] = useState(ctx.initialPayee);
   const [referenceNumber, setReferenceNumber] = useState(ctx.initialReferenceNumber);
   const [eventId, setEventId] = useState(ctx.initialEventId);
+  const [seriesId, setSeriesId] = useState(ctx.initialSeriesId);
   const [memo, setMemo] = useState(ctx.initialMemo);
   const [categoryId, setCategoryId] = useState(ctx.initialCategoryId);
   const [isSplit, setIsSplit] = useState(ctx.initialSplitMode);
@@ -708,7 +926,17 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
   }, [isSplit, parsedParentCents, splits]);
 
   const dirty = isEntryDraftDirty(
-    { amountText, categoryId, entryDate, eventId, isSplit, memo, payee, referenceNumber },
+    {
+      amountText,
+      categoryId,
+      entryDate,
+      eventId,
+      isSplit,
+      memo,
+      payee,
+      referenceNumber,
+      seriesId,
+    },
     ctx,
   );
 
@@ -741,6 +969,7 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
         parsedParentCents,
         payee,
         referenceNumber,
+        seriesId,
         splits,
       }),
     onError: (error: unknown) => {
@@ -830,7 +1059,10 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
           onAmountChange={setAmountText}
           onCategoryChange={setCategoryId}
           onDateChange={setEntryDate}
-          onEventChange={setEventId}
+          onEventOrSeriesChange={(next) => {
+            setEventId(next.eventId);
+            setSeriesId(next.seriesId);
+          }}
           onMemoChange={setMemo}
           onPayeeChange={setPayee}
           onReferenceChange={setReferenceNumber}
@@ -842,6 +1074,8 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
           payeeSuggestions={props.payeeSuggestions ?? []}
           referenceNumber={referenceNumber}
           remainingCents={remainingCents}
+          seriesId={seriesId}
+          seriesName={editingEntry?.seriesName ?? null}
           splits={splits}
         />
       </form>

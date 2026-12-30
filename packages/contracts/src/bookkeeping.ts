@@ -370,6 +370,7 @@ export const bookkeepingSplitInputSchema = z
     categoryId: z.uuid(),
     eventId: z.uuid().nullable().optional(),
     memo: z.string().trim().max(500).optional().default(""),
+    seriesId: z.uuid().nullable().optional(),
   })
   .strict();
 export type BookkeepingSplitInput = z.infer<typeof bookkeepingSplitInputSchema>;
@@ -382,6 +383,8 @@ export const bookkeepingSplitLineSchema = z.object({
   eventTitle: z.string().nullable().optional(),
   id: z.uuid(),
   memo: z.string(),
+  seriesId: z.uuid().nullable().optional(),
+  seriesName: z.string().nullable().optional(),
   sortOrder: z.number().int().min(0),
 });
 export type BookkeepingSplitLine = z.infer<typeof bookkeepingSplitLineSchema>;
@@ -406,6 +409,8 @@ export const bookkeepingLedgerEntrySchema = z.object({
   priorPeriodTransfer: z.boolean(),
   reconciliationId: z.string().nullable(),
   referenceNumber: z.string().optional(),
+  seriesId: z.uuid().nullable().optional(),
+  seriesName: z.string().nullable().optional(),
   sourceId: z.string().nullable(),
   sourceRole: bookkeepingSourceRoleSchema.nullable(),
   sourceType: bookkeepingSourceTypeSchema,
@@ -427,6 +432,7 @@ const bookkeepingManualEntryCreateBaseSchema = z.object({
   memo: z.string().trim().max(500).optional().default(""),
   payee: z.string().trim().max(200).optional().default(""),
   referenceNumber: z.string().trim().max(64).optional(),
+  seriesId: z.uuid().nullable().optional(),
   splits: z.array(bookkeepingSplitInputSchema).min(2).max(50).optional(),
 });
 
@@ -482,6 +488,7 @@ export const bookkeepingEntryUpdateRequestSchema = z
     memo: z.string().trim().max(500).optional(),
     payee: z.string().trim().max(200).optional(),
     referenceNumber: z.string().trim().max(64).optional(),
+    seriesId: z.uuid().nullable().optional(),
     splits: z.array(bookkeepingSplitInputSchema).min(2).max(50).nullable().optional(),
   })
   .strict()
@@ -494,6 +501,7 @@ export const bookkeepingEntryUpdateRequestSchema = z
       value.memo === undefined &&
       value.payee === undefined &&
       value.referenceNumber === undefined &&
+      value.seriesId === undefined &&
       value.splits === undefined
     ) {
       ctx.addIssue({
@@ -914,6 +922,7 @@ export const bookkeepingImportCreateEntryRequestSchema = z
     memo: z.string().trim().max(500).optional().default(""),
     payee: z.string().trim().max(200).optional(),
     referenceNumber: z.string().trim().max(64).optional(),
+    seriesId: z.uuid().nullable().optional(),
     splits: z.array(bookkeepingSplitInputSchema).min(2).max(50).optional(),
   })
   .strict()
@@ -1296,6 +1305,8 @@ export type BookkeepingLedgerCsvQuery = z.infer<typeof bookkeepingLedgerCsvQuery
 
 export const bookkeepingEventOptionSchema = z.object({
   id: z.uuid(),
+  seriesId: z.uuid().nullable().optional(),
+  seriesName: z.string().nullable().optional(),
   startsAt: z.string(),
   title: z.string(),
 });

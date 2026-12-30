@@ -890,6 +890,44 @@ function validateImportLineEntryCategories(
   );
 }
 
+function resolveEventAndSeriesForImport(
+  hasSplits: boolean,
+  input: {
+    readonly eventId?: string | null | undefined;
+    readonly seriesId?: string | null | undefined;
+  },
+): { readonly eventId: string | null; readonly seriesId: string | null } {
+  if (hasSplits) return { eventId: null, seriesId: null };
+  const seriesId = input.seriesId ?? null;
+  return { eventId: seriesId ? null : (input.eventId ?? null), seriesId };
+}
+
+function insertImportEntrySplits(
+  storage: BookkeepingStorage,
+  entryId: string,
+  lineAmountCents: number,
+  splits: NonNullable<BookkeepingImportCreateEntryRequest["splits"]>,
+): void {
+  const sign = lineAmountCents < 0 ? -1 : 1;
+  for (const [idx, split] of splits.entries()) {
+    const splitSeriesId = split.seriesId ?? null;
+    const splitEventId = splitSeriesId ? null : (split.eventId ?? null);
+    storage.sql.exec(
+      `INSERT INTO ledger_entry_splits
+        (id, entry_id, category_id, amount_cents, memo, event_id, series_id, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      crypto.randomUUID(),
+      entryId,
+      split.categoryId,
+      sign * split.amountCents,
+      split.memo,
+      splitEventId,
+      splitSeriesId,
+      idx,
+    );
+  }
+}
+
 export function createEntryFromBankImportLineInStore(
   storage: BookkeepingStorage,
   actor: BookkeepingActor,
@@ -919,16 +957,16 @@ export function createEntryFromBankImportLineInStore(
 
     const entryId = crypto.randomUUID();
     const referenceNumber = (input.referenceNumber ?? "").trim();
-    const eventId = hasSplits ? null : (input.eventId ?? null);
+    const { eventId, seriesId } = resolveEventAndSeriesForImport(hasSplits, input);
     storage.sql.exec(
       `INSERT INTO ledger_entries
         (id, account, entry_date, amount_cents, entry_kind, category_id, is_split,
-         payee, normalized_payee, memo, event_id, reference_number,
+         payee, normalized_payee, memo, event_id, series_id, reference_number,
          source_type, source_id, source_role,
          transfer_group_id, deposit_id, import_line_id, reconciliation_id,
          prior_period_transfer, provider_payout_id, status,
          created_by, updated_by, created_at, updated_at)
-       VALUES (?, 'bank', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'bank_import', NULL, NULL,
+       VALUES (?, 'bank', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'bank_import', NULL, NULL,
                NULL, NULL, ?, NULL, 0, NULL, 'active', ?, ?, ?, ?)`,
       entryId,
       lineRow.entry_date,
@@ -940,6 +978,7 @@ export function createEntryFromBankImportLineInStore(
       normalized,
       input.memo,
       eventId,
+      seriesId,
       referenceNumber,
       lineRow.id,
       actor.actorUserId,
@@ -949,21 +988,7 @@ export function createEntryFromBankImportLineInStore(
     );
 
     if (hasSplits && input.splits) {
-      const sign = lineRow.amount_cents < 0 ? -1 : 1;
-      for (const [idx, split] of input.splits.entries()) {
-        storage.sql.exec(
-          `INSERT INTO ledger_entry_splits
-            (id, entry_id, category_id, amount_cents, memo, event_id, sort_order)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          crypto.randomUUID(),
-          entryId,
-          split.categoryId,
-          sign * split.amountCents,
-          split.memo,
-          split.eventId ?? null,
-          idx,
-        );
-      }
+      insertImportEntrySplits(storage, entryId, lineRow.amount_cents, input.splits);
     }
 
     storage.sql.exec(

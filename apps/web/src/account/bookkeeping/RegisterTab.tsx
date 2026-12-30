@@ -221,6 +221,12 @@ function entryCategoryLabel(entry: BookkeepingLedgerEntry): string {
   return entry.categoryName ?? "Uncategorized";
 }
 
+function entryAssignmentLabel(entry: BookkeepingLedgerEntry): string | null {
+  if (entry.eventTitle) return `Event: ${entry.eventTitle}`;
+  if (entry.seriesName) return `Series: ${entry.seriesName}`;
+  return null;
+}
+
 function RegisterEntryRow(props: {
   readonly entry: BookkeepingLedgerEntry;
   readonly onEdit: (entry: BookkeepingLedgerEntry) => void;
@@ -250,9 +256,12 @@ function RegisterEntryRow(props: {
         {entry.memo && entry.payee ? (
           <div className="text-xs text-[var(--color-text-muted)]">{entry.memo}</div>
         ) : null}
-        {entry.eventTitle ? (
-          <div className="text-xs text-[var(--color-text-muted)]">Event: {entry.eventTitle}</div>
-        ) : null}
+        {(() => {
+          const assignment = entryAssignmentLabel(entry);
+          return assignment ? (
+            <div className="text-xs text-[var(--color-text-muted)]">{assignment}</div>
+          ) : null;
+        })()}
       </td>
       <td>{entryCategoryLabel(entry)}</td>
       <td>

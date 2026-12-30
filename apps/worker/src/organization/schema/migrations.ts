@@ -3461,6 +3461,24 @@ export const organizationSchemaMigrations: readonly OrganizationSchemaMigration[
        ADD COLUMN form_990_n_threshold_cents INTEGER NOT NULL DEFAULT 5000000 CHECK (form_990_n_threshold_cents > 0)`,
     ],
   },
+  {
+    // Optional Concert Series (performance_series) tagging on ledger entries and split lines.
+    version: 186,
+    statements: [
+      `ALTER TABLE ledger_entries
+       ADD COLUMN series_id TEXT`,
+      `ALTER TABLE ledger_entry_splits
+       ADD COLUMN series_id TEXT`,
+      // Access path: Lookup of ledger entries tagged to a concert series.
+      `CREATE INDEX idx_ledger_entries_series
+       ON ledger_entries(series_id, entry_date)
+       WHERE series_id IS NOT NULL`,
+      // Access path: Lookup of split lines tagged to a concert series.
+      `CREATE INDEX idx_ledger_entry_splits_series
+       ON ledger_entry_splits(series_id)
+       WHERE series_id IS NOT NULL`,
+    ],
+  },
 ] as const;
 
 export const currentOrganizationSchemaVersion = organizationSchemaMigrations.at(-1)?.version ?? 0;

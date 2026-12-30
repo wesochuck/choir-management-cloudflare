@@ -103,23 +103,36 @@ interface RawBundleLedgerRow {
   readonly sourceType: BookkeepingLedgerEntry["sourceType"];
 }
 
+interface RawEventOptionRow {
+  readonly [key: string]: SqlStorageValue;
+  readonly id: string;
+  readonly seriesId: string | null;
+  readonly seriesName: string | null;
+  readonly startsAt: string;
+  readonly title: string;
+}
+
 export function listBookkeepingEventsFromStore(
   storage: BookkeepingStorage,
   organizationId: string,
 ): BookkeepingEventOption[] {
   assertOrganizationIdentity(storage, organizationId);
   return storage.sql
-    .exec<RawEventRow>(
-      `SELECT id, title, starts_at AS startsAt
-       FROM events
-       WHERE type IN ('Performance', 'Other')
-         AND is_canceled = 0
-       ORDER BY starts_at DESC, title ASC
+    .exec<RawEventOptionRow>(
+      `SELECT e.id, e.title, e.starts_at AS startsAt,
+              e.series_id AS seriesId, ps.name AS seriesName
+       FROM events e
+       LEFT JOIN performance_series ps ON ps.id = e.series_id
+       WHERE e.type IN ('Performance', 'Other')
+         AND e.is_canceled = 0
+       ORDER BY e.starts_at DESC, e.title ASC
        LIMIT 500`,
     )
     .toArray()
     .map((row) => ({
       id: row.id,
+      seriesId: row.seriesId,
+      seriesName: row.seriesName,
       startsAt: row.startsAt,
       title: row.title,
     }));
@@ -466,11 +479,12 @@ export function readTransactionDetailReportFromStore(
     .exec<RawDetailEntryRow>(
       `SELECT e.id, e.account, e.entry_date AS entryDate, e.amount_cents AS amountCents,
               e.entry_kind AS entryKind, e.category_id AS categoryId,
-              ev.title AS eventTitle, e.is_split AS isSplit,
+              COALESCE(ev.title, ps.name) AS eventTitle, e.is_split AS isSplit,
               e.payee, e.memo, e.reference_number AS referenceNumber,
               e.source_type AS sourceType, e.status
        FROM ledger_entries e
        LEFT JOIN events ev ON ev.id = e.event_id
+       LEFT JOIN performance_series ps ON ps.id = e.series_id
        WHERE ${conditions.join(" AND ")}
        ORDER BY e.entry_date ASC, e.id ASC`,
       ...bindings,
@@ -498,7 +512,7 @@ export function readTransactionDetailReportFromStore(
           splits: (splitsMap.get(row.id) ?? []).map((s) => ({
             amountCents: s.amountCents,
             categoryId: s.categoryId,
-            eventTitle: s.eventTitle ?? null,
+            eventTitle: s.eventTitle ?? s.seriesName ?? null,
             memo: s.memo,
           })),
         }

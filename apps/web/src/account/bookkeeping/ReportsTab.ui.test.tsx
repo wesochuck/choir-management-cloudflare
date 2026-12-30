@@ -1,7 +1,9 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { BookkeepingForm990Summary, BookkeepingIncomeExpenseReport } from "@choir/contracts";
+import { fiscalYearRangeForDate } from "@choir/domain";
 
+import { getBookkeepingIncomeExpenseReport, getBookkeepingSettings } from "../../api/bookkeeping";
 import { renderWithQueryClient } from "../../shared/queryTestUtils";
 import { ReportsTab } from "./ReportsTab";
 
@@ -139,5 +141,50 @@ describe("ReportsTab", () => {
     expect(screen.getByText("Within $50,000.00 threshold")).toBeInTheDocument();
     expect(screen.getByText(/Partial history:/i)).toBeInTheDocument();
     expect(screen.getByText("Member dues")).toBeInTheDocument();
+  });
+
+  it("waits for bookkeeping settings before choosing and fetching the default fiscal year", async () => {
+    vi.mocked(getBookkeepingIncomeExpenseReport).mockClear();
+    const octoberSettings = {
+      bankAccountName: "Primary checking",
+      bankOpeningBalanceCents: 0,
+      booksStartDate: "2026-01-01",
+      fiscalYearStartMonth: 10,
+      form990NThresholdCents: 5_000_000,
+      hasCompletedReconciliation: false,
+      reviewCadence: "quarterly" as const,
+      reviewReminderTaskId: null,
+      stripeOpeningBalanceCents: 0,
+      undepositedOpeningBalanceCents: 0,
+      updatedAt: "2026-12-29T00:00:00.000Z",
+    };
+    let resolveSettings: ((value: typeof octoberSettings) => void) | undefined;
+    vi.mocked(getBookkeepingSettings).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSettings = resolve;
+        }),
+    );
+    vi.mocked(getBookkeepingSettings).mockResolvedValue(octoberSettings);
+
+    renderWithQueryClient(<ReportsTab />);
+    expect(screen.getByText("Loading bookkeeping reports…")).toBeInTheDocument();
+    expect(getBookkeepingIncomeExpenseReport).not.toHaveBeenCalled();
+
+    const expectedFiscalYear = fiscalYearRangeForDate(
+      new Date().toISOString().slice(0, 10),
+      10,
+    ).fiscalYear;
+    resolveSettings?.(octoberSettings);
+
+    await waitFor(() => {
+      expect(getBookkeepingIncomeExpenseReport).toHaveBeenCalledTimes(1);
+    });
+    expect(getBookkeepingIncomeExpenseReport).toHaveBeenCalledWith({
+      compare: false,
+      fiscalYear: expectedFiscalYear,
+      period: "fiscal_year",
+    });
+    expect(await screen.findByLabelText("Fiscal year")).toHaveValue(String(expectedFiscalYear));
   });
 });

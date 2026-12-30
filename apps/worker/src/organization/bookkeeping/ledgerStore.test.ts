@@ -344,4 +344,94 @@ describe("bookkeeping ledger, derived entries, parity, and backfill (real SQLite
       adapter.db.close();
     }
   });
+
+  it("assigns manual and split entries to a concert series and keeps event/series mutually exclusive", () => {
+    const adapter = createMigratedStorage({ bookkeepingEnabled: true });
+    const storage = adapter.storage;
+    try {
+      const seriesId = "00000000-0000-4000-8000-000000000701";
+      const eventId = "00000000-0000-4000-8000-000000000702";
+      storage.sql.exec(
+        `INSERT INTO performance_series (id, name, created_at, updated_at)
+         VALUES (?, '2026 Christmas Concert', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
+        seriesId,
+      );
+      storage.sql.exec(
+        `INSERT INTO events (id, title, type, starts_at, series_id, created_at, updated_at)
+         VALUES (?, '2026 Christmas Concert — Night 1', 'Performance', '2026-12-12T23:00:00.000Z', ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
+        eventId,
+        seriesId,
+      );
+      const expenseCategories = listBookkeepingCategoriesFromStore(
+        storage,
+        DEFAULT_CONTACT_TEST_ORG_ID,
+      ).filter((c) => c.kind === "expense");
+      const catA = expenseCategories[0];
+      const catB = expenseCategories[1];
+      if (!catA || !catB) {
+        throw new Error("Expected at least two expense categories.");
+      }
+
+      const created = createManualLedgerEntryInStore(storage, actor, {
+        account: "bank",
+        amountCents: 32115,
+        categoryId: catA.id,
+        entryDate: "2026-12-23",
+        entryKind: "expense",
+        eventId,
+        memo: "Xmas concert programs",
+        payee: "North End Press",
+        referenceNumber: "1290",
+        seriesId,
+      });
+      expect(created.seriesId).toBe(seriesId);
+      expect(created.seriesName).toBe("2026 Christmas Concert");
+      expect(created.eventId).toBeNull();
+      expect(created.eventTitle).toBeNull();
+
+      const switchedToEvent = updateLedgerEntryInStore(storage, actor, created.id, {
+        eventId,
+        seriesId: null,
+      });
+      expect(switchedToEvent.eventId).toBe(eventId);
+      expect(switchedToEvent.seriesId).toBeNull();
+      expect(switchedToEvent.seriesName).toBeNull();
+
+      const switchedToSeries = updateLedgerEntryInStore(storage, actor, created.id, {
+        eventId: null,
+        seriesId,
+      });
+      expect(switchedToSeries.seriesId).toBe(seriesId);
+      expect(switchedToSeries.eventId).toBeNull();
+
+      const searchResult = listRegisterFromStore(
+        storage,
+        DEFAULT_CONTACT_TEST_ORG_ID,
+        { account: "bank", includeVoided: false, search: "christmas concert" },
+        "req-series-search",
+      );
+      expect(searchResult.rows).toHaveLength(1);
+
+      const splitEntry = createManualLedgerEntryInStore(storage, actor, {
+        account: "bank",
+        amountCents: 10000,
+        categoryId: null,
+        entryDate: "2026-12-24",
+        entryKind: "expense",
+        memo: "Split series cost",
+        payee: "Print Shop",
+        splits: [
+          { amountCents: 6000, categoryId: catA.id, memo: "Programs", seriesId },
+          { amountCents: 4000, categoryId: catB.id, eventId, memo: "Night 1 posters" },
+        ],
+      });
+      expect(splitEntry.splits?.[0]?.seriesId).toBe(seriesId);
+      expect(splitEntry.splits?.[0]?.seriesName).toBe("2026 Christmas Concert");
+      expect(splitEntry.splits?.[0]?.eventId).toBeNull();
+      expect(splitEntry.splits?.[1]?.eventId).toBe(eventId);
+      expect(splitEntry.splits?.[1]?.seriesId).toBeNull();
+    } finally {
+      adapter.db.close();
+    }
+  });
 });

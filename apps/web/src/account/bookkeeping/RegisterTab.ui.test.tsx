@@ -6,6 +6,7 @@ import { RegisterTab } from "./RegisterTab";
 
 const mockGetRegister = vi.fn();
 const mockListCategories = vi.fn();
+const mockListEvents = vi.fn();
 const mockCreateEntry = vi.fn();
 const mockGetStatus = vi.fn();
 const mockListOpenReceipts = vi.fn();
@@ -18,7 +19,7 @@ vi.mock("../../api/bookkeeping", () => ({
   getBookkeepingRegister: (...args: unknown[]) => mockGetRegister(...args) as unknown,
   getBookkeepingStatus: (...args: unknown[]) => mockGetStatus(...args) as unknown,
   listBookkeepingCategories: (...args: unknown[]) => mockListCategories(...args) as unknown,
-  listBookkeepingEvents: vi.fn().mockResolvedValue([]),
+  listBookkeepingEvents: (...args: unknown[]) => mockListEvents(...args) as unknown,
   listOpenUndepositedReceipts: (...args: unknown[]) => mockListOpenReceipts(...args) as unknown,
   recordBookkeepingDeposit: (...args: unknown[]) => mockRecordDeposit(...args) as unknown,
   recordBookkeepingStripePayout: (...args: unknown[]) => mockRecordStripePayout(...args) as unknown,
@@ -75,6 +76,7 @@ describe("RegisterTab", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockListCategories.mockResolvedValue(expenseCategories);
+    mockListEvents.mockResolvedValue([]);
     mockGetStatus.mockResolvedValue({
       bankBalanceCents: 12500,
       expectedStripeBalanceCents: 4825,
@@ -518,5 +520,57 @@ describe("RegisterTab", () => {
     expect(screen.getAllByText("Clara Donor")).toHaveLength(1);
     expect(await screen.findByText("Deposit & transfer history")).toBeInTheDocument();
     expect(screen.getByText("Bank deposit")).toBeInTheDocument();
+  });
+
+  it("allows searching and assigning a manual expense to a concert series in EntryDrawer", async () => {
+    const seriesId = "00000000-0000-4000-8000-000000000701";
+    const eventId = "00000000-0000-4000-8000-000000000702";
+    mockListEvents.mockResolvedValue([
+      {
+        id: eventId,
+        seriesId,
+        seriesName: "2026 Christmas Concert",
+        startsAt: "2026-12-13T20:00:00.000Z",
+        title: "2026 Christmas Concert — Sunday",
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000703",
+        seriesId: null,
+        seriesName: null,
+        startsAt: "2025-05-10T20:00:00.000Z",
+        title: "Ham & Eggs 2025 Saturday",
+      },
+    ]);
+    mockCreateEntry.mockResolvedValue({ id: "entry-new" });
+
+    renderWithQueryClient(<RegisterTab />);
+    await screen.findByText("Show 2 donations");
+    fireEvent.click(screen.getByRole("button", { name: "Add expense" }));
+
+    fireEvent.change(await screen.findByLabelText("Amount ($)"), {
+      target: { value: "321.15" },
+    });
+    const assignmentInput = await screen.findByLabelText("Concert series / Event (optional)");
+    fireEvent.focus(assignmentInput);
+    fireEvent.change(assignmentInput, { target: { value: "christmas" } });
+
+    const listbox = await screen.findByRole("listbox");
+    expect(within(listbox).queryByText("Ham & Eggs 2025 Saturday")).toBeNull();
+    fireEvent.click(
+      within(listbox).getByRole("option", { name: /2026 Christmas Concert Series/i }),
+    );
+    expect(assignmentInput).toHaveValue("2026 Christmas Concert");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save entry" }));
+
+    await waitFor(() => {
+      expect(mockCreateEntry).toHaveBeenCalledWith(
+        expect.objectContaining({
+          amountCents: 32115,
+          eventId: null,
+          seriesId,
+        }),
+      );
+    });
   });
 });

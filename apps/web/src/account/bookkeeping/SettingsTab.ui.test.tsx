@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -38,6 +38,19 @@ vi.mock("../../api/bookkeeping", () => ({
         updatedAt: "2026-12-29T00:00:00.000Z",
       },
       {
+        archived: true,
+        builtIn: false,
+        createdAt: "2026-12-29T00:00:00.000Z",
+        form990Line: "contributions",
+        functionalClass: null,
+        id: "33333333-3333-4333-8333-333333333333",
+        kind: "income",
+        name: "Legacy gala",
+        sortOrder: 40,
+        systemKey: null,
+        updatedAt: "2026-12-29T00:00:00.000Z",
+      },
+      {
         archived: false,
         builtIn: true,
         createdAt: "2026-12-29T00:00:00.000Z",
@@ -47,6 +60,19 @@ vi.mock("../../api/bookkeeping", () => ({
         kind: "expense",
         name: "Venue & rehearsal space",
         sortOrder: 10,
+        systemKey: null,
+        updatedAt: "2026-12-29T00:00:00.000Z",
+      },
+      {
+        archived: true,
+        builtIn: false,
+        createdAt: "2026-12-29T00:00:00.000Z",
+        form990Line: "other_expenses",
+        functionalClass: "management_general",
+        id: "44444444-4444-4444-8444-444444444444",
+        kind: "expense",
+        name: "Retired printing vendor",
+        sortOrder: 20,
         systemKey: null,
         updatedAt: "2026-12-29T00:00:00.000Z",
       },
@@ -97,5 +123,38 @@ describe("Bookkeeping SettingsTab", () => {
       );
     });
     expect(await screen.findByText("Bookkeeping settings saved.")).toBeInTheDocument();
+  });
+
+  it("hides archived income and expense categories until each Show archived checkbox is checked", async () => {
+    const user = userEvent.setup();
+    render(<SettingsTab />, { wrapper: createQueryClientWrapper() });
+
+    const incomeSection = await screen.findByRole("region", { name: "Income categories" });
+    const expenseSection = screen.getByRole("region", { name: "Expense categories" });
+
+    expect(within(incomeSection).getByRole("cell", { name: "Member dues" })).toBeInTheDocument();
+    expect(within(incomeSection).queryByRole("cell", { name: "Legacy gala" })).toBeNull();
+    expect(
+      within(expenseSection).getByRole("cell", { name: "Venue & rehearsal space" }),
+    ).toBeInTheDocument();
+    expect(
+      within(expenseSection).queryByRole("cell", { name: "Retired printing vendor" }),
+    ).toBeNull();
+
+    const incomeCheckbox = within(incomeSection).getByRole("checkbox", { name: "Show archived" });
+    const expenseCheckbox = within(expenseSection).getByRole("checkbox", { name: "Show archived" });
+    expect(incomeCheckbox).not.toBeChecked();
+    expect(expenseCheckbox).not.toBeChecked();
+
+    await user.click(incomeCheckbox);
+    expect(within(incomeSection).getByRole("cell", { name: "Legacy gala" })).toBeInTheDocument();
+    expect(
+      within(expenseSection).queryByRole("cell", { name: "Retired printing vendor" }),
+    ).toBeNull();
+
+    await user.click(expenseCheckbox);
+    expect(
+      within(expenseSection).getByRole("cell", { name: "Retired printing vendor" }),
+    ).toBeInTheDocument();
   });
 });

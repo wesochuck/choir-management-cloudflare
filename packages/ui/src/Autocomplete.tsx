@@ -10,8 +10,10 @@ interface AutocompleteProps {
   readonly ariaLabel?: string;
   readonly disabled?: boolean;
   readonly id?: string;
+  readonly onBlur?: () => void;
   readonly onSelect: (option: AutocompleteOption) => void;
   readonly onValueChange: (value: string) => void;
+  readonly openOnFocus?: boolean;
   readonly options: readonly AutocompleteOption[];
   readonly placeholder?: string;
   readonly renderOption?: (option: AutocompleteOption) => ReactNode;
@@ -23,8 +25,10 @@ export function Autocomplete({
   ariaLabel,
   disabled = false,
   id: idProp,
+  onBlur,
   onSelect,
   onValueChange,
+  openOnFocus = false,
   options,
   placeholder,
   renderOption,
@@ -149,12 +153,18 @@ export function Autocomplete({
         id={id}
         onBlur={() => {
           setOpen(false);
+          onBlur?.();
         }}
         onChange={(event) => {
           const next = event.target.value;
           onValueChange(next);
           setOpen(true);
           setActiveIndex(next.trim() ? 0 : -1);
+        }}
+        onFocus={() => {
+          if (openOnFocus && options.length > 0) {
+            setOpen(true);
+          }
         }}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}

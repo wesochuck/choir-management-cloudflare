@@ -82,7 +82,8 @@ function IncomeExpenseTable({
 function IncomeExpensePanel() {
   const fiscalYears = useBookkeepingFiscalYears();
   const [period, setPeriod] = useState<"fiscal_year" | "fiscal_quarter" | "custom">("fiscal_year");
-  const [fiscalYear, setFiscalYear] = useState<number>(fiscalYears.currentFiscalYear);
+  const [selectedFiscalYear, setSelectedFiscalYear] = useState<number | null>(null);
+  const fiscalYear = selectedFiscalYear ?? fiscalYears.currentFiscalYear;
   const [quarter, setQuarter] = useState<number>(1);
   const [compare, setCompare] = useState<boolean>(false);
   const [customStart, setCustomStart] = useState<string>(`${String(currentYear)}-01-01`);
@@ -136,7 +137,7 @@ function IncomeExpensePanel() {
             <select
               onChange={(event) => {
                 const parsed = Number.parseInt(event.target.value, 10);
-                if (Number.isInteger(parsed)) setFiscalYear(parsed);
+                if (Number.isInteger(parsed)) setSelectedFiscalYear(parsed);
               }}
               value={fiscalYear}
             >
@@ -411,7 +412,8 @@ function Form990Details({ f990 }: { readonly f990: BookkeepingForm990Summary }) 
 
 function Form990Panel({ onGoToSettings }: { readonly onGoToSettings?: (() => void) | undefined }) {
   const fiscalYears = useBookkeepingFiscalYears();
-  const [form990Year, setForm990Year] = useState<number>(fiscalYears.currentFiscalYear);
+  const [selectedForm990Year, setSelectedForm990Year] = useState<number | null>(null);
+  const form990Year = selectedForm990Year ?? fiscalYears.currentFiscalYear;
   const query = useQuery({
     placeholderData: keepPreviousData,
     queryFn: () => getBookkeepingForm990Summary({ fiscalYear: form990Year }),
@@ -427,7 +429,7 @@ function Form990Panel({ onGoToSettings }: { readonly onGoToSettings?: (() => voi
             <select
               onChange={(event) => {
                 const parsed = Number.parseInt(event.target.value, 10);
-                if (Number.isInteger(parsed)) setForm990Year(parsed);
+                if (Number.isInteger(parsed)) setSelectedForm990Year(parsed);
               }}
               value={form990Year}
             >
@@ -603,7 +605,12 @@ export function ReportsTab({
   readonly onGoToRegister?: () => void;
   readonly onGoToSettings?: () => void;
 }) {
+  const fiscalYears = useBookkeepingFiscalYears();
   const [view, setView] = useState<ReportView>("income_expense");
+
+  if (fiscalYears.isPending) {
+    return <p className="field-help">Loading bookkeeping reports…</p>;
+  }
 
   return (
     <div className="form-stack bookkeeping-reports-print">

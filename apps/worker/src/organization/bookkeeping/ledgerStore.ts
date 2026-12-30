@@ -52,6 +52,8 @@ interface LedgerEntryRow {
   readonly prior_period_transfer: number;
   readonly reconciliation_id: string | null;
   readonly reference_number: string;
+  readonly series_id: string | null;
+  readonly series_name: string | null;
   readonly source_id: string | null;
   readonly source_role: string | null;
   readonly source_type: string;
@@ -71,6 +73,8 @@ interface SplitRow {
   readonly event_title: string | null;
   readonly id: string;
   readonly memo: string;
+  readonly series_id: string | null;
+  readonly series_name: string | null;
   readonly sort_order: number;
 }
 
@@ -83,10 +87,11 @@ interface CategoryCheckRow {
 }
 
 const ENTRY_SELECT_SQL = `
-  SELECT e.*, c.name AS category_name, ev.title AS event_title
+  SELECT e.*, c.name AS category_name, ev.title AS event_title, ps.name AS series_name
   FROM ledger_entries e
   LEFT JOIN bookkeeping_categories c ON c.id = e.category_id
   LEFT JOIN events ev ON ev.id = e.event_id
+  LEFT JOIN performance_series ps ON ps.id = e.series_id
 `;
 
 function rowToEntry(
@@ -121,6 +126,8 @@ function rowToEntry(
     priorPeriodTransfer: row.prior_period_transfer === 1,
     reconciliationId: row.reconciliation_id,
     referenceNumber: row.reference_number,
+    seriesId: row.series_id,
+    seriesName: row.series_name,
     sourceId: row.source_id,
     sourceRole: sourceRoleParsed?.success ? sourceRoleParsed.data : null,
     sourceType: sourceTypeParsed.success ? sourceTypeParsed.data : "manual",
@@ -145,10 +152,12 @@ function loadSplitsForEntryIds(
     const rows = storage.sql
       .exec<SplitRow>(
         `SELECT s.id, s.entry_id, s.category_id, s.amount_cents, s.memo, s.sort_order,
-                s.event_id, c.name AS category_name, ev.title AS event_title
+                s.event_id, s.series_id, c.name AS category_name, ev.title AS event_title,
+                ps.name AS series_name
          FROM ledger_entry_splits s
          JOIN bookkeeping_categories c ON c.id = s.category_id
          LEFT JOIN events ev ON ev.id = s.event_id
+         LEFT JOIN performance_series ps ON ps.id = s.series_id
          WHERE s.entry_id IN (${placeholders})
          ORDER BY s.entry_id ASC, s.sort_order ASC`,
         ...chunk,
@@ -164,6 +173,8 @@ function loadSplitsForEntryIds(
         eventTitle: row.event_title,
         id: row.id,
         memo: row.memo,
+        seriesId: row.series_id,
+        seriesName: row.series_name,
         sortOrder: row.sort_order,
       });
       result.set(row.entry_id, list);
@@ -290,8 +301,14 @@ export function listRegisterFromStore(
         entry.memo,
         entry.referenceNumber ?? "",
         entry.eventTitle ?? "",
+        entry.seriesName ?? "",
         entry.categoryName ?? "",
-        ...(entry.splits?.flatMap((s) => [s.categoryName, s.memo, s.eventTitle ?? ""]) ?? []),
+        ...(entry.splits?.flatMap((s) => [
+          s.categoryName,
+          s.memo,
+          s.eventTitle ?? "",
+          s.seriesName ?? "",
+        ]) ?? []),
       ]
         .join(" ")
         .toLowerCase();
@@ -357,12 +374,12 @@ export function createManualLedgerEntryInStore(
       storage.sql.exec(
         `INSERT INTO ledger_entries
           (id, account, entry_date, amount_cents, entry_kind, category_id, is_split,
-           payee, normalized_payee, memo, event_id, reference_number,
+           payee, normalized_payee, memo, event_id, series_id, reference_number,
            source_type, source_id, source_role,
            transfer_group_id, deposit_id, import_line_id, reconciliation_id,
            prior_period_transfer, provider_payout_id, status, created_by, updated_by,
            created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, NULL, 1, ?, ?, ?, NULL, ?, 'manual', NULL, NULL,
+         VALUES (?, ?, ?, ?, ?, NULL, 1, ?, ?, ?, NULL, NULL, ?, 'manual', NULL, NULL,
                  NULL, NULL, NULL, NULL, 0, NULL, 'active', ?, ?, ?, ?)`,
         id,
         input.account,
@@ -381,14 +398,15 @@ export function createManualLedgerEntryInStore(
       for (const line of validation.signedSplits) {
         storage.sql.exec(
           `INSERT INTO ledger_entry_splits
-            (id, entry_id, category_id, amount_cents, memo, event_id, sort_order)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            (id, entry_id, category_id, amount_cents, memo, event_id, series_id, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
           crypto.randomUUID(),
           id,
           line.categoryId,
           line.amountCents,
           line.memo,
           line.eventId,
+          line.seriesId,
           line.sortOrder,
         );
       }
@@ -424,16 +442,17 @@ export function createManualLedgerEntryInStore(
     const payee = input.payee.trim();
     const memo = input.memo.trim();
     const referenceNumber = (input.referenceNumber ?? "").trim();
-    const eventId = input.eventId ?? null;
+    const seriesId = input.seriesId ?? null;
+    const eventId = seriesId ? null : (input.eventId ?? null);
     storage.sql.exec(
       `INSERT INTO ledger_entries
         (id, account, entry_date, amount_cents, entry_kind, category_id, is_split,
-         payee, normalized_payee, memo, event_id, reference_number,
+         payee, normalized_payee, memo, event_id, series_id, reference_number,
          source_type, source_id, source_role,
          transfer_group_id, deposit_id, import_line_id, reconciliation_id,
          prior_period_transfer, provider_payout_id, status, created_by, updated_by,
          created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 'manual', NULL, NULL,
+       VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, 'manual', NULL, NULL,
                NULL, NULL, NULL, NULL, 0, NULL, 'active', ?, ?, ?, ?)`,
       id,
       input.account,
@@ -445,6 +464,7 @@ export function createManualLedgerEntryInStore(
       normalizePayee(payee),
       memo,
       eventId,
+      seriesId,
       referenceNumber,
       actor.actorUserId,
       actor.actorUserId,
@@ -564,14 +584,15 @@ function applyCategoryOrSplitUpdate(
     for (const line of validation.signedSplits) {
       storage.sql.exec(
         `INSERT INTO ledger_entry_splits
-          (id, entry_id, category_id, amount_cents, memo, event_id, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          (id, entry_id, category_id, amount_cents, memo, event_id, series_id, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         crypto.randomUUID(),
         entryId,
         line.categoryId,
         line.amountCents,
         line.memo,
         line.eventId,
+        line.seriesId,
         line.sortOrder,
       );
     }
@@ -592,6 +613,24 @@ function applyCategoryOrSplitUpdate(
     );
   }
   return { categoryId: existing.category_id, isSplit: existing.is_split };
+}
+
+function resolveNextEventAndSeries(
+  existing: LedgerEntryRow,
+  input: BookkeepingEntryUpdateRequest,
+  nextIsSplit: number,
+): { readonly eventId: string | null; readonly seriesId: string | null } {
+  if (nextIsSplit === 1) return { eventId: null, seriesId: null };
+  if (input.seriesId !== undefined && input.seriesId !== null) {
+    return { eventId: null, seriesId: input.seriesId };
+  }
+  if (input.eventId !== undefined && input.eventId !== null) {
+    return { eventId: input.eventId, seriesId: null };
+  }
+  return {
+    eventId: input.eventId === null ? null : existing.event_id,
+    seriesId: input.seriesId === null ? null : existing.series_id,
+  };
 }
 
 export function updateLedgerEntryInStore(
@@ -633,13 +672,16 @@ export function updateLedgerEntryInStore(
       categoryKind,
       input,
     );
-    const nextEventId =
-      nextIsSplit === 1 ? null : input.eventId !== undefined ? input.eventId : existing.event_id;
+    const { eventId: nextEventId, seriesId: nextSeriesId } = resolveNextEventAndSeries(
+      existing,
+      input,
+      nextIsSplit,
+    );
 
     storage.sql.exec(
       `UPDATE ledger_entries
        SET entry_date = ?, amount_cents = ?, category_id = ?, is_split = ?,
-           payee = ?, normalized_payee = ?, memo = ?, event_id = ?, reference_number = ?,
+           payee = ?, normalized_payee = ?, memo = ?, event_id = ?, series_id = ?, reference_number = ?,
            updated_by = ?, updated_at = ?
        WHERE id = ?`,
       nextDate,
@@ -650,6 +692,7 @@ export function updateLedgerEntryInStore(
       normalizePayee(nextPayee),
       nextMemo,
       nextEventId,
+      nextSeriesId,
       nextReferenceNumber,
       actor.actorUserId,
       nowIso,
