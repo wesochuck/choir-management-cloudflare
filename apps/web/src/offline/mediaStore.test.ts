@@ -5,6 +5,7 @@ import {
   listOfflineAudioIds,
   offlineAudioUrl,
   planOfflineEvictions,
+  purgeOfflineAudioForSource,
   purgeCachedPlayerMetadata,
   purgeOfflineAudioForOrganization,
   releaseOfflineAudioUrl,
@@ -824,4 +825,26 @@ it("releasing old generation must not revoke replacement lease", async () => {
   oldLease?.release();
   expect(revoked).not.toHaveBeenCalledWith(newLease?.url);
   newLease?.release();
+});
+
+it("prevents outstanding session downloads from undoing purge", async () => {
+  installIndexedDatabase();
+  const deferred = Promise.withResolvers<Response>();
+  const audio = () => new Response(new Blob(["audio"], { type: "audio/mpeg" }));
+  const fetcher = vi.fn((url: string) =>
+    url === "/late" ? deferred.promise : Promise.resolve(audio()),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  await saveOfflineAudio("host", "token", "/token", { source: "token" });
+  await saveOfflineAudio("host", "old", "/old", { source: "session" });
+  const save = saveOfflineAudio("host", "late", "/late", { source: "session" });
+  await vi.waitFor(() => {
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+  expect(await purgeOfflineAudioForSource("host", "session")).toBe(1);
+  deferred.resolve(new Response(new Blob(["audio"], { type: "audio/mpeg" })));
+  await save;
+  expect(await listOfflineAudioIds("host")).toEqual(new Set(["token"]));
+  await saveOfflineAudio("host", "new", "/new", { source: "session" });
+  expect(await listOfflineAudioIds("host")).toEqual(new Set(["token", "new"]));
 });

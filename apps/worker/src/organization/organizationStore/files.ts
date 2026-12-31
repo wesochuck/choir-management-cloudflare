@@ -121,13 +121,15 @@ export async function abortPrivateFile(
 }
 
 export function privateFileIsReferenced(storage: DurableObjectStorage, fileId: string): boolean {
-  const profileReference = storage.sql
+  const profileOrLogoReference = storage.sql
     .exec<{ readonly [column: string]: SqlStorageValue; readonly count: number }>(
-      "SELECT COUNT(*) AS count FROM profiles WHERE photo_file_id = ?",
+      `SELECT (SELECT COUNT(*) FROM profiles WHERE photo_file_id = ?) +
+              (SELECT COUNT(*) FROM organization_metadata WHERE logo_file_id = ?) AS count`,
+      fileId,
       fileId,
     )
     .one().count;
-  if (profileReference > 0) return true;
+  if (profileOrLogoReference > 0) return true;
   const musicReference = storage.sql
     .exec<{ readonly trackFileIdsJson: string }>(
       "SELECT track_file_ids_json AS trackFileIdsJson FROM music_pieces",
@@ -191,6 +193,17 @@ export function privateFileIsReferenced(storage: DurableObjectStorage, fileId: s
   );
 }
 
+function removeExpiredOrphan(storage: DurableObjectStorage, fileId: string) {
+  storage.sql.exec(
+    `DELETE FROM sponsor_upload_claims
+     WHERE file_id = ? AND donation_id IS NULL AND expires_at <= ?
+       AND NOT EXISTS (SELECT 1 FROM private_files WHERE id = ?)`,
+    fileId,
+    new Date().toISOString(),
+    fileId,
+  );
+}
+
 export async function claimPrivateFileReclamation(
   storage: DurableObjectStorage,
   request: Request,
@@ -207,19 +220,26 @@ export async function claimPrivateFileReclamation(
   if (organization?.organizationId !== parsed.data.organizationId) {
     return Response.json({ code: "organization_identity_conflict" }, { status: 409 });
   }
-  const storageKey = storage.sql
-    .exec<{ readonly storageKey: string }>(
-      `SELECT storage_key AS storageKey FROM private_files
-       WHERE id = ? AND status = 'ready' LIMIT 1`,
+  // Reclamation preserves ready_at. Upload reservations have never been ready.
+  const file = storage.sql
+    .exec<{ readonly storageKey: string; readonly requestId: string; readonly status: string }>(
+      `SELECT storage_key AS storageKey, request_id AS requestId, status FROM private_files
+       WHERE id = ? AND (status = 'ready' OR (status = 'pending' AND ready_at IS NOT NULL))
+         AND (? = 0 OR (website_upload = 1 AND uploaded_by = ?))`,
       parsed.data.fileId,
+      parsed.data.websiteEditorOnly ? 1 : 0,
+      parsed.data.actorUserId,
     )
     .toArray()
-    .at(0)?.storageKey;
-  if (!storageKey) {
+    .at(0);
+  if (!file) {
+    removeExpiredOrphan(storage, parsed.data.fileId);
     return Response.json({ code: "private_file_in_use_or_missing" }, { status: 409 });
   }
+  const { storageKey } = file;
   const claimed = storage.transactionSync(() => {
     if (privateFileIsReferenced(storage, parsed.data.fileId)) return false;
+    if (file.status === "pending") return true;
     return (
       storage.sql.exec(
         `UPDATE private_files SET status = 'pending', request_id = ?
@@ -234,7 +254,11 @@ export async function claimPrivateFileReclamation(
     );
   });
   return claimed
-    ? Response.json({ claimed: true, storageKey })
+    ? Response.json({
+        claimed: true,
+        storageKey,
+        requestId: file.status === "pending" ? file.requestId : parsed.data.requestId,
+      })
     : Response.json({ code: "private_file_in_use_or_missing" }, { status: 409 });
 }
 
@@ -250,13 +274,14 @@ export async function finishPrivateFileReclamation(
       storage.sql
         .exec(
           `DELETE FROM private_files WHERE id = ? AND storage_key = ?
-       AND request_id = ? AND status = 'pending' RETURNING id`,
+       AND request_id = ? AND status = 'pending' AND ready_at IS NOT NULL RETURNING id`,
           parsed.data.fileId,
           parsed.data.storageKey,
           parsed.data.requestId,
         )
         .toArray().length === 1;
     if (!deleted) return false;
+    removeExpiredOrphan(storage, parsed.data.fileId);
     storage.sql.exec(
       `INSERT INTO audit_events
         (id, actor_type, actor_id, action, target_type, target_id,

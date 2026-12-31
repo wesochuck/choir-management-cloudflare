@@ -48,6 +48,11 @@ describe("complianceTaskStatus", () => {
   });
 });
 
+it("preserves four-digit early years", () => {
+  expect(addDaysToDateOnly("0099-12-31", 1)).toBe("0100-01-01");
+  expect(addDaysToDateOnly("0100-01-01", -1)).toBe("0099-12-31");
+  expect(isValidDateOnlyString("0000-02-29")).toBe(true);
+});
 describe("isValidDateOnlyString", () => {
   it("accepts well-formed calendar dates", () => {
     expect(isValidDateOnlyString("2026-05-15")).toBe(true);

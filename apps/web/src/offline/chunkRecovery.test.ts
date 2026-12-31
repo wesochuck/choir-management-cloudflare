@@ -190,13 +190,39 @@ describe("chunkRecovery", () => {
       },
     };
 
-    vm.runInNewContext(swSource, sandbox);
+    vm.runInNewContext(
+      swSource.replace("/* __PRECACHE_MANIFEST__ */ []", '["/assets/missing-chunk.js"]'),
+      sandbox,
+    );
+    let installing: Promise<unknown> | undefined;
+    listeners.get("install")?.({
+      waitUntil: (p: Promise<unknown>) => {
+        installing = p;
+      },
+    });
+    await expect(installing).rejects.toThrow();
+    expect(sandbox.self.skipWaiting).not.toHaveBeenCalled();
 
     const fetchListener = listeners.get("fetch");
     expect(fetchListener).toBeDefined();
 
-    // 1. Missing JS chunk returning text/html from SPA fallback must return 404 and not be cached
     let respondedPromise: Promise<Response> | undefined;
+    // A still-active old worker must not replace its known-good offline document
+    // with HTML naming chunks from a newer, failed installation.
+    cacheEntries.set("/index.html", new Response("old shell"));
+    fetchMock.mockResolvedValueOnce(
+      new Response("new shell", { headers: { "content-type": "text/html" } }),
+    );
+    fetchListener?.({
+      request: { url: "https://lcc.musicsite.org/dashboard", mode: "navigate", method: "GET" },
+      respondWith: (promise: Promise<Response>) => {
+        respondedPromise = promise;
+      },
+    });
+    expect(await (await respondedPromise)?.text()).toBe("new shell");
+    expect(await cacheEntries.get("/index.html")?.text()).toBe("old shell");
+
+    // 1. Missing JS chunk returning text/html from SPA fallback must return 404 and not be cached
     fetchListener?.({
       request: new Request("https://lcc.musicsite.org/assets/missing-chunk.js"),
       respondWith: (promise: Promise<Response>) => {

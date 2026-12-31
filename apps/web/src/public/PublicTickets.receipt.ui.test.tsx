@@ -395,6 +395,34 @@ describe("TicketReceipt", () => {
     vi.clearAllMocks();
   });
 
+  it("aborts a stalled first receipt lookup at the deadline", async () => {
+    vi.mocked(getPublicTicketPurchase).mockImplementationOnce(
+      () => Promise.withResolvers<PublicTicketReceipt>().promise,
+    );
+    render(<TicketReceipt token="stalled" />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(45000);
+    });
+    expect(screen.getByText(/Unable to load ticket receipt/)).toBeVisible();
+    expect(vi.mocked(getPublicTicketPurchase).mock.calls[0]?.[1]?.aborted).toBe(true);
+  });
+  it("preserves a pending receipt when a later poll stalls", async () => {
+    vi.mocked(getPublicTicketPurchase)
+      .mockResolvedValueOnce({ ...baseSampleReceipt, scanToken: null, status: "pending" })
+      .mockReturnValueOnce(Promise.withResolvers<PublicTicketReceipt>().promise);
+    render(<TicketReceipt token="pending-stalled" />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(45000);
+    });
+    expect(screen.getByRole("button", { name: "Check status again" })).toBeVisible();
+    expect(screen.getByText("Order processing message.")).toBeVisible();
+  });
   it("automatically transitions pending -> pending -> paid and stops polling after paid", async () => {
     const pendingReceipt: PublicTicketReceipt = {
       ...baseSampleReceipt,

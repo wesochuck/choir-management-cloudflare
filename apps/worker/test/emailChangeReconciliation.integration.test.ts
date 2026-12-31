@@ -362,9 +362,19 @@ describe("Email change reconciliation", () => {
       PLATFORM_EMAIL_FROM: "notifications@example.test",
     };
 
+    await controlDatabase
+      .prepare(
+        "UPDATE email_change_notifications SET phase='requested_new', state='sending',updated_at=0,sent_at=NULL WHERE id='notif-confirmed-1'",
+      )
+      .run();
     // First reconciliation execution
     await reconcileEmailChangeNotifications(testEnv);
 
+    expect(
+      await controlDatabase
+        .prepare("SELECT attempts FROM email_change_notifications WHERE id='notif-confirmed-1'")
+        .first("attempts"),
+    ).toBe(1);
     // 1. Only due pending requests become expired
     const expiredDue1 = await controlDatabase
       .prepare("SELECT status FROM email_change_requests WHERE id = ?")

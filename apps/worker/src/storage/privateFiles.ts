@@ -516,25 +516,21 @@ export async function reclaimPrivateOrganizationFile(
     throw new PrivateFileStorageError("unavailable", "Private file reclamation failed.");
   }
   const claimed = z
-    .object({ claimed: z.literal(true), storageKey: z.string().min(1).max(512) })
+    .object({
+      claimed: z.literal(true),
+      requestId: z.uuid().optional(),
+      storageKey: z.string().min(1).max(512),
+    })
     .safeParse(await claim.json().catch(() => null));
   if (!claimed.success)
     throw new PrivateFileStorageError("unavailable", "Private file reclamation failed.");
-  const transition = { ...parsed, storageKey: claimed.data.storageKey };
-  try {
-    await env.ORGANIZATION_FILES.delete(claimed.data.storageKey);
-  } catch (error: unknown) {
-    await invokeOrganizationRpc(
-      stub,
-      "https://organization.internal/internal/files/reclaim-abort",
-      {
-        body: JSON.stringify(transition),
-        headers: { "content-type": "application/json" },
-        method: "POST",
-      },
-    );
-    throw error;
-  }
+  const transition = {
+    ...parsed,
+    requestId: claimed.data.requestId ?? parsed.requestId,
+    storageKey: claimed.data.storageKey,
+  };
+  // A failed delete may already have committed. Keep the claim resumable.
+  await env.ORGANIZATION_FILES.delete(claimed.data.storageKey);
   const finished = await invokeOrganizationRpc(
     stub,
     "https://organization.internal/internal/files/reclaimed",

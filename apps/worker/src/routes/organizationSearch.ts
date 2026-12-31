@@ -10,6 +10,7 @@ import type { Hono } from "hono";
 import { z } from "zod";
 
 import type { Env } from "../env";
+import { searchDisplayText } from "../organization/searchStore";
 import { listOrganizationProfileEmails } from "../organization/profiles";
 import { invokeOrganizationRpc, organizationStoreStub } from "../organization/rpc/client";
 
@@ -23,6 +24,9 @@ const internalSearchResponseSchema = z.object({
 
 const searchLimitSchema = z.coerce.number().int().min(1).max(50).default(20);
 
+// Each RPC query value is capped at 2,000 characters. Fifty UUIDs and separators fit.
+const candidatePageSize = 50;
+
 function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, "\\$&");
 }
@@ -31,23 +35,23 @@ async function findEmailMatchedProfileIds(
   database: D1Database,
   organizationId: string,
   query: string,
-  limit: number,
-): Promise<readonly string[]> {
+  after: string,
+): Promise<readonly { membershipId: string; profileId: string }[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
   const emailLike = `%${escapeLikePattern(trimmed)}%`;
   const emailRows = await database
     .prepare(
-      `SELECT m.profileId AS profileId
+      `SELECT m.id AS membershipId, m.profileId AS profileId
        FROM member m
        JOIN user u ON u.id = m.userId
-       WHERE m.organizationId = ? AND m.profileId IS NOT NULL
+       WHERE m.organizationId = ? AND m.profileId IS NOT NULL AND m.id > ?
          AND (u.email LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\')
-       LIMIT ?`,
+       ORDER BY m.id LIMIT ?`,
     )
-    .bind(organizationId, emailLike, emailLike, limit)
-    .all<{ profileId: string }>();
-  return emailRows.results.map((r) => r.profileId);
+    .bind(organizationId, after, emailLike, emailLike, candidatePageSize)
+    .all<{ membershipId: string; profileId: string }>();
+  return emailRows.results;
 }
 
 async function enrichRosterResults(
@@ -65,7 +69,7 @@ async function enrichRosterResults(
     const email = emailMap.get(profileId);
     if (!email) return item;
     const subtitle = item.subtitle ? `${item.subtitle} • ${email}` : email;
-    return { ...item, subtitle };
+    return { ...item, subtitle: searchDisplayText(subtitle) };
   });
 }
 
@@ -94,7 +98,7 @@ async function fetchInternalSearchResults(
 
   const body: unknown = await response.json();
   const parsed = internalSearchResponseSchema.safeParse(body);
-  return parsed.success ? parsed.data.results : [];
+  return parsed.success ? parsed.data.results : null;
 }
 
 export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
@@ -126,26 +130,14 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     const includeHidden = context.req.query("includeHidden") === "true";
 
     try {
-      const emailProfileIds =
-        !category || category === "roster"
-          ? await findEmailMatchedProfileIds(
-              context.env.CONTROL_DB,
-              authorization.organizationId,
-              query,
-              limit,
-            )
-          : [];
-
-      const rawResults = await fetchInternalSearchResults(
+      const rawResults = await searchPages(
         context.env,
         authorization.organizationId,
         query,
         category,
         limit,
-        emailProfileIds,
         includeHidden,
       );
-
       if (rawResults === null) {
         return context.json(
           {
@@ -180,4 +172,53 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       );
     }
   });
+}
+
+async function searchPages(
+  env: Env,
+  organizationId: string,
+  query: string,
+  category: SearchCategory | undefined,
+  limit: number,
+  includeHidden: boolean,
+) {
+  if (category && category !== "roster")
+    return fetchInternalSearchResults(
+      env,
+      organizationId,
+      query,
+      category,
+      limit,
+      [],
+      includeHidden,
+    );
+  let after = "";
+  const matched = new Map<string, SearchResultItem>();
+  for (let page = 0; page < 40; page++) {
+    const candidates = await findEmailMatchedProfileIds(
+      env.CONTROL_DB,
+      organizationId,
+      query,
+      after,
+    );
+    const ids = candidates.map((row) => row.profileId);
+    const results = await fetchInternalSearchResults(
+      env,
+      organizationId,
+      query,
+      category,
+      limit,
+      ids,
+      includeHidden,
+    );
+    if (!results) return null;
+    for (const item of results) if (item.category === "roster") matched.set(item.id, item);
+    if (candidates.length < candidatePageSize || matched.size >= limit) {
+      const roster = [...matched.values()].sort((a, b) => a.title.localeCompare(b.title));
+      return [...roster, ...results.filter((item) => item.category !== "roster")].slice(0, limit);
+    }
+    after = candidates.at(-1)?.membershipId ?? after;
+  }
+  // Do not silently report an incomplete search as empty.
+  return null;
 }

@@ -161,7 +161,13 @@ function TicketReceiptContent({
     const controller = new AbortController();
     let timerId: ReturnType<typeof setTimeout> | null = null;
     let latestPurchase: PublicTicketReceipt | null = null;
-    const startTime = Date.now();
+    const deadline = setTimeout(() => {
+      controller.abort();
+      if (timerId !== null) clearTimeout(timerId);
+      if (latestPurchase) setIsTimedOut(true);
+      else
+        setLoadError("Unable to load ticket receipt. Please check your connection and try again.");
+    }, POLL_TIMEOUT_MS);
 
     function schedulePoll() {
       if (controller.signal.aborted) {
@@ -178,13 +184,8 @@ function TicketReceiptContent({
           setLoadError(null);
 
           if (nextPurchase.status === "pending") {
-            const elapsed = Date.now() - startTime;
-            if (elapsed >= POLL_TIMEOUT_MS) {
-              setIsTimedOut(true);
-            } else {
-              timerId = setTimeout(schedulePoll, POLL_INTERVAL_MS);
-            }
-          }
+            timerId = setTimeout(schedulePoll, POLL_INTERVAL_MS);
+          } else clearTimeout(deadline);
         })
         .catch((error: unknown) => {
           if (controller.signal.aborted) {
@@ -192,26 +193,19 @@ function TicketReceiptContent({
           }
 
           if (error instanceof AuthApiError && error.status === 404) {
+            clearTimeout(deadline);
             setIsUnavailable(true);
             return;
           }
 
-          const elapsed = Date.now() - startTime;
-          if (elapsed < POLL_TIMEOUT_MS) {
-            timerId = setTimeout(schedulePoll, POLL_INTERVAL_MS);
-          } else if (!latestPurchase) {
-            setLoadError(
-              "Unable to load ticket receipt. Please check your connection and try again.",
-            );
-          } else {
-            setIsTimedOut(true);
-          }
+          timerId = setTimeout(schedulePoll, POLL_INTERVAL_MS);
         });
     }
 
     schedulePoll();
 
     return () => {
+      clearTimeout(deadline);
       controller.abort();
       if (timerId !== null) {
         clearTimeout(timerId);

@@ -1,3 +1,4 @@
+import { datePartInTimeZone, zonedLocalDateTimeToUtc } from "@choir/domain";
 import "../styles/components/ticket-credentials.css";
 import "../styles/components/public-ticket-receipts.css";
 import { GoogleAdsTag } from "./GoogleAdsTag";
@@ -93,19 +94,32 @@ export function PublicTickets({
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     if (state.status !== "ready") return;
-    const openings = state.projection.payload.performances
-      .map((event) => (event.ticketSalesOpenAt ? Date.parse(event.ticketSalesOpenAt) : 0))
-      .filter((opening) => opening > nowMs);
-    if (!openings.length) return;
-    const delay = Math.min(...openings) - Date.now();
-    const timer = window.setTimeout(
-      () => {
-        setNowMs(Date.now());
-      },
-      Math.max(0, Math.min(delay, 2_147_483_647)),
-    );
+    const { performances, ticketBundles, timezone } = state.projection.payload;
+    let next = Infinity;
+    function consider(time: number) {
+      if (time > nowMs && time < next) next = time;
+    }
+    for (const event of performances) {
+      if (event.ticketSalesOpenAt) consider(Date.parse(event.ticketSalesOpenAt));
+      const start = Date.parse(event.startsAt);
+      if (start > nowMs) {
+        consider(start);
+        const day = datePartInTimeZone(new Date(start), timezone);
+        const midnight = zonedLocalDateTimeToUtc(day + "T00:00", timezone);
+        if (midnight) consider(Date.parse(midnight));
+      }
+    }
+    for (const bundle of ticketBundles) consider(Date.parse(bundle.saleEndAt));
+    const refresh = () => {
+      setNowMs(Date.now());
+    };
+    const timer = Number.isFinite(next)
+      ? window.setTimeout(refresh, Math.max(0, Math.min(next - Date.now(), 2147483647)))
+      : undefined;
+    document.addEventListener("visibilitychange", refresh);
     return () => {
       window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refresh);
     };
   }, [nowMs, state]);
   const recovering = recovery !== undefined;

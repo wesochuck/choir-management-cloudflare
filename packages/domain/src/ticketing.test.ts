@@ -97,6 +97,14 @@ describe("ticketing rules", () => {
     });
   });
 
+  it("rounds half-cent fees up before minimizing the gross charge", () => {
+    for (const base of [455, 456, 457, 1427]) {
+      const gross = base + transactionProcessingFeeCents(base);
+      const net = (amount: number) => amount - Math.floor((amount * 29 + 500) / 1000) - 30;
+      expect(net(gross)).toBe(base);
+      expect(net(gross - 1)).toBeLessThan(base);
+    }
+  });
   it("uses the Organization-local show date for day-of pricing", () => {
     const common = {
       advancePriceCents: 2_000,

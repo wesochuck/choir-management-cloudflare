@@ -231,6 +231,7 @@ export async function recordJobFailure(env: JobConsumerEnv, job: DeliveryJob): P
           organizationId: job.organizationId,
         }),
       );
+      return;
     }
     if (job.kind === "event_reminder" && env.CONTROL_DB) {
       try {

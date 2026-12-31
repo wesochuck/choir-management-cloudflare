@@ -81,12 +81,20 @@ function percentageValueFromDraft(value: string): number {
   return Math.min(Math.round(parsed * 100) / 100, 99.99);
 }
 
-function transactionFeeSettingsEqual(left: TransactionFeeSettings, right: TransactionFeeSettings) {
-  return (
-    left.fixedCents === right.fixedCents &&
-    left.passFeeToDonor === right.passFeeToDonor &&
-    left.percentage === right.percentage
-  );
+function feeDraft(settings: TransactionFeeSettings) {
+  return {
+    percentageDraft: percentageDraftFromValue(settings.percentage),
+    fixedFeeDraft: currencyDraftFromCents(settings.fixedCents),
+    passFeeToDonor: settings.passFeeToDonor,
+  };
+}
+type FeeDraft = ReturnType<typeof feeDraft>;
+function feeValues(draft: FeeDraft): TransactionFeeSettings {
+  return {
+    percentage: percentageValueFromDraft(draft.percentageDraft),
+    fixedCents: currencyCentsFromDraft(draft.fixedFeeDraft),
+    passFeeToDonor: draft.passFeeToDonor,
+  };
 }
 
 const paymentModules = [
@@ -390,7 +398,7 @@ function TransactionFeeSettingsSection({
   percentageDraft,
   setFixedFeeDraft,
   setPercentageDraft,
-  setTransactionFeeSettings,
+  setPassFee,
   settingsLoaded,
   transactionFeeSettings,
 }: {
@@ -400,9 +408,7 @@ function TransactionFeeSettingsSection({
   readonly percentageDraft: string;
   readonly setFixedFeeDraft: (val: string) => void;
   readonly setPercentageDraft: (val: string) => void;
-  readonly setTransactionFeeSettings: (
-    updater: TransactionFeeSettings | ((current: TransactionFeeSettings) => TransactionFeeSettings),
-  ) => void;
+  readonly setPassFee: (value: boolean) => void;
   readonly settingsLoaded: boolean;
   readonly transactionFeeSettings: TransactionFeeSettings | null;
 }) {
@@ -449,22 +455,10 @@ function TransactionFeeSettingsSection({
                 onBlur={() => {
                   const val = percentageValueFromDraft(percentageDraft);
                   setPercentageDraft(percentageDraftFromValue(val));
-                  setTransactionFeeSettings((current) => ({
-                    ...current,
-                    percentage: val,
-                  }));
                 }}
                 onChange={(event) => {
                   const next = event.target.value;
                   setPercentageDraft(next);
-                  const trimmed = next.trim();
-                  if (/^(?:\d+|\d*\.\d+)$/.test(trimmed)) {
-                    const val = percentageValueFromDraft(trimmed);
-                    setTransactionFeeSettings((current) => ({
-                      ...current,
-                      percentage: val,
-                    }));
-                  }
                 }}
                 step="0.01"
                 type="text"
@@ -479,22 +473,10 @@ function TransactionFeeSettingsSection({
                 onBlur={() => {
                   const cents = currencyCentsFromDraft(fixedFeeDraft);
                   setFixedFeeDraft(currencyDraftFromCents(cents));
-                  setTransactionFeeSettings((current) => ({
-                    ...current,
-                    fixedCents: cents,
-                  }));
                 }}
                 onChange={(event) => {
                   const next = event.target.value;
                   setFixedFeeDraft(next);
-                  const trimmed = next.trim();
-                  if (/^(?:\d+|\d*\.\d+)$/.test(trimmed)) {
-                    const cents = currencyCentsFromDraft(trimmed);
-                    setTransactionFeeSettings((current) => ({
-                      ...current,
-                      fixedCents: cents,
-                    }));
-                  }
                 }}
                 step="0.01"
                 type="text"
@@ -506,10 +488,7 @@ function TransactionFeeSettingsSection({
             <input
               checked={transactionFeeSettings.passFeeToDonor}
               onChange={(event) => {
-                setTransactionFeeSettings((current) => ({
-                  ...current,
-                  passFeeToDonor: event.target.checked,
-                }));
+                setPassFee(event.target.checked);
               }}
               type="checkbox"
             />
@@ -575,10 +554,7 @@ export function OrganizationSettingsPage({
         url.searchParams.set("tab", next);
         url.hash = "";
         window.history.replaceState(window.history.state, "", url);
-        if (persistedFeeSettings) {
-          setPercentageDraft(percentageDraftFromValue(persistedFeeSettings.percentage));
-          setFixedFeeDraft(currencyDraftFromCents(persistedFeeSettings.fixedCents));
-        }
+
         setActiveTab(next);
       },
     });
@@ -592,8 +568,6 @@ export function OrganizationSettingsPage({
 
   const [initialTimezone, setInitialTimezone] = useState<string | null>(null);
   const [initialFeeSettings, setInitialFeeSettings] = useState<TransactionFeeSettings | null>(null);
-  const [percentageDraft, setPercentageDraft] = useState("2.90");
-  const [fixedFeeDraft, setFixedFeeDraft] = useState("0.30");
 
   const queryClient = useContext(QueryClientContext);
   const {
@@ -614,20 +588,17 @@ export function OrganizationSettingsPage({
   });
 
   const {
-    draft: transactionFeeSettings,
-    persisted: persistedFeeSettings,
+    draft: fees,
     error: feeError,
-    setDraft: setTransactionFeeSettings,
-  } = usePersistedDraft<TransactionFeeSettings>({
-    equals: transactionFeeSettingsEqual,
+    updateField: updateFee,
+  } = usePersistedDraft<TransactionFeeSettings, FeeDraft>({
+    toRequest: feeDraft,
     initialValue: initialFeeSettings,
-    onSaveSuccess: (saved) => {
-      setFixedFeeDraft(currencyDraftFromCents(saved.fixedCents));
-      setPercentageDraft(percentageDraftFromValue(saved.percentage));
+    onSaveSuccess: () => {
       setFeeSuccess("Transaction fee settings updated.");
     },
     resourceKey: "organization-transaction-fees",
-    save: (nextFees) => updateOrganizationTransactionFeeSettings(nextFees),
+    save: (nextFees) => updateOrganizationTransactionFeeSettings(feeValues(nextFees)),
   });
 
   useEffect(() => {
@@ -640,8 +611,6 @@ export function OrganizationSettingsPage({
       .then(([calendarSettings, feeSettings]) => {
         setInitialTimezone(calendarSettings.timezone);
         setInitialFeeSettings(feeSettings);
-        setFixedFeeDraft(currencyDraftFromCents(feeSettings.fixedCents));
-        setPercentageDraft(percentageDraftFromValue(feeSettings.percentage));
         setSettingsLoaded(true);
         setLoading(false);
       })
@@ -691,13 +660,18 @@ export function OrganizationSettingsPage({
         <TransactionFeeSettingsSection
           feeError={feeError}
           feeSuccess={feeSuccess}
-          fixedFeeDraft={fixedFeeDraft}
-          percentageDraft={percentageDraft}
-          setFixedFeeDraft={setFixedFeeDraft}
-          setPercentageDraft={setPercentageDraft}
-          setTransactionFeeSettings={setTransactionFeeSettings}
+          {...(fees ?? { fixedFeeDraft: "", percentageDraft: "" })}
+          setFixedFeeDraft={(value) => {
+            updateFee("fixedFeeDraft", value);
+          }}
+          setPercentageDraft={(value) => {
+            updateFee("percentageDraft", value);
+          }}
+          setPassFee={(value) => {
+            updateFee("passFeeToDonor", value);
+          }}
           settingsLoaded={settingsLoaded}
-          transactionFeeSettings={transactionFeeSettings}
+          transactionFeeSettings={fees ? feeValues(fees) : null}
         />
       </TabsContent>
       <TabsContent className="settings-stack" value="general">

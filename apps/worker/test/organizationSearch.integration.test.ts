@@ -134,6 +134,77 @@ beforeEach(async () => {
   });
 });
 
+it("keeps valid long event locations searchable", async () => {
+  const cookie = await signInAlpha();
+  await runInDurableObject<OrganizationStore, null>(
+    stores.get(stores.idFromName("organization-alpha")),
+    (_, state) => {
+      state.storage.sql.exec("UPDATE events SET location=?", "😀".repeat(501));
+      return null;
+    },
+  );
+  const response = await exports.default.fetch(
+    api("alpha.localhost", "/api/organization/search?q=Alpha", cookie),
+  );
+  const { results } = adminSearchQueryResponseSchema.parse(await response.json());
+  expect(results.map((item) => item.category)).toEqual(
+    expect.arrayContaining(["events", "roster"]),
+  );
+});
+it("fills a limited roster search past hidden email matches", async () => {
+  const cookie = await signInAlpha();
+  // Enough stale profile links to exceed one RPC query value if sent together.
+  await database.batch(
+    Array.from({ length: 55 }, (_, i) => {
+      const id = "stale-" + String(i);
+      return [
+        database
+          .prepare(
+            "INSERT INTO user(id,name,email,emailVerified,createdAt,updatedAt) VALUES (?,?,?,1,?,?)",
+          )
+          .bind(id, id, id + ".alpha@example.test", Date.now(), Date.now()),
+        database
+          .prepare(
+            "INSERT INTO member(id,organizationId,userId,role,createdAt,profileId) VALUES (?,'organization-alpha',?,'member',?,?)",
+          )
+          .bind(id, id, Date.now(), crypto.randomUUID()),
+      ];
+    }).flat(),
+  );
+  const second = crypto.randomUUID();
+  await seedAuthUser(database, "second-singer", "second.alpha@example.test", "Other");
+  await database
+    .prepare(
+      "INSERT INTO member(id,organizationId,userId,role,createdAt,profileId) VALUES ('zz-second','organization-alpha','second-singer','member',?,?)",
+    )
+    .bind(Date.now(), second)
+    .run();
+  await runInDurableObject<OrganizationStore, null>(
+    stores.get(stores.idFromName("organization-alpha")),
+    (_, state) => {
+      state.storage.sql.exec("UPDATE profiles SET hidden=1");
+      const now = new Date().toISOString();
+      state.storage.sql.exec(
+        "INSERT INTO profiles(id,display_name,phone,voice_part,global_status,created_at,updated_at) VALUES (?,'Other','','','Active',?,?)",
+        second,
+        now,
+        now,
+      );
+      return null;
+    },
+  );
+  const response = await exports.default.fetch(
+    api(
+      "alpha.localhost",
+      "/api/organization/search?q=alpha%40example.test&category=roster&limit=1",
+      cookie,
+    ),
+  );
+  expect(
+    adminSearchQueryResponseSchema.parse(await response.json()).results.map((item) => item.id),
+  ).toEqual(["roster-" + second]);
+});
+
 afterEach(async () => {
   await reset();
 });

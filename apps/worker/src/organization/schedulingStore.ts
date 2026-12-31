@@ -667,9 +667,26 @@ export function recordEventReminderResult(storage: DurableObjectStorage, input: 
     .toArray()
     .at(0);
   const prefix = `event-reminder:${parsed.data.organizationId}:`;
-  if (!job?.idempotencyKey.startsWith(prefix)) {
+  if (
+    job?.idempotencyKey !== parsed.data.idempotencyKey ||
+    !job.idempotencyKey.startsWith(prefix)
+  ) {
     return Response.json({ code: "event_reminder_not_found" }, { status: 404 });
   }
+  const ledger = storage.sql
+    .exec<{ status: string; attempt: number; jobId: string }>(
+      "SELECT status,attempt,job_id AS jobId FROM job_ledger WHERE idempotency_key=?",
+      job.idempotencyKey,
+    )
+    .toArray()
+    .at(0);
+  if (
+    ledger &&
+    (ledger.jobId !== parsed.data.jobId ||
+      ledger.status === "completed" ||
+      ledger.attempt > parsed.data.attempt)
+  )
+    return Response.json({ recorded: true });
   const eventId = job.idempotencyKey.slice(prefix.length).split(":retry:", 1)[0];
   const event = storage.sql
     .exec<{ readonly id: string }>("SELECT id FROM events WHERE id = ? LIMIT 1", eventId)

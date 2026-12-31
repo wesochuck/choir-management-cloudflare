@@ -170,6 +170,56 @@ describe("Private Organization files", () => {
     });
   });
 
+  it("protects the organization logo and resumes deletion after R2 bytes have already gone", async () => {
+    const org = "organization-alpha";
+    await controlDatabase
+      .prepare(
+        "UPDATE member SET role='admin' WHERE organizationId=? AND userId='user-file-member'",
+      )
+      .bind(org)
+      .run();
+    const cookie = await signIn();
+    const id = crypto.randomUUID();
+    const key = privateOrganizationFileKey(org, id);
+    expect((await uploadFile("alpha.localhost", cookie, id, "logo fixture")).status).toBe(201);
+    const stub = organizationStore.get(organizationStore.idFromName(org));
+    await runInDurableObject<OrganizationStore, null>(stub, (_, state) => {
+      state.storage.sql.exec("UPDATE organization_metadata SET logo_file_id=?", id);
+      return null;
+    });
+    const remove = () =>
+      exports.default.fetch(
+        apiRequest("alpha.localhost", "/api/organization/files/" + id, cookie, {
+          method: "DELETE",
+        }),
+      );
+    expect((await remove()).status).toBe(409);
+    expect(await organizationFiles.head(key)).not.toBeNull();
+    await runInDurableObject<OrganizationStore, null>(stub, (_, state) => {
+      state.storage.sql.exec("UPDATE organization_metadata SET logo_file_id=NULL");
+      state.storage.sql.exec(
+        "UPDATE private_files SET status='pending',request_id=? WHERE id=?",
+        crypto.randomUUID(),
+        id,
+      );
+      return null;
+    });
+    await organizationFiles.delete(key);
+    expect((await remove()).status).toBe(200);
+    expect((await remove()).status).toBe(409);
+    const result = await runInDurableObject<OrganizationStore, number>(
+      stub,
+      (_, state) =>
+        state.storage.sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM audit_events WHERE target_id=? AND action='organization.file.reclaimed'",
+            id,
+          )
+          .one().n,
+    );
+    expect(result).toBe(1);
+  });
+
   it("rejects cross-Organization file IDs and poisoned metadata keys", async () => {
     const cookie = await signIn();
     const alphaFileId = "44444444-4444-4444-8444-444444444444";

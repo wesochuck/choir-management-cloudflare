@@ -22,8 +22,13 @@ export function complianceTaskStatus(
   return task.lastCompletedDate === null ? "scheduled" : "completed";
 }
 
+function utcDate(year: number, monthIndex: number, day: number) {
+  const date = new Date(0);
+  date.setUTCFullYear(year, monthIndex, day);
+  return date;
+}
 function daysInMonth(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return utcDate(year, month, 0).getUTCDate();
 }
 
 export function isValidDateOnlyString(value: string): boolean {
@@ -79,7 +84,7 @@ export function addMonthsToDateOnly(anchor: string, months: number): string {
 
 export function addDaysToDateOnly(date: string, days: number): string {
   const { day, month, year } = splitDateOnly(date);
-  const shifted = new Date(Date.UTC(year, month - 1, day) + days * 24 * 60 * 60 * 1000);
+  const shifted = utcDate(year, month - 1, day + days);
   return formatDateOnly(shifted.getUTCFullYear(), shifted.getUTCMonth() + 1, shifted.getUTCDate());
 }
 

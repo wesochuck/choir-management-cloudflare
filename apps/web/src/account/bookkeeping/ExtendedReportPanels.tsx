@@ -255,7 +255,6 @@ export function EventFinancialPanel() {
 
   const reportQuery = useQuery({
     enabled: effectiveEventId.length > 0,
-    placeholderData: keepPreviousData,
     queryFn: () =>
       getBookkeepingEventFinancialReport({
         bundleAllocation,
@@ -530,6 +529,7 @@ export function TransactionDetailPanel() {
   const categoryKey = sortedCategoryIds.join(",");
 
   const reportQuery = useQuery({
+    // Keep category choices stable during multi-selection, but hide stale totals below.
     placeholderData: keepPreviousData,
     queryFn: () =>
       getBookkeepingTransactionDetailReport({
@@ -672,7 +672,7 @@ export function TransactionDetailPanel() {
         />
       </div>
 
-      {reportQuery.isPending ? (
+      {reportQuery.isPending || reportQuery.isPlaceholderData ? (
         <p className="text-sm">Loading Transaction Detail by Category…</p>
       ) : reportQuery.isError ? (
         <p className="text-sm text-[var(--color-danger)]">
@@ -918,7 +918,6 @@ export function CashFlowPanel() {
   const [customEnd, setCustomEnd] = useState<string>(`${String(currentYear)}-12-31`);
 
   const reportQuery = useQuery({
-    placeholderData: keepPreviousData,
     queryFn: () =>
       getBookkeepingCashFlowReport(
         period === "custom"

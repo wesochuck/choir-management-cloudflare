@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { BookkeepingForm990Summary, BookkeepingIncomeExpenseReport } from "@choir/contracts";
 import { formatCents } from "@choir/domain";
 
@@ -90,7 +90,6 @@ function IncomeExpensePanel() {
   const [customEnd, setCustomEnd] = useState<string>(`${String(currentYear)}-12-31`);
 
   const query = useQuery({
-    placeholderData: keepPreviousData,
     queryFn: () =>
       getBookkeepingIncomeExpenseReport(
         period === "custom"
@@ -415,7 +414,6 @@ function Form990Panel({ onGoToSettings }: { readonly onGoToSettings?: (() => voi
   const [selectedForm990Year, setSelectedForm990Year] = useState<number | null>(null);
   const form990Year = selectedForm990Year ?? fiscalYears.currentFiscalYear;
   const query = useQuery({
-    placeholderData: keepPreviousData,
     queryFn: () => getBookkeepingForm990Summary({ fiscalYear: form990Year }),
     queryKey: queryKeys.organization.bookkeepingForm990(form990Year),
   });

@@ -204,10 +204,6 @@ async function processDeliveryMessage(message: Message, env: JobConsumerEnv): Pr
       throw new Error("Organization store rejected queue completion");
     }
 
-    if (job.kind === "event_reminder" && env.CONTROL_DB) {
-      await recordEventReminderResult(env, job, "sent");
-    }
-
     message.ack();
     console.info(
       JSON.stringify({

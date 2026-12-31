@@ -14,28 +14,21 @@ async function precacheAsset(cache, url) {
   try {
     const request = isDocumentPath(url) ? new Request(url, { cache: "no-cache" }) : url;
     const response = await fetch(request);
-    if (!response.ok) {
-      return;
-    }
-    if (!isDocumentPath(url) && isHtmlResponse(response)) {
-      return;
+    if (!response.ok || isDocumentPath(url) !== isHtmlResponse(response)) {
+      throw new Error("Invalid shell response for " + url);
     }
     await cache.put(url, response);
   } catch (err) {
+    if (isDocumentPath(url) || url.startsWith("/assets/")) throw err;
     console.warn("SW precache skipped:", url, err);
   }
 }
 
 async function handleNavigationRequest(request) {
   try {
-    const networkResponse = await fetch(request);
-    if (networkResponse.status === 200 && isHtmlResponse(networkResponse)) {
-      const responseToCache = networkResponse.clone();
-      void caches.open(SHELL_CACHE_NAME).then((cache) => {
-        void cache.put("/index.html", responseToCache);
-      });
-    }
-    return networkResponse;
+    // Only installation can pair an offline document with its required chunks.
+    // A navigation may already be serving the next build during an update.
+    return await fetch(request);
   } catch {
     const cache = await caches.open(SHELL_CACHE_NAME);
     const cachedResponse = (await cache.match("/index.html")) || (await cache.match("/"));
@@ -93,7 +86,7 @@ self.addEventListener("activate", (event) => {
       .then((cacheNames) =>
         Promise.all(
           cacheNames.map((cacheName) => {
-            if (cacheName !== SHELL_CACHE_NAME) {
+            if (cacheName.startsWith("choir-shell-") && cacheName !== SHELL_CACHE_NAME) {
               return caches.delete(cacheName);
             }
             return undefined;

@@ -65,24 +65,50 @@ function formatUtc(date: Date): string {
     .replace(/\.\d{3}Z$/, "Z");
 }
 
-function formatZoned(date: Date, timezone: string): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    day: "2-digit",
-    hour: "2-digit",
-    hour12: false,
-    minute: "2-digit",
-    month: "2-digit",
-    second: "2-digit",
+function calendarTimeFormatter(timezone: string) {
+  const formatter = new Intl.DateTimeFormat("en-US", {
     timeZone: timezone,
     year: "numeric",
-  }).formatToParts(date);
-  const read = (type: Intl.DateTimeFormatPartTypes): number => {
-    const value = Number(parts.find((part) => part.type === type)?.value);
-    if (!Number.isInteger(value)) throw new Error(`Missing ${type} for timezone ${timezone}.`);
-    return value;
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  // Encode the displayed wall time as a number so we can compare local offsets.
+  function wallTime(ms: number) {
+    const parts = formatter.formatToParts(ms);
+    const read = (type: Intl.DateTimeFormatPartTypes) =>
+      Number(parts.find((part) => part.type === type)?.value);
+    return Date.UTC(
+      read("year"),
+      read("month") - 1,
+      read("day"),
+      read("hour"),
+      read("minute"),
+      read("second"),
+    );
+  }
+  function local(date: Date) {
+    const instant = Math.floor(date.getTime() / 1000) * 1000;
+    const wall = wallTime(instant);
+    // If yesterday's offset maps the same wall time to an earlier occurrence,
+    // emitting TZID would lose the second occurrence of a repeated hour.
+    const yesterday = instant - 86400000;
+    const earlier = wall - (wallTime(yesterday) - yesterday);
+    return {
+      text: formatUtc(new Date(wall)).slice(0, -1),
+      repeated: earlier < instant && wallTime(earlier) === wall,
+    };
+  }
+  return (start: Date, end: Date) => {
+    const from = local(start),
+      to = local(end);
+    return from.repeated || to.repeated || from.text >= to.text
+      ? ["DTSTART:" + formatUtc(start), "DTEND:" + formatUtc(end)]
+      : ["DTSTART;TZID=" + timezone + ":" + from.text, "DTEND;TZID=" + timezone + ":" + to.text];
   };
-  const hour = read("hour");
-  return `${String(read("year")).padStart(4, "0")}${String(read("month")).padStart(2, "0")}${String(read("day")).padStart(2, "0")}T${String(hour === 24 ? 0 : hour).padStart(2, "0")}${String(read("minute")).padStart(2, "0")}${String(read("second")).padStart(2, "0")}`;
 }
 
 function performerCredit(item: z.infer<typeof setListItemSchema>): string {
@@ -156,6 +182,7 @@ function eventHtmlDescription(event: CalendarProjectionEvent, practicePlayerUrl:
 }
 
 export function renderCalendarIcs(input: CalendarProjection): string {
+  const calendarInterval = calendarTimeFormatter(input.timezone);
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -190,8 +217,7 @@ export function renderCalendarIcs(input: CalendarProjection): string {
           "BEGIN:VEVENT",
           `UID:call-${uid}`,
           `DTSTAMP:${formatUtc(input.generatedAt)}`,
-          `DTSTART;TZID=${input.timezone}:${formatZoned(callStart, input.timezone)}`,
-          `DTEND;TZID=${input.timezone}:${formatZoned(start, input.timezone)}`,
+          ...calendarInterval(callStart, start),
           `SUMMARY:Call Time: ${escapeIcsText(event.title)}`,
           `LOCATION:${escapeIcsText(location)}`,
           `DESCRIPTION:Arrival and warm-up for ${escapeIcsText(event.title)}.`,
@@ -206,8 +232,7 @@ export function renderCalendarIcs(input: CalendarProjection): string {
       "BEGIN:VEVENT",
       `UID:${uid}`,
       `DTSTAMP:${formatUtc(input.generatedAt)}`,
-      `DTSTART;TZID=${input.timezone}:${formatZoned(start, input.timezone)}`,
-      `DTEND;TZID=${input.timezone}:${formatZoned(end, input.timezone)}`,
+      ...calendarInterval(start, end),
       `SUMMARY:${escapeIcsText(event.title)}`,
       `LOCATION:${escapeIcsText(location)}`,
       `DESCRIPTION:${escapeIcsText(eventDescription(event))}`,

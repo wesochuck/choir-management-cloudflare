@@ -392,16 +392,43 @@ export async function completeJob(
   if (!parsed.success) {
     return Response.json({ code: "invalid_completion" }, { status: 400 });
   }
-  const result = storage.sql.exec(
-    `UPDATE job_ledger SET status = 'completed', completed_at = ?, failed_at = NULL,
+  const completed = storage.transactionSync(() => {
+    const result = storage.sql.exec(
+      `UPDATE job_ledger SET status = 'completed', completed_at = ?, failed_at = NULL,
        terminal_at = NULL, last_error_code = ''
      WHERE idempotency_key = ? AND job_id = ? AND attempt = ? AND status = 'claimed'`,
-    parsed.data.completedAt,
-    parsed.data.idempotencyKey,
-    parsed.data.jobId,
-    parsed.data.attempt,
-  );
-  return Response.json({ completed: result.rowsWritten === 1 });
+      parsed.data.completedAt,
+      parsed.data.idempotencyKey,
+      parsed.data.jobId,
+      parsed.data.attempt,
+    );
+    if (result.rowsWritten !== 1) return false;
+    if (parsed.data.idempotencyKey.startsWith("event-reminder:")) {
+      const identity = storage.sql
+        .exec<OrganizationIdentityRow>(
+          "SELECT organization_id AS organizationId FROM organization_metadata LIMIT 1",
+        )
+        .one();
+      const eventId = sourceIdFromJobKey(
+        parsed.data.idempotencyKey,
+        "event-reminder:" + identity.organizationId + ":",
+      );
+      if (eventId)
+        storage.sql.exec(
+          `UPDATE events SET reminder_sent_at = ?
+           WHERE id = ? AND EXISTS (
+             SELECT 1 FROM scheduled_job_outbox
+             WHERE idempotency_key = ? AND job_id = ? AND kind = 'event_reminder'
+           )`,
+          parsed.data.completedAt,
+          eventId,
+          parsed.data.idempotencyKey,
+          parsed.data.jobId,
+        );
+    }
+    return true;
+  });
+  return Response.json({ completed });
 }
 
 export async function failJob(storage: DurableObjectStorage, request: Request): Promise<Response> {

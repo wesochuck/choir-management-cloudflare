@@ -176,7 +176,7 @@ async function listPendingNotifications(
        )
        AND (
          n.phase IN ('requested_old', 'requested_new')
-         AND r.status IN ('pending', 'confirmed')
+         AND r.status = 'pending' AND r.expires_at > ?
          OR n.phase IN ('confirmed_old', 'confirmed_new')
          AND r.status = 'confirmed'
        )
@@ -189,12 +189,14 @@ async function listPendingNotifications(
     ? [
         requestId,
         now - EMAIL_CHANGE_NOTIFICATION_STALE_MS,
+        now,
         MAX_NOTIFICATION_ATTEMPTS,
         now,
         EMAIL_CHANGE_NOTIFICATION_LIMIT,
       ]
     : [
         now - EMAIL_CHANGE_NOTIFICATION_STALE_MS,
+        now,
         MAX_NOTIFICATION_ATTEMPTS,
         now,
         EMAIL_CHANGE_NOTIFICATION_LIMIT,
@@ -216,6 +218,12 @@ async function deliverNotification(
      WHERE id = ? AND attempts < ? AND (
        state IN ('queued', 'failed')
        OR (state = 'sending' AND updated_at <= ?)
+     ) AND EXISTS (
+       SELECT 1 FROM email_change_requests r
+       WHERE r.id = email_change_notifications.email_change_request_id AND (
+         (phase IN ('requested_old', 'requested_new') AND r.status = 'pending' AND r.expires_at > ?)
+         OR (phase IN ('confirmed_old', 'confirmed_new') AND r.status = 'confirmed')
+       )
      )`,
   )
     .bind(
@@ -223,6 +231,7 @@ async function deliverNotification(
       notification.notificationId,
       MAX_NOTIFICATION_ATTEMPTS,
       now - EMAIL_CHANGE_NOTIFICATION_STALE_MS,
+      now,
     )
     .run();
   if (claimed.meta.changes !== 1) return;
@@ -297,7 +306,7 @@ export async function reconcileEmailChangeNotifications(
     env.CONTROL_DB.prepare(
       `UPDATE email_change_notifications
        SET state = 'canceled', updated_at = ?
-       WHERE state IN ('queued', 'failed')
+       WHERE state IN ('queued', 'failed', 'sending')
          AND email_change_request_id IN (
            SELECT id
            FROM email_change_requests
@@ -576,7 +585,7 @@ export async function confirmEmailChange(
       env.CONTROL_DB.prepare(
         `UPDATE email_change_notifications
          SET state = 'canceled', updated_at = ?
-         WHERE email_change_request_id = ? AND state IN ('queued', 'failed')
+         WHERE email_change_request_id = ? AND state IN ('queued', 'failed', 'sending')
            AND phase IN ('requested_old', 'requested_new')`,
       ).bind(now, request.id),
       env.CONTROL_DB.prepare(

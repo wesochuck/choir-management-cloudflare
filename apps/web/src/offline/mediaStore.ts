@@ -366,12 +366,28 @@ async function enqueueScopeWrite<T>(scope: string, task: () => Promise<T>): Prom
   }
 }
 
+// A metadata row without a scope stays out of the audio index. Transactions
+// serialize generation changes against writes in every tab on this origin.
+async function sessionGeneration(store: IDBObjectStore, scope: string) {
+  const row: unknown = await requestResult(store.get("session-generation:" + scope));
+  return row && typeof row === "object" && "generation" in row && typeof row.generation === "string"
+    ? row.generation
+    : null;
+}
+
 export async function saveOfflineAudio(
   scope: string,
   fileId: string,
   sourceUrl: string,
   details: SaveOfflineAudioDetails = {},
 ): Promise<void> {
+  const generation =
+    details.source === "session"
+      ? await sessionGeneration(
+          (await openDatabase()).transaction(metadataStoreName).objectStore(metadataStoreName),
+          scope,
+        )
+      : null;
   const response = await fetch(sourceUrl, { credentials: "same-origin" });
   if (!response.ok) throw new Error("The learning track could not be downloaded.");
   const blob = await response.blob();
@@ -386,6 +402,13 @@ export async function saveOfflineAudio(
     const txDone = awaitTransaction(tx);
     const audioStore = tx.objectStore(audioStoreName);
     const metaStore = tx.objectStore(metadataStoreName);
+    if (
+      details.source === "session" &&
+      generation !== (await sessionGeneration(metaStore, scope))
+    ) {
+      await txDone;
+      return;
+    }
     audioStore.put({
       blob,
       key,
@@ -550,19 +573,26 @@ export async function purgeOfflineAudioForSource(
   source: OfflineAudioSource,
 ): Promise<number> {
   const database = await openDatabase();
-  const records = await readScopeMetadata(database, scope);
-  const doomed = records.filter((record) => record.source === source);
-  if (doomed.length === 0) return 0;
-  const tx = database.transaction([audioStoreName, metadataStoreName], "readwrite");
-  const audioStore = tx.objectStore(audioStoreName);
-  const metaStore = tx.objectStore(metadataStoreName);
-  for (const record of doomed) {
-    audioStore.delete(record.key);
-    metaStore.delete(record.key);
-    forceRevokeUrl(record.key);
-  }
-  await awaitTransaction(tx);
-  return doomed.length;
+  return enqueueScopeWrite(scope, async () => {
+    const tx = database.transaction([audioStoreName, metadataStoreName], "readwrite");
+    const done = awaitTransaction(tx);
+    const meta = tx.objectStore(metadataStoreName);
+    if (source === "session")
+      meta.put({ key: "session-generation:" + scope, generation: crypto.randomUUID() });
+    const rows: unknown = await requestResult(meta.index("scope").getAll(scope));
+    let count = 0;
+    if (Array.isArray(rows))
+      for (const row of rows) {
+        const record = offlineMetadataRecord(row);
+        if (record?.source !== source) continue;
+        tx.objectStore(audioStoreName).delete(record.key);
+        meta.delete(record.key);
+        forceRevokeUrl(record.key);
+        count++;
+      }
+    await done;
+    return count;
+  });
 }
 
 async function deletePlayerMetadataRecord(database: IDBDatabase, key: string): Promise<void> {

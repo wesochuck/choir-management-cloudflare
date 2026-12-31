@@ -12,10 +12,20 @@ export function findExpiringDateFixtures(options = {}) {
 
   const patterns = options.patterns ?? [
     "apps/web/src/account/RsvpManagerPage.test.tsx",
-    "apps/web/e2e/ticketing.spec.ts",
+    "apps/web/e2e/ticketing.*.spec.ts",
+    "apps/web/e2e/support/ticketingFixtures.ts",
   ];
 
-  const files = globSync(patterns, { cwd: root, ignore: ["**/node_modules/**", "**/dist/**"] });
+  const files = new Set(
+    patterns.flatMap((pattern) => {
+      const matches = globSync(pattern, {
+        cwd: root,
+        ignore: ["**/node_modules/**", "**/dist/**"],
+      });
+      if (!matches.length) throw new Error("No date fixture files matched " + pattern);
+      return matches;
+    }),
+  );
   const violations = [];
 
   const dateRegex = /\b(20\d{2})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2}))?/g;

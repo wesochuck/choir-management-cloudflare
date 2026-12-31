@@ -42,6 +42,20 @@ export interface OfflineCopies {
 export function useOfflineCopies({ scope, source }: UseOfflineCopiesOptions): OfflineCopies {
   const [offlineIds, setOfflineIds] = useState<ReadonlySet<string>>(new Set());
   const [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
+  const refreshVersion = useRef(0);
+  const refresh = useCallback(async () => {
+    const version = ++refreshVersion.current;
+    const ids = await listOfflineAudioIds(scope);
+    if (version === refreshVersion.current) setOfflineIds(ids);
+  }, [scope]);
+  const generation = useRef(0);
+  useEffect(
+    () => () => {
+      generation.current += 1;
+      refreshVersion.current += 1;
+    },
+    [scope, source.kind],
+  );
   const inFlight = useRef(new Set<string>());
   const urls = useRef<Record<string, string>>({});
 
@@ -52,18 +66,8 @@ export function useOfflineCopies({ scope, source }: UseOfflineCopiesOptions): Of
 
   useEffect(() => {
     if (!scope) return;
-    let cancelled = false;
-    void listOfflineAudioIds(scope)
-      .then((ids) => {
-        if (!cancelled) setOfflineIds(ids);
-      })
-      .catch(() => {
-        // Storage may be unavailable (private mode); streaming still works online.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [scope]);
+    void refresh().catch(() => undefined);
+  }, [scope, refresh]);
 
   useEffect(() => {
     const handleNetworkChange = (): void => {
@@ -93,19 +97,21 @@ export function useOfflineCopies({ scope, source }: UseOfflineCopiesOptions): Of
     async (fileId: string): Promise<void> => {
       if (!scope) throw new Error("Offline storage is unavailable.");
       await saveOfflineAudio(scope, fileId, source.mediaUrl(fileId), { source: source.kind });
-      setOfflineIds(await listOfflineAudioIds(scope));
+      await refresh();
     },
-    [scope, source],
+    [scope, source, refresh],
   );
 
   const ensureOfflineCopies = useCallback(
     (fileIds: readonly string[]) => {
+      const batch = generation.current;
       desiredFileIdsRef.current = fileIds;
       if (!scope) return;
       void (async (): Promise<void> => {
         try {
           const known = new Set(await listOfflineAudioIds(scope));
           for (const fileId of fileIds) {
+            if (batch !== generation.current) break;
             if (typeof navigator !== "undefined" && !navigator.onLine) break;
             if (known.has(fileId) || inFlight.current.has(fileId)) continue;
             inFlight.current.add(fileId);
@@ -113,8 +119,8 @@ export function useOfflineCopies({ scope, source }: UseOfflineCopiesOptions): Of
               await saveOfflineAudio(scope, fileId, source.mediaUrl(fileId), {
                 source: source.kind,
               });
-              known.add(fileId);
-              setOfflineIds(new Set(known));
+              if (batch !== generation.current) break;
+              await refresh();
             } catch {
               // Background best-effort: a failed copy stays streamable while online.
             } finally {
@@ -126,7 +132,7 @@ export function useOfflineCopies({ scope, source }: UseOfflineCopiesOptions): Of
         }
       })();
     },
-    [scope, source],
+    [scope, source, refresh],
   );
 
   useEffect(() => {
@@ -140,9 +146,9 @@ export function useOfflineCopies({ scope, source }: UseOfflineCopiesOptions): Of
       urls.current = Object.fromEntries(
         Object.entries(urls.current).filter(([key]) => key !== fileId),
       );
-      setOfflineIds(await listOfflineAudioIds(scope));
+      await refresh();
     },
-    [scope],
+    [scope, refresh],
   );
 
   const acquireOfflineUrl = useCallback(

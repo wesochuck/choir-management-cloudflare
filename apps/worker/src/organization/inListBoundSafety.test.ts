@@ -27,9 +27,13 @@ import {
   selectedPerformanceRows,
 } from "./musicFolderReport/queries";
 import {
+  finishPrivateFileReclamation,
+  privateFileIsReferenced,
   abortPrivateFileReclamation,
   claimPrivateFileReclamation,
 } from "./organizationStore/files";
+import { completeJob } from "./organizationStore/provision";
+import { recordEventReminderResult } from "./schedulingStore";
 import { listPollsFromStore, managePollInStore } from "./pollStore";
 import { readRsvpFollowUpJobFromStore } from "./schedulingStore";
 import { manageSeatingInStore, readSingerSeatingFromStore } from "./seatingStore";
@@ -676,4 +680,113 @@ describe("DO SQLite 100-bind-parameter limit & R3 DO store fixes (real migrated 
       .get(fileId);
     expect(afterAbort).toEqual({ status: "ready", uploadedBy: originalUploader });
   });
+});
+
+it("protects the active organization logo until replaced", () => {
+  const { db, storage } = createRealDoSqliteContext();
+  const file = uuidFor(333);
+  db.prepare("UPDATE organization_metadata SET logo_file_id=?").run(file);
+  expect(privateFileIsReferenced(storage, file)).toBe(true);
+  db.prepare("UPDATE organization_metadata SET logo_file_id=NULL").run();
+  expect(privateFileIsReferenced(storage, file)).toBe(false);
+});
+
+it.each(["claimed", "completed"] as const)(
+  "keeps reminder completion atomic and safe from late dead letters (%s)",
+  async (status) => {
+    const { db, storage } = createRealDoSqliteContext();
+    const event = uuidFor(334),
+      jobId = uuidFor(335),
+      idempotencyKey = "event-reminder:" + ORG_ID + ":" + event,
+      now = new Date().toISOString();
+    db.prepare(
+      "INSERT INTO events(id,title,type,starts_at,created_at,updated_at,reminder_sent_at) VALUES (?,'Test','Rehearsal',?,?,?,?)",
+    ).run(event, now, now, now, status === "claimed" ? null : now);
+    db.prepare(
+      "INSERT INTO scheduled_job_outbox(job_id,kind,idempotency_key,due_at,created_at) VALUES (?,'event_reminder',?,?,?)",
+    ).run(jobId, idempotencyKey, now, now);
+    db.prepare(
+      "INSERT INTO job_ledger(idempotency_key,job_id,kind,status,attempt,claimed_at) VALUES (?,?,'event_reminder',?,2,?)",
+    ).run(idempotencyKey, jobId, status, now);
+    const input = { jobId, idempotencyKey, attempt: 2 };
+    if (status === "claimed") {
+      recordEventReminderResult(storage, {
+        ...input,
+        attempt: 1,
+        status: "terminal",
+        organizationId: ORG_ID,
+      });
+      expect(db.prepare("SELECT status FROM job_ledger").get()).toMatchObject({
+        status: "claimed",
+      });
+      await completeJob(
+        storage,
+        new Request("https://organization.internal", {
+          method: "POST",
+          body: JSON.stringify({ ...input, completedAt: now }),
+        }),
+      );
+      expect(db.prepare("SELECT reminder_sent_at FROM events").get()).toMatchObject({
+        reminder_sent_at: now,
+      });
+    }
+    for (const result of ["terminal", "failed", "terminal"])
+      recordEventReminderResult(storage, { ...input, status: result, organizationId: ORG_ID });
+    expect(db.prepare("SELECT status FROM job_ledger").get()).toMatchObject({
+      status: "completed",
+    });
+    expect(db.prepare("SELECT reminder_sent_at FROM events").get()).toMatchObject({
+      reminder_sent_at: now,
+    });
+  },
+);
+
+it("resumes a pending reclamation but never a pending upload", async () => {
+  const { db, storage } = createRealDoSqliteContext();
+  const fileId = crypto.randomUUID(),
+    storageKey = "organizations/" + ORG_ID + "/private/" + fileId,
+    now = new Date().toISOString();
+  const input = {
+    organizationId: ORG_ID,
+    fileId,
+    actorUserId: "admin",
+    requestId: crypto.randomUUID(),
+  };
+  const request = (body: unknown) =>
+    new Request("https://organization.internal", { method: "POST", body: JSON.stringify(body) });
+  db.prepare(
+    "INSERT INTO private_files (id,storage_key,file_name,content_type,size_bytes,status,uploaded_by,request_id,created_at) VALUES (?,?,'x.png','image/png',10,'pending','admin',?,?)",
+  ).run(fileId, storageKey, input.requestId, now);
+  expect((await claimPrivateFileReclamation(storage, request(input))).status).toBe(409);
+  db.prepare("UPDATE private_files SET ready_at=?").run(now);
+  const replay = await claimPrivateFileReclamation(
+    storage,
+    request({ ...input, requestId: crypto.randomUUID() }),
+  );
+  expect(replay.status).toBe(200);
+  expect(await replay.json()).toMatchObject({ requestId: input.requestId, storageKey });
+  expect(
+    (await finishPrivateFileReclamation(storage, request({ ...input, storageKey }))).status,
+  ).toBe(200);
+  expect(db.prepare("SELECT count(*) AS n FROM private_files").get()).toEqual({ n: 0 });
+});
+it("clears expired orphan claims when cleanup finds no file", async () => {
+  const { db, storage } = createRealDoSqliteContext();
+  const fileId = crypto.randomUUID();
+  db.prepare(
+    "INSERT INTO sponsor_upload_claims(file_id,checkout_request_id,level_id,size_bytes,created_at,expires_at) VALUES (?,?,'gold',1,?,?)",
+  ).run(fileId, crypto.randomUUID(), "2020-01-01", "2020-01-02");
+  await claimPrivateFileReclamation(
+    storage,
+    new Request("https://organization.internal", {
+      method: "POST",
+      body: JSON.stringify({
+        organizationId: ORG_ID,
+        fileId,
+        actorUserId: "system_cleanup",
+        requestId: crypto.randomUUID(),
+      }),
+    }),
+  );
+  expect(db.prepare("SELECT count(*) AS n FROM sponsor_upload_claims").get()).toEqual({ n: 0 });
 });

@@ -1,3 +1,5 @@
+import * as media from "../../offline/mediaStore";
+import { useOfflineCopies } from "../../offline/useOfflineCopies";
 import { it, expect, vi } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useAutoCacheOfflineCopies, useOfflineAudioUrl } from "./usePlayerOffline";
@@ -122,4 +124,32 @@ it("auto-caches each song's pinned track alongside the active track", () => {
     });
   });
   expect(ensureOfflineCopies).toHaveBeenCalledWith(["file-mix", "file-t1-2"]);
+});
+
+it("refreshes offline membership after eviction", async () => {
+  const source = { kind: "session" as const, mediaUrl: (file: string) => file };
+  let stored = "A";
+  const list = vi
+    .spyOn(media, "listOfflineAudioIds")
+    .mockImplementation(() => Promise.resolve(new Set([stored])));
+  const save = vi.spyOn(media, "saveOfflineAudio").mockImplementation((_, id) => {
+    stored = id;
+    return Promise.resolve();
+  });
+  try {
+    const { result } = renderHook(() => useOfflineCopies({ scope: "host", source }));
+    await waitFor(() => {
+      expect(result.current.offlineIds.has("A")).toBe(true);
+    });
+    act(() => {
+      result.current.ensureOfflineCopies(["B"]);
+    });
+    await waitFor(() => {
+      expect(result.current.offlineIds.has("B")).toBe(true);
+    });
+    expect(result.current.offlineIds.has("A")).toBe(false);
+  } finally {
+    list.mockRestore();
+    save.mockRestore();
+  }
 });

@@ -76,6 +76,36 @@ describe("PublicTickets shell layout", () => {
     version: 1,
   };
 
+  it("updates the direct purchase price at Organization midnight", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-09-21T03:59:59Z"));
+      const schedule = {
+        ...sampleProjection,
+        payload: {
+          ...sampleProjection.payload,
+          performances: sampleProjection.payload.performances.map((event) => ({
+            ...event,
+            startsAt: futureIsoDate({ days: 0, hours: 10 }),
+          })),
+        },
+      };
+      vi.mocked(getPublishedOrganizationProjection).mockResolvedValueOnce(schedule);
+      vi.mocked(getPublicCommerceProjection).mockResolvedValueOnce(schedule);
+      vi.mocked(getPublicTransactionFeeSettings).mockResolvedValueOnce(feeSettings);
+      await act(async () => {
+        render(<PublicTickets pathname="/tickets/74e47064-75b9-47e9-97e6-c28f5430bee0" />);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByText("$15.00 per ticket")).toBeVisible();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(screen.getByText("$20.00 per ticket")).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("opens sales for a waiting buyer without a page reload", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
@@ -87,6 +117,7 @@ describe("PublicTickets shell layout", () => {
           performances: sampleProjection.payload.performances.map((event) => ({
             ...event,
             ticketSalesOpenAt: futureIsoDate({ days: 1 }),
+            startsAt: futureIsoDate({ days: 2 }),
           })),
         },
       };
@@ -102,6 +133,14 @@ describe("PublicTickets shell layout", () => {
         await vi.advanceTimersByTimeAsync(86_400_000);
       });
       expect(screen.getByRole("link", { name: "Buy tickets" })).toBeVisible();
+      // Flush the show-day price update at local midnight before the cutoff.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4 * 3600000);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20 * 3600000);
+      });
+      expect(screen.queryByRole("link", { name: "Buy tickets" })).toBeNull();
     } finally {
       vi.useRealTimers();
     }

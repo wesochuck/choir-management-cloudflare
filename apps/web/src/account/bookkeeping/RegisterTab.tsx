@@ -10,7 +10,7 @@ import {
   type BookkeepingStatusSummary,
 } from "@choir/contracts";
 import { formatCents } from "@choir/domain";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useMemo, useState } from "react";
 
 import {
@@ -899,7 +899,6 @@ function RegisterDialogs(props: {
 
 function useRegisterQueries(account: BookkeepingAccount, includeVoided: boolean) {
   const registerQuery = useQuery({
-    placeholderData: keepPreviousData,
     queryFn: () =>
       getBookkeepingRegister({
         account,
@@ -929,15 +928,14 @@ function useRegisterQueries(account: BookkeepingAccount, includeVoided: boolean)
     queryKey: queryKeys.organization.bookkeepingEvents,
   });
 
-  const rows: readonly BookkeepingRegisterRow[] = registerQuery.data?.rows ?? [];
-  const openReceipts = openReceiptsQuery.data?.receipts ?? [];
+  const rows = useMemo(() => registerQuery.data?.rows ?? [], [registerQuery.data?.rows]);
+  const openReceipts = useMemo(
+    () => openReceiptsQuery.data?.receipts ?? [],
+    [openReceiptsQuery.data?.receipts],
+  );
   const payeeSuggestions = useMemo(
-    () =>
-      collectPayeeSuggestions(
-        registerQuery.data?.rows ?? [],
-        openReceiptsQuery.data?.receipts ?? [],
-      ),
-    [openReceiptsQuery.data?.receipts, registerQuery.data?.rows],
+    () => collectPayeeSuggestions(rows, openReceipts),
+    [rows, openReceipts],
   );
 
   return {
@@ -950,6 +948,11 @@ function useRegisterQueries(account: BookkeepingAccount, includeVoided: boolean)
     isError: registerQuery.isError,
     isPending: registerQuery.isPending,
     openReceipts,
+    openReceiptsError: account === "undeposited_funds" && openReceiptsQuery.isError,
+    waitingForReceipts: account === "undeposited_funds" && !openReceiptsQuery.isSuccess,
+    retryOpenReceipts: () => {
+      void openReceiptsQuery.refetch();
+    },
     openReceiptsPending: openReceiptsQuery.isPending,
     payeeSuggestions,
     reconciledThroughDate: registerQuery.data?.reconciledThroughDate ?? null,
@@ -1116,7 +1119,18 @@ export function RegisterTab() {
           </label>
         </div>
 
-        {isUndeposited ? (
+        {data.openReceiptsError ? (
+          <div role="alert" className="notice notice--error">
+            Could not load open receipts.{" "}
+            <button
+              type="button"
+              className="button button--secondary"
+              onClick={data.retryOpenReceipts}
+            >
+              Retry open receipts
+            </button>
+          </div>
+        ) : isUndeposited ? (
           <OpenReceiptsSection
             entryById={entryById}
             isPending={data.openReceiptsPending}
@@ -1134,7 +1148,7 @@ export function RegisterTab() {
           />
         ) : null}
 
-        {showRegisterTable ? (
+        {showRegisterTable && !data.waitingForReceipts ? (
           <div className="register-ledger-section">
             {isUndeposited && visibleOpenReceipts.length > 0 && ledgerRows.length > 0 ? (
               <h3 className="register-ledger-heading">Deposit &amp; transfer history</h3>

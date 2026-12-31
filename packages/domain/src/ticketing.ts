@@ -106,9 +106,13 @@ function providerProcessingFeeCents(
   chargeAmountCents: number,
   settings: TransactionFeeSettings,
 ): number {
-  return chargeAmountCents > 0
-    ? Math.round(chargeAmountCents * (settings.percentage / 100)) + settings.fixedCents
-    : 0;
+  if (chargeAmountCents <= 0) return 0;
+  // Convert the configured decimal percentage, including scientific notation, to an exact ratio.
+  const [mantissa = "", exponent = "0"] = String(settings.percentage).split("e");
+  const [whole = "", fraction = ""] = mantissa.split(".");
+  const denominator = 100n * 10n ** BigInt(fraction.length - Number(exponent));
+  const numerator = BigInt(whole + fraction) * BigInt(chargeAmountCents);
+  return Number((numerator + denominator / 2n) / denominator) + settings.fixedCents;
 }
 
 export function transactionProcessingFeeCents(

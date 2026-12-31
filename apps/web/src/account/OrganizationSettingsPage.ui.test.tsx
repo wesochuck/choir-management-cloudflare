@@ -7,8 +7,9 @@ import {
   getOrganizationExportStatus,
   getOrganizationPaymentSettings,
   getOrganizationTransactionFeeSettings,
+  updateOrganizationTransactionFeeSettings,
 } from "../api";
-import { SaveCoordinatorProvider } from "../persistence";
+import { SaveBar, SaveCoordinatorProvider } from "../persistence";
 import { OrganizationSettingsPage } from "./OrganizationSettingsPage";
 
 vi.mock("./OrganizationBrandingPanel", () => ({
@@ -165,6 +166,59 @@ describe("OrganizationSettingsPage fee formatting (#181)", () => {
     expect(await screen.findByLabelText("IANA timezone")).toHaveValue("America/New_York");
   });
 
+  it("discards fee inputs without leaving Payments", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getOrganizationTransactionFeeSettings).mockResolvedValue({
+      fixedCents: 30,
+      percentage: 2.9,
+      passFeeToDonor: false,
+    });
+    render(
+      <SaveCoordinatorProvider>
+        <OrganizationSettingsPage enabled />
+        <SaveBar />
+      </SaveCoordinatorProvider>,
+    );
+    await user.click(screen.getByRole("tab", { name: "Payments" }));
+    const field = await screen.findByLabelText("Percentage (%)");
+    await user.clear(field);
+    await user.type(field, "4.5");
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(field).toHaveValue("2.90");
+    await user.click(field);
+    await user.tab();
+    expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
+  });
+  it("retains a newer amount while a previous fee save finishes", async () => {
+    const user = userEvent.setup();
+    const settings = { fixedCents: 30, percentage: 2.9, passFeeToDonor: false };
+    vi.mocked(getOrganizationTransactionFeeSettings).mockResolvedValue(settings);
+    const deferred = Promise.withResolvers<typeof settings>();
+    vi.mocked(updateOrganizationTransactionFeeSettings)
+      .mockReturnValueOnce(deferred.promise)
+      .mockResolvedValueOnce({ ...settings, percentage: 5 });
+    render(
+      <SaveCoordinatorProvider>
+        <OrganizationSettingsPage enabled />
+        <SaveBar />
+      </SaveCoordinatorProvider>,
+    );
+    await user.click(screen.getByRole("tab", { name: "Payments" }));
+    const field = await screen.findByLabelText("Percentage (%)");
+    await user.clear(field);
+    await user.type(field, "4");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await user.clear(field);
+    await user.type(field, "5");
+    deferred.resolve({ ...settings, percentage: 4 });
+    const save = await screen.findByRole("button", { name: "Save changes" });
+    expect(field).toHaveValue("5");
+    await user.click(save);
+    expect(updateOrganizationTransactionFeeSettings).toHaveBeenLastCalledWith({
+      ...settings,
+      percentage: 5,
+    });
+  });
   it("restores fee inputs after discarding changes while switching tabs", async () => {
     const user = userEvent.setup();
     render(

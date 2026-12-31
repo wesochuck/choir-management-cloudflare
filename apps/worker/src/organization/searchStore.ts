@@ -263,5 +263,17 @@ export function searchOrganizationEntitiesFromStore(
     results.push(...searchPolls(storage, likePattern, limit));
   }
 
-  return Response.json({ results: results.slice(0, limit) });
+  return Response.json({
+    results: results.slice(0, limit).map((item) => ({
+      ...item,
+      title: searchDisplayText(item.title),
+      ...(item.subtitle ? { subtitle: searchDisplayText(item.subtitle) } : {}),
+    })),
+  });
+}
+
+export function searchDisplayText(value: string) {
+  if (value.length <= 300) return value;
+  const prefix = value.slice(0, 299);
+  return (prefix.isWellFormed() ? prefix : prefix.slice(0, -1)) + "…";
 }

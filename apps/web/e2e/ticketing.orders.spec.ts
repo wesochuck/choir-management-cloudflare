@@ -620,14 +620,14 @@ test.describe("admin ticket management", () => {
     const nearEvent = {
       ...adminEvent,
       id: "33333333-3333-4333-8333-333333333333",
-      startsAt: "2026-09-20T23:00:00Z",
+      startsAt: "2026-09-20T23:00:00Z", // historic-fixture: fixed browser clock
       publicGraphicFileId: "55555555-5555-4555-8555-555555555555",
       title: "Nearest Concert",
     };
     const farEvent = {
       ...adminEvent,
       id: "44444444-4444-4444-8444-444444444444",
-      startsAt: "2026-09-21T05:00:00Z",
+      startsAt: "2026-09-21T05:00:00Z", // historic-fixture: fixed browser clock
       title: "Singing the 70s",
     };
 

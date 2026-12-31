@@ -279,6 +279,22 @@ describe("RegisterTab", () => {
     });
   });
 
+  it("hides bank rows while the Stripe register loads", async () => {
+    renderWithQueryClient(<RegisterTab />);
+    await screen.findByRole("button", { name: /Show 2 donations/i });
+    mockGetRegister.mockImplementationOnce(() => Promise.withResolvers<unknown>().promise);
+    fireEvent.click(screen.getByRole("tab", { name: /Stripe Balance/i }));
+    expect(screen.queryByRole("button", { name: /Show 2 donations/i })).toBeNull();
+  });
+  it("offers retry when open receipts fail", async () => {
+    mockListOpenReceipts.mockRejectedValueOnce(new Error("offline"));
+    renderWithQueryClient(<RegisterTab />);
+    fireEvent.click(await screen.findByRole("tab", { name: /cash to deposit/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Retry open receipts" }));
+    await waitFor(() => {
+      expect(mockListOpenReceipts).toHaveBeenCalledTimes(2);
+    });
+  });
   it("opens Stripe payout dialog showing expected balance and submits transfer", async () => {
     renderWithQueryClient(<RegisterTab />);
     fireEvent.click(await screen.findByRole("tab", { name: /Stripe Balance/i }));

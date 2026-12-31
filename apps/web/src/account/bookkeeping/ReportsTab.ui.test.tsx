@@ -11,6 +11,7 @@ import type {
 import { fiscalYearRangeForDate } from "@choir/domain";
 
 import {
+  getBookkeepingForm990Summary,
   getBookkeepingEventFinancialReport,
   getBookkeepingIncomeExpenseReport,
   getBookkeepingSettings,
@@ -115,7 +116,7 @@ vi.mock("../../api/bookkeeping", () => ({
   getBookkeepingSettings: vi.fn().mockResolvedValue({
     bankAccountName: "Primary checking",
     bankOpeningBalanceCents: 0,
-    booksStartDate: "2026-01-01",
+    booksStartDate: "2024-01-01",
     fiscalYearStartMonth: 1,
     form990NThresholdCents: 5_000_000,
     hasCompletedReconciliation: false,
@@ -159,6 +160,12 @@ describe("ReportsTab", () => {
     expect(screen.getByText("Within $50,000.00 threshold")).toBeInTheDocument();
     expect(screen.getByText(/Partial history:/i)).toBeInTheDocument();
     expect(screen.getByText("Member dues")).toBeInTheDocument();
+    vi.mocked(getBookkeepingForm990Summary).mockReturnValueOnce(
+      Promise.withResolvers<BookkeepingForm990Summary>().promise,
+    );
+    fireEvent.change(screen.getByLabelText("Fiscal year"), { target: { value: "2024" } });
+    expect(screen.queryByText("Member dues")).toBeNull();
+    expect(screen.getByText(/Loading Form 990/)).toBeVisible();
   });
 
   it("waits for bookkeeping settings before choosing and fetching the default fiscal year", async () => {
