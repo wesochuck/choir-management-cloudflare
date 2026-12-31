@@ -453,7 +453,7 @@ describe("PublicWebsiteManager visual WYSIWYG editor", () => {
 
     await user.click(within(builtInNav).getByRole("button", { name: /^Performances\b/ }));
 
-    expect(screen.getByText("Read-only preview · managed automatically")).toBeVisible();
+    expect(screen.getByText("Automatic schedule · optional custom sections")).toBeVisible();
     expect(screen.getByRole("link", { name: "Manage Events" })).toHaveAttribute(
       "href",
       "/admin/events",
@@ -461,6 +461,8 @@ describe("PublicWebsiteManager visual WYSIWYG editor", () => {
     expect(screen.getByRole("heading", { name: "Upcoming performances" })).toBeVisible();
     expect(screen.getByText("Spring Gala Concert")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Add section" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Add section above schedule" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add section below schedule" })).toBeVisible();
 
     // Rename Performances via its dropdown menu.
     await user.click(
