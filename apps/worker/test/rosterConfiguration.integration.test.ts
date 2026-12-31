@@ -1,6 +1,7 @@
 import {
   organizationProfileResponseSchema,
   organizationRosterConfigurationResponseSchema,
+  seatingConfigurationRequestSchema,
 } from "@choir/contracts";
 import {
   organizationRequest,
@@ -567,5 +568,74 @@ describe("Organization roster configuration", () => {
     );
     expect(moveInUseToTrackOnly.status).toBe(409);
     expect(await moveInUseToTrackOnly.json()).toMatchObject({ code: "voice_part_in_use" });
+  });
+
+  it("reconciles seating formations and clears stale chart seat hints without unseating performers", async () => {
+    const cookie = await signIn();
+    const chartId = "22222222-2222-4222-8222-222222222222";
+    const eventId = "33333333-3333-4333-8333-333333333333";
+    const profileId = "44444444-4444-4444-8444-444444444444";
+    const stub = organizationStore.get(organizationStore.idFromName("organization-alpha"));
+    await runInDurableObject(stub, (_instance: OrganizationStore, state) => {
+      const now = new Date().toISOString();
+      state.storage.sql.exec(
+        `INSERT INTO events
+          (id, title, type, starts_at, call_time, doors_open_time, location, details, created_at, updated_at)
+         VALUES (?, 'Winter Concert', 'Performance', ?, '', '', '', '', ?, ?)`,
+        eventId,
+        now,
+        now,
+        now,
+      );
+      state.storage.sql.exec(
+        `INSERT INTO seating_charts
+          (id, event_id, name, formation_id, row_counts_json, section_suggestions_json, assignments_json, sort_order, created_at, updated_at)
+         VALUES (?, ?, 'Main Chart', 'columns-standard', '[2]', '{"0-0":"S","0-1":"A"}', ?, 0, ?, ?)`,
+        chartId,
+        eventId,
+        JSON.stringify({ "0-0": profileId }),
+        now,
+        now,
+      );
+    });
+
+    const response = await exports.default.fetch(
+      apiRequest("alpha.localhost", "/api/organization/roster-configuration", cookie, {
+        body: JSON.stringify({
+          rosterStructure: "sections_only",
+          sections: [
+            { code: "WW", color: "#123456", name: "Woodwinds", trackOnly: false },
+            { code: "BR", color: "#654321", name: "Brass", trackOnly: false },
+            { code: "PERC", color: "#222222", name: "Percussion", trackOnly: false },
+          ],
+        }),
+        headers: { "content-type": "application/json" },
+        method: "PUT",
+      }),
+    );
+    expect(response.status).toBe(200);
+
+    await runInDurableObject(stub, (_instance: OrganizationStore, state) => {
+      const meta = state.storage.sql
+        .exec<{ readonly configuration: string }>(
+          "SELECT seating_configuration_json AS configuration FROM organization_metadata LIMIT 1",
+        )
+        .one();
+      const parsed = seatingConfigurationRequestSchema.parse(
+        JSON.parse(meta.configuration) as unknown,
+      );
+      for (const formation of parsed.formations) {
+        expect(formation.sectionOrder).toEqual(["WW", "BR", "PERC"]);
+      }
+
+      const chart = state.storage.sql
+        .exec<{ readonly assignments: string; readonly suggestions: string }>(
+          "SELECT assignments_json AS assignments, section_suggestions_json AS suggestions FROM seating_charts WHERE id = ?",
+          chartId,
+        )
+        .one();
+      expect(JSON.parse(chart.suggestions)).toEqual({});
+      expect(JSON.parse(chart.assignments)).toEqual({ "0-0": profileId });
+    });
   });
 });

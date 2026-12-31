@@ -1,9 +1,12 @@
 import type { OrganizationProfile } from "@choir/contracts";
 import { getAssignableVoiceParts } from "@choir/domain";
 import { Dialog } from "@choir/ui";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
+import { getOrganizationSeatingConfiguration } from "../api/organization";
 import { updateOrganizationProfile } from "../api/profiles";
+import { queryKeys } from "../api/queryKeys";
 import { useOrganizationTerminology } from "./organizationTerminologyContext";
 import { useRosterConfigurationDraft } from "./rosterConfigurationDraftContext";
 
@@ -68,6 +71,35 @@ export function RosterConfiguration({ enabled }: Props) {
   const error = contextError ?? draftReturn.error;
   const setConfiguration = draftReturn.setDraft;
   const savedConfiguration = draftReturn.persisted;
+
+  const seatingConfigurationQuery = useQuery({
+    enabled,
+    queryFn: ({ signal }) => getOrganizationSeatingConfiguration(signal),
+    queryKey: queryKeys.organization.seatingConfiguration,
+    staleTime: 60_000,
+  });
+
+  const seatingImpact = useMemo(() => {
+    const seating = seatingConfigurationQuery.data;
+    if (!configuration || !seating) return { formationCount: 0, templateCount: 0 };
+    const sectionCodes = new Set(
+      configuration.sections.filter(({ trackOnly }) => !trackOnly).map(({ code }) => code),
+    );
+    const voicePartLabels = new Set(
+      configuration.voiceParts
+        .filter(({ sectionCode }) => sectionCodes.has(sectionCode))
+        .map(({ label }) => label),
+    );
+    const hasMissing = (formation: (typeof seating.formations)[number]): boolean => {
+      const allowed = formation.isVoicePartLayout ? voicePartLabels : sectionCodes;
+      return formation.sectionOrder.some((value) => !allowed.has(value));
+    };
+    return {
+      formationCount: seating.formations.filter(hasMissing).length,
+      templateCount: (seating.templates ?? []).filter((template) => hasMissing(template.formation))
+        .length,
+    };
+  }, [configuration, seatingConfigurationQuery.data]);
 
   const assignedProfilesByLabel = useMemo(() => {
     const grouped = new Map<string, OrganizationProfile[]>();
@@ -203,6 +235,23 @@ export function RosterConfiguration({ enabled }: Props) {
       {assignmentMessage ? (
         <p className="notice notice--success" role="status">
           {assignmentMessage}
+        </p>
+      ) : null}
+      {seatingImpact.formationCount > 0 || seatingImpact.templateCount > 0 ? (
+        <p className="notice notice--warning" role="status">
+          Saving these section or {partTerm} changes will update{" "}
+          {[
+            seatingImpact.formationCount > 0
+              ? `${String(seatingImpact.formationCount)} seating formation${seatingImpact.formationCount === 1 ? "" : "s"}`
+              : "",
+            seatingImpact.templateCount > 0
+              ? `${String(seatingImpact.templateCount)} saved template${seatingImpact.templateCount === 1 ? "" : "s"}`
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" and ")}{" "}
+          to remove outdated codes and clear stale seat hints on matching charts. Existing seat
+          assignments will be kept.
         </p>
       ) : null}
       {loading || !configuration ? (

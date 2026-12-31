@@ -2,11 +2,14 @@ import {
   organizationProfileSchema,
   type OrganizationProfile,
   type OrganizationRosterConfiguration,
+  type SeatingConfiguration,
 } from "@choir/contracts";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { queryKeys } from "../api/queryKeys";
 import type { PersistedDraftReturn } from "../persistence";
 import { RosterConfiguration } from "./RosterConfiguration";
 import {
@@ -86,8 +89,15 @@ function createMockDraftReturn(
 function renderComponent(
   contextOverrides: Partial<RosterConfigurationDraftContextValue> = {},
   props = { enabled: true },
+  seatingConfiguration?: SeatingConfiguration,
 ) {
   const config = contextOverrides.draft ?? sampleConfiguration;
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  if (seatingConfiguration) {
+    queryClient.setQueryData(queryKeys.organization.seatingConfiguration, seatingConfiguration);
+  }
   const value: RosterConfigurationDraftContextValue = {
     draft: config,
     draftReturn: createMockDraftReturn(config),
@@ -100,9 +110,11 @@ function renderComponent(
   };
 
   return render(
-    <rosterConfigurationDraftContext.Provider value={value}>
-      <RosterConfiguration {...props} />
-    </rosterConfigurationDraftContext.Provider>,
+    <QueryClientProvider client={queryClient}>
+      <rosterConfigurationDraftContext.Provider value={value}>
+        <RosterConfiguration {...props} />
+      </rosterConfigurationDraftContext.Provider>
+    </QueryClientProvider>,
   );
 }
 
@@ -167,5 +179,27 @@ describe("RosterConfiguration UI track-only behavior", () => {
     ).toBeInTheDocument();
     // SATB Reference is track-only, so it must not be present
     expect(within(replacementSelect).queryByText(/SATB/)).not.toBeInTheDocument();
+  });
+
+  it("warns when draft section changes affect existing seating formations", () => {
+    renderComponent(
+      {},
+      { enabled: true },
+      {
+        defaultFormationId: "columns-standard",
+        formations: [
+          {
+            id: "columns-standard",
+            isVoicePartLayout: false,
+            name: "Standard Columns",
+            sectionOrder: ["S", "A", "T", "B"],
+            strategy: "vertical_column",
+          },
+        ],
+      },
+    );
+
+    expect(screen.getByText(/will update 1 seating formation/i)).toBeInTheDocument();
+    expect(screen.getByText(/Existing seat assignments will be kept/i)).toBeInTheDocument();
   });
 });

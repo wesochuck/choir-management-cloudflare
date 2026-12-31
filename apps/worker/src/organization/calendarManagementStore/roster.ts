@@ -2,7 +2,7 @@ import { type ManagementRequest } from "./contracts";
 import { getAssignableVoiceParts, rosterAssignmentConversion } from "@choir/domain";
 import { insertAudit, rosterConfigurationFromStore } from "./shared";
 import { runRosterAutomations } from "../statusAutomationStore";
-import { convertRosterReferences } from "./rosterStructureConversion";
+import { convertRosterReferences, reconcileSeatingWithRoster } from "./rosterStructureConversion";
 
 export function updateRosterConfiguration(
   storage: DurableObjectStorage,
@@ -33,6 +33,11 @@ export function updateRosterConfiguration(
     if (conversion.size > 0) {
       convertRosterReferences(storage, conversion, occurredAt);
     }
+    const seatingReconciliation = reconcileSeatingWithRoster(
+      storage,
+      operation.configuration,
+      occurredAt,
+    );
     storage.sql.exec(
       "UPDATE organization_metadata SET roster_configuration_json = ?, updated_at = ?",
       JSON.stringify(operation.configuration),
@@ -50,6 +55,9 @@ export function updateRosterConfiguration(
         rosterStructure: operation.configuration.rosterStructure ?? "sections_with_parts",
         convertedLabelCount: assignedVoiceParts.filter(({ voicePart }) => conversion.has(voicePart))
           .length,
+        reconciledFormationCount: seatingReconciliation.formationCount,
+        reconciledTemplateCount: seatingReconciliation.templateCount,
+        reconciledChartCount: seatingReconciliation.chartCount,
       },
       occurredAt,
     );

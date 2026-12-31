@@ -81,6 +81,7 @@ export function RosterConfigurationDraftProvider({
       queryClient.setQueryData(queryKeys.organization.rosterConfiguration, saved);
       void queryClient.invalidateQueries({ queryKey: queryKeys.organization.rosterConfiguration });
       void queryClient.invalidateQueries({ queryKey: queryKeys.organization.profiles });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.seatingConfiguration });
       setPerformerLabel(saved.performerLabel);
       setRosterStructure?.(saved.rosterStructure ?? "sections_with_parts");
       onConfigurationSaved?.(saved);

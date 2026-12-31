@@ -1,9 +1,16 @@
 import {
   savedSeatingTemplateSchema,
   seatingConfigurationRequestSchema,
+  type OrganizationRosterConfiguration,
   type SeatingFormation,
 } from "@choir/contracts";
 import { z } from "zod";
+
+export interface SeatingReconciliationSummary {
+  readonly chartCount: number;
+  readonly formationCount: number;
+  readonly templateCount: number;
+}
 
 /** One explicit settings conversion, inside the caller's transaction; never scheduled work. */
 export function convertRosterReferences(
@@ -91,4 +98,133 @@ function convertSeatingReferences(
       })),
     ),
   );
+}
+
+function reconcileFormationOrder(
+  formation: SeatingFormation,
+  sectionValues: readonly string[],
+  sectionSet: ReadonlySet<string>,
+  partValues: readonly string[],
+  partSet: ReadonlySet<string>,
+): { readonly changed: boolean; readonly formation: SeatingFormation } {
+  const allowed = formation.isVoicePartLayout ? partSet : sectionSet;
+  const fallback = formation.isVoicePartLayout ? partValues : sectionValues;
+  const retained = [...new Set(formation.sectionOrder.filter((value) => allowed.has(value)))];
+  const nextOrder =
+    retained.length > 0 ? retained : fallback.length > 0 ? [...fallback] : formation.sectionOrder;
+  const changed =
+    nextOrder.length !== formation.sectionOrder.length ||
+    nextOrder.some((value, index) => value !== formation.sectionOrder[index]);
+  return changed
+    ? { changed: true, formation: { ...formation, sectionOrder: nextOrder } }
+    : { changed: false, formation };
+}
+
+/**
+ * Keeps seating formations, saved templates, and chart seat suggestions valid after roster
+ * sections or parts change. Assigned performers on seating charts are never removed.
+ */
+export function reconcileSeatingWithRoster(
+  storage: DurableObjectStorage,
+  roster: OrganizationRosterConfiguration,
+  occurredAt: string,
+): SeatingReconciliationSummary {
+  const sectionValues = roster.sections
+    .filter(({ trackOnly }) => !trackOnly)
+    .map(({ code }) => code);
+  const sectionSet = new Set(sectionValues);
+  const partValues = roster.voiceParts
+    .filter(({ sectionCode }) => sectionSet.has(sectionCode))
+    .map(({ label }) => label);
+  const partSet = new Set(partValues);
+
+  const stored = storage.sql
+    .exec<{ readonly configuration: string; readonly templates: string }>(
+      "SELECT seating_configuration_json AS configuration, seating_templates_json AS templates FROM organization_metadata LIMIT 1",
+    )
+    .one();
+  const parsedConfiguration = seatingConfigurationRequestSchema.safeParse(
+    JSON.parse(stored.configuration) as unknown,
+  );
+  const parsedTemplates = z
+    .array(savedSeatingTemplateSchema)
+    .safeParse(JSON.parse(stored.templates) as unknown);
+  if (!parsedConfiguration.success || !parsedTemplates.success) {
+    return { chartCount: 0, formationCount: 0, templateCount: 0 };
+  }
+
+  let formationCount = 0;
+  const nextFormations = parsedConfiguration.data.formations.map((formation) => {
+    const result = reconcileFormationOrder(
+      formation,
+      sectionValues,
+      sectionSet,
+      partValues,
+      partSet,
+    );
+    if (result.changed) formationCount += 1;
+    return result.formation;
+  });
+
+  let templateCount = 0;
+  const nextTemplates = parsedTemplates.data.map((template) => {
+    const result = reconcileFormationOrder(
+      template.formation,
+      sectionValues,
+      sectionSet,
+      partValues,
+      partSet,
+    );
+    if (result.changed) templateCount += 1;
+    return result.changed ? { ...template, formation: result.formation } : template;
+  });
+
+  if (formationCount > 0 || templateCount > 0) {
+    storage.sql.exec(
+      "UPDATE organization_metadata SET seating_configuration_json = ?, seating_templates_json = ?, updated_at = ?",
+      JSON.stringify({
+        defaultFormationId: parsedConfiguration.data.defaultFormationId,
+        formations: nextFormations,
+      }),
+      JSON.stringify(nextTemplates),
+      occurredAt,
+    );
+  }
+
+  let chartCount = 0;
+  for (const formation of nextFormations) {
+    const allowedJson = JSON.stringify(formation.sectionOrder);
+    const affectedCharts = storage.sql
+      .exec<{ readonly id: string; readonly sectionSuggestionsJson: string }>(
+        `SELECT id, section_suggestions_json AS sectionSuggestionsJson
+         FROM seating_charts
+         WHERE formation_id = ?
+           AND EXISTS (
+             SELECT 1 FROM json_each(seating_charts.section_suggestions_json) seat
+             WHERE seat.value NOT IN (SELECT value FROM json_each(?))
+           )`,
+        formation.id,
+        allowedJson,
+      )
+      .toArray();
+    for (const chart of affectedCharts) {
+      const parsed = z
+        .record(z.string(), z.string())
+        .safeParse(JSON.parse(chart.sectionSuggestionsJson) as unknown);
+      if (!parsed.success) continue;
+      const allowedSet = new Set(formation.sectionOrder);
+      const nextSuggestions = Object.fromEntries(
+        Object.entries(parsed.data).filter(([, value]) => allowedSet.has(value)),
+      );
+      storage.sql.exec(
+        "UPDATE seating_charts SET section_suggestions_json = ?, updated_at = ? WHERE id = ?",
+        JSON.stringify(nextSuggestions),
+        occurredAt,
+        chart.id,
+      );
+      chartCount += 1;
+    }
+  }
+
+  return { chartCount, formationCount, templateCount };
 }

@@ -244,6 +244,30 @@ export function FormationEditor({
   const [configuration, setConfiguration] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const staleFormations = configuration.formations.flatMap((formation) => {
+    const allowed = new Set(formationOrderOptions(formation, roster).map(({ value }) => value));
+    const unknownItems = formation.sectionOrder.filter((value) => !allowed.has(value));
+    return unknownItems.length > 0 ? [{ formation, unknownItems }] : [];
+  });
+
+  function syncStaleFormations(): void {
+    setError(null);
+    setConfiguration((current) => ({
+      ...current,
+      formations: current.formations.map((formation) => {
+        const allowed = new Set(formationOrderOptions(formation, roster).map(({ value }) => value));
+        const hasUnknown = formation.sectionOrder.some((value) => !allowed.has(value));
+        if (!hasUnknown) return formation;
+        return {
+          ...formation,
+          sectionOrder: normalizeFormationOrder(formation, roster),
+        };
+      }),
+    }));
+    setMessage("Updated formations to match your current roster configuration. Save to apply.");
+  }
 
   function updateFormation(index: number, formation: SeatingFormation): void {
     setConfiguration((current) => ({
@@ -257,13 +281,18 @@ export function FormationEditor({
   async function save(): Promise<void> {
     setBusy(true);
     setMessage(null);
+    setError(null);
     try {
       const saved = await updateOrganizationSeatingConfiguration(configuration);
       setConfiguration(saved);
       onSaved(saved);
       setMessage("Reusable formations saved.");
     } catch (caught: unknown) {
-      setMessage(caught instanceof Error ? caught.message : "Formations could not be saved.");
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Formations could not be saved. Remove or sync any unknown items first.",
+      );
     } finally {
       setBusy(false);
     }
@@ -311,10 +340,34 @@ export function FormationEditor({
           </button>
         </div>
       </header>
+      {error ? (
+        <p className="notice notice--error" role="alert">
+          {error}
+        </p>
+      ) : null}
       {message ? (
         <p className="notice notice--success" role="status">
           {message}
         </p>
+      ) : null}
+      {staleFormations.length > 0 ? (
+        <div className="notice notice--warning" role="status">
+          <p>
+            {staleFormations.length === 1
+              ? `1 formation references sections or ${partLabelPlural.toLowerCase()} that no longer exist in your Roster Configuration.`
+              : `${String(staleFormations.length)} formations reference sections or ${partLabelPlural.toLowerCase()} that no longer exist in your Roster Configuration.`}{" "}
+            Syncing removes unknown items and adds any missing active ones while keeping valid items
+            in order. Existing seat assignments on charts are not removed.
+          </p>
+          <button
+            className="button button--secondary button--sm"
+            disabled={busy}
+            onClick={syncStaleFormations}
+            type="button"
+          >
+            Sync with current sections/{partLabelPlural.toLowerCase()}
+          </button>
+        </div>
       ) : null}
       <div className="form-stack seating-formations__list">
         <fieldset className="seating-default-formation" disabled={busy}>
