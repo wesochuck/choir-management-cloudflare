@@ -84,9 +84,20 @@ describe("Organization roster configuration", () => {
           ],
         })
       ).status,
+    ).toBe(400);
+    expect(
+      (
+        await write({
+          sections,
+          voiceParts: [
+            { label: "F1", fullName: "Flute 1", sectionCode: "F" },
+            { label: "T1", fullName: "Trumpet 1", sectionCode: "TR" },
+          ],
+        })
+      ).status,
     ).toBe(200);
     const profileIds: string[] = [];
-    for (const voicePart of ["F1", "F"]) {
+    for (const voicePart of ["F1", "T1"]) {
       const response = await exports.default.fetch(
         apiRequest("alpha.localhost", "/api/organization/profiles", cookie, {
           method: "POST",
@@ -104,7 +115,7 @@ describe("Organization roster configuration", () => {
       const audience = JSON.stringify({
         type: "targeted",
         profileIds: [],
-        voiceParts: ["F1", "F"],
+        voiceParts: ["F1", "T1"],
       });
       state.storage.sql.exec(
         "INSERT INTO events (id, title, type, starts_at, created_at, updated_at, other_event_audience_json) VALUES ('structure-event', 'Targeted event', 'Other', ?, ?, ?, ?)",
@@ -132,14 +143,14 @@ describe("Organization roster configuration", () => {
               id: "parts",
               name: "By part",
               isVoicePartLayout: true,
-              sectionOrder: ["F1", "F"],
+              sectionOrder: ["F1", "T1"],
               strategy: "vertical_column",
             },
           ],
         }),
       );
       state.storage.sql.exec(
-        "INSERT INTO seating_charts (id, event_id, name, formation_id, row_counts_json, section_suggestions_json, created_at, updated_at) VALUES ('structure-chart', 'structure-event', 'Chairs', 'parts', '[2]', '{\"0-0\":\"F1\",\"0-1\":\"F\"}', ?, ?)",
+        "INSERT INTO seating_charts (id, event_id, name, formation_id, row_counts_json, section_suggestions_json, created_at, updated_at) VALUES ('structure-chart', 'structure-event', 'Chairs', 'parts', '[2]', '{\"0-0\":\"F1\",\"0-1\":\"T1\"}', ?, ?)",
         now,
         now,
       );
@@ -192,7 +203,7 @@ describe("Organization roster configuration", () => {
     }));
     expect(references.event).toMatchObject({ voiceParts: ["F", "TR"] });
     expect(references.draft).toMatchObject({ voiceParts: ["F", "TR"] });
-    expect(references.sent).toMatchObject({ voiceParts: ["F1", "F"] });
+    expect(references.sent).toMatchObject({ voiceParts: ["F1", "T1"] });
     expect(references.seating).toMatchObject({
       formations: [{ isVoicePartLayout: false, sectionOrder: ["F", "TR"] }],
     });
@@ -206,14 +217,25 @@ describe("Organization roster configuration", () => {
           .toArray()
           .map(({ voicePart }) => voicePart),
       );
-    expect(await assignments()).toEqual(["TR", "F"]);
-    // Repeated saves never cascade overlapping labels, and switching back retains assignments.
+    expect(await assignments()).toEqual(["F", "TR"]);
+    // Repeated saves never cascade overlapping labels, and switching back requires distinct part labels.
     expect((await write(sectionOnly)).status).toBe(200);
-    expect(await assignments()).toEqual(["TR", "F"]);
+    expect(await assignments()).toEqual(["F", "TR"]);
     expect((await write({ ...configuration, rosterStructure: "sections_with_parts" })).status).toBe(
-      200,
+      400,
     );
-    expect(await assignments()).toEqual(["TR", "F"]);
+    expect(
+      (
+        await write({
+          ...configuration,
+          rosterStructure: "sections_with_parts",
+          voiceParts: [
+            { label: "F1", fullName: "Flute 1", sectionCode: "F" },
+            { label: "T1", fullName: "Trumpet 1", sectionCode: "TR" },
+          ],
+        })
+      ).status,
+    ).toBe(409);
     expect(profileIds).toHaveLength(2);
     const bravo = organizationRosterConfigurationResponseSchema.parse(
       await (
@@ -244,7 +266,7 @@ describe("Organization roster configuration", () => {
     const custom = {
       performerLabel: "Musician",
       sections: [{ code: "H", color: "#123456", name: "High voices", trackOnly: false }],
-      voiceParts: [{ fullName: "High voice", label: "High", sectionCode: "H" }],
+      voiceParts: [{ fullName: "High voice", label: "HIGH", sectionCode: "H" }],
     };
     const updatedResponse = await exports.default.fetch(
       apiRequest("alpha.localhost", "/api/organization/roster-configuration", cookie, {
@@ -272,13 +294,13 @@ describe("Organization roster configuration", () => {
 
     const profileResponse = await exports.default.fetch(
       apiRequest("alpha.localhost", "/api/organization/profiles", cookie, {
-        body: JSON.stringify({ displayName: "Assigned Singer", voicePart: "High" }),
+        body: JSON.stringify({ displayName: "Assigned Singer", voicePart: "HIGH" }),
         headers: { "content-type": "application/json" },
         method: "POST",
       }),
     );
     expect(organizationProfileResponseSchema.parse(await profileResponse.json()).voicePart).toBe(
-      "High",
+      "HIGH",
     );
     const removalResponse = await exports.default.fetch(
       apiRequest("alpha.localhost", "/api/organization/roster-configuration", cookie, {
