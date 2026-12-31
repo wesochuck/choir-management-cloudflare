@@ -227,7 +227,7 @@
     margin: var(--spacing-lg) 0;
   }
 
-  .audition-inquiries__panel table {
+  .ticket-dashboard__will-call.audition-inquiries__panel table {
     min-width: 42rem;
   }
 

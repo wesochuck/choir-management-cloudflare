@@ -308,6 +308,10 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     }
   });
 
+  const auditionConvertRequestSchema = z.object({
+    voicePart: z.string().trim().max(100).optional(),
+  });
+
   router.post("/api/organization/auditions/:auditionId/convert", async (context) => {
     const authorization = await authorizeCalendarRoute(context, true);
     if (!authorization.ok) {
@@ -322,6 +326,18 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         {
           code: "validation_failed",
           message: "A valid audition ID is required.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    const rawBody: unknown = await context.req.json().catch(() => ({}));
+    const convertPayload = auditionConvertRequestSchema.safeParse(rawBody ?? {});
+    if (!convertPayload.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "A valid voice part selection is required.",
           requestId: context.get("requestId"),
         } satisfies ProblemDetails,
         400,
@@ -354,6 +370,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
           409,
         );
       }
+      const voicePart = convertPayload.data.voicePart ?? audition.data.voicePart ?? "";
       const profile = await createOrganizationProfile(context.env, {
         actorUserId: authorization.userId,
         email: audition.data.email,
@@ -361,7 +378,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         profile: organizationProfileRequestSchema.parse({
           displayName: audition.data.name,
           phone: audition.data.phone ?? "",
-          voicePart: audition.data.voicePart ?? "",
+          voicePart,
         }),
         requestId: context.get("requestId"),
       });

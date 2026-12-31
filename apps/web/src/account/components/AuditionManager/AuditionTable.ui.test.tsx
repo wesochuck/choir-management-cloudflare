@@ -238,6 +238,8 @@ describe("AuditionTable", () => {
     render(
       <AuditionDialogs
         confirm={null}
+        convertAudition={vi.fn()}
+        convertTarget={null}
         createAudition={vi.fn()}
         createOpen={false}
         customScheduleTime=""
@@ -250,12 +252,16 @@ describe("AuditionTable", () => {
         }}
         mode="open_inquiry"
         onCancelConfirm={vi.fn()}
+        onCancelConvert={vi.fn()}
         onCancelCreate={vi.fn()}
         onCancelEdit={vi.fn()}
         onCancelMessage={vi.fn()}
         onCancelSchedule={vi.fn()}
         onCustomScheduleTimeChange={vi.fn()}
+        onRetryRosterConfig={vi.fn()}
         onScheduleTimeChange={vi.fn()}
+        rosterConfigError={false}
+        rosterConfigPending={false}
         rosterConfiguration={null}
         saveEdit={vi.fn()}
         schedule={null}
@@ -291,6 +297,8 @@ describe("AuditionTable", () => {
     render(
       <AuditionDialogs
         confirm={null}
+        convertAudition={vi.fn()}
+        convertTarget={null}
         createAudition={vi.fn()}
         createOpen={false}
         customScheduleTime=""
@@ -303,13 +311,17 @@ describe("AuditionTable", () => {
         }}
         mode="open_inquiry"
         onCancelConfirm={vi.fn()}
+        onCancelConvert={vi.fn()}
         onCancelCreate={vi.fn()}
         onCancelEdit={vi.fn()}
         onCancelMessage={vi.fn()}
         onCancelSchedule={vi.fn()}
         onCustomScheduleTimeChange={vi.fn()}
+        onRetryRosterConfig={vi.fn()}
         onScheduleTimeChange={vi.fn()}
         replyToEmail="director@choir.example.com"
+        rosterConfigError={false}
+        rosterConfigPending={false}
         rosterConfiguration={null}
         saveEdit={vi.fn()}
         schedule={null}

@@ -1011,6 +1011,7 @@
   .ticket-dashboard,
   .ticket-dashboard__will-call {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--spacing-md);
     margin-top: var(--spacing-lg);
     min-width: 0;

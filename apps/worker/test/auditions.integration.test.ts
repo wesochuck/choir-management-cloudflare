@@ -362,6 +362,58 @@ describe("Auditions integration", () => {
     expect(repeatedConversion.status).toBe(409);
     expect(await repeatedConversion.json()).toMatchObject({ code: "audition_already_converted" });
 
+    const sectionOnlyInquiry = await post(
+      "alpha.localhost",
+      "/api/organization/auditions",
+      cookie,
+      {
+        availabilityNotes: "Tuesdays",
+        email: "section.only@example.com",
+        experience: "Community choir",
+        name: "Section Only Singer",
+        requestedSlots: [],
+        status: "contacted",
+        voicePart: "Sopranos",
+      },
+    );
+    expect(sectionOnlyInquiry.status).toBe(201);
+    const sectionOnlyAudition = organizationAuditionResponseSchema.parse(
+      await sectionOnlyInquiry.json(),
+    );
+    const sectionOnlyRejected = await exports.default.fetch(
+      api(
+        "alpha.localhost",
+        `/api/organization/auditions/${sectionOnlyAudition.id}/convert`,
+        cookie,
+        { method: "POST" },
+      ),
+    );
+    expect(sectionOnlyRejected.status).toBe(409);
+    expect(await sectionOnlyRejected.json()).toMatchObject({
+      code: "voice_part_not_configured",
+    });
+
+    const sectionOnlyConverted = await exports.default.fetch(
+      api(
+        "alpha.localhost",
+        `/api/organization/auditions/${sectionOnlyAudition.id}/convert`,
+        cookie,
+        {
+          body: JSON.stringify({ voicePart: "S1" }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        },
+      ),
+    );
+    expect(sectionOnlyConverted.status).toBe(201);
+    expect(await sectionOnlyConverted.json()).toMatchObject({
+      auditionId: sectionOnlyAudition.id,
+      profile: {
+        displayName: "Section Only Singer",
+        voicePart: "S1",
+      },
+    });
+
     const deleted = await exports.default.fetch(
       api("alpha.localhost", `/api/organization/auditions/${audition.id}`, cookie, {
         method: "DELETE",

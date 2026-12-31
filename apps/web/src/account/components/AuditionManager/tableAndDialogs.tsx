@@ -21,6 +21,7 @@ import {
 } from "./utils";
 
 import { EditAuditionForm, CreateAuditionForm } from "./shared";
+import { ConvertAuditionDialog } from "./ConvertAuditionDialog";
 
 const STATUS_PILL_CLASSES: Record<AuditionStatus, string> = {
   cancelled: "status-pill status-pill--neutral",
@@ -474,6 +475,8 @@ function SendMessageDialog({
 
 export function AuditionDialogs({
   confirm,
+  convertAudition,
+  convertTarget,
   customScheduleTime,
   createAudition,
   createOpen,
@@ -483,13 +486,17 @@ export function AuditionDialogs({
   messageDefaults,
   mode = "audition",
   onCancelConfirm,
+  onCancelConvert,
   onCancelCreate,
   onCancelEdit,
   onCancelMessage,
   onCancelSchedule,
   onCustomScheduleTimeChange,
+  onRetryRosterConfig,
   onScheduleTimeChange,
   replyToEmail,
+  rosterConfigError,
+  rosterConfigPending,
   rosterConfiguration,
   saveEdit,
   schedule,
@@ -501,9 +508,11 @@ export function AuditionDialogs({
   timezone,
 }: {
   readonly confirm: {
-    readonly action: "convert" | "delete";
+    readonly action: "delete";
     readonly audition: OrganizationAudition;
   } | null;
+  readonly convertAudition: (audition: OrganizationAudition, voicePart: string) => Promise<void>;
+  readonly convertTarget: OrganizationAudition | null;
   readonly createAudition: (next: OrganizationAuditionCreateRequest) => Promise<void>;
   readonly createOpen: boolean;
   readonly editing: OrganizationAudition | null;
@@ -512,13 +521,17 @@ export function AuditionDialogs({
   readonly messageDefaults: { readonly contentMarkdown: string; readonly subject: string } | null;
   readonly mode?: IntakeMode;
   readonly onCancelConfirm: () => void;
+  readonly onCancelConvert: () => void;
   readonly onCancelCreate: () => void;
   readonly onCancelEdit: () => void;
   readonly onCancelMessage: () => void;
   readonly onCancelSchedule: () => void;
   readonly onCustomScheduleTimeChange: (value: string) => void;
+  readonly onRetryRosterConfig: () => void;
   readonly onScheduleTimeChange: (value: string) => void;
   readonly replyToEmail?: string | null | undefined;
+  readonly rosterConfigError: boolean;
+  readonly rosterConfigPending: boolean;
   readonly rosterConfiguration: OrganizationRosterConfiguration | null;
   readonly saveEdit: (update: {
     readonly adminNotes: string;
@@ -657,22 +670,25 @@ export function AuditionDialogs({
           </div>
         </form>
       </Dialog>
+      <ConvertAuditionDialog
+        audition={convertTarget}
+        onCancel={onCancelConvert}
+        onConvert={convertAudition}
+        onRetryRosterConfig={onRetryRosterConfig}
+        rosterConfigError={rosterConfigError}
+        rosterConfigPending={rosterConfigPending}
+        rosterConfiguration={rosterConfiguration}
+      />
       <Dialog
         description="This action cannot be undone."
         onClose={onCancelConfirm}
         open={confirm !== null}
-        title={
-          confirm?.action === "convert" ? "Convert to Organization Profile?" : "Delete audition?"
-        }
+        title="Delete audition?"
         variant="confirmation"
       >
         {confirm ? (
           <div className="form-stack">
-            <p>
-              {confirm.action === "convert"
-                ? `Create an Organization Profile for ${confirm.audition.name} and mark this audition complete?`
-                : `Delete the audition request for ${confirm.audition.name}?`}
-            </p>
+            <p>{`Delete the audition request for ${confirm.audition.name}?`}</p>
             <div className="dialog__actions">
               <DialogClose asChild>
                 <button className="button button--secondary" type="button">
@@ -684,7 +700,7 @@ export function AuditionDialogs({
                 onClick={() => void executeConfirm()}
                 type="button"
               >
-                {confirm.action === "convert" ? "Convert" : "Delete"}
+                Delete
               </button>
             </div>
           </div>

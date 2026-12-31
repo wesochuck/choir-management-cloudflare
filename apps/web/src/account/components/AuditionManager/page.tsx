@@ -24,6 +24,7 @@ import {
   updateOrganizationAudition,
   updateOrganizationAuditionSettings,
 } from "../../../api/auditions";
+import { AuthApiError } from "../../../api/client";
 import {
   getOrganizationEmailSettings,
   listOrganizationCommunicationTemplates,
@@ -83,6 +84,11 @@ function useAuditionResourceQueries(enabled: boolean) {
 
   return {
     performances: useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]),
+    rosterConfigError: rosterConfigQuery.isError,
+    rosterConfigPending: rosterConfigQuery.isPending,
+    rosterConfigRefetch: () => {
+      void rosterConfigQuery.refetch();
+    },
     rosterConfiguration: rosterConfigQuery.data ?? null,
     settings: settingsQuery.data ?? fallbackSettings,
     settingsLoaded: settingsQuery.isSuccess || settingsQuery.isError,
@@ -143,6 +149,9 @@ export function AuditionManager({ enabled }: Props) {
   const { partLabel, performerLabelPlural } = useOrganizationTerminology();
   const {
     performances,
+    rosterConfigError,
+    rosterConfigPending,
+    rosterConfigRefetch,
     rosterConfiguration,
     settings,
     settingsLoaded,
@@ -189,9 +198,10 @@ export function AuditionManager({ enabled }: Props) {
   const [scheduleTime, setScheduleTime] = useState("");
   const [customScheduleTime, setCustomScheduleTime] = useState("");
   const [confirm, setConfirm] = useState<{
-    readonly action: "convert" | "delete";
+    readonly action: "delete";
     readonly audition: OrganizationAudition;
   } | null>(null);
+  const [convertTarget, setConvertTarget] = useState<OrganizationAudition | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<AuditionStatus | "all">("all");
@@ -272,30 +282,36 @@ export function AuditionManager({ enabled }: Props) {
     setNotice("Audition created.");
   }
 
+  async function convertAudition(audition: OrganizationAudition, voicePart: string) {
+    setActionError(null);
+    await convertOrganizationAudition(audition.id, voicePart);
+    replaceAudition({
+      ...audition,
+      status: "completed",
+      updatedAt: new Date().toISOString(),
+    });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.organization.profiles });
+    setConvertTarget(null);
+    setNotice("Audition converted to an Organization Profile.");
+  }
+
   async function executeConfirm() {
     if (!confirm) return;
     setActionError(null);
     try {
-      if (confirm.action === "delete") {
-        await deleteOrganizationAudition(confirm.audition.id);
-        queryClient.setQueryData<OrganizationAudition[]>(
-          queryKeys.organization.auditions,
-          (current) => (current ?? []).filter(({ id }) => id !== confirm.audition.id),
-        );
-        setNotice("Audition deleted.");
-      } else {
-        await convertOrganizationAudition(confirm.audition.id);
-        replaceAudition({
-          ...confirm.audition,
-          status: "completed",
-          updatedAt: new Date().toISOString(),
-        });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.organization.profiles });
-        setNotice("Audition converted to an Organization Profile.");
-      }
+      await deleteOrganizationAudition(confirm.audition.id);
+      queryClient.setQueryData<OrganizationAudition[]>(
+        queryKeys.organization.auditions,
+        (current) => (current ?? []).filter(({ id }) => id !== confirm.audition.id),
+      );
+      setNotice("Audition deleted.");
       setConfirm(null);
-    } catch {
-      setActionError("That audition action could not be completed. Try again.");
+    } catch (error: unknown) {
+      setActionError(
+        error instanceof AuthApiError && error.message.trim().length > 0
+          ? error.message
+          : "That audition action could not be completed. Try again.",
+      );
     }
   }
 
@@ -520,7 +536,7 @@ export function AuditionManager({ enabled }: Props) {
                   auditions={filteredAuditions}
                   mode={settings.mode}
                   onConvert={(audition) => {
-                    setConfirm({ action: "convert", audition });
+                    setConvertTarget(audition);
                   }}
                   onDelete={(audition) => {
                     setConfirm({ action: "delete", audition });
@@ -544,6 +560,8 @@ export function AuditionManager({ enabled }: Props) {
 
         <AuditionDialogs
           confirm={confirm}
+          convertAudition={convertAudition}
+          convertTarget={convertTarget}
           createAudition={createAudition}
           createOpen={createOpen}
           editing={editing}
@@ -553,6 +571,9 @@ export function AuditionManager({ enabled }: Props) {
           mode={settings.mode}
           onCancelConfirm={() => {
             setConfirm(null);
+          }}
+          onCancelConvert={() => {
+            setConvertTarget(null);
           }}
           onCancelCreate={() => {
             setCreateOpen(false);
@@ -572,11 +593,14 @@ export function AuditionManager({ enabled }: Props) {
             setCustomScheduleTime(value);
             setScheduleTime(value);
           }}
+          onRetryRosterConfig={rosterConfigRefetch}
           onScheduleTimeChange={(value) => {
             setCustomScheduleTime("");
             setScheduleTime(value);
           }}
           replyToEmail={replyToEmail}
+          rosterConfigError={rosterConfigError}
+          rosterConfigPending={rosterConfigPending}
           rosterConfiguration={rosterConfiguration}
           saveEdit={saveEdit}
           schedule={schedule}

@@ -110,10 +110,13 @@ export async function sendOrganizationAuditionMessage(
 
 export async function convertOrganizationAudition(
   auditionId: string,
+  voicePart?: string,
 ): Promise<{ readonly profileId: string }> {
   const response = await request(
     `/api/organization/auditions/${encodeURIComponent(auditionId)}/convert`,
-    { method: "POST" },
+    voicePart !== undefined
+      ? { body: JSON.stringify({ voicePart }), method: "POST" }
+      : { method: "POST" },
   );
   const body: unknown = await response.json();
   if (

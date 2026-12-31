@@ -12,6 +12,7 @@
   /* === Core table & sort headers === */
   .data-table-container {
     width: 100%;
+    min-width: 0;
   }
 
   .table-scroll {

@@ -836,3 +836,116 @@ for (const theme of ["light", "dark"] as const) {
     await expect(dialog).toHaveCount(0);
   });
 }
+
+test("admin inquiries filters and table stay contained at narrower desktop viewports", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await page.route("**/api/health", async (route) => {
+    await route.fulfill({
+      body: JSON.stringify({
+        baseHostname: "localhost",
+        environment: "local",
+        requestId,
+        service: "choir-management-cloudflare",
+        status: "ok",
+        version: "browser-test",
+      }),
+      contentType: "application/json",
+      status: 200,
+    });
+  });
+  await page.route("**/api/auth/get-session", async (route) => {
+    await route.fulfill({
+      body: JSON.stringify(sessionResponse),
+      contentType: "application/json",
+      status: 200,
+    });
+  });
+  await page.route("**/api/public/projection", async (route) => {
+    await route.fulfill({ status: 404 });
+  });
+  await page.route("**/api/account/organizations", async (route) => {
+    await route.fulfill({
+      body: JSON.stringify(organizationsResponse),
+      contentType: "application/json",
+      status: 200,
+    });
+  });
+  await page.route("**/api/account/sessions", async (route) => {
+    await route.fulfill({
+      body: JSON.stringify(sessionsListResponse),
+      contentType: "application/json",
+      status: 200,
+    });
+  });
+  await page.route("**/api/organization/auth-status", async (route) => {
+    await route.fulfill({
+      body: JSON.stringify(authStatusResponse),
+      contentType: "application/json",
+      status: 200,
+    });
+  });
+  await page.route("**/api/organization/context", async (route) => {
+    await route.fulfill({
+      body: JSON.stringify(organizationContextResponse),
+      contentType: "application/json",
+      status: 200,
+    });
+  });
+  await page.route("**/api/organization/auditions", async (route) => {
+    await route.fulfill({
+      body: JSON.stringify({ auditions: auditionList, requestId }),
+      contentType: "application/json",
+      status: 200,
+    });
+  });
+  await page.route("**/api/organization/audition-settings", async (route) => {
+    await route.fulfill({
+      body: JSON.stringify({
+        confirmationMessage: "",
+        defaultPerformanceId: null,
+        enabled: true,
+        mode: "open_inquiry",
+        notificationEmails: [],
+        rehearsalSchedule: [],
+        slots: [],
+        startDate: null,
+        venueId: null,
+      }),
+      contentType: "application/json",
+      status: 200,
+    });
+  });
+  await page.route("**/api/organization/calendar-settings", async (route) => {
+    await route.fulfill({ json: { requestId, timezone: "America/New_York" } });
+  });
+
+  await page.goto("/admin/auditions");
+
+  const panel = page.locator(".audition-inquiries__panel");
+  const filters = panel.locator(".ticket-dashboard__filters");
+  const statusSelect = filters.getByLabel("Audition filter");
+  const tableScroll = panel.locator(".table-scroll");
+  await expect(statusSelect).toBeVisible();
+  await expect(tableScroll).toBeVisible();
+
+  const panelBox = await panel.boundingBox();
+  const filtersBox = await filters.boundingBox();
+  const selectBox = await statusSelect.boundingBox();
+  const scrollBox = await tableScroll.boundingBox();
+  if (!panelBox || !filtersBox || !selectBox || !scrollBox) {
+    throw new Error("Expected inquiries panel, filters, select, and table scroll bounding boxes");
+  }
+
+  expect(filtersBox.x + filtersBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width + 1);
+  expect(selectBox.x + selectBox.width).toBeLessThanOrEqual(filtersBox.x + filtersBox.width + 1);
+  expect(scrollBox.x + scrollBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width + 1);
+
+  const tableMinWidth = await panel
+    .locator("table")
+    .evaluate((element) => Number.parseFloat(getComputedStyle(element).minWidth));
+  expect(tableMinWidth).toBeLessThanOrEqual(672);
+
+  await panel.screenshot({ path: testInfo.outputPath("auditions-narrow-desktop.png") });
+});
