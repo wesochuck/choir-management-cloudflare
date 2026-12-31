@@ -16,6 +16,7 @@ const mockAuditionSettings: PublicAuditionSettings = {
   nextRehearsalAt: null,
   performerLabel: "Singer",
   performance: null,
+  placementOptionSource: "sections",
   rehearsalNotes: "Bring sheet music.",
   rehearsalSchedule: [],
   sections: [],
@@ -92,6 +93,43 @@ describe("AuditionForm", () => {
     expect(html).toContain('id="audition-phone"');
     expect(html).toContain('id="audition-availability-notes"');
     expect(html).toContain("Availability notes (optional)");
+    expect(html).toContain('<option value="" selected="">Unsure</option>');
+  });
+
+  it("shows sections by default and parts when placementOptionSource is parts", () => {
+    const withSections = {
+      ...mockAuditionSettings,
+      sections: [
+        { code: "WW", name: "Woodwinds" },
+        { code: "BR", name: "Brass" },
+      ],
+      voiceParts: [
+        { fullName: "Flute", label: "FL", sectionCode: "WW" },
+        { fullName: "Trumpet", label: "TPT", sectionCode: "BR" },
+      ],
+    };
+
+    const sectionsHtml = renderToString(
+      <AuditionForm busy={false} onSubmit={vi.fn()} settings={withSections} />,
+    );
+    expect(sectionsHtml).toContain('<option value="" selected="">Unsure</option>');
+    expect(sectionsHtml).toContain("Woodwinds");
+    expect(sectionsHtml).toContain("Brass");
+    expect(sectionsHtml).not.toContain(">Flute</option>");
+    expect(sectionsHtml).toContain("Select your preferred section, or choose Unsure");
+
+    const partsHtml = renderToString(
+      <AuditionForm
+        busy={false}
+        onSubmit={vi.fn()}
+        settings={{ ...withSections, placementOptionSource: "parts" }}
+      />,
+    );
+    expect(partsHtml).toContain('<option value="" selected="">Unsure</option>');
+    expect(partsHtml).toContain(">Flute</option>");
+    expect(partsHtml).toContain(">Trumpet</option>");
+    expect(partsHtml).not.toContain(">Woodwinds</option>");
+    expect(partsHtml).toContain("Select your preferred part, or choose Unsure");
   });
 });
 

@@ -296,6 +296,46 @@ export function SettingsForm({
           <span className="choice-field__content">Accept public inquiries / requests</span>
         </label>
 
+        <fieldset className="form-stack">
+          <legend className="field__label">Dropdown options for applicants</legend>
+          <div className="choice-group">
+            <label className="choice-field">
+              <input
+                checked={draft.placementOptionSource === "sections"}
+                name="placement-option-source"
+                onChange={() => {
+                  setDraft((current) => ({ ...current, placementOptionSource: "sections" }));
+                }}
+                type="radio"
+                value="sections"
+              />
+              <span className="choice-field__content">
+                <strong className="choice-field__title">Sections</strong>
+                <span className="choice-field__description">
+                  Show roster sections in the applicant dropdown (always includes Unsure).
+                </span>
+              </span>
+            </label>
+            <label className="choice-field">
+              <input
+                checked={draft.placementOptionSource === "parts"}
+                name="placement-option-source"
+                onChange={() => {
+                  setDraft((current) => ({ ...current, placementOptionSource: "parts" }));
+                }}
+                type="radio"
+                value="parts"
+              />
+              <span className="choice-field__content">
+                <strong className="choice-field__title">Parts</strong>
+                <span className="choice-field__description">
+                  Show individual roster parts in the applicant dropdown (always includes Unsure).
+                </span>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+
         {isAuditionMode ? (
           <>
             <div className="field">

@@ -181,6 +181,7 @@ export const organizationAuditionSettingsSchema = z
     enabled: z.boolean(),
     migrationReviews: z.array(auditionMigrationReviewSchema).default([]),
     mode: intakeModeSchema,
+    placementOptionSource: z.enum(["sections", "parts"]).default("sections"),
     rehearsalNotes: z.string().max(5_000).default(""),
     rehearsalSchedule: z.array(rehearsalSessionSchema).max(20).default([]),
     slots: z.array(auditionSlotInputSchema).max(200),
@@ -243,6 +244,7 @@ export const publicAuditionSettingsSchema = z.object({
     })
     .nullable()
     .default(null),
+  placementOptionSource: z.enum(["sections", "parts"]).default("sections"),
   rehearsalNotes: z.string().max(5_000).default(""),
   rehearsalSchedule: z.array(publicRehearsalSessionSchema).max(20).default([]),
   sections: z

@@ -229,6 +229,7 @@ export function readPublicAuditionSettingsFromStore(
     nextRehearsalAt: nextRehearsal?.startsAt ?? null,
     performerLabel: rosterOptions.performerLabel,
     performance: performance ?? null,
+    placementOptionSource: settings.placementOptionSource,
     rehearsalNotes: settings.rehearsalNotes,
     rehearsalSchedule,
     sections: rosterOptions.sections,

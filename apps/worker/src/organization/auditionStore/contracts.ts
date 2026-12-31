@@ -9,6 +9,7 @@ export const defaultAuditionSettings: OrganizationAuditionSettings = {
   enabled: true,
   migrationReviews: [],
   mode: "audition",
+  placementOptionSource: "sections",
   rehearsalNotes: "",
   rehearsalSchedule: [],
   slots: [],

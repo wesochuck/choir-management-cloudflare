@@ -25,6 +25,7 @@ const BASE_DRAFT: OrganizationAuditionSettings = {
   enabled: true,
   migrationReviews: [],
   mode: "open_inquiry",
+  placementOptionSource: "sections",
   rehearsalNotes: "",
   rehearsalSchedule: [
     {

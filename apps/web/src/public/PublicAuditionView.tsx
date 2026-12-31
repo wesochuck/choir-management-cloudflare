@@ -41,6 +41,7 @@ const fallbackPublicAuditionSettings: PublicAuditionSettings = {
   nextRehearsalAt: null,
   performerLabel: "Performer",
   performance: null,
+  placementOptionSource: "sections",
   rehearsalNotes: "",
   rehearsalSchedule: [],
   sections: [],
@@ -68,7 +69,9 @@ export type PageStatus =
   | {
       type: "ready_details";
       details: AuditionDetails;
+      placementOptionSource?: PublicAuditionSettings["placementOptionSource"];
       sections?: readonly { readonly code: string; readonly name: string }[];
+      voiceParts?: PublicAuditionSettings["voiceParts"];
     }
   | { type: "updating"; details: AuditionDetails }
   | { type: "updated"; details: AuditionDetails }
@@ -412,26 +415,33 @@ export function AuditionForm({
           value={phone}
         />
       </label>
-      <label className="field" htmlFor="audition-voice-part">
-        Section
-        <select
-          id="audition-voice-part"
-          onChange={(e) => {
-            setVoicePart(e.target.value);
-          }}
-          value={voicePart}
-        >
-          <option value="">Unsure / Placement needed</option>
-          {settings.sections.map((section) => (
-            <option key={section.code} value={section.name}>
-              {section.name}
-            </option>
-          ))}
-        </select>
-        <span className="field-help">
-          Select your preferred section, or choose Unsure if you need placement help.
-        </span>
-      </label>
+      {(() => {
+        const placement = resolvePlacementOptions(
+          settings.placementOptionSource,
+          settings.sections,
+          settings.voiceParts,
+        );
+        return (
+          <label className="field" htmlFor="audition-voice-part">
+            {placement.label}
+            <select
+              id="audition-voice-part"
+              onChange={(e) => {
+                setVoicePart(e.target.value);
+              }}
+              value={voicePart}
+            >
+              <option value="">Unsure</option>
+              {placement.options.map((option) => (
+                <option key={option.key} value={option.name}>
+                  {option.name}
+                </option>
+              ))}
+            </select>
+            <span className="field-help">{placement.helpText}</span>
+          </label>
+        );
+      })()}
       <label className="field" htmlFor="audition-experience">
         Musical experience
         <textarea
@@ -541,21 +551,49 @@ function AuditionDetailSummary({ details }: { readonly details: AuditionDetails 
   );
 }
 
+function resolvePlacementOptions(
+  source: PublicAuditionSettings["placementOptionSource"],
+  sections: readonly { readonly code: string; readonly name: string }[],
+  voiceParts: PublicAuditionSettings["voiceParts"],
+): {
+  readonly helpText: string;
+  readonly label: string;
+  readonly options: readonly { readonly key: string; readonly name: string }[];
+} {
+  if (source === "parts" && voiceParts.length > 0) {
+    return {
+      helpText: "Select your preferred part, or choose Unsure if you need placement help.",
+      label: "Part",
+      options: voiceParts.map((part) => ({ key: part.label, name: part.fullName })),
+    };
+  }
+  return {
+    helpText: "Select your preferred section, or choose Unsure if you need placement help.",
+    label: "Section",
+    options: sections.map((section) => ({ key: section.code, name: section.name })),
+  };
+}
+
 function AuditionSectionField({
   onChange,
+  placementOptionSource = "sections",
   sections,
   value,
+  voiceParts = [],
 }: {
   readonly onChange: (value: string) => void;
+  readonly placementOptionSource?: PublicAuditionSettings["placementOptionSource"] | undefined;
   readonly sections: readonly { readonly code: string; readonly name: string }[];
   readonly value: string;
+  readonly voiceParts?: PublicAuditionSettings["voiceParts"] | undefined;
 }) {
+  const placement = resolvePlacementOptions(placementOptionSource, sections, voiceParts);
   const hasCustomVoicePart =
-    value.length > 0 && !sections.some((section) => section.name === value);
+    value.length > 0 && !placement.options.some((option) => option.name === value);
   return (
     <label className="field" htmlFor="update-voice-part">
-      Section
-      {sections.length > 0 ? (
+      {placement.label}
+      {placement.options.length > 0 ? (
         <select
           id="update-voice-part"
           onChange={(e) => {
@@ -563,11 +601,11 @@ function AuditionSectionField({
           }}
           value={value}
         >
-          <option value="">Unsure / Placement needed</option>
+          <option value="">Unsure</option>
           {hasCustomVoicePart ? <option value={value}>{value}</option> : null}
-          {sections.map((section) => (
-            <option key={section.code} value={section.name}>
-              {section.name}
+          {placement.options.map((option) => (
+            <option key={option.key} value={option.name}>
+              {option.name}
             </option>
           ))}
         </select>
@@ -587,12 +625,16 @@ function AuditionSectionField({
 
 function AuditionDetailView({
   details,
+  placementOptionSource = "sections",
   sections = [],
   token,
+  voiceParts = [],
 }: {
   readonly details: AuditionDetails;
+  readonly placementOptionSource?: PublicAuditionSettings["placementOptionSource"] | undefined;
   readonly sections?: readonly { readonly code: string; readonly name: string }[] | undefined;
   readonly token: string;
+  readonly voiceParts?: PublicAuditionSettings["voiceParts"] | undefined;
 }) {
   const [voicePart, setVoicePart] = useState(details.voicePart ?? "");
   const [availabilityNotes, setAvailabilityNotes] = useState(details.availabilityNotes ?? "");
@@ -657,7 +699,13 @@ function AuditionDetailView({
         </p>
       ) : (
         <>
-          <AuditionSectionField onChange={setVoicePart} sections={sections} value={voicePart} />
+          <AuditionSectionField
+            onChange={setVoicePart}
+            placementOptionSource={placementOptionSource}
+            sections={sections}
+            value={voicePart}
+            voiceParts={voiceParts}
+          />
           <label className="field" htmlFor="update-availability">
             Availability Notes
             <textarea
@@ -868,8 +916,10 @@ export function PublicAuditionView({
         if (cancelled) return;
         setPageStatus({
           details,
+          placementOptionSource: settings?.placementOptionSource ?? "sections",
           sections: settings?.sections ?? [],
           type: "ready_details",
+          voiceParts: settings?.voiceParts ?? [],
         });
       })
       .catch(() => {
@@ -963,8 +1013,10 @@ export function PublicAuditionView({
           <hr className="my-4" />
           <AuditionDetailView
             details={pageStatus.details}
+            placementOptionSource={pageStatus.placementOptionSource}
             sections={pageStatus.sections}
             token={token ?? ""}
+            voiceParts={pageStatus.voiceParts}
           />
         </section>
       </AuditionContainer>

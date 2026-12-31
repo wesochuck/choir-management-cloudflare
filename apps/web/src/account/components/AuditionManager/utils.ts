@@ -34,6 +34,7 @@ export const fallbackSettings: OrganizationAuditionSettings = {
   enabled: true,
   migrationReviews: [],
   mode: "audition",
+  placementOptionSource: "sections",
   rehearsalNotes: "",
   rehearsalSchedule: [],
   slots: [],
