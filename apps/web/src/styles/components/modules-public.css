@@ -298,7 +298,7 @@
   }
 
   .public-section {
-    @apply py-16;
+    @apply py-xl;
   }
 
   .public-section > h1,
@@ -387,8 +387,20 @@
     @apply mb-2xs;
   }
 
+  .public-section--performances-header {
+    padding-block-end: var(--spacing-md);
+  }
+
+  .public-section--performances-header > h1 {
+    @apply mb-sm;
+  }
+
   .public-performances-intro {
-    @apply mb-2xl text-text-muted;
+    @apply mb-0 text-text-muted;
+  }
+
+  .public-performances-slot .public-section {
+    padding-block: var(--spacing-md);
   }
 
   .public-performance-schedule > h2 {
@@ -1025,12 +1037,19 @@
       padding-block-start: var(--spacing-sm);
     }
 
+    .public-section--performances-header {
+      padding-block-end: var(--spacing-xs);
+    }
+
     .public-section > h1,
     .public-section > h2,
     .public-section-heading,
-    .public-performances-intro,
     .public-past-performances > p {
       margin-bottom: var(--spacing-md);
+    }
+
+    .public-performances-intro {
+      margin-bottom: 0;
     }
 
     .public-past-performances {

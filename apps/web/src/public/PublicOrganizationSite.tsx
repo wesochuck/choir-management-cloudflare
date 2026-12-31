@@ -573,13 +573,17 @@ export function PublicPerformancesContent({
 
   return (
     <>
-      <section className="public-section public-section--performances">
+      <section className="public-section public-section--performances public-section--performances-header">
         <h1>{publicPageHeading(settings, "performances", "Performances")}</h1>
         <p className="public-performances-intro">
           Join us at an upcoming event, or explore performances from past seasons.
         </p>
       </section>
-      {resolvedTopSections}
+      {resolvedTopSections ? (
+        <div className="public-performances-slot public-performances-slot--top">
+          {resolvedTopSections}
+        </div>
+      ) : null}
       <section className="public-section public-section--performances">
         {hasPerformances ? (
           <>
@@ -642,7 +646,11 @@ export function PublicPerformancesContent({
           </div>
         )}
       </section>
-      {resolvedBottomSections}
+      {resolvedBottomSections ? (
+        <div className="public-performances-slot public-performances-slot--bottom">
+          {resolvedBottomSections}
+        </div>
+      ) : null}
     </>
   );
 }
