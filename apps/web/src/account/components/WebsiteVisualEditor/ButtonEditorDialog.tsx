@@ -21,6 +21,7 @@ const destinationOptions: readonly { readonly value: DestinationKind; readonly l
   { value: "tickets", label: "Ticket purchases" },
   { value: "donations", label: "Donations" },
   { value: "auditions", label: "Audition or membership inquiries" },
+  { value: "email_signup", label: "Email list signup" },
   { value: "document", label: "Uploaded document" },
   { value: "external", label: "External website" },
   { value: "email", label: "Email address" },
@@ -256,6 +257,7 @@ export function ButtonEditorDialog({
       case "tickets":
       case "donations":
       case "auditions":
+      case "email_signup":
         return { kind };
       case "performance":
         if (!performanceId) {

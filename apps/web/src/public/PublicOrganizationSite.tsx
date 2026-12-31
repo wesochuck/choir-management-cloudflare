@@ -6,6 +6,7 @@ import {
   websitePageHasContent,
   type PublicWebsiteSettingsRequest,
   type PublishedOrganizationProjection,
+  type WebsiteSection,
 } from "@choir/contracts";
 import { publicPageHeading, publicPageNavigationLabel } from "./publicPageLabels";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -502,11 +503,41 @@ function OrganizationHome({
   );
 }
 
+function renderPerformanceSections(
+  override: ReactNode | undefined,
+  show: boolean,
+  sections: readonly WebsiteSection[],
+  props: {
+    readonly organizationName: string;
+    readonly performances: readonly PublicPerformanceItem[];
+    readonly resolveMediaUrl: (fileId: string) => string | null;
+    readonly settings: PublicWebsiteSettingsRequest;
+    readonly timezone: string;
+  },
+): ReactNode {
+  if (override !== undefined) return override;
+  if (!show || sections.length === 0) return null;
+  return sections.map((section) => (
+    <PublicWebsiteSectionView
+      key={section.id}
+      organizationName={props.organizationName}
+      performances={props.performances}
+      resolveMediaUrl={props.resolveMediaUrl}
+      section={section}
+      settings={props.settings}
+      timezone={props.timezone}
+    />
+  ));
+}
+
 export function PublicPerformancesContent({
   contactEmail,
   disableNavigation = false,
   enabledNavigation,
+  organizationName = "",
   performances,
+  renderBottomSections,
+  renderTopSections,
   resolveMediaUrl,
   settings,
   timezone,
@@ -514,81 +545,105 @@ export function PublicPerformancesContent({
   readonly contactEmail: string;
   readonly disableNavigation?: boolean | undefined;
   readonly enabledNavigation: readonly string[];
+  readonly organizationName?: string | undefined;
   readonly performances: readonly PublicPerformanceItem[];
+  readonly renderBottomSections?: ReactNode | undefined;
+  readonly renderTopSections?: ReactNode | undefined;
   readonly resolveMediaUrl: (fileId: string) => string | null;
   readonly settings: PublicWebsiteSettingsRequest;
   readonly timezone: string;
 }) {
   const hasPerformances = performances.length > 0;
   const { upcoming, past } = usePublicPerformanceSchedule(performances);
+  const showCustomSections =
+    settings.performancesSectionsOnlyWhenNoUpcoming !== true || upcoming.length === 0;
+  const sectionProps = { organizationName, performances, resolveMediaUrl, settings, timezone };
+  const resolvedTopSections = renderPerformanceSections(
+    renderTopSections,
+    showCustomSections,
+    settings.performancesTopSections ?? [],
+    sectionProps,
+  );
+  const resolvedBottomSections = renderPerformanceSections(
+    renderBottomSections,
+    showCustomSections,
+    settings.performancesBottomSections ?? [],
+    sectionProps,
+  );
 
   return (
-    <section className="public-section public-section--performances">
-      <h1>{publicPageHeading(settings, "performances", "Performances")}</h1>
-      <p className="public-performances-intro">
-        Join us at an upcoming event, or explore performances from past seasons.
-      </p>
-      {hasPerformances ? (
-        <>
-          <section
-            aria-labelledby="upcoming-performances-title"
-            className="public-performance-schedule"
-          >
-            <h2 id="upcoming-performances-title">Upcoming performances</h2>
-            {upcoming.length > 0 ? (
-              <PublicPerformanceCards
-                disableNavigation={disableNavigation}
-                linkToTickets
-                performances={upcoming}
-                resolveMediaUrl={resolveMediaUrl}
-                timezone={timezone}
-              />
-            ) : (
-              <p>
-                No upcoming performances are currently published. Explore our past performances
-                below.
-              </p>
-            )}
-          </section>
-          {past.length > 0 ? (
+    <>
+      <section className="public-section public-section--performances">
+        <h1>{publicPageHeading(settings, "performances", "Performances")}</h1>
+        <p className="public-performances-intro">
+          Join us at an upcoming event, or explore performances from past seasons.
+        </p>
+      </section>
+      {resolvedTopSections}
+      <section className="public-section public-section--performances">
+        {hasPerformances ? (
+          <>
             <section
-              aria-labelledby="past-performances-title"
-              className="public-performance-schedule public-past-performances"
+              aria-labelledby="upcoming-performances-title"
+              className="public-performance-schedule"
             >
-              <h2 id="past-performances-title">Past performances</h2>
-              <p>A look back at concerts and community appearances.</p>
-              <PublicPerformanceCards
-                disableNavigation={disableNavigation}
-                performances={past}
-                resolveMediaUrl={resolveMediaUrl}
-                timezone={timezone}
-              />
+              <h2 id="upcoming-performances-title">Upcoming performances</h2>
+              {upcoming.length > 0 ? (
+                <PublicPerformanceCards
+                  disableNavigation={disableNavigation}
+                  linkToTickets
+                  performances={upcoming}
+                  resolveMediaUrl={resolveMediaUrl}
+                  timezone={timezone}
+                />
+              ) : (
+                <p>
+                  No upcoming performances are currently published. Explore our past performances
+                  below.
+                </p>
+              )}
             </section>
-          ) : null}
-        </>
-      ) : (
-        <div className="empty-state" aria-label="No published performances notice">
-          <p>No performances are currently published on our schedule.</p>
-          <p>Check back soon for upcoming concerts, appearances, and season announcements.</p>
-          {enabledNavigation.includes("tickets") ? (
-            <p>
-              Browse available tickets or passes on our <a href="/tickets">Tickets page</a>.
-            </p>
-          ) : null}
-          {contactEmail ? (
-            <p>
-              For booking inquiries or performance questions,{" "}
-              <a href={`mailto:${contactEmail}`}>reach out to our team</a>.
-            </p>
-          ) : null}
-          <div className="button-row">
-            <a className="button button--secondary" href="/">
-              Return to home page
-            </a>
+            {past.length > 0 ? (
+              <section
+                aria-labelledby="past-performances-title"
+                className="public-performance-schedule public-past-performances"
+              >
+                <h2 id="past-performances-title">Past performances</h2>
+                <p>A look back at concerts and community appearances.</p>
+                <PublicPerformanceCards
+                  disableNavigation={disableNavigation}
+                  performances={past}
+                  resolveMediaUrl={resolveMediaUrl}
+                  timezone={timezone}
+                />
+              </section>
+            ) : null}
+          </>
+        ) : (
+          <div className="empty-state" aria-label="No published performances notice">
+            <p>No performances are currently published on our schedule.</p>
+            <p>Check back soon for upcoming concerts, appearances, and season announcements.</p>
+            {enabledNavigation.includes("tickets") ? (
+              <p>
+                Browse available tickets or passes on our <a href="/tickets">Tickets page</a>.
+              </p>
+            ) : null}
+            {contactEmail ? (
+              <p>
+                For booking inquiries or performance questions,{" "}
+                <a href={`mailto:${contactEmail}`}>reach out to our team</a>.
+              </p>
+            ) : null}
+            <div className="button-row">
+              <a className="button button--secondary" href="/">
+                Return to home page
+              </a>
+            </div>
           </div>
-        </div>
-      )}
-    </section>
+        )}
+      </section>
+      {resolvedBottomSections}
+    </>
   );
 }
 
@@ -609,6 +664,7 @@ function OrganizationPerformances({
       <PublicPerformancesContent
         contactEmail={contactEmail}
         enabledNavigation={enabledNavigation}
+        organizationName={projection.payload.organizationName}
         performances={projection.payload.performances}
         resolveMediaUrl={resolveMediaUrl}
         settings={projection.payload.settings}

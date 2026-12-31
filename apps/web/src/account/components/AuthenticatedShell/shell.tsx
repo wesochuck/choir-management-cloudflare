@@ -30,6 +30,7 @@ import { WorkspacePageLoading, WorkspacePage } from "./workspaces";
 import { QuickSearchTrigger } from "../CommandPalette";
 import { NotificationBell } from "../NotificationInbox/NotificationBell";
 import { readWorkspace } from "./workspacesUtils";
+import { UnlinkedAdminBanner } from "./UnlinkedAdminBanner";
 import { useOrganizationShellBootstrap } from "./useOrganizationShellBootstrap";
 import { useShellNavigationChrome } from "./useShellNavigationChrome";
 
@@ -85,6 +86,7 @@ function AuthenticatedOrganizationShell({
     impersonation,
     impersonationExitError,
     isOrganization,
+    markProfileLinked,
     memberEnabled,
     moduleController,
     modules,
@@ -471,15 +473,11 @@ function AuthenticatedOrganizationShell({
         access.status === "ready" &&
         (access.context.role === "owner" || access.context.role === "administrator") &&
         !access.context.profileLinked ? (
-          <aside
-            aria-label="Unlinked administrator warning"
-            className="notice notice--warning"
-            role="alert"
-          >
-            <strong>Your administrator account does not have a linked Profile.</strong> You will not
-            receive administrative email alerts or notification inbox notices until your account is
-            linked. <a href="/admin/members">Go to Members to link your Profile</a>.
-          </aside>
+          <UnlinkedAdminBanner
+            currentSession={currentSession}
+            onNavigate={navigate}
+            onProfileLinked={markProfileLinked}
+          />
         ) : null}
         <div
           className={`signed-in-body${route.pathname === "/admin/website" ? " signed-in-body--website" : ""}`}

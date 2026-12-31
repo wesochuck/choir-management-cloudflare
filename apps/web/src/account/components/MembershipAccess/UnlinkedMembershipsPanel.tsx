@@ -45,10 +45,16 @@ export function UnlinkedMembershipsPanel({ memberships, profiles }: UnlinkedMemb
     [memberships],
   );
 
+  const availableProfiles = useMemo(
+    () => profiles.filter((profile) => !linkedProfileIds.has(profile.id)),
+    [profiles, linkedProfileIds],
+  );
+
   async function reloadData() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.organization.memberships }),
       queryClient.invalidateQueries({ queryKey: queryKeys.organization.profiles }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.organization.access }),
     ]);
   }
 
@@ -78,11 +84,11 @@ export function UnlinkedMembershipsPanel({ memberships, profiles }: UnlinkedMemb
     try {
       const created = await createOrganizationProfile(
         organizationProfileRequestSchema.parse({
-          displayName: membership.name || "Choir Administrator",
+          displayName: membership.name || "Organization Administrator",
           receiveAdminNotifications: true,
           receiveFinancialAlerts: true,
           receiveRsvpDeclineNotices: true,
-          showInDirectory: true,
+          showInDirectory: false,
         }),
         membership.email,
       );
@@ -127,29 +133,28 @@ export function UnlinkedMembershipsPanel({ memberships, profiles }: UnlinkedMemb
         render: (membership) => {
           const selection = selectedProfiles[membership.id] ?? "";
           const isAdmin = membership.role === "owner" || membership.role === "administrator";
+          const hasChoices = availableProfiles.length > 0;
           return (
             <div className="membership-profile-cell">
-              <select
-                aria-label={`Organization Profile for ${membership.name}`}
-                className="membership-profile-cell__select membership-profile-cell__select--unlinked"
-                disabled={busyMembershipId !== null}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setSelectedProfiles((current) => ({ ...current, [membership.id]: value }));
-                }}
-                value={selection}
-              >
-                <option value="">Choose a Profile</option>
-                {profiles.map((profile) => (
-                  <option
-                    disabled={linkedProfileIds.has(profile.id)}
-                    key={profile.id}
-                    value={profile.id}
-                  >
-                    {profile.displayName}
-                  </option>
-                ))}
-              </select>
+              {hasChoices ? (
+                <select
+                  aria-label={`Organization Profile for ${membership.name}`}
+                  className="membership-profile-cell__select membership-profile-cell__select--unlinked"
+                  disabled={busyMembershipId !== null}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setSelectedProfiles((current) => ({ ...current, [membership.id]: value }));
+                  }}
+                  value={selection}
+                >
+                  <option value="">Choose a Profile</option>
+                  {availableProfiles.map((profile) => (
+                    <option key={profile.id} value={profile.id}>
+                      {profile.displayName}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
               {selection ? (
                 <button
                   aria-label={`Link Profile for ${membership.name}`}
@@ -165,7 +170,7 @@ export function UnlinkedMembershipsPanel({ memberships, profiles }: UnlinkedMemb
               ) : isAdmin ? (
                 <button
                   aria-label={`Create and link Profile for ${membership.name}`}
-                  className="button button--secondary button--small"
+                  className={`button ${hasChoices ? "button--secondary" : "button--primary"} button--small`}
                   disabled={busyMembershipId !== null}
                   onClick={() => {
                     void handleCreateAndLink(membership);
@@ -186,7 +191,7 @@ export function UnlinkedMembershipsPanel({ memberships, profiles }: UnlinkedMemb
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- handlers read latest state/props via render scope
-    [busyMembershipId, linkedProfileIds, profiles, selectedProfiles],
+    [availableProfiles, busyMembershipId, selectedProfiles],
   );
 
   return (
@@ -225,8 +230,9 @@ export function UnlinkedMembershipsPanel({ memberships, profiles }: UnlinkedMemb
             ))}
           </ul>
           <p>
-            Select an existing Profile below and choose Save, or use Create and link to create a
-            roster Profile now.
+            {availableProfiles.length > 0
+              ? "Select an existing Profile below and choose Save, or use Create and link to create an administrative Profile (hidden from the directory by default) now."
+              : "No unlinked Profiles exist yet. Use Create and link below to create an administrative Profile (hidden from the directory by default) and link it now."}
           </p>
         </aside>
       ) : null}

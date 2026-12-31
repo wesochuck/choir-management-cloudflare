@@ -60,4 +60,64 @@ describe("roster structure contracts", () => {
       expect(organizationRosterConfigurationRequestSchema.safeParse(input).success).toBe(false);
     }
   });
+
+  it("rejects part labels that match any section code case-insensitively in sections_with_parts mode", () => {
+    for (const input of [
+      {
+        rosterStructure: "sections_with_parts",
+        sections,
+        voiceParts: [{ label: "F", fullName: "Flute", sectionCode: "F" }],
+      },
+      {
+        rosterStructure: "sections_with_parts",
+        sections,
+        voiceParts: [{ label: "f", fullName: "Flute", sectionCode: "F" }],
+      },
+      {
+        rosterStructure: "sections_with_parts",
+        sections,
+        voiceParts: [{ label: "mix", fullName: "Mix Part", sectionCode: "F" }],
+      },
+      {
+        sections,
+        voiceParts: [{ label: "F", fullName: "Flute", sectionCode: "F" }],
+      },
+    ]) {
+      const result = organizationRosterConfigurationRequestSchema.safeParse(input);
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0]?.message).toContain("cannot match a section code");
+      }
+    }
+  });
+
+  it("normalizes section codes and part labels to uppercase", () => {
+    const withParts = organizationRosterConfigurationRequestSchema.parse({
+      rosterStructure: "sections_with_parts",
+      sections: [{ code: " f ", name: "Flute", color: "#123456", trackOnly: false }],
+      voiceParts: [{ label: " f1 ", fullName: "Flute 1", sectionCode: " f " }],
+    });
+    expect(withParts.sections[0]?.code).toBe("F");
+    expect(withParts.voiceParts).toEqual([{ label: "F1", fullName: "Flute 1", sectionCode: "F" }]);
+
+    const sectionsOnly = organizationRosterConfigurationRequestSchema.parse({
+      rosterStructure: "sections_only",
+      sections: [{ code: "fl", name: "Flute", color: "#123456", trackOnly: false }],
+    });
+    expect(sectionsOnly.sections[0]?.code).toBe("FL");
+    expect(sectionsOnly.voiceParts).toEqual([
+      { label: "FL", fullName: "Flute", sectionCode: "FL" },
+    ]);
+
+    expect(
+      organizationRosterConfigurationRequestSchema.safeParse({
+        rosterStructure: "sections_with_parts",
+        sections: [{ code: "F", name: "Flute", color: "#123456", trackOnly: false }],
+        voiceParts: [
+          { label: "f1", fullName: "Flute 1", sectionCode: "F" },
+          { label: "F1", fullName: "Flute 1 Duplicate", sectionCode: "F" },
+        ],
+      }).success,
+    ).toBe(false);
+  });
 });

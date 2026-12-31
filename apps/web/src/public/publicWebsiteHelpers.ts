@@ -43,6 +43,37 @@ export interface ResolvedWebsiteButton {
   readonly internalPageId?: string | undefined;
 }
 
+function resolveStaticDestination(
+  kind: "performances" | "tickets" | "donations" | "auditions" | "email_signup",
+): ResolvedWebsiteButton {
+  switch (kind) {
+    case "performances":
+      return { href: "/performances", external: false, newTab: false };
+    case "tickets":
+      return { href: "/tickets", external: false, newTab: false };
+    case "donations":
+      return { href: "/donate", external: false, newTab: false };
+    case "auditions":
+      return { href: "/auditions", external: false, newTab: false };
+    case "email_signup":
+      return { href: "/contacts/signup", external: false, newTab: false };
+  }
+}
+
+function resolvePerformanceDestination(
+  performanceId: string,
+  performances: readonly PublicPerformanceItem[],
+): ResolvedWebsiteButton {
+  const perf = performances.find((item) => item.id === performanceId);
+  if (perf?.isTicketingEnabled) {
+    return { href: ticketSalesPath(perf), external: false, newTab: false };
+  }
+  if (perf) {
+    return { href: `/performances#performance-${perf.id}`, external: false, newTab: false };
+  }
+  return { href: "/performances", external: false, newTab: false };
+}
+
 export function resolveWebsiteButtonHref(
   destination: WebsiteButtonDestination,
   pages: readonly PublicWebsitePage[],
@@ -63,23 +94,13 @@ export function resolveWebsiteButtonHref(
       };
     }
     case "performances":
-      return { href: "/performances", external: false, newTab: false };
-    case "performance": {
-      const perf = performances.find((item) => item.id === destination.performanceId);
-      if (perf?.isTicketingEnabled) {
-        return { href: ticketSalesPath(perf), external: false, newTab: false };
-      }
-      if (perf) {
-        return { href: `/performances#performance-${perf.id}`, external: false, newTab: false };
-      }
-      return { href: "/performances", external: false, newTab: false };
-    }
     case "tickets":
-      return { href: "/tickets", external: false, newTab: false };
     case "donations":
-      return { href: "/donate", external: false, newTab: false };
     case "auditions":
-      return { href: "/auditions", external: false, newTab: false };
+    case "email_signup":
+      return resolveStaticDestination(destination.kind);
+    case "performance":
+      return resolvePerformanceDestination(destination.performanceId, performances);
     case "document":
       return { href: destination.downloadPath, external: false, newTab: true };
     case "external":

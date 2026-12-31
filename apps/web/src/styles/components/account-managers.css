@@ -475,6 +475,36 @@
     color: var(--color-text);
   }
 
+  .unlinked-admin-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm) var(--spacing-md);
+  }
+
+  .unlinked-admin-banner__copy {
+    flex: 1 1 20rem;
+  }
+
+  .unlinked-admin-banner__error {
+    margin: var(--spacing-xs) 0 0;
+    color: var(--color-danger);
+    font-size: var(--font-size-sm);
+  }
+
+  .unlinked-admin-banner__actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm);
+  }
+
+  .unlinked-admin-banner__link {
+    font-size: var(--font-size-sm);
+    white-space: nowrap;
+  }
+
   .organization-mfa-prompt__notice {
     display: flex;
     align-items: center;

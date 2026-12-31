@@ -188,4 +188,37 @@ describe("public website structured sections", () => {
     });
     expect(valid.success).toBe(true);
   });
+
+  it("supports email_signup button destinations and performances page sections", () => {
+    expect(websiteButtonDestinationSchema.safeParse({ kind: "email_signup" }).success).toBe(true);
+    const parsed = publicWebsiteSettingsRequestSchema.safeParse({
+      performancesTopSections: [
+        {
+          id: "perf-top-1",
+          type: "announcement",
+          hidden: false,
+          heading: "Stay in the loop",
+          body: "Join our mailing list for next season.",
+          tone: "accent",
+          button: {
+            id: "btn-signup",
+            label: "Join our email list",
+            style: "primary",
+            destination: { kind: "email_signup" },
+          },
+        },
+      ],
+      performancesBottomSections: [
+        {
+          id: "perf-bottom-1",
+          type: "rich_text",
+          hidden: false,
+          heading: "Venue info",
+          body: "Doors open 30 minutes before curtain.",
+        },
+      ],
+      performancesSectionsOnlyWhenNoUpcoming: true,
+    });
+    expect(parsed.success).toBe(true);
+  });
 });

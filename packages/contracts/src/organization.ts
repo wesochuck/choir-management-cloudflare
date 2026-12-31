@@ -378,6 +378,9 @@ const publicPageLabelSchema = z.object({
 export const publicWebsiteSettingsRequestObjectSchema = z.object({
   pages: publicWebsitePagesSchema.optional(),
   homeSections: websiteSectionsSchema.optional(),
+  performancesTopSections: websiteSectionsSchema.optional(),
+  performancesBottomSections: websiteSectionsSchema.optional(),
+  performancesSectionsOnlyWhenNoUpcoming: z.boolean().optional(),
   theme: publicWebsiteThemeSchema.optional(),
   externalNavigationLinks: z.array(publicWebsiteExternalNavLinkSchema).max(10).optional(),
   navigationOrder: z.array(z.string().trim().min(1).max(120)).max(60).optional(),

@@ -584,6 +584,85 @@ describe("public upcoming and past performance sections", () => {
     expect(screen.queryByRole("region", { name: "Past performances" })).not.toBeInTheDocument();
   });
 
+  it("renders custom performances sections with email_signup links and respects only-when-no-upcoming", async () => {
+    const baseProjection = createProjection({
+      performances: [event("Past concert", -1)],
+    });
+    vi.mocked(authApi.getPublishedOrganizationProjection).mockResolvedValue({
+      ...baseProjection,
+      payload: {
+        ...baseProjection.payload,
+        settings: {
+          ...baseProjection.payload.settings,
+          performancesTopSections: [
+            {
+              id: "perf-top-1",
+              type: "announcement",
+              hidden: false,
+              heading: "Get concert alerts",
+              body: "Be the first to know about next season.",
+              tone: "accent",
+              button: {
+                id: "btn-signup",
+                label: "Join our email list",
+                style: "primary",
+                destination: { kind: "email_signup" },
+              },
+            },
+          ],
+          performancesBottomSections: [
+            {
+              id: "perf-bottom-1",
+              type: "rich_text",
+              hidden: false,
+              heading: "Season archive notes",
+              body: "More programs are added each fall.",
+            },
+          ],
+          performancesSectionsOnlyWhenNoUpcoming: true,
+        },
+      },
+    });
+    const { unmount } = render(<PublicOrganizationSite fallback={null} pathname="/performances" />);
+    expect(await screen.findByText("Get concert alerts")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Join our email list" })).toHaveAttribute(
+      "href",
+      "/contacts/signup",
+    );
+    expect(screen.getByText("Season archive notes")).toBeInTheDocument();
+    unmount();
+
+    const withUpcoming = createProjection({
+      performances: [event("Future concert", 1)],
+    });
+    vi.mocked(authApi.getPublishedOrganizationProjection).mockResolvedValue({
+      ...withUpcoming,
+      payload: {
+        ...withUpcoming.payload,
+        settings: {
+          ...withUpcoming.payload.settings,
+          performancesTopSections: [
+            {
+              id: "perf-top-1",
+              type: "announcement",
+              hidden: false,
+              heading: "Get concert alerts",
+              body: "Be the first to know about next season.",
+              tone: "accent",
+              button: null,
+            },
+          ],
+          performancesSectionsOnlyWhenNoUpcoming: true,
+        },
+      },
+    });
+    render(<PublicOrganizationSite fallback={null} pathname="/performances" />);
+    expect(await screen.findByRole("region", { name: "Upcoming performances" })).toHaveTextContent(
+      "Future concert",
+    );
+    expect(screen.queryByText("Get concert alerts")).not.toBeInTheDocument();
+  });
+
   it("shows only the three newest past events on the homepage", async () => {
     vi.mocked(authApi.getPublishedOrganizationProjection).mockResolvedValue(
       createProjection({

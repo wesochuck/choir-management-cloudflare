@@ -84,6 +84,46 @@ function WebsiteLoadingPlaceholder({ loadState }: { readonly loadState: LoadStat
   );
 }
 
+function resolveEditorCurrentSections(
+  draft: PublicWebsiteSettingsRequest | null,
+  selectedPageId: string,
+  activeCustomPage: PublicWebsitePage | null,
+  performancesTopSections: readonly WebsiteSection[],
+  performancesBottomSections: readonly WebsiteSection[],
+): readonly WebsiteSection[] {
+  if (!draft) return [];
+  if (selectedPageId === "performances") {
+    return [...performancesTopSections, ...performancesBottomSections];
+  }
+  if (isBuiltInEditorPageId(selectedPageId)) return [];
+  if (selectedPageId === "home") return normalizedHomeSections(draft);
+  return activeCustomPage ? normalizedPageSections(activeCustomPage) : [];
+}
+
+function updatePerformancesSectionById(
+  current: PublicWebsiteSettingsRequest,
+  sectionId: string,
+  updater: (section: WebsiteSection) => WebsiteSection,
+): PublicWebsiteSettingsRequest {
+  const top = current.performancesTopSections ?? [];
+  if (top.some((item) => item.id === sectionId)) {
+    return {
+      ...current,
+      performancesTopSections: top.map((item) => (item.id === sectionId ? updater(item) : item)),
+    };
+  }
+  const bottom = current.performancesBottomSections ?? [];
+  if (bottom.some((item) => item.id === sectionId)) {
+    return {
+      ...current,
+      performancesBottomSections: bottom.map((item) =>
+        item.id === sectionId ? updater(item) : item,
+      ),
+    };
+  }
+  return current;
+}
+
 export function PublicWebsiteManager({
   enabled,
   canManageTracking = true,
@@ -129,6 +169,7 @@ export function PublicWebsiteManager({
     tab: "appearance",
   });
   const [sectionGalleryInsertAt, setSectionGalleryInsertAt] = useState<number | null>(null);
+  const [sectionGallerySlot, setSectionGallerySlot] = useState<"top" | "bottom" | null>(null);
   const [inspectingSectionId, setInspectingSectionId] = useState<string | null>(null);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const [cropDialog, setCropDialog] = useState<{
@@ -489,15 +530,48 @@ export function PublicWebsiteManager({
         : (pages.find((item) => item.id === selectedPageId) ?? null),
     [pages, selectedPageId],
   );
-  const currentSections = useMemo(() => {
-    if (!draft || isBuiltInEditorPageId(selectedPageId)) return [];
-    if (selectedPageId === "home") return normalizedHomeSections(draft);
-    return activeCustomPage ? normalizedPageSections(activeCustomPage) : [];
-  }, [activeCustomPage, draft, selectedPageId]);
+  const performancesTopSections = useMemo(() => draft?.performancesTopSections ?? [], [draft]);
+  const performancesBottomSections = useMemo(
+    () => draft?.performancesBottomSections ?? [],
+    [draft],
+  );
+  const currentSections = useMemo(
+    () =>
+      resolveEditorCurrentSections(
+        draft,
+        selectedPageId,
+        activeCustomPage,
+        performancesTopSections,
+        performancesBottomSections,
+      ),
+    [activeCustomPage, draft, performancesBottomSections, performancesTopSections, selectedPageId],
+  );
 
   const inspectingSection = useMemo(
     () => currentSections.find((item) => item.id === inspectingSectionId) ?? null,
     [currentSections, inspectingSectionId],
+  );
+
+  const updatePerformancesSlot = useCallback(
+    (
+      slot: "top" | "bottom",
+      updater: (sections: readonly WebsiteSection[]) => WebsiteSection[],
+      options?: { readonly coalesce?: boolean },
+    ) => {
+      applyDraftChange((current) => {
+        if (slot === "top") {
+          return {
+            ...current,
+            performancesTopSections: updater(current.performancesTopSections ?? []),
+          };
+        }
+        return {
+          ...current,
+          performancesBottomSections: updater(current.performancesBottomSections ?? []),
+        };
+      }, options);
+    },
+    [applyDraftChange],
   );
 
   const updateActiveSections = useCallback(
@@ -508,6 +582,13 @@ export function PublicWebsiteManager({
       applyDraftChange((current) => {
         if (selectedPageId === "home") {
           return syncHomeShadowFields(current, updater(normalizedHomeSections(current)));
+        }
+        if (selectedPageId === "performances") {
+          return {
+            ...current,
+            performancesTopSections: updater(current.performancesTopSections ?? []),
+            performancesBottomSections: updater(current.performancesBottomSections ?? []),
+          };
         }
         const nextPages = normalizedPublicWebsitePages(current).map((page) =>
           page.id === selectedPageId
@@ -526,25 +607,44 @@ export function PublicWebsiteManager({
       updater: (section: WebsiteSection) => WebsiteSection,
       options?: { readonly coalesce?: boolean },
     ) => {
+      if (selectedPageId === "performances") {
+        applyDraftChange(
+          (current) => updatePerformancesSectionById(current, sectionId, updater),
+          options,
+        );
+        return;
+      }
       updateActiveSections(
         (sections) => sections.map((item) => (item.id === sectionId ? updater(item) : item)),
         options,
       );
     },
-    [updateActiveSections],
+    [applyDraftChange, selectedPageId, updateActiveSections],
   );
 
   function handleInsertSection(kind: SectionCatalogId) {
-    const insertIndex = sectionGalleryInsertAt ?? currentSections.length;
     const created = createDefaultSection(
       kind,
       draft?.theme?.defaultHeroLayout ?? "text_over_photo",
     );
-    updateActiveSections((sections) => [
-      ...sections.slice(0, insertIndex),
-      created,
-      ...sections.slice(insertIndex),
-    ]);
+    if (selectedPageId === "performances") {
+      const slot = sectionGallerySlot ?? "bottom";
+      const slotSections = slot === "top" ? performancesTopSections : performancesBottomSections;
+      const insertIndex = sectionGalleryInsertAt ?? slotSections.length;
+      updatePerformancesSlot(slot, (sections) => [
+        ...sections.slice(0, insertIndex),
+        created,
+        ...sections.slice(insertIndex),
+      ]);
+      setSectionGallerySlot(null);
+    } else {
+      const insertIndex = sectionGalleryInsertAt ?? currentSections.length;
+      updateActiveSections((sections) => [
+        ...sections.slice(0, insertIndex),
+        created,
+        ...sections.slice(insertIndex),
+      ]);
+    }
     setSelectedSectionId(created.id);
     if (
       kind === "featured_performance" ||
@@ -564,6 +664,54 @@ export function PublicWebsiteManager({
       if (moved) next.splice(toIndex, 0, moved);
       return next;
     });
+  }
+
+  function handleMovePerformancesSection(
+    slot: "top" | "bottom",
+    fromIndex: number,
+    toIndex: number,
+  ) {
+    const slotSections = slot === "top" ? performancesTopSections : performancesBottomSections;
+    if (toIndex < 0 || toIndex >= slotSections.length || fromIndex === toIndex) return;
+    updatePerformancesSlot(slot, (sections) => {
+      const next = [...sections];
+      const [moved] = next.splice(fromIndex, 1);
+      if (moved) next.splice(toIndex, 0, moved);
+      return next;
+    });
+  }
+
+  function handleDuplicateSection(section: WebsiteSection, index: number) {
+    if (selectedPageId === "performances") {
+      const slot: "top" | "bottom" = performancesTopSections.some((item) => item.id === section.id)
+        ? "top"
+        : "bottom";
+      const slotSections = slot === "top" ? performancesTopSections : performancesBottomSections;
+      if (slotSections.length >= 40) return;
+      const copy = cloneSectionWithFreshIds(section);
+      updatePerformancesSlot(slot, (list) => [
+        ...list.slice(0, index + 1),
+        copy,
+        ...list.slice(index + 1),
+      ]);
+      setSelectedSectionId(copy.id);
+      return;
+    }
+    if (currentSections.length >= 40) return;
+    const copy = cloneSectionWithFreshIds(section);
+    updateActiveSections((list) => [...list.slice(0, index + 1), copy, ...list.slice(index + 1)]);
+    setSelectedSectionId(copy.id);
+  }
+
+  function handleDragEndPerformances(slot: "top" | "bottom", event: DragEndEvent) {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const slotSections = slot === "top" ? performancesTopSections : performancesBottomSections;
+    const fromIndex = slotSections.findIndex((item) => item.id === active.id);
+    const toIndex = slotSections.findIndex((item) => item.id === over.id);
+    if (fromIndex !== -1 && toIndex !== -1) {
+      handleMovePerformancesSection(slot, fromIndex, toIndex);
+    }
   }
 
   function handleDragEnd(event: DragEndEvent) {
@@ -917,19 +1065,25 @@ export function PublicWebsiteManager({
             });
           }}
           onDragEnd={handleDragEnd}
-          onDuplicateSection={(section, index) => {
-            if (currentSections.length >= 40) return;
-            const copy = cloneSectionWithFreshIds(section);
-            updateActiveSections((list) => [
-              ...list.slice(0, index + 1),
-              copy,
-              ...list.slice(index + 1),
-            ]);
-            setSelectedSectionId(copy.id);
-          }}
+          onDragEndPerformances={handleDragEndPerformances}
+          onDuplicateSection={handleDuplicateSection}
           onInspectSection={setInspectingSectionId}
+          onMovePerformancesSection={handleMovePerformancesSection}
           onMoveSection={handleMoveSection}
-          onOpenSectionGallery={setSectionGalleryInsertAt}
+          onOpenPerformancesSectionGallery={(slot, index) => {
+            setSectionGallerySlot(slot);
+            setSectionGalleryInsertAt(index);
+          }}
+          onOpenSectionGallery={(index) => {
+            setSectionGallerySlot(null);
+            setSectionGalleryInsertAt(index);
+          }}
+          onTogglePerformancesOnlyWhenNoUpcoming={(checked) => {
+            applyDraftChange((current) => ({
+              ...current,
+              performancesSectionsOnlyWhenNoUpcoming: checked,
+            }));
+          }}
           onOpenSettingsTab={(tab) => {
             setSettingsDialog({ open: true, tab });
           }}
@@ -941,6 +1095,8 @@ export function PublicWebsiteManager({
           onViewportChange={setViewport}
           organizationName={loadState.settings.organizationName}
           performances={performances}
+          performancesBottomSections={performancesBottomSections}
+          performancesTopSections={performancesTopSections}
           previewMode={previewMode}
           selectedPageId={selectedPageId}
           selectedSectionId={selectedSectionId}

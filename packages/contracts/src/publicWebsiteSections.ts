@@ -67,6 +67,9 @@ export const websiteButtonDestinationSchema = z.discriminatedUnion("kind", [
     kind: z.literal("auditions"),
   }),
   z.object({
+    kind: z.literal("email_signup"),
+  }),
+  z.object({
     kind: z.literal("document"),
     downloadPath: documentDownloadPathSchema,
     title: z.string().trim().max(200).optional(),

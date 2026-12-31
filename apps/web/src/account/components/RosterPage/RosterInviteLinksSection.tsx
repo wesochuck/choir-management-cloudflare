@@ -17,7 +17,7 @@ export function RosterInviteLinksSection({ mfaBlocked }: { readonly mfaBlocked: 
   const [isLoading, setIsLoading] = useState(!mfaBlocked);
   const [listError, setListError] = useState<string | null>(null);
 
-  const [label, setLabel] = useState("Choir Roster Invite");
+  const [label, setLabel] = useState("Roster Invite");
   const [expiresInDays, setExpiresInDays] = useState<RosterInviteExpirationDays>(7);
   const [maxUsesInput, setMaxUsesInput] = useState("");
   const [isCreating, setIsCreating] = useState(false);
@@ -112,7 +112,7 @@ export function RosterInviteLinksSection({ mfaBlocked }: { readonly mfaBlocked: 
           ? "Invite link created and copied to clipboard!"
           : "Invite link created. Copy the share link from the table below.",
       );
-      setLabel("Choir Roster Invite");
+      setLabel("Roster Invite");
       setExpiresInDays(7);
       setMaxUsesInput("");
       await loadLinks();

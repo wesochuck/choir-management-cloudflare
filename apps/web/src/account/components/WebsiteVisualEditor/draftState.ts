@@ -115,12 +115,22 @@ export function draftHistoryReducer(
   }
 }
 
-export function requestFrom(
-  settings: PublicWebsiteSettingsRequest & { readonly draftRevision?: number | undefined },
-): PublicWebsiteSettingsRequest {
+function optionalSectionsAndLinksFrom(
+  settings: PublicWebsiteSettingsRequest,
+): Partial<PublicWebsiteSettingsRequest> {
   return {
-    pages: normalizedPublicWebsitePages(settings),
     ...(settings.homeSections !== undefined ? { homeSections: settings.homeSections } : {}),
+    ...(settings.performancesTopSections !== undefined
+      ? { performancesTopSections: settings.performancesTopSections }
+      : {}),
+    ...(settings.performancesBottomSections !== undefined
+      ? { performancesBottomSections: settings.performancesBottomSections }
+      : {}),
+    ...(settings.performancesSectionsOnlyWhenNoUpcoming !== undefined
+      ? {
+          performancesSectionsOnlyWhenNoUpcoming: settings.performancesSectionsOnlyWhenNoUpcoming,
+        }
+      : {}),
     ...(settings.theme !== undefined ? { theme: settings.theme } : {}),
     ...(settings.externalNavigationLinks !== undefined
       ? { externalNavigationLinks: settings.externalNavigationLinks }
@@ -132,6 +142,15 @@ export function requestFrom(
       ? { navigationOrder: settings.navigationOrder }
       : {}),
     ...(settings.socialLinks !== undefined ? { socialLinks: settings.socialLinks } : {}),
+  };
+}
+
+export function requestFrom(
+  settings: PublicWebsiteSettingsRequest & { readonly draftRevision?: number | undefined },
+): PublicWebsiteSettingsRequest {
+  return {
+    pages: normalizedPublicWebsitePages(settings),
+    ...optionalSectionsAndLinksFrom(settings),
     expectedDraftRevision: settings.draftRevision ?? 0,
     pageLabels: settings.pageLabels ?? {},
     googleAdsConversionLabel: settings.googleAdsConversionLabel ?? "",
@@ -377,7 +396,7 @@ export const BUILT_IN_PAGE_INFO: Record<
     adminPath: "/admin/events",
     adminLabel: "Manage Events",
     bannerText:
-      "Built-in page — populated automatically from Events. Save a Performance with Publish on public website checked (or ticket sales enabled) to update this schedule.",
+      "Schedule populated automatically from Events. Add optional sections above or below the schedule to promote upcoming seasons or email-list signups.",
     previewSummary: "",
     defaultHeading: "Performances",
     defaultLabel: "Performances",

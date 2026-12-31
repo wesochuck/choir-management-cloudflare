@@ -624,7 +624,7 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
         bullets: [
           "**Text:** A formatting bar pops up automatically above active text (headings, bold, italic, links, lists, inline photos, clear formatting).",
           "**Photos:** Replace from your computer, drag-and-drop, or paste from your clipboard. Crop separately for desktop and mobile without losing the original photo, and add a short image description for accessibility.",
-          "**Buttons:** Change the label, style, and destination—another page, upcoming performances, one concert, tickets, donations, auditions, an uploaded file, another website, or an email address.",
+          "**Buttons:** Change the label, style, and destination—another page, upcoming performances, one concert, tickets, donations, auditions, email list signup, an uploaded file, another website, or an email address.",
         ],
         actionLinks: [
           {
@@ -640,6 +640,7 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
           "**Pages sidebar (left):** Switch between **Home** and custom pages, click **+ Add page**, or use the **⋯** menu beside any custom page to rename, duplicate, hide from navigation, reorder, or delete.",
           "**+ Add section:** Insert cover banners (6 layouts), rich text, photos, galleries, announcements, featured/upcoming performances, donation appeals, audition info, sponsors, contact details, documents, or dividers.",
           "**Featured performances:** Automatically pulls your published concerts so you can spotlight the next one, pick a specific concert, or list all upcoming shows.",
+          "**Performances page sections:** Add optional announcements, text, photos, or an email-list signup button above or below the automatic schedule. Check **Only show custom sections when no upcoming performances are published** in the Performances banner if you only want those sections visible when your upcoming calendar is empty.",
         ],
       },
       {

@@ -160,6 +160,9 @@ function parsedSettings(row: SettingsRow, organizationName: string) {
     readonly navigationOrder?: unknown;
     readonly externalWebsiteUrl?: unknown;
     readonly socialLinks?: unknown;
+    readonly performancesTopSections?: unknown;
+    readonly performancesBottomSections?: unknown;
+    readonly performancesSectionsOnlyWhenNoUpcoming?: unknown;
   } = (() => {
     if (row.extraLinksJson === null) return {};
     try {
@@ -205,6 +208,17 @@ function parsedSettings(row: SettingsRow, organizationName: string) {
       ? { externalWebsiteUrl: extraLinks.externalWebsiteUrl }
       : {}),
     ...(extraLinks.socialLinks !== undefined ? { socialLinks: extraLinks.socialLinks } : {}),
+    ...(extraLinks.performancesTopSections !== undefined
+      ? { performancesTopSections: extraLinks.performancesTopSections }
+      : {}),
+    ...(extraLinks.performancesBottomSections !== undefined
+      ? { performancesBottomSections: extraLinks.performancesBottomSections }
+      : {}),
+    ...(extraLinks.performancesSectionsOnlyWhenNoUpcoming !== undefined
+      ? {
+          performancesSectionsOnlyWhenNoUpcoming: extraLinks.performancesSectionsOnlyWhenNoUpcoming,
+        }
+      : {}),
     draftRevision: row.draftRevision,
     logoFileId: row.logoFileId,
     organizationName,
@@ -508,7 +522,10 @@ function serializeExtraLinksJson(settings: PublicWebsiteSettingsRequest): string
     settings.externalNavigationLinks === undefined &&
     settings.navigationOrder === undefined &&
     settings.externalWebsiteUrl === undefined &&
-    settings.socialLinks === undefined
+    settings.socialLinks === undefined &&
+    settings.performancesTopSections === undefined &&
+    settings.performancesBottomSections === undefined &&
+    settings.performancesSectionsOnlyWhenNoUpcoming === undefined
   ) {
     return null;
   }
@@ -523,6 +540,17 @@ function serializeExtraLinksJson(settings: PublicWebsiteSettingsRequest): string
       ? { externalWebsiteUrl: settings.externalWebsiteUrl }
       : {}),
     ...(settings.socialLinks !== undefined ? { socialLinks: settings.socialLinks } : {}),
+    ...(settings.performancesTopSections !== undefined
+      ? { performancesTopSections: settings.performancesTopSections }
+      : {}),
+    ...(settings.performancesBottomSections !== undefined
+      ? { performancesBottomSections: settings.performancesBottomSections }
+      : {}),
+    ...(settings.performancesSectionsOnlyWhenNoUpcoming !== undefined
+      ? {
+          performancesSectionsOnlyWhenNoUpcoming: settings.performancesSectionsOnlyWhenNoUpcoming,
+        }
+      : {}),
   });
 }
 
@@ -620,6 +648,36 @@ function updateSettings(
     );
   });
   return Response.json(parsedSettings(settingsRow(storage), organization.name));
+}
+
+function publishedOptionalSettingsFields(
+  settings: z.infer<typeof publicWebsiteSettingsRequestSchema>,
+) {
+  return {
+    ...(settings.homeSections !== undefined ? { homeSections: settings.homeSections } : {}),
+    ...(settings.performancesTopSections !== undefined
+      ? { performancesTopSections: settings.performancesTopSections }
+      : {}),
+    ...(settings.performancesBottomSections !== undefined
+      ? { performancesBottomSections: settings.performancesBottomSections }
+      : {}),
+    ...(settings.performancesSectionsOnlyWhenNoUpcoming !== undefined
+      ? {
+          performancesSectionsOnlyWhenNoUpcoming: settings.performancesSectionsOnlyWhenNoUpcoming,
+        }
+      : {}),
+    ...(settings.theme !== undefined ? { theme: settings.theme } : {}),
+    ...(settings.externalNavigationLinks !== undefined
+      ? { externalNavigationLinks: settings.externalNavigationLinks }
+      : {}),
+    ...(settings.navigationOrder !== undefined
+      ? { navigationOrder: settings.navigationOrder }
+      : {}),
+    ...(settings.externalWebsiteUrl !== undefined
+      ? { externalWebsiteUrl: settings.externalWebsiteUrl }
+      : {}),
+    ...(settings.socialLinks !== undefined ? { socialLinks: settings.socialLinks } : {}),
+  };
 }
 
 function beginPublication(
@@ -743,18 +801,7 @@ function beginPublication(
         heroSubtitle: settings.heroSubtitle,
         historyText: settings.historyText,
         pages: normalizedPublicWebsitePages(settings),
-        ...(settings.homeSections !== undefined ? { homeSections: settings.homeSections } : {}),
-        ...(settings.theme !== undefined ? { theme: settings.theme } : {}),
-        ...(settings.externalNavigationLinks !== undefined
-          ? { externalNavigationLinks: settings.externalNavigationLinks }
-          : {}),
-        ...(settings.navigationOrder !== undefined
-          ? { navigationOrder: settings.navigationOrder }
-          : {}),
-        ...(settings.externalWebsiteUrl !== undefined
-          ? { externalWebsiteUrl: settings.externalWebsiteUrl }
-          : {}),
-        ...(settings.socialLinks !== undefined ? { socialLinks: settings.socialLinks } : {}),
+        ...publishedOptionalSettingsFields(settings),
         logoFileId: effectiveLogoFileId,
         showBrandingHeaderFooter: settings.showBrandingHeaderFooter,
       },

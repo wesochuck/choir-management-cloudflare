@@ -12,6 +12,7 @@ import { PublicWebsiteFooter } from "../../../public/PublicWebsiteFooter";
 import {
   publicSiteStyle,
   publicSiteSurfaceAttributes,
+  usePublicPerformanceSchedule,
   type PublicPerformanceItem,
 } from "../../../public/publicWebsiteHelpers";
 import { safeExternalWebsiteInfo } from "../../../public/publicWebsiteNavigation";
@@ -114,16 +115,42 @@ function EditableChromeRegion({
 
 function BuiltInPageBanner({
   builtInPageId,
+  onlyWhenNoUpcoming,
   onOpenSettingsTab,
+  onToggleOnlyWhenNoUpcoming,
 }: {
   readonly builtInPageId: BuiltInEditorPageId | null;
+  readonly onlyWhenNoUpcoming: boolean;
   readonly onOpenSettingsTab: (tab: WebsiteSettingsTab) => void;
+  readonly onToggleOnlyWhenNoUpcoming: (checked: boolean) => void;
 }) {
   if (!builtInPageId) return null;
   const info = BUILT_IN_PAGE_INFO[builtInPageId];
   return (
     <div className="website-studio__standalone-banner" role="status">
-      <span>{info.bannerText}</span>
+      <div className="website-studio__standalone-banner-copy">
+        <span>{info.bannerText}</span>
+        {builtInPageId === "performances" ? (
+          <label
+            className="checkbox-label"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.45rem",
+              marginTop: "0.4rem",
+            }}
+          >
+            <input
+              checked={onlyWhenNoUpcoming}
+              onChange={(event) => {
+                onToggleOnlyWhenNoUpcoming(event.target.checked);
+              }}
+              type="checkbox"
+            />
+            <span>Only show custom sections when no upcoming performances are published</span>
+          </label>
+        ) : null}
+      </div>
       <div className="website-studio__standalone-banner-actions">
         <a className="website-nav-text-btn" href={info.adminPath}>
           {info.adminLabel}
@@ -145,13 +172,19 @@ function BuiltInPageBanner({
 function BuiltInPageReadOnlyContent({
   builtInPageId,
   draft,
+  organizationName,
   performances,
+  renderBottomSections,
+  renderTopSections,
   resolveMediaUrl,
   timezone,
 }: {
   readonly builtInPageId: BuiltInEditorPageId;
   readonly draft: PublicWebsiteSettingsRequest;
+  readonly organizationName: string;
   readonly performances: readonly PublicPerformanceItem[];
+  readonly renderBottomSections?: ReactNode | undefined;
+  readonly renderTopSections?: ReactNode | undefined;
   readonly resolveMediaUrl: (fileId: string) => string | null;
   readonly timezone: string;
 }) {
@@ -161,7 +194,10 @@ function BuiltInPageReadOnlyContent({
         contactEmail={draft.contactEmail}
         disableNavigation
         enabledNavigation={draft.enabledNavigation}
+        organizationName={organizationName}
         performances={performances}
+        renderBottomSections={renderBottomSections}
+        renderTopSections={renderTopSections}
         resolveMediaUrl={resolveMediaUrl}
         settings={draft}
         timezone={timezone}
@@ -187,6 +223,19 @@ function BuiltInPageReadOnlyContent({
   );
 }
 
+function canvasHint(
+  isPerformancesPage: boolean,
+  builtInPageId: BuiltInEditorPageId | null,
+): string {
+  if (isPerformancesPage) return "Automatic schedule · optional custom sections";
+  if (builtInPageId) return "Read-only preview · managed automatically";
+  return "Click text, a photo, or a button to edit it.";
+}
+
+function slotBannerLabel(count: number, label: string): string | undefined {
+  return count > 0 ? label : undefined;
+}
+
 export function WebsiteEditorCanvas({
   previewMode,
   selectedPageId,
@@ -198,6 +247,8 @@ export function WebsiteEditorCanvas({
   logoPreviewUrl,
   organizationName,
   performances,
+  performancesTopSections,
+  performancesBottomSections,
   timezone,
   currentSections,
   selectedSectionId,
@@ -206,12 +257,16 @@ export function WebsiteEditorCanvas({
   onSelectPage,
   onSelectSection,
   onOpenSectionGallery,
+  onOpenPerformancesSectionGallery,
+  onTogglePerformancesOnlyWhenNoUpcoming,
   onOpenSettingsTab,
   onDragEnd,
+  onDragEndPerformances,
   onDeleteSection,
   onDuplicateSection,
   onInspectSection,
   onMoveSection,
+  onMovePerformancesSection,
   onToggleSectionHidden,
 }: {
   readonly previewMode: boolean;
@@ -224,6 +279,8 @@ export function WebsiteEditorCanvas({
   readonly logoPreviewUrl: string | null;
   readonly organizationName: string;
   readonly performances: readonly PublicPerformanceItem[];
+  readonly performancesTopSections: readonly WebsiteSection[];
+  readonly performancesBottomSections: readonly WebsiteSection[];
   readonly timezone: string;
   readonly currentSections: readonly WebsiteSection[];
   readonly selectedSectionId: string | null;
@@ -232,23 +289,144 @@ export function WebsiteEditorCanvas({
   readonly onSelectPage: (pageId: string) => void;
   readonly onSelectSection: (sectionId: string | null) => void;
   readonly onOpenSectionGallery: (index: number) => void;
+  readonly onOpenPerformancesSectionGallery: (slot: "top" | "bottom", index: number) => void;
+  readonly onTogglePerformancesOnlyWhenNoUpcoming: (checked: boolean) => void;
   readonly onOpenSettingsTab: (tab: WebsiteSettingsTab) => void;
   readonly onDragEnd: (event: DragEndEvent) => void;
+  readonly onDragEndPerformances: (slot: "top" | "bottom", event: DragEndEvent) => void;
   readonly onDeleteSection: (sectionId: string) => void;
   readonly onDuplicateSection: (section: WebsiteSection, index: number) => void;
   readonly onInspectSection: (sectionId: string) => void;
   readonly onMoveSection: (from: number, to: number) => void;
+  readonly onMovePerformancesSection: (slot: "top" | "bottom", from: number, to: number) => void;
   readonly onToggleSectionHidden: (sectionId: string) => void;
 }) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const resolveMediaUrl = (fileId: string) => `/api/organization/files/${fileId}`;
   const builtInPageId = isBuiltInEditorPageId(selectedPageId) ? selectedPageId : null;
+  const isPerformancesPage = builtInPageId === "performances";
+  const onlyWhenNoUpcoming = draft.performancesSectionsOnlyWhenNoUpcoming === true;
+  const hasUpcomingPerformances = usePublicPerformanceSchedule(performances).upcoming.length > 0;
   const navigateToCanvasTarget = (href: string, pageId?: string) => {
     const target = pageId ?? builtInPageIdFromHref(href);
     if (!target) return;
     onSelectPage(target);
     onSelectSection(null);
   };
+
+  function renderEditableSlot(
+    slotSections: readonly WebsiteSection[],
+    options: {
+      readonly addLabel: string;
+      readonly slotLabel?: string | undefined;
+      readonly onOpenGallery: (index: number) => void;
+      readonly onDrag: (event: DragEndEvent) => void;
+      readonly onMove: (from: number, to: number) => void;
+      readonly totalCount: number;
+    },
+  ) {
+    return (
+      <>
+        {options.slotLabel && onlyWhenNoUpcoming && hasUpcomingPerformances ? (
+          <div
+            className="public-section public-section--narrow"
+            style={{ paddingTop: "0.5rem", paddingBottom: "0.25rem" }}
+          >
+            <p className="notice notice--info" role="status">
+              {options.slotLabel} are hidden on the live page while upcoming performances are
+              published.
+            </p>
+          </div>
+        ) : null}
+        <div className="website-add-section-divider website-add-section-divider--top">
+          <button
+            className="website-add-section-btn"
+            disabled={busy || options.totalCount >= 40}
+            onClick={(event) => {
+              event.stopPropagation();
+              options.onOpenGallery(0);
+            }}
+            type="button"
+          >
+            <Plus aria-hidden="true" size={14} />
+            <span>{options.addLabel}</span>
+          </button>
+        </div>
+        {slotSections.length > 0 ? (
+          <DndContext onDragEnd={options.onDrag} sensors={sensors}>
+            {slotSections.map((section, index) => (
+              <EditableSectionWrapper
+                disabled={busy}
+                index={index}
+                key={section.id}
+                onAddAfter={() => {
+                  options.onOpenGallery(index + 1);
+                }}
+                onDelete={() => {
+                  onDeleteSection(section.id);
+                }}
+                onDuplicate={() => {
+                  onDuplicateSection(section, index);
+                }}
+                onEdit={() => {
+                  onInspectSection(section.id);
+                }}
+                onMoveDown={() => {
+                  options.onMove(index, index + 1);
+                }}
+                onMoveUp={() => {
+                  options.onMove(index, index - 1);
+                }}
+                onSelect={() => {
+                  onSelectSection(section.id);
+                }}
+                onToggleHidden={() => {
+                  onToggleSectionHidden(section.id);
+                }}
+                section={section}
+                selected={selectedSectionId === section.id}
+                total={slotSections.length}
+              >
+                <PublicWebsiteSectionView
+                  edit={editCallbacks}
+                  editMode
+                  organizationName={organizationName}
+                  performances={performances}
+                  resolveMediaUrl={resolveMediaUrl}
+                  section={section}
+                  settings={draft}
+                  timezone={timezone}
+                />
+              </EditableSectionWrapper>
+            ))}
+          </DndContext>
+        ) : null}
+      </>
+    );
+  }
+
+  function renderPerformancesSlot(
+    slot: "top" | "bottom",
+    slotSections: readonly WebsiteSection[],
+    addLabel: string,
+    label: string,
+  ): ReactNode | undefined {
+    if (!isPerformancesPage || previewMode) return undefined;
+    return renderEditableSlot(slotSections, {
+      addLabel,
+      slotLabel: slotBannerLabel(slotSections.length, label),
+      onOpenGallery: (index) => {
+        onOpenPerformancesSectionGallery(slot, index);
+      },
+      onDrag: (event) => {
+        onDragEndPerformances(slot, event);
+      },
+      onMove: (from, to) => {
+        onMovePerformancesSection(slot, from, to);
+      },
+      totalCount: slotSections.length,
+    });
+  }
 
   return (
     <section
@@ -263,9 +441,7 @@ export function WebsiteEditorCanvas({
           <div className="website-studio__canvas-meta">
             <h2>{activePageTitle}</h2>
             <span className="website-studio__canvas-hint">
-              {builtInPageId
-                ? "Read-only preview · managed automatically"
-                : "Click text, a photo, or a button to edit it."}
+              {canvasHint(isPerformancesPage, builtInPageId)}
             </span>
           </div>
           <div
@@ -334,7 +510,12 @@ export function WebsiteEditorCanvas({
         </div>
       ) : null}
 
-      <BuiltInPageBanner builtInPageId={builtInPageId} onOpenSettingsTab={onOpenSettingsTab} />
+      <BuiltInPageBanner
+        builtInPageId={builtInPageId}
+        onOpenSettingsTab={onOpenSettingsTab}
+        onToggleOnlyWhenNoUpcoming={onTogglePerformancesOnlyWhenNoUpcoming}
+        onlyWhenNoUpcoming={onlyWhenNoUpcoming}
+      />
 
       <div className={`website-studio__canvas-frame website-studio__canvas-frame--${viewport}`}>
         <div
@@ -372,7 +553,20 @@ export function WebsiteEditorCanvas({
               <BuiltInPageReadOnlyContent
                 builtInPageId={builtInPageId}
                 draft={draft}
+                organizationName={organizationName}
                 performances={performances}
+                renderBottomSections={renderPerformancesSlot(
+                  "bottom",
+                  performancesBottomSections,
+                  "Add section below schedule",
+                  "Sections below the schedule",
+                )}
+                renderTopSections={renderPerformancesSlot(
+                  "top",
+                  performancesTopSections,
+                  "Add section above schedule",
+                  "Sections above the schedule",
+                )}
                 resolveMediaUrl={resolveMediaUrl}
                 timezone={timezone}
               />

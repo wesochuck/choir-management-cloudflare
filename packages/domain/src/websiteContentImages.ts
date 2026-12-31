@@ -86,6 +86,8 @@ export function websiteContentImageIds(settings: {
   readonly aboutUsText: string;
   readonly historyText: string;
   readonly homeSections?: readonly SectionLike[] | undefined;
+  readonly performancesTopSections?: readonly SectionLike[] | undefined;
+  readonly performancesBottomSections?: readonly SectionLike[] | undefined;
   readonly pages?:
     | readonly { readonly body: string; readonly sections?: readonly SectionLike[] | undefined }[]
     | undefined;
@@ -93,6 +95,8 @@ export function websiteContentImageIds(settings: {
   const ids = new Set<string>();
   collectMarkdownImageIds(settings.aboutUsText, ids);
   collectSectionImageIds(settings.homeSections, ids);
+  collectSectionImageIds(settings.performancesTopSections, ids);
+  collectSectionImageIds(settings.performancesBottomSections, ids);
   if (settings.pages === undefined) {
     collectMarkdownImageIds(settings.historyText, ids);
   } else {

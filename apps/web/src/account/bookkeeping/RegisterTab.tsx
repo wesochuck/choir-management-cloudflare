@@ -354,6 +354,39 @@ function SourceBadge({ entry }: { readonly entry: BookkeepingLedgerEntry }) {
   return <span className="badge">{SOURCE_TYPE_LABELS[entry.sourceType]}</span>;
 }
 
+function RegisterAmountPill({ amountCents }: { readonly amountCents: number }) {
+  if (amountCents === 0) {
+    return <span className="tabular-nums">{formatCents(0)}</span>;
+  }
+  const isIncome = amountCents > 0;
+  const formatted = isIncome
+    ? `+${formatCents(amountCents)}`
+    : `−${formatCents(Math.abs(amountCents))}`;
+  return (
+    <span
+      className={
+        isIncome
+          ? "register-amount-pill register-amount-pill--income"
+          : "register-amount-pill register-amount-pill--expense"
+      }
+    >
+      <svg
+        aria-hidden="true"
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="2"
+        viewBox="0 0 12 12"
+      >
+        {isIncome ? <path d="M6 9.5V2.5M3 5.5l3-3 3 3" /> : <path d="M6 2.5v7M3 6.5l3 3 3-3" />}
+      </svg>
+      <span>{formatted}</span>
+      <span className="sr-only">{isIncome ? " (income)" : " (expense)"}</span>
+    </span>
+  );
+}
+
 function RegisterEntryRow(props: {
   readonly entry: BookkeepingLedgerEntry;
   readonly onEdit: (entry: BookkeepingLedgerEntry) => void;
@@ -404,8 +437,8 @@ function RegisterEntryRow(props: {
         {entry.priorPeriodTransfer ? <span className="badge ml-1">Prior period</span> : null}
         {entry.reconciliationId ? <span className="badge ml-1">Reconciled</span> : null}
       </td>
-      <td className="text-right tabular-nums whitespace-nowrap">
-        {formatCents(entry.amountCents)}
+      <td className="text-right whitespace-nowrap">
+        <RegisterAmountPill amountCents={entry.amountCents} />
       </td>
       <td className="text-right tabular-nums whitespace-nowrap">
         {formatCents(props.runningBalanceCents)}
@@ -464,8 +497,8 @@ function RegisterGroupRow(props: {
         <td>
           <span className="badge">{SOURCE_TYPE_LABELS[row.sourceType]}</span>
         </td>
-        <td className="text-right tabular-nums whitespace-nowrap">
-          {formatCents(row.totalAmountCents)}
+        <td className="text-right whitespace-nowrap">
+          <RegisterAmountPill amountCents={row.totalAmountCents} />
         </td>
         <td className="text-right tabular-nums whitespace-nowrap">
           {formatCents(row.runningBalanceCents)}
@@ -502,8 +535,8 @@ function RegisterGroupRow(props: {
                     <span className="badge">{SOURCE_TYPE_LABELS[entry.sourceType]}</span>
                   )}
                 </td>
-                <td className="text-right tabular-nums whitespace-nowrap text-sm">
-                  {formatCents(entry.amountCents)}
+                <td className="text-right whitespace-nowrap">
+                  <RegisterAmountPill amountCents={entry.amountCents} />
                 </td>
                 <td />
                 <td className="text-right">

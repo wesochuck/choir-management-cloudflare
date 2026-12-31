@@ -12,9 +12,10 @@ interface Props {
 }
 
 function nextUniqueLabel(prefix: string, used: ReadonlySet<string>): string {
+  const normalizedUsed = new Set([...used].map((value) => value.trim().toLowerCase()));
   let candidate = prefix;
   let suffix = 2;
-  while (used.has(candidate)) {
+  while (normalizedUsed.has(candidate.trim().toLowerCase())) {
     candidate = `${prefix}${String(suffix)}`;
     suffix += 1;
   }
@@ -89,6 +90,55 @@ export function RosterConfiguration({ enabled }: Props) {
         .map(({ voicePart }) => sectionByPart.get(voicePart) ?? voicePart),
     );
   }, [configuration, profiles]);
+
+  const groupedParts = useMemo(() => {
+    if (!configuration) return [];
+    const bySection = new Map<
+      string,
+      { readonly index: number; readonly voicePart: (typeof configuration.voiceParts)[number] }[]
+    >();
+    configuration.voiceParts.forEach((voicePart, index) => {
+      const entries = bySection.get(voicePart.sectionCode) ?? [];
+      entries.push({ index, voicePart });
+      bySection.set(voicePart.sectionCode, entries);
+    });
+    const knownCodes = new Set(configuration.sections.map((section) => section.code));
+    const groups = configuration.sections.map((section) => ({
+      parts: bySection.get(section.code) ?? [],
+      section,
+    }));
+    const orphaned = configuration.voiceParts
+      .map((voicePart, index) => ({ index, voicePart }))
+      .filter(({ voicePart }) => !knownCodes.has(voicePart.sectionCode));
+    if (orphaned.length > 0) {
+      groups.push({
+        parts: orphaned,
+        section: {
+          code: "",
+          color: "#64748b",
+          name: "Other",
+          trackOnly: false,
+        },
+      });
+    }
+    return groups;
+  }, [configuration]);
+
+  function addPart(sectionCode: string): void {
+    setConfiguration((current) => {
+      const label = nextUniqueLabel(
+        "NEW",
+        new Set([
+          ...current.sections.map((section) => section.code),
+          ...current.voiceParts.map((voicePart) => voicePart.label),
+        ]),
+      );
+      return {
+        ...current,
+        voiceParts: [...current.voiceParts, { fullName: `New ${partTerm}`, label, sectionCode }],
+      };
+    });
+  }
 
   function openReassignment(label: string): void {
     setReassignmentError(null);
@@ -250,7 +300,7 @@ export function RosterConfiguration({ enabled }: Props) {
                         value={section.code}
                         onChange={(event) => {
                           const previousCode = section.code;
-                          const code = event.target.value;
+                          const code = event.target.value.toUpperCase();
                           setConfiguration((current) => {
                             const siblingSharesCode =
                               previousCode !== "" &&
@@ -367,7 +417,10 @@ export function RosterConfiguration({ enabled }: Props) {
                 setConfiguration((current) => {
                   const code = nextUniqueLabel(
                     "NEW",
-                    new Set(current.sections.map((section) => section.code)),
+                    new Set([
+                      ...current.sections.map((section) => section.code),
+                      ...current.voiceParts.map((voicePart) => voicePart.label),
+                    ]),
                   );
                   return {
                     ...current,
@@ -389,140 +442,197 @@ export function RosterConfiguration({ enabled }: Props) {
               <header className="panel-card-header">
                 <h2>Parts</h2>
               </header>
-              <div className="roster-performer-list">
-                {configuration.voiceParts.map((voicePart, index) => {
-                  const assignedProfiles = assignedProfilesByLabel.get(voicePart.label) ?? [];
-                  const assigned = assignedProfiles.length > 0;
-                  return (
-                    <fieldset
-                      className="roster-performer-card"
-                      key={`voice-part-row-${String(index)}`}
-                    >
-                      <legend className="roster-performer-card__legend">
-                        <strong>{voicePart.fullName || voicePart.label}</strong>
+              <div className="roster-part-groups">
+                {groupedParts.map(({ parts: sectionParts, section }, groupIndex) => (
+                  <div
+                    className="roster-part-group"
+                    key={
+                      section.code
+                        ? `section-group-${section.code}-${String(groupIndex)}`
+                        : "section-group-other"
+                    }
+                  >
+                    <div className="roster-part-group__header">
+                      <div className="roster-part-group__title">
                         <span
-                          className={`status-pill roster-performer-card__status${assigned ? " roster-performer-card__status--assigned" : ""}`}
-                        >
-                          {assigned
-                            ? `${String(assignedProfiles.length)} Profile${assignedProfiles.length === 1 ? "" : "s"} assigned`
-                            : "No Profiles assigned"}
+                          aria-hidden="true"
+                          className="roster-part-group__swatch"
+                          style={{ backgroundColor: section.color }}
+                        />
+                        <strong>{section.name || section.code}</strong>
+                        {section.code ? (
+                          <span className="roster-part-group__code">{section.code}</span>
+                        ) : null}
+                        {section.trackOnly ? (
+                          <span className="status-pill roster-performer-card__status">
+                            Track only
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="roster-part-group__meta">
+                        <span className="roster-part-group__count">
+                          {sectionParts.length === 0
+                            ? `No ${partTerm}s`
+                            : `${String(sectionParts.length)} ${partTerm}${sectionParts.length === 1 ? "" : "s"}`}
                         </span>
-                      </legend>
-                      <div className="roster-performer-card__fields">
-                        <label>
-                          Label
-                          <input
-                            aria-label={`${partLabel} ${String(index + 1)} label`}
-                            disabled={assigned}
-                            maxLength={50}
-                            required
-                            value={voicePart.label}
-                            onChange={(event) => {
-                              const label = event.target.value;
-                              setConfiguration((current) => ({
-                                ...current,
-                                voiceParts: current.voiceParts.map((item, itemIndex) =>
-                                  itemIndex === index ? { ...item, label } : item,
-                                ),
-                              }));
-                            }}
-                          />
-                        </label>
-                        <label>
-                          Full name
-                          <input
-                            aria-label={`${partLabel} ${String(index + 1)} full name`}
-                            maxLength={100}
-                            required
-                            value={voicePart.fullName}
-                            onChange={(event) => {
-                              const fullName = event.target.value;
-                              setConfiguration((current) => ({
-                                ...current,
-                                voiceParts: current.voiceParts.map((item, itemIndex) =>
-                                  itemIndex === index ? { ...item, fullName } : item,
-                                ),
-                              }));
-                            }}
-                          />
-                        </label>
-                        <label>
-                          Section
-                          <select
-                            aria-label={`${partLabel} ${String(index + 1)} section`}
-                            value={voicePart.sectionCode}
-                            onChange={(event) => {
-                              const sectionCode = event.target.value;
-                              const targetSection = configuration.sections.find(
-                                (item) => item.code === sectionCode,
-                              );
-                              if (assigned && targetSection?.trackOnly) return;
-                              setConfiguration((current) => ({
-                                ...current,
-                                voiceParts: current.voiceParts.map((item, itemIndex) =>
-                                  itemIndex === index ? { ...item, sectionCode } : item,
-                                ),
-                              }));
+                        {section.code ? (
+                          <button
+                            className="button button--secondary roster-part-group__add"
+                            type="button"
+                            onClick={() => {
+                              addPart(section.code);
                             }}
                           >
-                            {configuration.sections.map(({ code, name, trackOnly }) => (
-                              <option
-                                key={code}
-                                value={code}
-                                disabled={assigned && trackOnly}
-                                title={
-                                  assigned && trackOnly
-                                    ? `Cannot move an assigned part into a track-only section.`
-                                    : undefined
-                                }
-                              >
-                                {name} {assigned && trackOnly ? "(Track-only)" : ""}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
+                            + Add {partTerm}
+                          </button>
+                        ) : null}
                       </div>
-                      <div className="roster-performer-card__footer">
-                        <p>
-                          {assigned
+                    </div>
+                    {sectionParts.length > 0 ? (
+                      <div className="roster-part-group__rows">
+                        <div className="roster-part-group__columns" aria-hidden="true">
+                          <span>Label</span>
+                          <span>Full name</span>
+                          <span>Section</span>
+                          <span>Profiles</span>
+                          <span className="roster-part-group__columns-action">Action</span>
+                        </div>
+                        {sectionParts.map(({ index, voicePart }) => {
+                          const assignedProfiles =
+                            assignedProfilesByLabel.get(voicePart.label) ?? [];
+                          const assigned = assignedProfiles.length > 0;
+                          const removalTitle = assigned
                             ? `Move or clear assigned Profiles before removing this ${partTerm}.`
                             : configuration.voiceParts.length === 1
                               ? `This is the last ${partTerm}. Switch to Sections only to remove the final part.`
-                              : `This ${partTerm} can be removed because it has no assigned Profiles.`}
-                        </p>
-                        <button
-                          className="button button--secondary button--control-height"
-                          type="button"
-                          onClick={() => {
-                            if (assigned) {
-                              openReassignment(voicePart.label);
-                              return;
-                            }
-                            if (configuration.voiceParts.length === 1) {
-                              setConfiguration((current) => ({
-                                ...current,
-                                rosterStructure: "sections_only",
-                              }));
-                              return;
-                            }
-                            setConfiguration((current) => ({
-                              ...current,
-                              voiceParts: current.voiceParts.filter(
-                                (_, itemIndex) => itemIndex !== index,
-                              ),
-                            }));
-                          }}
-                        >
-                          {assigned
-                            ? "Manage assignments"
-                            : configuration.voiceParts.length === 1
-                              ? "Use sections only"
-                              : `Remove ${partTerm}`}
-                        </button>
+                              : `This ${partTerm} can be removed because it has no assigned Profiles.`;
+                          return (
+                            <div
+                              className="roster-performer-card roster-part-row"
+                              key={`voice-part-row-${String(index)}`}
+                            >
+                              <span className="sr-only">
+                                {voicePart.fullName || voicePart.label}
+                              </span>
+                              <div className="roster-performer-card__fields roster-part-row__fields">
+                                <label>
+                                  <span className="sr-only">{`${partLabel} ${String(index + 1)} label`}</span>
+                                  <input
+                                    aria-label={`${partLabel} ${String(index + 1)} label`}
+                                    disabled={assigned}
+                                    maxLength={50}
+                                    required
+                                    value={voicePart.label}
+                                    onChange={(event) => {
+                                      const label = event.target.value.toUpperCase();
+                                      setConfiguration((current) => ({
+                                        ...current,
+                                        voiceParts: current.voiceParts.map((item, itemIndex) =>
+                                          itemIndex === index ? { ...item, label } : item,
+                                        ),
+                                      }));
+                                    }}
+                                  />
+                                </label>
+                                <label>
+                                  <span className="sr-only">{`${partLabel} ${String(index + 1)} full name`}</span>
+                                  <input
+                                    aria-label={`${partLabel} ${String(index + 1)} full name`}
+                                    maxLength={100}
+                                    required
+                                    value={voicePart.fullName}
+                                    onChange={(event) => {
+                                      const fullName = event.target.value;
+                                      setConfiguration((current) => ({
+                                        ...current,
+                                        voiceParts: current.voiceParts.map((item, itemIndex) =>
+                                          itemIndex === index ? { ...item, fullName } : item,
+                                        ),
+                                      }));
+                                    }}
+                                  />
+                                </label>
+                                <label>
+                                  <span className="sr-only">{`${partLabel} ${String(index + 1)} section`}</span>
+                                  <select
+                                    aria-label={`${partLabel} ${String(index + 1)} section`}
+                                    value={voicePart.sectionCode}
+                                    onChange={(event) => {
+                                      const sectionCode = event.target.value;
+                                      const targetSection = configuration.sections.find(
+                                        (item) => item.code === sectionCode,
+                                      );
+                                      if (assigned && targetSection?.trackOnly) return;
+                                      setConfiguration((current) => ({
+                                        ...current,
+                                        voiceParts: current.voiceParts.map((item, itemIndex) =>
+                                          itemIndex === index ? { ...item, sectionCode } : item,
+                                        ),
+                                      }));
+                                    }}
+                                  >
+                                    {configuration.sections.map(({ code, name, trackOnly }) => (
+                                      <option
+                                        key={code}
+                                        value={code}
+                                        disabled={assigned && trackOnly}
+                                        title={
+                                          assigned && trackOnly
+                                            ? `Cannot move an assigned part into a track-only section.`
+                                            : undefined
+                                        }
+                                      >
+                                        {name} {assigned && trackOnly ? "(Track-only)" : ""}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                              </div>
+                              <span
+                                className={`status-pill roster-performer-card__status roster-part-row__status${assigned ? " roster-performer-card__status--assigned" : ""}`}
+                                title={removalTitle}
+                              >
+                                {assigned
+                                  ? `${String(assignedProfiles.length)} Profile${assignedProfiles.length === 1 ? "" : "s"} assigned`
+                                  : "No Profiles assigned"}
+                              </span>
+                              <button
+                                className="button button--secondary button--control-height roster-part-row__action"
+                                title={removalTitle}
+                                type="button"
+                                onClick={() => {
+                                  if (assigned) {
+                                    openReassignment(voicePart.label);
+                                    return;
+                                  }
+                                  if (configuration.voiceParts.length === 1) {
+                                    setConfiguration((current) => ({
+                                      ...current,
+                                      rosterStructure: "sections_only",
+                                    }));
+                                    return;
+                                  }
+                                  setConfiguration((current) => ({
+                                    ...current,
+                                    voiceParts: current.voiceParts.filter(
+                                      (_, itemIndex) => itemIndex !== index,
+                                    ),
+                                  }));
+                                }}
+                              >
+                                {assigned
+                                  ? "Manage assignments"
+                                  : configuration.voiceParts.length === 1
+                                    ? "Use sections only"
+                                    : "Remove"}
+                              </button>
+                            </div>
+                          );
+                        })}
                       </div>
-                    </fieldset>
-                  );
-                })}
+                    ) : null}
+                  </div>
+                ))}
               </div>
               <button
                 className="button button--secondary"
@@ -530,19 +640,7 @@ export function RosterConfiguration({ enabled }: Props) {
                 onClick={() => {
                   const firstSection = configuration.sections[0];
                   if (!firstSection) return;
-                  setConfiguration((current) => {
-                    const label = nextUniqueLabel(
-                      "NEW",
-                      new Set(current.voiceParts.map((voicePart) => voicePart.label)),
-                    );
-                    return {
-                      ...current,
-                      voiceParts: [
-                        ...current.voiceParts,
-                        { fullName: `New ${partTerm}`, label, sectionCode: firstSection.code },
-                      ],
-                    };
-                  });
+                  addPart(firstSection.code);
                 }}
               >
                 Add {partTerm}

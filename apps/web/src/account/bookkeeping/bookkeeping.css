@@ -543,4 +543,37 @@
     color: var(--color-text-muted);
     font-size: var(--font-size-xs);
   }
+
+  /* Monochrome income vs. expense amount callouts in the register table.
+   * Solid theme-primary pill marks income; crisp outlined pill marks expenses. */
+  .bookkeeping-workspace .register-amount-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--spacing-3xs);
+    padding: 0.25rem 0.625rem;
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-bold, 700);
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .bookkeeping-workspace .register-amount-pill svg {
+    width: 0.75rem;
+    height: 0.75rem;
+    flex-shrink: 0;
+  }
+
+  .bookkeeping-workspace .register-amount-pill--income {
+    background: var(--color-primary);
+    color: var(--color-primary-foreground);
+  }
+
+  .bookkeeping-workspace .register-amount-pill--expense {
+    background: var(--color-surface);
+    border: 1.5px solid color-mix(in srgb, var(--color-text) 35%, transparent);
+    color: var(--color-text);
+  }
 }

@@ -294,7 +294,12 @@ export const organizationCalendarSettingsResponseSchema =
   organizationCalendarSettingsRequestSchema.extend({ requestId: requestIdSchema });
 
 export const organizationSectionSchema = z.object({
-  code: z.string().trim().min(1).max(20),
+  code: z
+    .string()
+    .trim()
+    .min(1)
+    .max(20)
+    .transform((value) => value.toUpperCase()),
   color: z
     .string()
     .trim()
@@ -305,8 +310,18 @@ export const organizationSectionSchema = z.object({
 
 export const organizationVoicePartSchema = z.object({
   fullName: z.string().trim().min(1).max(100),
-  label: z.string().trim().min(1).max(50),
-  sectionCode: z.string().trim().min(1).max(20),
+  label: z
+    .string()
+    .trim()
+    .min(1)
+    .max(50)
+    .transform((value) => value.toUpperCase()),
+  sectionCode: z
+    .string()
+    .trim()
+    .min(1)
+    .max(20)
+    .transform((value) => value.toUpperCase()),
 });
 
 export const organizationRosterConfigurationRequestSchema = z
@@ -355,6 +370,18 @@ export const organizationRosterConfigurationRequestSchema = z
       context.addIssue({
         code: "custom",
         message: "Every Performer assignment must reference an existing section.",
+      });
+    }
+    const normalizedSectionCodes = new Set(
+      configuration.sections.map(({ code }) => code.trim().toLowerCase()),
+    );
+    const conflictingPart = configuration.voiceParts.find(({ label }) =>
+      normalizedSectionCodes.has(label.trim().toLowerCase()),
+    );
+    if (conflictingPart) {
+      context.addIssue({
+        code: "custom",
+        message: `Part label "${conflictingPart.label}" cannot match a section code. Choose a distinct abbreviation.`,
       });
     }
   })

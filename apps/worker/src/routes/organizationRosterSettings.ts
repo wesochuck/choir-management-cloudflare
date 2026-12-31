@@ -130,7 +130,9 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       return context.json(
         {
           code: "validation_failed",
-          message: "Valid, uniquely labeled sections and Performer assignments are required.",
+          message:
+            body.error.issues[0]?.message ??
+            "Valid, uniquely labeled sections and Performer assignments are required.",
           requestId: context.get("requestId"),
         } satisfies ProblemDetails,
         400,

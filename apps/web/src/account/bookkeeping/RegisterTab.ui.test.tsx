@@ -1113,4 +1113,127 @@ describe("RegisterTab", () => {
       await within(dialog).findByLabelText("Concert series / Event (optional)"),
     ).toBeInTheDocument();
   });
+
+  it("renders monochrome solid income pills and outlined expense pills without a key row", async () => {
+    const incomeId = "00000000-0000-4000-8000-000000000201";
+    const expenseId = "00000000-0000-4000-8000-000000000202";
+    const zeroId = "00000000-0000-4000-8000-000000000203";
+    mockGetRegister.mockResolvedValue({
+      account: "bank",
+      endingBalanceCents: 316_585,
+      openingBalanceCents: 0,
+      reconciledThroughDate: null,
+      requestId: "req-pills",
+      rows: [
+        {
+          entry: {
+            account: "bank",
+            amountCents: 348_700,
+            categoryId: otherIncomeCategoryId,
+            categoryName: "Ticket sales",
+            createdAt: "2026-12-21T15:30:00.000Z",
+            createdBy: "user-alice",
+            depositId: null,
+            entryDate: "2026-12-21",
+            entryKind: "income",
+            id: incomeId,
+            importLineId: null,
+            isSplit: false,
+            memo: "Concert deposit",
+            payee: "Christmas concert ticket sales",
+            priorPeriodTransfer: false,
+            reconciliationId: null,
+            sourceId: null,
+            sourceRole: null,
+            sourceType: "manual",
+            status: "active",
+            transferGroupId: null,
+            updatedAt: "2026-12-21T15:30:00.000Z",
+            updatedBy: "user-alice",
+          },
+          id: incomeId,
+          rowType: "entry",
+          runningBalanceCents: 316_585,
+        },
+        {
+          entry: {
+            account: "bank",
+            amountCents: -32_115,
+            categoryId: "00000000-0000-4000-8000-000000000012",
+            categoryName: "Printing & marketing",
+            createdAt: "2026-12-23T15:30:00.000Z",
+            createdBy: "user-alice",
+            depositId: null,
+            entryDate: "2026-12-23",
+            entryKind: "expense",
+            id: expenseId,
+            importLineId: null,
+            isSplit: false,
+            memo: "Programs",
+            payee: "North End Press",
+            priorPeriodTransfer: false,
+            reconciliationId: null,
+            referenceNumber: "1290",
+            sourceId: null,
+            sourceRole: null,
+            sourceType: "manual",
+            status: "active",
+            transferGroupId: null,
+            updatedAt: "2026-12-23T15:30:00.000Z",
+            updatedBy: "user-alice",
+          },
+          id: expenseId,
+          rowType: "entry",
+          runningBalanceCents: -32_115,
+        },
+        {
+          entry: {
+            account: "bank",
+            amountCents: 0,
+            categoryId: null,
+            categoryName: null,
+            createdAt: "2026-12-20T15:30:00.000Z",
+            createdBy: "user-alice",
+            depositId: null,
+            entryDate: "2026-12-20",
+            entryKind: "transfer",
+            id: zeroId,
+            importLineId: null,
+            isSplit: false,
+            memo: "Zero adjustment",
+            payee: "Adjustment",
+            priorPeriodTransfer: false,
+            reconciliationId: null,
+            sourceId: null,
+            sourceRole: null,
+            sourceType: "manual",
+            status: "active",
+            transferGroupId: null,
+            updatedAt: "2026-12-20T15:30:00.000Z",
+            updatedBy: "user-alice",
+          },
+          id: zeroId,
+          rowType: "entry",
+          runningBalanceCents: 0,
+        },
+      ],
+    });
+
+    renderWithQueryClient(<RegisterTab />);
+    expect(await screen.findByText("Christmas concert ticket sales")).toBeInTheDocument();
+
+    const incomeRow = screen.getByText("Christmas concert ticket sales").closest("tr");
+    const expenseRow = screen.getByText("North End Press").closest("tr");
+    const zeroRow = screen.getByText("Adjustment").closest("tr");
+    expect(incomeRow).not.toBeNull();
+    expect(expenseRow).not.toBeNull();
+    expect(zeroRow).not.toBeNull();
+
+    const incomePill = incomeRow?.querySelector(".register-amount-pill--income");
+    const expensePill = expenseRow?.querySelector(".register-amount-pill--expense");
+    expect(incomePill).toHaveTextContent("+$3,487.00 (income)");
+    expect(expensePill).toHaveTextContent("−$321.15 (expense)");
+    expect(zeroRow?.querySelector(".register-amount-pill")).toBeNull();
+    expect(screen.queryByText(/^Key:/i)).not.toBeInTheDocument();
+  });
 });

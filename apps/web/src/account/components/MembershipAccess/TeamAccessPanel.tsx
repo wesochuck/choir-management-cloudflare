@@ -635,6 +635,7 @@ export function TeamAccessPanel({
   async function reloadData() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.organization.memberships }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.organization.access }),
       ...(rosterModuleEnabled
         ? [queryClient.invalidateQueries({ queryKey: queryKeys.organization.profiles })]
         : []),
@@ -667,11 +668,11 @@ export function TeamAccessPanel({
     try {
       const created = await createOrganizationProfile(
         organizationProfileRequestSchema.parse({
-          displayName: membership.name || "Choir Administrator",
+          displayName: membership.name || "Organization Administrator",
           receiveAdminNotifications: true,
           receiveFinancialAlerts: true,
           receiveRsvpDeclineNotices: true,
-          showInDirectory: true,
+          showInDirectory: false,
         }),
         membership.email,
       );

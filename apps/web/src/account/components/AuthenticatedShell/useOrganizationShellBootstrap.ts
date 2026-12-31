@@ -671,6 +671,34 @@ export function useOrganizationShellBootstrap({
     userId,
   });
 
+  const markProfileLinked = useCallback(() => {
+    setAccess((current) =>
+      current.status === "ready"
+        ? { ...current, context: { ...current.context, profileLinked: true } }
+        : current,
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!isOrganization) return;
+    return appQueryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== "updated" || event.action.type !== "invalidate") {
+        return;
+      }
+      const queryKey: unknown = event.query.queryKey;
+      if (!Array.isArray(queryKey) || queryKey[0] !== "organization" || queryKey[1] !== "access") {
+        return;
+      }
+      void getOrganizationAuthStatus(undefined, { bootstrap: "shell" })
+        .then((context) => {
+          setAccess((current) => (current.status === "ready" ? { ...current, context } : current));
+        })
+        .catch(() => {
+          // Keep current shell access state if background refresh fails.
+        });
+    });
+  }, [isOrganization]);
+
   const refreshPlatformStatus = useCallback(() => {
     const controller = new AbortController();
     setPlatformStatus("loading");
@@ -742,6 +770,7 @@ export function useOrganizationShellBootstrap({
     impersonation,
     impersonationExitError,
     isOrganization,
+    markProfileLinked,
     memberEnabled,
     moduleController,
     modules,

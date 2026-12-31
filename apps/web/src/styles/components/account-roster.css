@@ -415,6 +415,125 @@
     white-space: nowrap;
   }
 
+  .roster-part-groups {
+    display: grid;
+    gap: var(--spacing-sm);
+    margin-bottom: var(--spacing-md);
+  }
+
+  .roster-part-group {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .roster-part-group__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-xs) var(--spacing-sm);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    background: color-mix(in srgb, var(--color-surface) 60%, transparent);
+  }
+
+  .roster-part-group__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+    min-width: 0;
+  }
+
+  .roster-part-group__swatch {
+    width: 0.75rem;
+    height: 0.75rem;
+    flex: 0 0 auto;
+    border-radius: var(--radius-sm);
+    border: 1px solid color-mix(in srgb, var(--color-text) 18%, transparent);
+  }
+
+  .roster-part-group__code {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .roster-part-group__meta {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+  }
+
+  .roster-part-group__count {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    white-space: nowrap;
+  }
+
+  .roster-part-group__add {
+    min-height: auto;
+    padding: var(--spacing-2xs) var(--spacing-xs);
+    font-size: var(--font-size-xs);
+    white-space: nowrap;
+  }
+
+  .roster-part-group__rows {
+    display: grid;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .roster-part-group__columns {
+    display: grid;
+    grid-template-columns:
+      minmax(4.5rem, 5.5rem) minmax(9rem, 1.6fr) minmax(8.5rem, 1fr)
+      auto minmax(8.5rem, 11rem);
+    align-items: center;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-2xs) var(--spacing-sm);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    background: color-mix(in srgb, var(--color-surface) 30%, transparent);
+  }
+
+  .roster-part-group__columns-action {
+    text-align: right;
+  }
+
+  .roster-part-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(8.5rem, 11rem);
+    align-items: center;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border: 0;
+    border-top: 1px solid var(--color-border);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .roster-part-row__fields {
+    display: grid;
+    grid-template-columns: minmax(4.5rem, 5.5rem) minmax(9rem, 1.6fr) minmax(8.5rem, 1fr);
+    gap: var(--spacing-sm);
+    padding: 0;
+  }
+
+  .roster-part-row__status {
+    justify-self: start;
+    white-space: nowrap;
+  }
+
+  .roster-part-row__action {
+    justify-self: end;
+    white-space: nowrap;
+  }
+
   /* The pinned workspace navigation can leave the roster editor narrower than
    * the viewport. Give its action controls their own grid cells before they
    * begin competing with the Track only checkbox. */
@@ -426,11 +545,32 @@
     .roster-configuration-row > .button {
       justify-self: stretch;
     }
+
+    .roster-part-group__columns {
+      display: none;
+    }
+
+    .roster-part-row {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .roster-part-row__fields {
+      grid-column: 1 / -1;
+    }
   }
 
   @media (max-width: 48rem) {
-    .roster-performer-card__fields {
+    .roster-performer-card__fields,
+    .roster-part-row__fields {
       grid-template-columns: 1fr;
+    }
+
+    .roster-part-row {
+      grid-template-columns: 1fr;
+    }
+
+    .roster-part-row__action {
+      justify-self: stretch;
     }
 
     .roster-performer-card__footer {
