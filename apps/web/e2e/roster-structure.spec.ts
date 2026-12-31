@@ -26,9 +26,21 @@ test("section-only structure saves from Roster Settings and drives member assign
   });
   await page.route("**/api/organization/roster-configuration", async (route) => {
     if (route.request().method() === "PUT") {
-      configuration = organizationRosterConfigurationRequestSchema.parse(
+      const parsed = organizationRosterConfigurationRequestSchema.safeParse(
         route.request().postDataJSON(),
       );
+      if (!parsed.success) {
+        await route.fulfill({
+          status: 400,
+          json: {
+            code: "invalid_roster_configuration",
+            message: parsed.error.issues[0]?.message ?? "Invalid roster configuration.",
+            requestId: "11111111-1111-4111-8111-111111111111",
+          },
+        });
+        return;
+      }
+      configuration = parsed.data;
       if (configuration.rosterStructure === "sections_only") {
         api.profiles.set(
           api.profiles.get().map((profile) => ({
@@ -74,20 +86,12 @@ test("section-only structure saves from Roster Settings and drives member assign
   await page.getByLabel("Assign members by").selectOption("sections_with_parts");
   await expect(page.getByRole("group", { name: "Parts", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add part", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Part 1 label", { exact: true })).toBeDisabled();
+  await page.getByLabel("Part 2 label", { exact: true }).fill("T1");
   await page.locator(".floating-save-bar").getByRole("button", { name: "Save changes" }).click();
-  await expect(page.locator(".floating-save-bar")).not.toBeVisible();
-  await page.getByRole("tab", { name: "Roster", exact: true }).click();
-  await page.getByRole("button", { name: "Edit", exact: true }).first().click();
-  await expect(dialog.getByLabel("Part", { exact: true })).toHaveValue("F");
-  await expect(dialog.getByLabel("Part", { exact: true }).locator("option")).toHaveText([
-    "No part",
-    "Flute (F)",
-    "Trumpet (TR)",
-  ]);
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.reload();
-  await page.getByRole("button", { name: "Edit", exact: true }).first().click();
-  await expect(dialog.getByLabel("Part", { exact: true })).toHaveValue("F");
+  await expect(
+    page.getByText('Part label "F" cannot match a section code. Choose a distinct abbreviation.'),
+  ).toBeVisible();
 });
 
 test("the final unassigned part offers a direct switch to sections only", async ({ page }) => {

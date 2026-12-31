@@ -634,6 +634,13 @@ export function RosterConfiguration({ enabled }: Props) {
                   </div>
                 ))}
               </div>
+              {configuration.voiceParts.length === 1 &&
+              (assignedProfilesByLabel.get(configuration.voiceParts[0]?.label ?? "") ?? [])
+                .length === 0 ? (
+                <p className="field-help">
+                  This is the last {partTerm}. Switch to Sections only to remove the final part.
+                </p>
+              ) : null}
               <button
                 className="button button--secondary"
                 type="button"
