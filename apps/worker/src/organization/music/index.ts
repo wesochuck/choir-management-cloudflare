@@ -9,7 +9,7 @@ import { musicOperationSchema } from "./types.js";
 import { parseStoredPiece } from "./crud.js";
 import { bulkDeletePieces, bulkUpdatePieces } from "./bulk.js";
 import { renameMusicCredit } from "./credits.js";
-import { batchAddGenres, rewriteGenreLabels } from "./genres.js";
+import { batchAddGenres, mergeGenres, rewriteGenreLabels } from "./genres.js";
 import { importPieces } from "./import.js";
 import { updateMusicLibrarySettings } from "./settings.js";
 import { deletePiece, writePiece } from "./crud.js";
@@ -102,6 +102,9 @@ export async function manageMusicInStore(
   }
   if (operation.data.action === "batch_add_genres") {
     return batchAddGenres(storage, operation.data);
+  }
+  if (operation.data.action === "merge_genres") {
+    return mergeGenres(storage, operation.data);
   }
   if (operation.data.action === "update_settings") {
     return updateMusicLibrarySettings(storage, operation.data);

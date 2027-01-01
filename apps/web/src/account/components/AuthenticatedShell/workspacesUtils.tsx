@@ -188,10 +188,17 @@ export function eventsPagePropsFromSearch(search: string) {
   const rawEventId = routeParams.get("eventId")?.trim();
   const eventIdParam = rawEventId && rawEventId.length > 0 ? rawEventId : null;
   const sectionParam = routeParams.get("section")?.trim() ?? null;
-  const initialType: "Performance" | "Rehearsal" | null =
-    eventsTypeParam === "Performance" || eventsTypeParam === "Rehearsal" ? eventsTypeParam : null;
-  const initialSection: "promotion" | "rsvp" | "tickets" | null =
-    sectionParam === "tickets" || sectionParam === "promotion" || sectionParam === "rsvp"
+  const initialType: "Performance" | "Rehearsal" | "Other" | null =
+    eventsTypeParam === "Performance" ||
+    eventsTypeParam === "Rehearsal" ||
+    eventsTypeParam === "Other"
+      ? eventsTypeParam
+      : null;
+  const initialSection: "promotion" | "rsvp" | "schedule" | "tickets" | null =
+    sectionParam === "tickets" ||
+    sectionParam === "promotion" ||
+    sectionParam === "rsvp" ||
+    sectionParam === "schedule"
       ? sectionParam
       : null;
   return {
@@ -496,7 +503,21 @@ export function renderOrganizationPage(
     "/admin/tickets/scan": (
       <TicketingManager enabled={focusedEnabled} navigate={navigate} scanOnly />
     ),
-    "/admin/venues": <VenuesPage enabled={focusedEnabled} />,
+    "/admin/venues": (() => {
+      const venueParams = new URLSearchParams(routeState.search);
+      const venueInitialAction =
+        venueParams.get("action") === "create" ? ("create" as const) : null;
+      const venueReturnTo = safeAdminReturnPath(routeState.search);
+      return (
+        <VenuesPage
+          enabled={focusedEnabled}
+          initialAction={venueInitialAction}
+          key={`venues:${venueInitialAction ?? "list"}:${venueReturnTo ?? "none"}`}
+          navigate={navigate}
+          returnTo={venueReturnTo}
+        />
+      );
+    })(),
     "/admin/website": (
       <PublicWebsiteManager
         enabled={focusedEnabled}

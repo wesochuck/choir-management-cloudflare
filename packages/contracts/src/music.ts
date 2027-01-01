@@ -263,6 +263,39 @@ export const organizationMusicGenreBatchAddRequestSchema = z
   })
   .strict();
 
+export const organizationMusicGenreMergeRequestSchema = z
+  .object({
+    sourceLabels: z
+      .array(z.string().trim().min(1).max(100))
+      .min(1)
+      .max(100)
+      .readonly()
+      .superRefine((labels, context) => {
+        const seen = new Set<string>();
+        for (const label of labels) {
+          const lower = label.toLowerCase();
+          if (seen.has(lower)) {
+            context.addIssue({
+              code: "custom",
+              message: "Source genre labels must be unique.",
+            });
+            return;
+          }
+          seen.add(lower);
+        }
+      }),
+    targetLabel: z.string().trim().min(1).max(100),
+  })
+  .strict()
+  .refine(
+    ({ sourceLabels, targetLabel }) =>
+      sourceLabels.some((label) => label.toLowerCase() !== targetLabel.toLowerCase()),
+    {
+      message: "Select at least one genre label different from the target label.",
+      path: ["sourceLabels"],
+    },
+  );
+
 export const organizationMusicPieceSchema = organizationMusicPieceRequestSchema.extend({
   loudnessByFileId: loudnessByFileIdSchema.optional(),
   createdAt: z.iso.datetime(),
@@ -365,6 +398,9 @@ export type OrganizationMusicGenreDeleteRequest = z.infer<
 >;
 export type OrganizationMusicGenreBatchAddRequest = z.infer<
   typeof organizationMusicGenreBatchAddRequestSchema
+>;
+export type OrganizationMusicGenreMergeRequest = z.infer<
+  typeof organizationMusicGenreMergeRequestSchema
 >;
 export type OrganizationMusicPiece = z.infer<typeof organizationMusicPieceSchema>;
 export type OrganizationMusicBulkDeleteResponse = z.infer<

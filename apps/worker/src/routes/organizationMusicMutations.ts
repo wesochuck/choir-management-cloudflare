@@ -4,6 +4,7 @@ import {
   organizationMusicCreditRenameRequestSchema,
   organizationMusicGenreBatchAddRequestSchema,
   organizationMusicGenreDeleteRequestSchema,
+  organizationMusicGenreMergeRequestSchema,
   organizationMusicGenreRenameRequestSchema,
   organizationMusicImportModeSchema,
   organizationMusicPieceRequestSchema,
@@ -19,6 +20,7 @@ import {
   deleteOrganizationMusicGenre,
   deleteOrganizationMusicPiece,
   importOrganizationMusicPieces,
+  mergeOrganizationMusicGenres,
   MusicRepositoryError,
   renameOrganizationMusicCredit,
   renameOrganizationMusicGenre,
@@ -480,6 +482,51 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         {
           code: error instanceof MusicRepositoryError ? error.code : "service_unavailable",
           message: "The music genre could not be removed.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        status,
+      );
+    }
+  });
+
+  router.post("/api/organization/music/genres/merge", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    const body = organizationMusicGenreMergeRequestSchema.safeParse(
+      await context.req.json<unknown>().catch(() => null),
+    );
+    if (!body.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "Select at least two genres to merge and provide a target label.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    try {
+      const result = await mergeOrganizationMusicGenres(
+        context.env,
+        {
+          actorUserId: authorization.userId,
+          organizationId: authorization.organizationId,
+          requestId: context.get("requestId"),
+        },
+        body.data,
+      );
+      return context.json({ ...result, requestId: context.get("requestId") });
+    } catch (error: unknown) {
+      const status = error instanceof MusicRepositoryError ? error.status : 503;
+      return context.json(
+        {
+          code: error instanceof MusicRepositoryError ? error.code : "service_unavailable",
+          message: "The music genres could not be merged.",
           requestId: context.get("requestId"),
         } satisfies ProblemDetails,
         status,

@@ -192,6 +192,7 @@ export function ScheduleSection({
   eventStart,
   existingTbd,
   handleEnsureTbd,
+  onAddNewVenue,
   sectionErrors,
   setEvent,
   setEventStart,
@@ -209,6 +210,7 @@ export function ScheduleSection({
   readonly eventStart: string;
   readonly existingTbd: OrganizationVenue | null;
   readonly handleEnsureTbd: () => Promise<void>;
+  readonly onAddNewVenue?: (() => void) | undefined;
   readonly sectionErrors: SectionErrors;
   readonly setEvent: Dispatch<SetStateAction<OrganizationEventRequest>>;
   readonly setEventStart: (value: string) => void;
@@ -265,7 +267,19 @@ export function ScheduleSection({
         startError={startError}
       />
       <div className="field">
-        <label htmlFor="events-page-venue">Venue *</label>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <label htmlFor="events-page-venue">Venue *</label>
+          {onAddNewVenue ? (
+            <button
+              className="text-button"
+              disabled={busy || tbdBusy}
+              onClick={onAddNewVenue}
+              type="button"
+            >
+              Add new venue →
+            </button>
+          ) : null}
+        </div>
         <select
           aria-describedby={
             venueError && showErrorBadges

@@ -20,6 +20,7 @@ import {
   type OrganizationMusicCreditRenameRequest,
   type OrganizationMusicGenreBatchAddRequest,
   type OrganizationMusicGenreDeleteRequest,
+  type OrganizationMusicGenreMergeRequest,
   type OrganizationMusicGenreRenameRequest,
   type OrganizationMusicImportMode,
   type OrganizationMusicImportResponse,
@@ -134,6 +135,19 @@ export async function deleteOrganizationMusicGenre(
 }> {
   const response = await request("/api/organization/music/genres/delete", {
     body: JSON.stringify(deleteRequest),
+    method: "POST",
+  });
+  return parseGenreMutationResponse(await response.json());
+}
+
+export async function mergeOrganizationMusicGenres(
+  mergeRequest: OrganizationMusicGenreMergeRequest,
+): Promise<{
+  readonly pieces: readonly OrganizationMusicPiece[];
+  readonly settings: OrganizationMusicLibrarySettings;
+}> {
+  const response = await request("/api/organization/music/genres/merge", {
+    body: JSON.stringify(mergeRequest),
     method: "POST",
   });
   return parseGenreMutationResponse(await response.json());

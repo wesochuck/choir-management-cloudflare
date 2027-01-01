@@ -18,17 +18,40 @@ type VenueState =
   | { readonly status: "loading" }
   | { readonly status: "ready"; readonly venues: readonly OrganizationVenue[] };
 
+function venueReturnLabel(returnTo: string): string {
+  return returnTo.startsWith("/admin/events") ? "Back to event" : "Back";
+}
+
 // eslint-disable-next-line complexity -- this page coordinates loading, editing, and deletion dialogs.
-export function VenuesPage({ enabled }: { readonly enabled: boolean }) {
+export function VenuesPage({
+  enabled,
+  initialAction = null,
+  navigate,
+  returnTo = null,
+}: {
+  readonly enabled: boolean;
+  readonly initialAction?: "create" | null | undefined;
+  readonly navigate?: ((href: string) => void) | undefined;
+  readonly returnTo?: string | null | undefined;
+}) {
   const queryClient = useQueryClient();
   const [address, setAddress] = useState("");
   const [confirmVenue, setConfirmVenue] = useState<OrganizationVenue | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(initialAction === "create");
   const [editingVenue, setEditingVenue] = useState<OrganizationVenue | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [query, setQuery] = useState("");
   const [success, setSuccess] = useState<string | null>(null);
+
+  function goBack(): void {
+    if (!returnTo) return;
+    if (navigate) {
+      navigate(returnTo);
+    } else {
+      window.location.assign(returnTo);
+    }
+  }
 
   const venuesQuery = useQuery({
     ...organizationVenuesQueryOptions(),
@@ -152,9 +175,16 @@ export function VenuesPage({ enabled }: { readonly enabled: boolean }) {
         </p>
       </div>
       {enabled ? (
-        <button className="button button--primary" onClick={openCreateDialog} type="button">
-          Add venue
-        </button>
+        <div className="page-heading__actions">
+          {returnTo ? (
+            <button className="button button--secondary" onClick={goBack} type="button">
+              ← {venueReturnLabel(returnTo)}
+            </button>
+          ) : null}
+          <button className="button button--primary" onClick={openCreateDialog} type="button">
+            Add venue
+          </button>
+        </div>
       ) : null}
     </div>
   );
@@ -177,9 +207,17 @@ export function VenuesPage({ enabled }: { readonly enabled: boolean }) {
         </p>
       ) : null}
       {success && !createOpen && !confirmVenue ? (
-        <p className="notice notice--success" role="status">
-          {success}
-        </p>
+        <div
+          className="notice notice--success flex flex-wrap items-center justify-between gap-2"
+          role="status"
+        >
+          <span>{success}</span>
+          {returnTo ? (
+            <button className="text-button" onClick={goBack} type="button">
+              {venueReturnLabel(returnTo)} →
+            </button>
+          ) : null}
+        </div>
       ) : null}
       {state.status === "loading" ? <p role="status">Loading venues…</p> : null}
       {state.status === "error" ? (

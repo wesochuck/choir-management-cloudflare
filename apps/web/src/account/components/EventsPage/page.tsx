@@ -265,14 +265,16 @@ export function EventsPage({
       const candidate = state.events.find((entry) => entry.id === initialEventId);
       if (!candidate) {
         setError(
-          initialSection === "rsvp"
+          initialSection === "rsvp" || initialSection === "schedule"
             ? "The requested event could not be found. It may have been deleted or archived."
             : "The requested performance could not be found. It may have been deleted or archived.",
         );
       } else if (
-        initialSection === "rsvp"
-          ? candidate.type !== "Performance" && candidate.type !== "Other"
-          : candidate.type !== "Performance" && candidate.type !== "Rehearsal"
+        initialSection === "schedule"
+          ? false
+          : initialSection === "rsvp"
+            ? candidate.type !== "Performance" && candidate.type !== "Other"
+            : candidate.type !== "Performance" && candidate.type !== "Rehearsal"
       ) {
         setError(
           initialSection === "rsvp"

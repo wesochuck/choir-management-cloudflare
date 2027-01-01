@@ -5,12 +5,20 @@ import { LoudnessAnalysisPanel } from "./loudness/LoudnessAnalysisPanel";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import type { OrganizationMusicLibrarySettings, OrganizationMusicPiece } from "@choir/contracts";
-import { NumberInput, DataTable, type DataTableColumn, useConfirmation } from "@choir/ui";
+import {
+  DataTable,
+  Dialog,
+  DialogClose,
+  NumberInput,
+  type DataTableColumn,
+  useConfirmation,
+} from "@choir/ui";
 import { AuthApiError } from "../api/client";
 import {
   batchAddOrganizationMusicGenres,
   deleteOrganizationMusicGenre,
   getOrganizationMusicLibrarySettings,
+  mergeOrganizationMusicGenres,
   renameOrganizationMusicGenre,
   updateOrganizationMusicLibrarySettings,
 } from "../api/music";
@@ -132,6 +140,245 @@ interface GenreTableRow {
   readonly pieceCount: number | null;
 }
 
+interface GenreMergeImpact {
+  readonly overlapCount: number;
+  readonly totalTagAssignments: number;
+  readonly uniquePieceCount: number;
+}
+
+function computeGenreMergeImpact(
+  pieces: readonly OrganizationMusicPiece[],
+  sourceLabels: readonly string[],
+): GenreMergeImpact {
+  const sourceKeys = new Set(sourceLabels.map((label) => genreKey(label)));
+  let totalTagAssignments = 0;
+  let uniquePieceCount = 0;
+  let overlapCount = 0;
+  for (const piece of pieces) {
+    let matches = 0;
+    for (const label of uniqueGenreLabels(piece.genres)) {
+      if (sourceKeys.has(genreKey(label))) matches += 1;
+    }
+    if (matches > 0) {
+      uniquePieceCount += 1;
+      totalTagAssignments += matches;
+      if (matches > 1) overlapCount += 1;
+    }
+  }
+  return { overlapCount, totalTagAssignments, uniquePieceCount };
+}
+
+interface MergeGenresDialogProps {
+  readonly busy: boolean;
+  readonly error: string | null;
+  readonly existingGenres: readonly string[];
+  readonly genreCounts: ReadonlyMap<string, number>;
+  readonly initialTargetLabel: string;
+  readonly onClose: () => void;
+  readonly onConfirm: (sourceLabels: readonly string[], targetLabel: string) => void;
+  readonly open: boolean;
+  readonly pieces: readonly OrganizationMusicPiece[];
+  readonly sourceLabels: readonly string[];
+}
+
+function MergeGenresDialog({
+  busy,
+  error,
+  existingGenres,
+  genreCounts,
+  initialTargetLabel,
+  onClose,
+  onConfirm,
+  open,
+  pieces,
+  sourceLabels,
+}: MergeGenresDialogProps) {
+  const [targetMode, setTargetMode] = useState<"existing" | "custom">("existing");
+  const [selectedTarget, setSelectedTarget] = useState(initialTargetLabel);
+  const [customTarget, setCustomTarget] = useState("");
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  const effectiveTarget = targetMode === "custom" ? customTarget.trim() : selectedTarget;
+  const sourceKeySet = useMemo(
+    () => new Set(sourceLabels.map((label) => genreKey(label))),
+    [sourceLabels],
+  );
+  const impact = useMemo(
+    () => computeGenreMergeImpact(pieces, sourceLabels),
+    [pieces, sourceLabels],
+  );
+  const highestCount = useMemo(
+    () => Math.max(0, ...sourceLabels.map((label) => genreCounts.get(genreKey(label)) ?? 0)),
+    [genreCounts, sourceLabels],
+  );
+  const removedLabels = useMemo(
+    () => sourceLabels.filter((label) => genreKey(label) !== genreKey(effectiveTarget)),
+    [effectiveTarget, sourceLabels],
+  );
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    if (busy) return;
+    if (!effectiveTarget) {
+      setLocalError("Enter a destination genre label.");
+      return;
+    }
+    if (
+      targetMode === "custom" &&
+      existingGenres.some(
+        (existing) =>
+          !sourceKeySet.has(genreKey(existing)) && genreKey(existing) === genreKey(effectiveTarget),
+      )
+    ) {
+      setLocalError(`A genre named "${effectiveTarget}" already exists.`);
+      return;
+    }
+    setLocalError(null);
+    onConfirm(sourceLabels, effectiveTarget);
+  }
+
+  const displayError = localError ?? error;
+
+  return (
+    <Dialog
+      description="Choose an existing label to keep, or create a new combined label. Affected pieces will be updated and duplicate tags removed."
+      dirty={targetMode === "custom" && customTarget.trim().length > 0}
+      onClose={onClose}
+      open={open}
+      title={`Merge ${String(sourceLabels.length)} genres`}
+    >
+      <form className="form-stack" onSubmit={handleSubmit}>
+        <div className="music-library-genre-merge__section">
+          <p className="music-library-genre-merge__label">Genres to merge</p>
+          <div className="music-library-genre-merge__pills">
+            {sourceLabels.map((label) => (
+              <span className="music-library-genre-merge__pill" key={genreKey(label)}>
+                <span>{label}</span>
+                <span className="tabular-nums music-library-genre-merge__pill-count">
+                  {String(genreCounts.get(genreKey(label)) ?? 0)}
+                </span>
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <fieldset className="music-library-genre-merge__targets">
+          <legend className="music-library-genre-merge__label">Keep as</legend>
+          {sourceLabels.map((label) => {
+            const count = genreCounts.get(genreKey(label)) ?? 0;
+            const checked = targetMode === "existing" && selectedTarget === label;
+            return (
+              <label
+                className={`music-library-genre-merge__option${checked ? " music-library-genre-merge__option--selected" : ""}`}
+                key={genreKey(label)}
+              >
+                <span className="music-library-genre-merge__option-main">
+                  <input
+                    checked={checked}
+                    name="merge-genre-target"
+                    onChange={() => {
+                      setTargetMode("existing");
+                      setSelectedTarget(label);
+                      setLocalError(null);
+                    }}
+                    type="radio"
+                  />
+                  <span>{label}</span>
+                  {highestCount > 0 && count === highestCount ? (
+                    <span className="music-library-genre-merge__option-meta">(most used)</span>
+                  ) : null}
+                </span>
+                <span className="tabular-nums music-library-genre-merge__option-meta">
+                  {String(count)} piece{count === 1 ? "" : "s"}
+                </span>
+              </label>
+            );
+          })}
+          <label
+            className={`music-library-genre-merge__option${targetMode === "custom" ? " music-library-genre-merge__option--selected" : ""}`}
+          >
+            <span className="music-library-genre-merge__option-main">
+              <input
+                checked={targetMode === "custom"}
+                name="merge-genre-target"
+                onChange={() => {
+                  setTargetMode("custom");
+                  setLocalError(null);
+                }}
+                type="radio"
+              />
+              <span>Create a new combined label</span>
+            </span>
+          </label>
+          {targetMode === "custom" ? (
+            <div className="field music-library-genre-merge__custom-field">
+              <label htmlFor="music-genre-merge-custom-label">New combined genre label</label>
+              <input
+                autoFocus
+                id="music-genre-merge-custom-label"
+                maxLength={100}
+                placeholder="e.g. Folk & Americana"
+                type="text"
+                value={customTarget}
+                onChange={(event) => {
+                  setCustomTarget(event.target.value);
+                  setLocalError(null);
+                }}
+              />
+            </div>
+          ) : null}
+        </fieldset>
+
+        <div className="music-library-genre-merge__preview" aria-live="polite">
+          <p className="music-library-genre-merge__preview-title">Preview</p>
+          {effectiveTarget ? (
+            <p className="music-library-genre-merge__preview-body">
+              Result: <strong>{effectiveTarget}</strong> will have{" "}
+              <strong className="tabular-nums">{String(impact.uniquePieceCount)}</strong> piece
+              {impact.uniquePieceCount === 1 ? "" : "s"}
+              {impact.overlapCount > 0
+                ? ` (${String(impact.overlapCount)} piece${impact.overlapCount === 1 ? "" : "s"} had multiple of these tags and will be deduplicated)`
+                : ""}
+              .{" "}
+              {removedLabels.length > 0 ? (
+                <>
+                  Removed label{removedLabels.length === 1 ? "" : "s"}:{" "}
+                  <strong>{removedLabels.join(", ")}</strong>.
+                </>
+              ) : null}
+            </p>
+          ) : (
+            <p className="music-library-genre-merge__preview-body">
+              Enter a name for the new combined genre label to preview the result.
+            </p>
+          )}
+        </div>
+
+        {displayError ? (
+          <p className="notice notice--error" role="alert">
+            {displayError}
+          </p>
+        ) : null}
+
+        <div className="dialog__actions">
+          <DialogClose asChild>
+            <button className="button button--secondary" disabled={busy} type="button">
+              Cancel
+            </button>
+          </DialogClose>
+          <button
+            className="button button--primary"
+            disabled={busy || !effectiveTarget}
+            type="submit"
+          >
+            {busy ? "Merging…" : "Merge genres"}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
 interface MusicGenreSettingsProps {
   readonly busyLabel: string | null;
   readonly genreCounts: ReadonlyMap<string, number>;
@@ -139,10 +386,13 @@ interface MusicGenreSettingsProps {
   readonly onAddPending: (labels: readonly string[]) => void;
   readonly onClearPending: () => void;
   readonly onDelete: (label: string) => void;
+  readonly onOpenMerge: (sourceLabels: readonly string[], initialTarget?: string) => void;
   readonly onRemovePending: (label: string) => void;
   readonly onRename: (currentLabel: string, newLabel: string) => void;
   readonly onSavePending: () => void;
+  readonly onSelectedKeysChange: (next: ReadonlySet<string>) => void;
   readonly pendingGenres: readonly string[];
+  readonly selectedKeys: ReadonlySet<string>;
 }
 
 function MusicGenreSettingsSection({
@@ -152,10 +402,13 @@ function MusicGenreSettingsSection({
   onAddPending,
   onClearPending,
   onDelete,
+  onOpenMerge,
   onRemovePending,
   onRename,
   onSavePending,
+  onSelectedKeysChange,
   pendingGenres,
+  selectedKeys,
 }: MusicGenreSettingsProps) {
   const [newLabel, setNewLabel] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
@@ -215,9 +468,65 @@ function MusicGenreSettingsSection({
       setRenamingLabel(null);
       return;
     }
+    const existingMatch = genres.find(
+      (candidate) => candidate !== renamingLabel && genreKey(candidate) === genreKey(trimmed),
+    );
+    if (existingMatch) {
+      setRenamingLabel(null);
+      onOpenMerge([renamingLabel, existingMatch], existingMatch);
+      return;
+    }
     onRename(renamingLabel, trimmed);
     setRenamingLabel(null);
-  }, [onRename, renamingLabel, renameValue]);
+  }, [genres, onOpenMerge, onRename, renamingLabel, renameValue]);
+
+  const savedGenreMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const genre of genres) {
+      map.set(genreKey(genre), genre);
+    }
+    return map;
+  }, [genres]);
+
+  const activeSelectedLabels = useMemo(() => {
+    const labels: string[] = [];
+    for (const key of selectedKeys) {
+      const label = savedGenreMap.get(key);
+      if (label) labels.push(label);
+    }
+    return labels;
+  }, [savedGenreMap, selectedKeys]);
+
+  const allSelected = genres.length > 0 && activeSelectedLabels.length === genres.length;
+  const someSelected = activeSelectedLabels.length > 0 && !allSelected;
+
+  const selectedTagAssignments = useMemo(
+    () =>
+      activeSelectedLabels.reduce((sum, label) => sum + (genreCounts.get(genreKey(label)) ?? 0), 0),
+    [activeSelectedLabels, genreCounts],
+  );
+
+  const toggleSelectAll = useCallback(
+    (checked: boolean): void => {
+      if (checked) {
+        onSelectedKeysChange(new Set(genres.map((genre) => genreKey(genre))));
+      } else {
+        onSelectedKeysChange(new Set());
+      }
+    },
+    [genres, onSelectedKeysChange],
+  );
+
+  const toggleSelectRow = useCallback(
+    (label: string, checked: boolean): void => {
+      const key = genreKey(label);
+      const next = new Set(selectedKeys);
+      if (checked) next.add(key);
+      else next.delete(key);
+      onSelectedKeysChange(next);
+    },
+    [onSelectedKeysChange, selectedKeys],
+  );
 
   const rows: readonly GenreTableRow[] = useMemo(() => {
     const list: GenreTableRow[] = [];
@@ -242,6 +551,39 @@ function MusicGenreSettingsSection({
 
   const columns: readonly DataTableColumn<GenreTableRow>[] = useMemo(
     () => [
+      {
+        header: "Select",
+        headerContent: (
+          <input
+            aria-label="Select all genres"
+            checked={allSelected}
+            className="music-library-genre-table__checkbox"
+            disabled={genres.length === 0 || busyLabel !== null}
+            onChange={(event) => {
+              toggleSelectAll(event.target.checked);
+            }}
+            ref={(element) => {
+              if (element) element.indeterminate = someSelected;
+            }}
+            type="checkbox"
+          />
+        ),
+        id: "selection",
+        mobileLabel: "Select",
+        render: (row) =>
+          row.isPending ? null : (
+            <input
+              aria-label={`Select ${row.name} genre`}
+              checked={selectedKeys.has(genreKey(row.name))}
+              className="music-library-genre-table__checkbox"
+              disabled={busyLabel !== null}
+              onChange={(event) => {
+                toggleSelectRow(row.name, event.target.checked);
+              }}
+              type="checkbox"
+            />
+          ),
+      },
       {
         header: "Genre",
         id: "name",
@@ -350,7 +692,20 @@ function MusicGenreSettingsSection({
         ),
       },
     ],
-    [busyLabel, onDelete, onRemovePending, renamingLabel, renameValue, submitRename],
+    [
+      allSelected,
+      busyLabel,
+      genres.length,
+      onDelete,
+      onRemovePending,
+      renamingLabel,
+      renameValue,
+      selectedKeys,
+      someSelected,
+      submitRename,
+      toggleSelectAll,
+      toggleSelectRow,
+    ],
   );
 
   return (
@@ -433,6 +788,43 @@ function MusicGenreSettingsSection({
               </div>
             </div>
           ) : null}
+          {activeSelectedLabels.length > 0 ? (
+            <div
+              aria-label="Selected genres actions"
+              className="music-library-genre-settings__selection-bar"
+              role="region"
+            >
+              <p className="music-library-genre-settings__staged-count">
+                <strong className="tabular-nums">{String(activeSelectedLabels.length)}</strong>{" "}
+                selected
+                {activeSelectedLabels.length === 1
+                  ? " — select at least one more to merge."
+                  : ` (${String(selectedTagAssignments)} total tag assignment${selectedTagAssignments === 1 ? "" : "s"}).`}
+              </p>
+              <div className="music-library-genre-settings__staged-actions">
+                <button
+                  className="button button--primary button--small"
+                  disabled={activeSelectedLabels.length < 2 || busyLabel !== null}
+                  onClick={() => {
+                    onOpenMerge(activeSelectedLabels);
+                  }}
+                  type="button"
+                >
+                  Merge selected…
+                </button>
+                <button
+                  className="button button--secondary button--small"
+                  disabled={busyLabel !== null}
+                  onClick={() => {
+                    onSelectedKeysChange(new Set());
+                  }}
+                  type="button"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+          ) : null}
           <div className="music-library-genre-table">
             <DataTable
               columns={columns}
@@ -502,6 +894,13 @@ export function MusicLibrarySettingsPage({
     useMusicLibrarySettingsData(enabled);
   const [genreBusy, setGenreBusy] = useState<string | null>(null);
   const [pendingGenres, setPendingGenres] = useState<readonly string[]>([]);
+  const [selectedGenreKeys, setSelectedGenreKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const [mergeState, setMergeState] = useState<{
+    readonly initialTargetLabel: string;
+    readonly key: number;
+    readonly sourceLabels: readonly string[];
+  } | null>(null);
+  const [mergeError, setMergeError] = useState<string | null>(null);
   const [actionError, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const { confirm: requestConfirmation, confirmationDialog } = useConfirmation();
@@ -604,6 +1003,50 @@ export function MusicLibrarySettingsPage({
     }
   }
 
+  function openMergeDialog(sourceLabels: readonly string[], initialTarget?: string): void {
+    const sorted = [...sourceLabels].sort(
+      (left, right) =>
+        (genreCounts.get(genreKey(right)) ?? 0) - (genreCounts.get(genreKey(left)) ?? 0) ||
+        left.localeCompare(right),
+    );
+    const defaultTarget =
+      initialTarget && sorted.includes(initialTarget) ? initialTarget : (sorted[0] ?? "");
+    setMergeError(null);
+    setMergeState((current) => ({
+      initialTargetLabel: defaultTarget,
+      key: (current?.key ?? 0) + 1,
+      sourceLabels: sorted,
+    }));
+  }
+
+  async function confirmMergeGenres(
+    sourceLabels: readonly string[],
+    targetLabel: string,
+  ): Promise<void> {
+    setGenreBusy("merge");
+    setMergeError(null);
+    setError(null);
+    setSuccess(null);
+    try {
+      const saved = await mergeOrganizationMusicGenres({ sourceLabels, targetLabel });
+      mergeUpdatedPieces(saved.pieces);
+      updateField("genres", saved.settings.genres);
+      setInitialSettings(saved.settings);
+      const removed = sourceLabels.filter((label) => genreKey(label) !== genreKey(targetLabel));
+      setSelectedGenreKeys(new Set());
+      setMergeState(null);
+      setSuccess(
+        `Merged ${removed.map((label) => `"${label}"`).join(", ")} into "${targetLabel}".`,
+      );
+    } catch (caught: unknown) {
+      setMergeError(
+        caught instanceof AuthApiError ? caught.message : "The genres could not be merged.",
+      );
+    } finally {
+      setGenreBusy(null);
+    }
+  }
+
   async function removeGenre(label: string): Promise<void> {
     const count = genreCounts.get(genreKey(label)) ?? 0;
     const confirmed = await requestConfirmation({
@@ -686,6 +1129,7 @@ export function MusicLibrarySettingsPage({
               onDelete={(label) => {
                 void removeGenre(label);
               }}
+              onOpenMerge={openMergeDialog}
               onRemovePending={(label) => {
                 setPendingGenres((current) =>
                   current.filter((item) => genreKey(item) !== genreKey(label)),
@@ -697,7 +1141,9 @@ export function MusicLibrarySettingsPage({
               onSavePending={() => {
                 void savePendingGenres();
               }}
+              onSelectedKeysChange={setSelectedGenreKeys}
               pendingGenres={pendingGenres}
+              selectedKeys={selectedGenreKeys}
             />
             <MusicCatalogSettingsSection
               defaultPageSize={settings.defaultPageSize}
@@ -735,6 +1181,27 @@ export function MusicLibrarySettingsPage({
             />
           </div>
         </div>
+      ) : null}
+      {mergeState ? (
+        <MergeGenresDialog
+          busy={genreBusy === "merge"}
+          error={mergeError}
+          existingGenres={genres}
+          genreCounts={genreCounts}
+          initialTargetLabel={mergeState.initialTargetLabel}
+          key={mergeState.key}
+          onClose={() => {
+            if (genreBusy === "merge") return;
+            setMergeState(null);
+            setMergeError(null);
+          }}
+          onConfirm={(sourceLabels, targetLabel) => {
+            void confirmMergeGenres(sourceLabels, targetLabel);
+          }}
+          open={true}
+          pieces={pieces}
+          sourceLabels={mergeState.sourceLabels}
+        />
       ) : null}
     </section>
   );

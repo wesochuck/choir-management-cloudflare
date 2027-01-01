@@ -228,6 +228,27 @@ export function EventEditorDialog({
     }
   }
 
+  async function handleAddNewVenue(): Promise<void> {
+    if (dirty || promotionDraftDirty) {
+      const shouldDiscard = await confirm({
+        confirmLabel: "Discard changes",
+        description: "Your unsaved event or communication changes will be lost if you leave.",
+        destructive: true,
+        title: "Discard unsaved changes?",
+      });
+      if (!shouldDiscard) return;
+    }
+    const venueReturnTo = editingId
+      ? `/admin/events?eventId=${encodeURIComponent(editingId)}&section=schedule`
+      : `/admin/events?action=create&type=${encodeURIComponent(event.type)}`;
+    const targetUrl = `/admin/venues?action=create&returnTo=${encodeURIComponent(venueReturnTo)}`;
+    if (navigate) {
+      navigate(targetUrl);
+    } else {
+      window.location.assign(targetUrl);
+    }
+  }
+
   async function handleOpenRsvpDetails(destination?: string): Promise<void> {
     if (!editingId) return;
     if (dirty || promotionDraftDirty) {
@@ -811,6 +832,9 @@ export function EventEditorDialog({
                     eventStart={eventStart}
                     existingTbd={existingTbd ?? null}
                     handleEnsureTbd={handleEnsureTbd}
+                    onAddNewVenue={() => {
+                      void handleAddNewVenue();
+                    }}
                     sectionErrors={sectionErrors}
                     setEvent={setEvent}
                     setEventStart={setEventStart}

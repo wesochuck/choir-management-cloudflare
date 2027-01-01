@@ -558,6 +558,95 @@ describe("Organization music catalog", () => {
     expect(bravoSettings.genres).toEqual([]);
   });
 
+  it("merges multiple genres atomically with deduplication and tenant isolation", async () => {
+    const cookie = await signIn();
+    await write("alpha.localhost", "/api/organization/music", cookie, {
+      arranger: "",
+      composer: "Jane Doe",
+      genres: ["Americana", "Folk", "Sacred"],
+      title: "Dual Tagged Piece",
+    });
+    await write("alpha.localhost", "/api/organization/music", cookie, {
+      arranger: "",
+      composer: "Jane Doe",
+      genres: ["Folk"],
+      title: "Folk Only Piece",
+    });
+    await write("alpha.localhost", "/api/organization/music", cookie, {
+      arranger: "",
+      composer: "Jane Doe",
+      genres: ["Americana"],
+      title: "Americana Only Piece",
+    });
+    await write("alpha.localhost", "/api/organization/music/genres/batch-add", cookie, {
+      labels: ["Americana", "Folk", "Sacred"],
+    });
+
+    // Reject colliding with an unselected existing genre.
+    const conflict = await write(
+      "alpha.localhost",
+      "/api/organization/music/genres/merge",
+      cookie,
+      {
+        sourceLabels: ["Americana", "Folk"],
+        targetLabel: "Sacred",
+      },
+    );
+    expect(conflict.status).toBe(409);
+
+    // Merge Americana + Folk into Americana (deduplicates Dual Tagged Piece).
+    const mergeExistingRes = await write(
+      "alpha.localhost",
+      "/api/organization/music/genres/merge",
+      cookie,
+      {
+        sourceLabels: ["Americana", "Folk"],
+        targetLabel: "Americana",
+      },
+    );
+    expect(mergeExistingRes.status).toBe(200);
+    const mergedExisting = organizationMusicGenreMutationResponseSchema.parse(
+      await mergeExistingRes.json(),
+    );
+    expect(mergedExisting.settings.genres).toEqual(["Americana", "Sacred"]);
+    expect(mergedExisting.pieces.find((p) => p.title === "Dual Tagged Piece")?.genres).toEqual([
+      "Americana",
+      "Sacred",
+    ]);
+    expect(mergedExisting.pieces.find((p) => p.title === "Folk Only Piece")?.genres).toEqual([
+      "Americana",
+    ]);
+
+    // Merge Americana + Sacred into a brand-new combined label.
+    const mergeCustomRes = await write(
+      "alpha.localhost",
+      "/api/organization/music/genres/merge",
+      cookie,
+      {
+        sourceLabels: ["Americana", "Sacred"],
+        targetLabel: "Roots & Sacred",
+      },
+    );
+    expect(mergeCustomRes.status).toBe(200);
+    const mergedCustom = organizationMusicGenreMutationResponseSchema.parse(
+      await mergeCustomRes.json(),
+    );
+    expect(mergedCustom.settings.genres).toEqual(["Roots & Sacred"]);
+    expect(mergedCustom.pieces.find((p) => p.title === "Dual Tagged Piece")?.genres).toEqual([
+      "Roots & Sacred",
+    ]);
+
+    // Bravo tenant remains isolated.
+    const bravoSettings = organizationMusicLibrarySettingsResponseSchema.parse(
+      await (
+        await exports.default.fetch(
+          api("bravo.localhost", "/api/organization/music-library-settings", cookie),
+        )
+      ).json(),
+    );
+    expect(bravoSettings.genres).toEqual([]);
+  });
+
   it("batch-adds genres to organization settings with duplicate prevention and tenant isolation", async () => {
     const cookie = await signIn();
     const batchRes = await write(

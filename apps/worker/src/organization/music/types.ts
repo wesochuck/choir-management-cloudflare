@@ -5,6 +5,7 @@ import {
   organizationMusicCreditRenameRequestSchema,
   organizationMusicGenreBatchAddRequestSchema,
   organizationMusicGenreDeleteRequestSchema,
+  organizationMusicGenreMergeRequestSchema,
   organizationMusicGenreRenameRequestSchema,
   organizationMusicImportModeSchema,
   organizationMusicLibrarySettingsRequestSchema,
@@ -66,6 +67,10 @@ export const musicOperationSchema = z.discriminatedUnion("action", [
   operationContextSchema.extend({
     action: z.literal("batch_add_genres"),
     labels: organizationMusicGenreBatchAddRequestSchema.shape.labels,
+  }),
+  operationContextSchema.extend({
+    action: z.literal("merge_genres"),
+    genre: organizationMusicGenreMergeRequestSchema,
   }),
   operationContextSchema.extend({
     action: z.literal("delete"),

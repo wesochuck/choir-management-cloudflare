@@ -104,6 +104,96 @@ export function rewriteGenreLabels(
   });
 }
 
+export function mergeGenres(
+  storage: DurableObjectStorage,
+  operation: Extract<z.infer<typeof musicOperationSchema>, { readonly action: "merge_genres" }>,
+): Response {
+  const { sourceLabels, targetLabel } = operation.genre;
+  const sourceKeySet = new Set(sourceLabels.map((label: string) => label.toLowerCase()));
+  const targetKey = targetLabel.toLowerCase();
+  const settings = storedMusicLibrarySettings(storage);
+
+  // Prevent accidentally folding into an unselected existing genre.
+  const unselectedCollision = settings.genres.find(
+    (label: string) => label.toLowerCase() === targetKey && !sourceKeySet.has(targetKey),
+  );
+  if (unselectedCollision) {
+    return Response.json(
+      {
+        code: "music_genre_already_exists",
+        message: `The genre '${unselectedCollision}' already exists.`,
+      },
+      { status: 409 },
+    );
+  }
+
+  const allPieces = storage.sql
+    .exec<MusicPieceRow>(`SELECT ${musicColumns} FROM music_pieces ORDER BY created_at ASC, id ASC`)
+    .toArray()
+    .map(parseStoredPiece);
+  const affected = allPieces.filter((piece: OrganizationMusicPiece) =>
+    piece.genres.some((label: string) => sourceKeySet.has(label.toLowerCase())),
+  );
+  const inRegistry = settings.genres.some((label: string) => sourceKeySet.has(label.toLowerCase()));
+  if (!inRegistry && affected.length === 0) {
+    return Response.json({ code: "music_genre_not_found" }, { status: 404 });
+  }
+
+  const removedLabels = sourceLabels.filter((label: string) => label.toLowerCase() !== targetKey);
+  const occurredAt = new Date().toISOString();
+
+  storage.transactionSync(() => {
+    const remainingGenres = settings.genres.filter(
+      (label: string) => !sourceKeySet.has(label.toLowerCase()),
+    );
+    const hasTarget = remainingGenres.some((label: string) => label.toLowerCase() === targetKey);
+    const nextGenres = (hasTarget ? remainingGenres : [...remainingGenres, targetLabel]).sort(
+      (a, b) => a.localeCompare(b),
+    );
+    storage.sql.exec(
+      "UPDATE organization_metadata SET music_genres_json = ?, updated_at = ?",
+      JSON.stringify(nextGenres),
+      occurredAt,
+    );
+    for (const piece of affected) {
+      const seenKeys = new Set<string>();
+      const pieceGenres: string[] = [];
+      for (const label of piece.genres) {
+        const mapped = sourceKeySet.has(label.toLowerCase()) ? targetLabel : label;
+        const mappedKey = mapped.toLowerCase();
+        if (!seenKeys.has(mappedKey)) {
+          seenKeys.add(mappedKey);
+          pieceGenres.push(mapped);
+        }
+      }
+      storage.sql.exec(
+        "UPDATE music_pieces SET genres_json = ?, updated_at = ? WHERE id = ?",
+        JSON.stringify(pieceGenres),
+        occurredAt,
+        piece.id,
+      );
+      insertAudit(
+        storage,
+        { actorUserId: operation.actorUserId, pieceId: piece.id, requestId: operation.requestId },
+        "music.genre.merged",
+        { removedLabels, sourceLabels, targetLabel },
+        occurredAt,
+        `${operation.requestId}:${piece.id}`,
+      );
+    }
+  });
+
+  const updated = affected
+    .map(({ id }: OrganizationMusicPiece) => readPiece(storage, id))
+    .filter(
+      (piece: OrganizationMusicPiece | null): piece is OrganizationMusicPiece => piece !== null,
+    );
+  return Response.json({
+    pieces: addPerformanceHistory(storage, updated),
+    settings: storedMusicLibrarySettings(storage),
+  });
+}
+
 export function batchAddGenres(
   storage: DurableObjectStorage,
   operation: Extract<z.infer<typeof musicOperationSchema>, { readonly action: "batch_add_genres" }>,

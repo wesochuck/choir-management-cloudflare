@@ -1212,6 +1212,7 @@
   "organizationMusicCreditRenameRequestSchema",
   "organizationMusicGenreBatchAddRequestSchema",
   "organizationMusicGenreDeleteRequestSchema",
+  "organizationMusicGenreMergeRequestSchema",
   "organizationMusicGenreMutationResponseSchema",
   "organizationMusicGenreRenameRequestSchema",
   "organizationMusicImportChangeSchema",

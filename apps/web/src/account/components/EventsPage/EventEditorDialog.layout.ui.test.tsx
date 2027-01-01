@@ -1648,3 +1648,139 @@ describe("EventEditorDialog progressive Next / Create event button flow", () => 
     expect(screen.getByRole("button", { name: "Save event" })).toBeInTheDocument();
   });
 });
+
+describe("EventEditorDialog add new venue link", () => {
+  it("navigates to add a venue with a returnTo link back to the saved event's schedule section", async () => {
+    const user = userEvent.setup();
+    const navigate = vi.fn();
+    render(
+      <EventEditorDialog
+        busy={false}
+        dialogOpen={true}
+        editingId="event-venue-1"
+        error={null}
+        event={{
+          ...emptyEvent,
+          title: "Park Concert",
+          type: "Performance",
+          venueId: tbdVenue.id,
+        }}
+        eventStart="2026-07-07T19:00"
+        graphicFile={null}
+        navigate={navigate}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        setEvent={vi.fn()}
+        setEventStart={vi.fn()}
+        setGraphicFile={vi.fn()}
+        state={stateWithVenues([venueHall, tbdVenue])}
+      />,
+    );
+
+    await switchToSection(/Schedule & venue/);
+    await user.click(screen.getByRole("button", { name: "Add new venue →" }));
+
+    expect(navigate).toHaveBeenCalledWith(
+      "/admin/venues?action=create&returnTo=%2Fadmin%2Fevents%3FeventId%3Devent-venue-1%26section%3Dschedule",
+    );
+  });
+
+  it("navigates to add a venue with a returnTo link preserving type for a new event", async () => {
+    const user = userEvent.setup();
+    const navigate = vi.fn();
+    render(
+      <EventEditorDialog
+        busy={false}
+        dialogOpen={true}
+        editingId={null}
+        error={null}
+        event={{
+          ...emptyEvent,
+          title: "New Rehearsal",
+          type: "Rehearsal",
+          venueId: null,
+        }}
+        eventStart="2026-07-07T19:00"
+        graphicFile={null}
+        navigate={navigate}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        setEvent={vi.fn()}
+        setEventStart={vi.fn()}
+        setGraphicFile={vi.fn()}
+        state={stateWithVenues([venueHall])}
+      />,
+    );
+
+    await switchToSection(/Schedule & venue/);
+    await user.click(screen.getByRole("button", { name: "Add new venue →" }));
+
+    expect(navigate).toHaveBeenCalledWith(
+      "/admin/venues?action=create&returnTo=%2Fadmin%2Fevents%3Faction%3Dcreate%26type%3DRehearsal",
+    );
+  });
+
+  it("prompts before discarding unsaved edits when clicking Add new venue", async () => {
+    const user = userEvent.setup();
+    const navigate = vi.fn();
+    const { rerender } = render(
+      <EventEditorDialog
+        busy={false}
+        dialogOpen={true}
+        editingId="event-venue-2"
+        error={null}
+        event={{
+          ...emptyEvent,
+          title: "Initial Title",
+          type: "Performance",
+          venueId: venueHall.id,
+        }}
+        eventStart="2026-07-07T19:00"
+        graphicFile={null}
+        navigate={navigate}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        setEvent={vi.fn()}
+        setEventStart={vi.fn()}
+        setGraphicFile={vi.fn()}
+        state={stateWithVenues([venueHall])}
+      />,
+    );
+
+    rerender(
+      <EventEditorDialog
+        busy={false}
+        dialogOpen={true}
+        editingId="event-venue-2"
+        error={null}
+        event={{
+          ...emptyEvent,
+          title: "Changed Title",
+          type: "Performance",
+          venueId: venueHall.id,
+        }}
+        eventStart="2026-07-07T19:00"
+        graphicFile={null}
+        navigate={navigate}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        setEvent={vi.fn()}
+        setEventStart={vi.fn()}
+        setGraphicFile={vi.fn()}
+        state={stateWithVenues([venueHall])}
+      />,
+    );
+
+    await switchToSection(/Schedule & venue/);
+    await user.click(screen.getByRole("button", { name: "Add new venue →" }));
+    expect(navigate).not.toHaveBeenCalled();
+
+    const discardDialog = await screen.findByRole("dialog", { name: "Discard unsaved changes?" });
+    expect(discardDialog).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Discard changes" }));
+
+    expect(navigate).toHaveBeenCalledWith(
+      "/admin/venues?action=create&returnTo=%2Fadmin%2Fevents%3FeventId%3Devent-venue-2%26section%3Dschedule",
+    );
+  });
+});

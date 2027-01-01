@@ -158,6 +158,15 @@ describe("renderOrganizationPage routing and aliases", () => {
     });
   });
 
+  it("allows opening an event directly to its Schedule & venue section", () => {
+    const props = eventsPagePropsFromSearch("?eventId=event-456&section=schedule&type=Other");
+    expect(props).toMatchObject({
+      initialEventId: "event-456",
+      initialSection: "schedule",
+      initialType: "Other",
+    });
+  });
+
   it("allows opening an event directly to its RSVP section with sanitized returnTo", () => {
     const props = eventsPagePropsFromSearch(
       "?eventId=event-456&section=rsvp&returnTo=%2Fadmin%2Frsvp%3FeventId%3Devent-456",

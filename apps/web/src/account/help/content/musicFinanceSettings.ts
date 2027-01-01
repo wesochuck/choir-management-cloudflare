@@ -26,6 +26,7 @@ export const musicFinanceSettingsArticles: readonly HelpArticle[] = [
         body: [
           "Keep your group's repertoire—including single songs and [[Multi-Work Piece]] works—inside **Music Library**. Each piece can store a main [[Digital Score]], optional {Part}-specific or alternate-edition PDFs, and practice recordings.",
           "Tip: use CSV export and import to update existing metadata in bulk—keep the **ID** column intact, choose **Fill blanks only**, **Overwrite with non-blank CSV values**, or **Full sync**, and click **Preview changes** before importing. Movements, learning tracks, and digital scores are always preserved. You can upload up to 500 rows (2 MB) at a time.",
+          "In **Music Library Settings**, select two or more genres and click **Merge selected…** to combine them into an existing label or a new label with duplicate tags removed automatically. Renaming a genre to an existing label also opens the merge preview.",
         ],
         actionLinks: [
           { label: "Open Music Library", target: { kind: "feature", featureId: "music-library" } },

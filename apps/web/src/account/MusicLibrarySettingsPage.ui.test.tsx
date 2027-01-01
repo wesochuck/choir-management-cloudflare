@@ -22,6 +22,7 @@ vi.mock("../api/music", async (importOriginal) => {
     deleteOrganizationMusicGenre: vi.fn(),
     getOrganizationMusicLibrarySettings: vi.fn(),
     listOrganizationMusic: vi.fn(),
+    mergeOrganizationMusicGenres: vi.fn(),
     renameOrganizationMusicGenre: vi.fn(),
     updateOrganizationMusicLibrarySettings: vi.fn(),
   };
@@ -32,6 +33,7 @@ import {
   deleteOrganizationMusicGenre,
   getOrganizationMusicLibrarySettings,
   listOrganizationMusic,
+  mergeOrganizationMusicGenres,
   renameOrganizationMusicGenre,
 } from "../api/music";
 
@@ -315,5 +317,117 @@ describe("MusicLibrarySettingsPage genre management with DataTable & batch add",
       expect(deleteOrganizationMusicGenre).toHaveBeenCalledWith({ label: "Folk" });
       expect(screen.getByText("Genre removed.")).toBeInTheDocument();
     });
+  });
+
+  it("shows selection bar and merges selected genres into an existing label with exact overlap preview", async () => {
+    const user = userEvent.setup();
+    vi.mocked(mergeOrganizationMusicGenres).mockResolvedValue({
+      pieces: [{ ...MOCK_PIECES[1]!, genres: ["Classical"] }],
+      settings: {
+        ...MOCK_SETTINGS,
+        genres: ["Classical"],
+      },
+    });
+
+    render(<MusicLibrarySettingsPage enabled={true} navigate={navigate} />);
+
+    await waitFor(() => {
+      const table = screen.getByRole("table");
+      expect(within(table).getByLabelText("Select Classical genre")).toBeInTheDocument();
+    });
+
+    const table = screen.getByRole("table");
+    await user.click(within(table).getByLabelText("Select Classical genre"));
+    const selectionBar = screen.getByRole("region", { name: "Selected genres actions" });
+    expect(selectionBar).toHaveTextContent("1 selected");
+    expect(within(selectionBar).getByRole("button", { name: "Merge selected…" })).toBeDisabled();
+
+    await user.click(within(table).getByLabelText("Select Folk genre"));
+    expect(selectionBar).toHaveTextContent("2 selected (3 total tag assignments).");
+    const mergeBtn = within(selectionBar).getByRole("button", { name: "Merge selected…" });
+    expect(mergeBtn).toBeEnabled();
+
+    await user.click(mergeBtn);
+
+    const dialog = screen.getByRole("dialog", { name: "Merge 2 genres" });
+    // Classical has 2 pieces, Folk has 1, Piece Two has both -> 2 unique pieces, 1 overlap
+    expect(dialog).toHaveTextContent(
+      "Result: Classical will have 2 pieces (1 piece had multiple of these tags and will be deduplicated). Removed label: Folk.",
+    );
+
+    await user.click(within(dialog).getByRole("button", { name: "Merge genres" }));
+
+    await waitFor(() => {
+      expect(mergeOrganizationMusicGenres).toHaveBeenCalledWith({
+        sourceLabels: ["Classical", "Folk"],
+        targetLabel: "Classical",
+      });
+      expect(screen.getByText('Merged "Folk" into "Classical".')).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByRole("region", { name: "Selected genres actions" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("merges selected genres into a new combined label", async () => {
+    const user = userEvent.setup();
+    vi.mocked(mergeOrganizationMusicGenres).mockResolvedValue({
+      pieces: [
+        { ...MOCK_PIECES[0]!, genres: ["Classical & Folk"] },
+        { ...MOCK_PIECES[1]!, genres: ["Classical & Folk"] },
+      ],
+      settings: {
+        ...MOCK_SETTINGS,
+        genres: ["Classical & Folk"],
+      },
+    });
+
+    render(<MusicLibrarySettingsPage enabled={true} navigate={navigate} />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Select all genres")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByLabelText("Select all genres"));
+    await user.click(screen.getByRole("button", { name: "Merge selected…" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Merge 2 genres" });
+    await user.click(within(dialog).getByLabelText("Create a new combined label"));
+    await user.type(within(dialog).getByLabelText("New combined genre label"), "Classical & Folk");
+    await user.click(within(dialog).getByRole("button", { name: "Merge genres" }));
+
+    await waitFor(() => {
+      expect(mergeOrganizationMusicGenres).toHaveBeenCalledWith({
+        sourceLabels: ["Classical", "Folk"],
+        targetLabel: "Classical & Folk",
+      });
+      expect(
+        screen.getByText('Merged "Classical", "Folk" into "Classical & Folk".'),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("opens the merge dialog when renaming a genre onto an existing genre label", async () => {
+    const user = userEvent.setup();
+    render(<MusicLibrarySettingsPage enabled={true} navigate={navigate} />);
+
+    await waitFor(() => {
+      const table = screen.getByRole("table");
+      expect(within(table).getByRole("button", { name: "Rename Folk genre" })).toBeInTheDocument();
+    });
+
+    const table = screen.getByRole("table");
+    await user.click(within(table).getByRole("button", { name: "Rename Folk genre" }));
+
+    const renameInput = within(table).getByLabelText("Rename Folk genre");
+    await user.clear(renameInput);
+    await user.type(renameInput, "classical");
+    await user.click(within(table).getByRole("button", { name: "Save" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Merge 2 genres" });
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(
+      "Result: Classical will have 2 pieces (1 piece had multiple of these tags and will be deduplicated). Removed label: Folk.",
+    );
   });
 });
