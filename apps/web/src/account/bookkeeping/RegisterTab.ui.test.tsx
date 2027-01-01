@@ -821,8 +821,30 @@ describe("RegisterTab", () => {
       ],
     });
 
+    mockGetStatus.mockResolvedValueOnce({
+      bankBalanceCents: -5000,
+      expectedStripeBalanceCents: 0,
+      openReceiptCount: 0,
+      reconciledThroughDate: null,
+      staleReceiptCount: 0,
+      staleReceiptTotalCents: 0,
+      undepositedFundsBalanceCents: 0,
+      unmatchedImportLineCount: 0,
+    });
+    mockGetStatus.mockResolvedValueOnce({
+      bankBalanceCents: 0,
+      expectedStripeBalanceCents: 0,
+      openReceiptCount: 0,
+      reconciledThroughDate: null,
+      staleReceiptCount: 0,
+      staleReceiptTotalCents: 0,
+      undepositedFundsBalanceCents: 0,
+      unmatchedImportLineCount: 0,
+    });
+
     renderWithQueryClient(<RegisterTab />);
     expect(await screen.findByText("Voidable Shop")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Bank\b/i })).toHaveTextContent("-$50.00");
     fireEvent.click(screen.getByText("Voidable Shop"));
     fireEvent.click(await screen.findByRole("button", { name: "Void entry" }));
 
@@ -832,6 +854,9 @@ describe("RegisterTab", () => {
 
     await waitFor(() => {
       expect(mockVoidEntry).toHaveBeenCalledWith(id, "Duplicate entry");
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: /^Bank\b/i })).toHaveTextContent("$0.00");
     });
   });
 

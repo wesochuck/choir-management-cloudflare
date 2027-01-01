@@ -1142,9 +1142,13 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
   );
 
   const invalidateRegister = async () => {
-    await queryClient.invalidateQueries({ queryKey: ["organization", "bookkeeping", "register"] });
-    await queryClient.invalidateQueries({ queryKey: ["organization", "bookkeeping", "reports"] });
-    await queryClient.invalidateQueries({ queryKey: queryKeys.organization.bookkeepingBackfill });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["organization", "bookkeeping", "register"] }),
+      queryClient.invalidateQueries({ queryKey: ["organization", "bookkeeping", "reports"] }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.organization.bookkeepingBackfill }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.organization.bookkeepingStatus }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.organization.bookkeepingOpenReceipts }),
+    ]);
   };
 
   const handleError = (error: unknown, fallback: string) => {
