@@ -225,6 +225,7 @@ function canSubmitTestEmail(
 
 function SampleEmailInputField({
   busy,
+  canSubmit,
   email,
   idPrefix,
   onChange,
@@ -232,6 +233,7 @@ function SampleEmailInputField({
   onSubmit,
 }: {
   readonly busy: boolean;
+  readonly canSubmit: boolean;
   readonly email: string;
   readonly idPrefix: string;
   readonly onChange: (value: string) => void;
@@ -241,28 +243,47 @@ function SampleEmailInputField({
   return (
     <div className="field">
       <label htmlFor={`${idPrefix}-test-email`}>Test recipient email</label>
-      <input
-        className="input"
-        disabled={busy}
-        id={`${idPrefix}-test-email`}
-        maxLength={320}
-        onChange={(e) => {
-          onChange(e.target.value);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            onSubmit();
-          } else if (e.key === "Escape") {
-            e.preventDefault();
-            onClose();
-          }
-        }}
-        placeholder="you@example.test"
-        required
-        type="email"
-        value={email}
-      />
+      <div className="communication-test-panel__input-row">
+        <input
+          autoFocus
+          className="input"
+          disabled={busy}
+          id={`${idPrefix}-test-email`}
+          maxLength={320}
+          onChange={(e) => {
+            onChange(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              onSubmit();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              onClose();
+            }
+          }}
+          placeholder="you@example.test"
+          required
+          type="email"
+          value={email}
+        />
+        <button
+          className="button button--primary button--control-height"
+          disabled={!canSubmit}
+          onClick={onSubmit}
+          type="button"
+        >
+          {busy ? "Sending…" : "Send test email"}
+        </button>
+        <button
+          className="button button--secondary button--control-height"
+          disabled={busy}
+          onClick={onClose}
+          type="button"
+        >
+          Cancel
+        </button>
+      </div>
       <p className="field-help">
         The test email will resolve sample recipient and event data matching the live preview.
       </p>
@@ -417,25 +438,46 @@ export function ComposerTestPanel({
 
       <div className="communication-test-panel__controls">
         {mode === "live" ? (
-          <LiveTestMemberFields
-            busy={busy}
-            currentProfileId={currentProfileId}
-            filteredProfiles={filteredProfiles}
-            idPrefix={idPrefix}
-            loadError={profileLoadError}
-            loading={loadingProfiles}
-            missingVoicePartForRsvp={missingVoicePartForRsvp}
-            onSearchChange={setSearchQuery}
-            onSelectProfileId={(id) => {
-              setSelectedProfileId(id);
-              if (validationError) setValidationError(null);
-            }}
-            searchQuery={searchQuery}
-            selectedProfileId={effectiveProfileId}
-          />
+          <>
+            <LiveTestMemberFields
+              busy={busy}
+              currentProfileId={currentProfileId}
+              filteredProfiles={filteredProfiles}
+              idPrefix={idPrefix}
+              loadError={profileLoadError}
+              loading={loadingProfiles}
+              missingVoicePartForRsvp={missingVoicePartForRsvp}
+              onSearchChange={setSearchQuery}
+              onSelectProfileId={(id) => {
+                setSelectedProfileId(id);
+                if (validationError) setValidationError(null);
+              }}
+              searchQuery={searchQuery}
+              selectedProfileId={effectiveProfileId}
+            />
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                className="button button--primary button--control-height"
+                disabled={!canSubmit}
+                onClick={handleSend}
+                type="button"
+              >
+                {busy ? "Sending…" : "Send test email"}
+              </button>
+              <button
+                className="button button--secondary button--control-height"
+                disabled={busy}
+                onClick={onClose}
+                type="button"
+              >
+                Cancel
+              </button>
+            </div>
+          </>
         ) : (
           <SampleEmailInputField
             busy={busy}
+            canSubmit={canSubmit}
             email={email}
             idPrefix={idPrefix}
             onChange={(value) => {
@@ -446,25 +488,6 @@ export function ComposerTestPanel({
             onSubmit={handleSend}
           />
         )}
-
-        <div className="mt-3 flex flex-wrap gap-2">
-          <button
-            className="button button--primary button--control-height"
-            disabled={!canSubmit}
-            onClick={handleSend}
-            type="button"
-          >
-            {busy ? "Sending…" : "Send test email"}
-          </button>
-          <button
-            className="button button--secondary button--control-height"
-            disabled={busy}
-            onClick={onClose}
-            type="button"
-          >
-            Cancel
-          </button>
-        </div>
       </div>
     </div>
   );
