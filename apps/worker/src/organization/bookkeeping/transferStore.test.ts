@@ -8,13 +8,16 @@ import {
   listOpenUndepositedReceiptsFromStore,
   listRegisterFromStore,
   readBookkeepingStatusFromStore,
+  readDepositDetailFromStore,
   recordDepositInStore,
   recordDerivedDonationPaidInStore,
+  recordDerivedDuesPaidInStore,
   recordDerivedProcessorFeeInStore,
   recordDerivedTicketPaidInStore,
   recordStripePayoutInStore,
   undoDepositInStore,
   updateBookkeepingSettingsInStore,
+  updateLedgerEntryInStore,
   voidLedgerEntryInStore,
 } from "./index";
 
@@ -346,6 +349,133 @@ describe("bookkeeping deposits, Stripe payouts & Undeposited Funds (real SQLite)
 
       expect(() =>
         readBookkeepingStatusFromStore(storage, "00000000-0000-4000-8000-999999999999"),
+      ).toThrow(BookkeepingStoreError);
+    } finally {
+      adapter.close();
+    }
+  });
+
+  it("reads deposit detail receipts and attaches register summaries", () => {
+    const adapter = createMigratedStorage();
+    const { storage } = adapter;
+    try {
+      updateBookkeepingSettingsInStore(storage, actor, {
+        bankOpeningBalanceCents: 0,
+        booksStartDate: "2026-01-01",
+      });
+
+      recordDerivedDonationPaidInStore(storage, {
+        amountCents: 4000,
+        buyerName: "Alice Donor",
+        donationId: "don-detail-1",
+        feeCents: 0,
+        occurredAt: "2026-02-01T12:00:00.000Z",
+        paymentMethod: "check",
+      });
+      recordDerivedDuesPaidInStore(storage, {
+        amountCents: 2500,
+        duesId: "dues-detail-1",
+        feeCents: 0,
+        occurredAt: "2026-02-02T12:00:00.000Z",
+        payerName: "Bob Member",
+        paymentMethod: "cash",
+        seasonName: "Winter Season",
+      });
+      const open = listOpenUndepositedReceiptsFromStore(
+        storage,
+        DEFAULT_CONTACT_TEST_ORG_ID,
+        "2026-02-05T12:00:00.000Z",
+      );
+      const donReceipt = open.receipts.find((r) => r.sourceId === "don-detail-1");
+      const duesReceipt = open.receipts.find((r) => r.sourceId === "dues-detail-1");
+      if (!donReceipt || !duesReceipt) throw new Error("Expected both receipts");
+
+      const deposit = recordDepositInStore(storage, actor, {
+        entryDate: "2026-02-05",
+        memo: "Friday bank run",
+        payee: "Bank deposit",
+        priorPeriodDeposit: false,
+        receiptIds: [donReceipt.id, duesReceipt.id],
+      });
+
+      const detail = readDepositDetailFromStore(
+        storage,
+        DEFAULT_CONTACT_TEST_ORG_ID,
+        deposit.transferGroupId,
+      );
+      expect(detail.bankEntry?.id).toBe(deposit.bankEntry.id);
+      expect(detail.sourceEntry?.id).toBe(deposit.sourceEntry.id);
+      expect(detail.bankEntry?.depositReceiptCount).toBe(2);
+      expect(detail.sourceEntry?.depositReceiptCount).toBe(2);
+      expect(detail.receipts.map((r) => r.id)).toEqual([donReceipt.id, duesReceipt.id]);
+      expect(detail.receipts.reduce((sum, r) => sum + r.amountCents, 0)).toBe(6500);
+
+      const bankRegister = listRegisterFromStore(
+        storage,
+        DEFAULT_CONTACT_TEST_ORG_ID,
+        { account: "bank", includeVoided: false },
+        "req-bank-sum",
+      );
+      const bankRow = bankRegister.rows.find((r) => r.id === deposit.bankEntry.id);
+      expect(bankRow?.rowType === "entry" ? bankRow.entry.depositReceiptCount : null).toBe(2);
+      expect(bankRow?.rowType === "entry" ? bankRow.entry.depositCategories : null).toHaveLength(2);
+
+      const ufRegister = listRegisterFromStore(
+        storage,
+        DEFAULT_CONTACT_TEST_ORG_ID,
+        { account: "undeposited_funds", includeVoided: false },
+        "req-uf-sum",
+      );
+      const ufDepositRow = ufRegister.rows.find((r) => r.id === deposit.sourceEntry.id);
+      expect(
+        ufDepositRow?.rowType === "entry" ? ufDepositRow.entry.depositReceiptCount : null,
+      ).toBe(2);
+    } finally {
+      adapter.close();
+    }
+  });
+
+  it("syncs paired deposit leg metadata, handles prior-period deposits, and 404s unknown IDs", () => {
+    const adapter = createMigratedStorage();
+    const { storage } = adapter;
+    try {
+      updateBookkeepingSettingsInStore(storage, actor, {
+        bankOpeningBalanceCents: 0,
+        booksStartDate: "2026-01-01",
+      });
+
+      const prior = recordDepositInStore(storage, actor, {
+        amountCents: 1000,
+        entryDate: "2026-02-06",
+        memo: "Prior",
+        payee: "Prior deposit",
+        priorPeriodDeposit: true,
+        receiptIds: [],
+      });
+
+      updateLedgerEntryInStore(storage, actor, prior.bankEntry.id, {
+        memo: "Updated bank slip memo",
+        payee: "February deposit #1",
+        referenceNumber: "SLIP-007",
+      });
+      const afterSync = readDepositDetailFromStore(
+        storage,
+        DEFAULT_CONTACT_TEST_ORG_ID,
+        prior.transferGroupId,
+      );
+      expect(afterSync.receipts).toEqual([]);
+      expect(afterSync.bankEntry?.depositReceiptCount).toBe(0);
+      expect(afterSync.bankEntry?.payee).toBe("February deposit #1");
+      expect(afterSync.sourceEntry?.payee).toBe("February deposit #1");
+      expect(afterSync.sourceEntry?.memo).toBe("Updated bank slip memo");
+      expect(afterSync.sourceEntry?.referenceNumber).toBe("SLIP-007");
+
+      expect(() =>
+        readDepositDetailFromStore(
+          storage,
+          DEFAULT_CONTACT_TEST_ORG_ID,
+          "00000000-0000-4000-8000-000000000404",
+        ),
       ).toThrow(BookkeepingStoreError);
     } finally {
       adapter.close();

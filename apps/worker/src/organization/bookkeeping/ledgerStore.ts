@@ -87,6 +87,18 @@ interface CategoryCheckRow {
   readonly name: string;
 }
 
+interface DepositSummary {
+  readonly categories: readonly string[];
+  readonly count: number;
+}
+
+interface DepositSummaryRow {
+  readonly [column: string]: SqlStorageValue;
+  readonly category_name: string;
+  readonly deposit_id: string;
+  readonly receipt_count: number;
+}
+
 const ENTRY_SELECT_SQL = `
   SELECT e.*, c.name AS category_name, ev.title AS event_title, ps.name AS series_name
   FROM ledger_entries e
@@ -98,6 +110,7 @@ const ENTRY_SELECT_SQL = `
 function rowToEntry(
   row: LedgerEntryRow,
   splitsByEntryId?: ReadonlyMap<string, readonly BookkeepingSplitLine[]>,
+  depositSummary?: DepositSummary,
 ): BookkeepingLedgerEntry {
   const accountParsed = bookkeepingAccountSchema.safeParse(row.account);
   const kindParsed = bookkeepingEntryKindSchema.safeParse(row.entry_kind);
@@ -114,6 +127,12 @@ function rowToEntry(
     categoryName: row.category_name,
     createdAt: row.created_at,
     createdBy: row.created_by,
+    ...(depositSummary
+      ? {
+          depositCategories: [...depositSummary.categories],
+          depositReceiptCount: depositSummary.count,
+        }
+      : {}),
     depositId: row.deposit_id,
     entryDate: row.entry_date,
     entryKind: kindParsed.success ? kindParsed.data : "expense",
@@ -139,6 +158,56 @@ function rowToEntry(
     updatedBy: row.updated_by,
     voidReason: row.void_reason,
   };
+}
+
+function loadDepositSummariesForGroupIds(
+  storage: BookkeepingStorage,
+  transferGroupIds: readonly string[],
+): Map<string, DepositSummary> {
+  const result = new Map<string, { categories: string[]; count: number }>();
+  if (transferGroupIds.length === 0) return result;
+  const CHUNK_SIZE = 80;
+  for (let i = 0; i < transferGroupIds.length; i += CHUNK_SIZE) {
+    const chunk = transferGroupIds.slice(i, i + CHUNK_SIZE);
+    const placeholders = chunk.map(() => "?").join(", ");
+    // Access path: idx_ledger_entries_deposit (deposit_id WHERE deposit_id IS NOT NULL).
+    const rows = storage.sql
+      .exec<DepositSummaryRow>(
+        `SELECT e.deposit_id,
+                COALESCE(c.name, 'Uncategorized') AS category_name,
+                COUNT(*) AS receipt_count
+         FROM ledger_entries e
+         LEFT JOIN bookkeeping_categories c ON c.id = e.category_id
+         WHERE e.deposit_id IN (${placeholders})
+           AND e.account = 'undeposited_funds'
+           AND e.entry_kind = 'income'
+           AND e.status = 'active'
+         GROUP BY e.deposit_id, COALESCE(c.name, 'Uncategorized')
+         ORDER BY receipt_count DESC, category_name ASC`,
+        ...chunk,
+      )
+      .toArray();
+    for (const row of rows) {
+      const existing = result.get(row.deposit_id) ?? { categories: [], count: 0 };
+      existing.count += row.receipt_count;
+      if (!existing.categories.includes(row.category_name)) {
+        existing.categories.push(row.category_name);
+      }
+      result.set(row.deposit_id, existing);
+    }
+  }
+  return result;
+}
+
+function summarizeReceiptCategories(receipts: readonly BookkeepingLedgerEntry[]): string[] {
+  const counts = new Map<string, number>();
+  for (const receipt of receipts) {
+    const name = receipt.categoryName ?? "Uncategorized";
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([name]) => name);
 }
 
 function loadSplitsForEntryIds(
@@ -257,6 +326,60 @@ export function readLedgerEntryFromStore(
   return rowToEntry(row, splits);
 }
 
+export function readDepositEntriesFromStore(
+  storage: BookkeepingStorage,
+  organizationId: string,
+  transferGroupId: string,
+): {
+  readonly bankEntry: BookkeepingLedgerEntry | null;
+  readonly receipts: BookkeepingLedgerEntry[];
+  readonly sourceEntry: BookkeepingLedgerEntry | null;
+  readonly transferGroupId: string;
+} {
+  ensureBookkeepingInitialized(storage, organizationId);
+  const legs = storage.sql
+    .exec<LedgerEntryRow>(
+      `${ENTRY_SELECT_SQL}
+       WHERE e.transfer_group_id = ? AND e.source_type = 'deposit'`,
+      transferGroupId,
+    )
+    .toArray();
+  if (legs.length === 0) {
+    throw new BookkeepingStoreError("deposit_not_found", "The Deposit was not found.", 404);
+  }
+
+  // Access path: idx_ledger_entries_deposit (deposit_id WHERE deposit_id IS NOT NULL).
+  const receiptRows = storage.sql
+    .exec<LedgerEntryRow>(
+      `${ENTRY_SELECT_SQL}
+       WHERE e.deposit_id = ?
+         AND e.account = 'undeposited_funds'
+         AND e.entry_kind = 'income'
+         AND e.status = 'active'
+       ORDER BY e.entry_date ASC, e.created_at ASC, e.id ASC`,
+      transferGroupId,
+    )
+    .toArray();
+
+  const splitIds = receiptRows.filter((row) => row.is_split === 1).map((row) => row.id);
+  const splitsByEntryId = loadSplitsForEntryIds(storage, splitIds);
+  const receipts = receiptRows.map((row) => rowToEntry(row, splitsByEntryId));
+  const summary: DepositSummary = {
+    categories: summarizeReceiptCategories(receipts),
+    count: receipts.length,
+  };
+
+  const bankRow = legs.find((leg) => leg.account === "bank") ?? null;
+  const sourceRow = legs.find((leg) => leg.account === "undeposited_funds") ?? null;
+
+  return {
+    bankEntry: bankRow ? rowToEntry(bankRow, undefined, summary) : null,
+    receipts,
+    sourceEntry: sourceRow ? rowToEntry(sourceRow, undefined, summary) : null,
+    transferGroupId,
+  };
+}
+
 export function listRegisterFromStore(
   storage: BookkeepingStorage,
   organizationId: string,
@@ -279,7 +402,33 @@ export function listRegisterFromStore(
   const splitIds = allAccountRows.filter((row) => row.is_split === 1).map((row) => row.id);
   const splitsByEntryId = loadSplitsForEntryIds(storage, splitIds);
 
-  const allEntries = allAccountRows.map((row) => rowToEntry(row, splitsByEntryId));
+  const depositGroupIdSet = new Set<string>();
+  for (const row of allAccountRows) {
+    if (
+      row.source_type === "deposit" &&
+      row.transfer_group_id !== null &&
+      row.prior_period_transfer === 0
+    ) {
+      depositGroupIdSet.add(row.transfer_group_id);
+    }
+  }
+  const depositSummariesByGroupId = loadDepositSummariesForGroupIds(storage, [
+    ...depositGroupIdSet,
+  ]);
+
+  const allEntries = allAccountRows.map((row) => {
+    let depositSummary: DepositSummary | undefined;
+    if (row.source_type === "deposit") {
+      depositSummary =
+        row.prior_period_transfer === 1 || row.transfer_group_id === null
+          ? { categories: [], count: 0 }
+          : (depositSummariesByGroupId.get(row.transfer_group_id) ?? {
+              categories: [],
+              count: 0,
+            });
+    }
+    return rowToEntry(row, splitsByEntryId, depositSummary);
+  });
   const includeVoided = query.includeVoided;
   const searchLower = (query.search ?? "").trim().toLowerCase();
 
@@ -739,6 +888,26 @@ export function updateLedgerEntryInStore(
       nowIso,
       entryId,
     );
+
+    if (existing.source_type === "deposit" && existing.transfer_group_id !== null) {
+      storage.sql.exec(
+        `UPDATE ledger_entries
+         SET payee = ?, normalized_payee = ?, memo = ?, reference_number = ?,
+             updated_by = ?, updated_at = ?
+         WHERE transfer_group_id = ?
+           AND source_type = 'deposit'
+           AND id <> ?
+           AND status = 'active'`,
+        nextPayee,
+        normalizePayee(nextPayee),
+        nextMemo,
+        nextReferenceNumber,
+        actor.actorUserId,
+        nowIso,
+        existing.transfer_group_id,
+        entryId,
+      );
+    }
 
     writeBookkeepingAudit(
       storage,

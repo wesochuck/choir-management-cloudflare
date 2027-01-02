@@ -208,6 +208,7 @@ export function useMusicCatalogController({
     setMusicImportConfirmed: importer.setMusicImportConfirmed,
     setPiece: editor.setPiece,
     setPieces: data.setPieces,
+    syncSavedMediaFiles: editor.syncSavedMediaFiles,
     setSearch: filters.setSearch,
     setSetListDialogOpen: bulk.setSetListDialogOpen,
     setSetListError: bulk.setSetListError,

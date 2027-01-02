@@ -118,8 +118,8 @@ export function MusicCatalogView({
     setCopiesInput,
     setDeleteConfirm,
     setDurationValue,
-    setEditorPiece,
     setEditorTab,
+    syncSavedMediaFiles,
     setError,
     setGenreFilterMode,
     setGenreFilterSearch,
@@ -747,7 +747,7 @@ export function MusicCatalogView({
                               candidate.id === saved.id ? saved : candidate,
                             ),
                           );
-                          setEditorPiece(saved, "tracks");
+                          syncSavedMediaFiles(saved);
                           setMessage(successMessage);
                         }}
                       />
@@ -770,7 +770,7 @@ export function MusicCatalogView({
                               candidate.id === saved.id ? saved : candidate,
                             ),
                           );
-                          setEditorPiece(saved, "scores");
+                          syncSavedMediaFiles(saved);
                           setMessage(successMessage);
                         }}
                         parentPiece={

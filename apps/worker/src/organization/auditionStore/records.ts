@@ -467,7 +467,10 @@ function suppressQueuedAuditionReminders(
   for (const stale of staleReminders) {
     storage.sql.exec(
       `UPDATE audition_notifications
-       SET status = 'suppressed', failure_detail = ?, updated_at = ?
+       SET status = 'suppressed',
+           failure_detail = ?,
+           updated_at = ?,
+           dedupe_key = dedupe_key || ':suppressed:' || id
        WHERE id = ?`,
       failureDetail,
       now,
@@ -488,6 +491,7 @@ function queueAuditionScheduledNotifications(
   previous: AuditionRow,
   scheduledFor: string,
   now: string,
+  confirmationDedupeSuffix?: string,
 ): void {
   const recipientName = input.name ?? previous.name;
   const destination = input.email ?? previous.email;
@@ -501,7 +505,9 @@ function queueAuditionScheduledNotifications(
   queueAuditionNotification(storage, {
     auditionId,
     contentMarkdown: confirmation.contentMarkdown,
-    dedupeKey: `audition-scheduled:${auditionId}:${scheduledFor}`,
+    dedupeKey: confirmationDedupeSuffix
+      ? `audition-scheduled:${auditionId}:${scheduledFor}:${confirmationDedupeSuffix}`
+      : `audition-scheduled:${auditionId}:${scheduledFor}`,
     destination,
     kind: "scheduled_confirmation",
     recipientName,
@@ -524,6 +530,16 @@ function queueAuditionScheduledNotifications(
     scheduledFor: auditionReminderDueAt(scheduledFor, now),
     subject: reminder.subject,
   });
+}
+
+function resolveConfirmationDedupeSuffix(
+  previous: AuditionRow,
+  slotChanged: boolean,
+  actor: AuditionActor | undefined,
+  now: string,
+): string | undefined {
+  if (previous.status !== "scheduled" || !slotChanged) return undefined;
+  return actor?.requestId ?? now;
 }
 
 export function recordAuditionUpdateSideEffects(
@@ -564,5 +580,13 @@ export function recordAuditionUpdateSideEffects(
     now,
     newReminderDedupeKey,
   );
-  queueAuditionScheduledNotifications(storage, auditionId, input, previous, scheduledFor, now);
+  queueAuditionScheduledNotifications(
+    storage,
+    auditionId,
+    input,
+    previous,
+    scheduledFor,
+    now,
+    resolveConfirmationDedupeSuffix(previous, slotChanged, actor, now),
+  );
 }

@@ -45,6 +45,7 @@ export {
 export {
   listOpenUndepositedReceiptsFromStore,
   readBookkeepingStatusFromStore,
+  readDepositDetailFromStore,
   recordDepositInStore,
   recordStripePayoutInStore,
   undoDepositInStore,

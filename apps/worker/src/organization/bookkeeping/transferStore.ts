@@ -10,7 +10,11 @@ import {
 } from "@choir/contracts";
 import { datePartInTimeZone } from "@choir/domain";
 
-import { readLedgerEntryFromStore, readReconciledThroughDate } from "./ledgerStore";
+import {
+  readDepositEntriesFromStore,
+  readLedgerEntryFromStore,
+  readReconciledThroughDate,
+} from "./ledgerStore";
 import {
   assertOrganizationIdentity,
   BookkeepingStoreError,
@@ -436,6 +440,19 @@ export function recordDepositInStore(
       transferGroupId,
     };
   });
+}
+
+export function readDepositDetailFromStore(
+  storage: BookkeepingStorage,
+  organizationId: string,
+  transferGroupId: string,
+): {
+  readonly bankEntry: BookkeepingLedgerEntry | null;
+  readonly receipts: BookkeepingLedgerEntry[];
+  readonly sourceEntry: BookkeepingLedgerEntry | null;
+  readonly transferGroupId: string;
+} {
+  return readDepositEntriesFromStore(storage, organizationId, transferGroupId);
 }
 
 export function undoDepositInStore(

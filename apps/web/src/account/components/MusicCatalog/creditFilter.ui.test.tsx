@@ -130,6 +130,7 @@ function mockCatalogModel(overrides: Partial<MusicCatalogModel> = {}): MusicCata
     setDeleteConfirm: vi.fn(),
     setDurationValue: vi.fn(),
     setEditorPiece: vi.fn(),
+    syncSavedMediaFiles: vi.fn(),
     setEditorTab: vi.fn(),
     setError: vi.fn(),
     setGenreFilterMode: vi.fn(),

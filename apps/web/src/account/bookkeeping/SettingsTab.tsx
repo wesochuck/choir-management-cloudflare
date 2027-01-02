@@ -608,6 +608,7 @@ export function SettingsTab() {
   const [editingCategory, setEditingCategory] = useState<BookkeepingCategory | null>(null);
   const [addingKind, setAddingKind] = useState<BookkeepingCategoryKind | null>(null);
   const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
   const [showArchivedIncome, setShowArchivedIncome] = useState(false);
   const [showArchivedExpense, setShowArchivedExpense] = useState(false);
 
@@ -624,10 +625,28 @@ export function SettingsTab() {
   const archiveMutation = useMutation({
     mutationFn: (category: BookkeepingCategory) =>
       updateBookkeepingCategory(category.id, { archived: !category.archived }),
+    onError: (err: unknown) => {
+      setCategoryError(
+        err instanceof AuthApiError
+          ? err.message
+          : "Could not update the category status. Please try again.",
+      );
+    },
+    onMutate: () => {
+      setCategoryError(null);
+    },
     onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.organization.bookkeepingCategories,
-      });
+      void Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.organization.bookkeepingCategories,
+        }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.organization.bookkeepingStatus }),
+        queryClient.invalidateQueries({ queryKey: ["organization", "bookkeeping", "register"] }),
+        queryClient.invalidateQueries({ queryKey: ["organization", "bookkeeping", "reports"] }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.organization.bookkeepingReconciliations,
+        }),
+      ]);
     },
   });
 
@@ -667,6 +686,11 @@ export function SettingsTab() {
         {settingsNotice ? (
           <p className="notice notice--success" role="status">
             {settingsNotice}
+          </p>
+        ) : null}
+        {categoryError ? (
+          <p className="notice notice--error" role="alert">
+            {categoryError}
           </p>
         ) : null}
         <SettingsForm

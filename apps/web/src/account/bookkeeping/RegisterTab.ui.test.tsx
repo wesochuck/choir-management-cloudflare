@@ -5,6 +5,7 @@ import type { BookkeepingRegisterRow } from "@choir/contracts";
 import { renderWithQueryClient } from "../../shared/queryTestUtils";
 import { RegisterTab } from "./RegisterTab";
 
+const mockGetDepositDetail = vi.fn();
 const mockGetRegister = vi.fn();
 const mockListCategories = vi.fn();
 const mockListEvents = vi.fn();
@@ -19,6 +20,7 @@ const mockUpdateEntry = vi.fn();
 
 vi.mock("../../api/bookkeeping", () => ({
   createManualBookkeepingEntry: (...args: unknown[]) => mockCreateEntry(...args) as unknown,
+  getBookkeepingDepositDetail: (...args: unknown[]) => mockGetDepositDetail(...args) as unknown,
   getBookkeepingRegister: (...args: unknown[]) => mockGetRegister(...args) as unknown,
   getBookkeepingStatus: (...args: unknown[]) => mockGetStatus(...args) as unknown,
   listBookkeepingCategories: (...args: unknown[]) => mockListCategories(...args) as unknown,
@@ -317,7 +319,70 @@ describe("RegisterTab", () => {
     });
   });
 
-  it("shows open receipts under Checks & cash to deposit and supports Undo deposit", async () => {
+  it("shows deposit details modal with included receipts and confirms Undo deposit", async () => {
+    const transferGroupId = "00000000-0000-4000-8000-000000000088";
+    const bankDepositEntry = {
+      account: "bank" as const,
+      amountCents: 3500,
+      categoryId: null,
+      categoryName: null,
+      createdAt: "2026-03-10T12:00:00.000Z",
+      createdBy: "user-1",
+      depositCategories: ["Donations & contributions"],
+      depositId: transferGroupId,
+      depositReceiptCount: 2,
+      entryDate: "2026-03-10",
+      entryKind: "deposit" as const,
+      id: "00000000-0000-4000-8000-000000000089",
+      importLineId: null,
+      isSplit: false,
+      memo: "",
+      payee: "Bank deposit",
+      priorPeriodTransfer: false,
+      reconciliationId: null,
+      sourceId: transferGroupId,
+      sourceRole: "deposit_in" as const,
+      sourceType: "deposit" as const,
+      status: "active" as const,
+      transferGroupId,
+      updatedAt: "2026-03-10T12:00:00.000Z",
+      updatedBy: "user-1",
+    };
+    const receiptOne = {
+      account: "undeposited_funds" as const,
+      amountCents: 2000,
+      categoryId: otherIncomeCategoryId,
+      categoryName: "Donations & contributions",
+      createdAt: "2026-03-01T12:00:00.000Z",
+      createdBy: "user-1",
+      depositId: transferGroupId,
+      entryDate: "2026-03-01",
+      entryKind: "income" as const,
+      id: "00000000-0000-4000-8000-000000000071",
+      importLineId: null,
+      isSplit: false,
+      memo: "Check #11",
+      payee: "Alice Donor",
+      priorPeriodTransfer: false,
+      reconciliationId: null,
+      sourceId: "don-1",
+      sourceRole: "gross" as const,
+      sourceType: "donation" as const,
+      status: "active" as const,
+      transferGroupId: null,
+      updatedAt: "2026-03-01T12:00:00.000Z",
+      updatedBy: "user-1",
+    };
+    const receiptTwo = {
+      ...receiptOne,
+      amountCents: 1500,
+      entryDate: "2026-03-02",
+      id: "00000000-0000-4000-8000-000000000072",
+      memo: "Cash gift",
+      payee: "Bob Donor",
+      sourceId: "don-2",
+    };
+
     mockGetRegister.mockResolvedValueOnce({
       account: "bank",
       endingBalanceCents: 3500,
@@ -326,48 +391,273 @@ describe("RegisterTab", () => {
       requestId: "req-dep-row",
       rows: [
         {
-          entry: {
-            account: "bank",
-            amountCents: 3500,
-            categoryId: null,
-            categoryName: null,
-            createdAt: "2026-03-10T12:00:00.000Z",
-            createdBy: "user-1",
-            depositId: "00000000-0000-4000-8000-000000000088",
-            entryDate: "2026-03-10",
-            entryKind: "deposit",
-            id: "00000000-0000-4000-8000-000000000089",
-            importLineId: null,
-            isSplit: false,
-            memo: "",
-            payee: "Bank deposit",
-            priorPeriodTransfer: false,
-            reconciliationId: null,
-            sourceId: "00000000-0000-4000-8000-000000000088",
-            sourceRole: "deposit_in",
-            sourceType: "deposit",
-            status: "active",
-            transferGroupId: "00000000-0000-4000-8000-000000000088",
-            updatedAt: "2026-03-10T12:00:00.000Z",
-            updatedBy: "user-1",
-          },
+          entry: bankDepositEntry,
           id: "entry-dep-1",
           rowType: "entry",
           runningBalanceCents: 3500,
         },
       ],
     });
+    mockGetDepositDetail.mockResolvedValue({
+      bankEntry: bankDepositEntry,
+      receipts: [receiptOne, receiptTwo],
+      requestId: "req-dep-detail",
+      sourceEntry: null,
+      transferGroupId,
+    });
 
     renderWithQueryClient(<RegisterTab />);
-    const undoBtn = await screen.findByRole("button", { name: "Undo deposit" });
-    fireEvent.click(undoBtn);
+    expect(await screen.findByText("2 receipts · Donations & contributions")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Undo deposit" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    const dialog = await screen.findByRole("dialog", { name: "Bank deposit" });
+    expect(await within(dialog).findByText("Included receipts (2)")).toBeInTheDocument();
+    expect(within(dialog).getByText("Alice Donor")).toBeInTheDocument();
+    expect(within(dialog).getByText("Bob Donor")).toBeInTheDocument();
+    expect(within(dialog).getByText("Total $35.00")).toBeInTheDocument();
+
+    // Drill into receipt editor and return to deposit modal via breadcrumb.
+    const editButtons = within(dialog).getAllByRole("button", { name: "Edit" });
+    const firstEditButton = editButtons[0];
+    if (!firstEditButton) throw new Error("Expected Edit button for included receipt");
+    fireEvent.click(firstEditButton);
+    const receiptDialog = await screen.findByRole("dialog", { name: "Edit entry" });
+    expect(
+      within(receiptDialog).getByText(/This receipt is included in a bank deposit/i),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(receiptDialog).getByRole("button", { name: /Back to Bank deposit \(\$35\.00\)/i }),
+    );
+
+    const reopenedDialog = await screen.findByRole("dialog", { name: "Bank deposit" });
+    fireEvent.click(within(reopenedDialog).getByRole("button", { name: "Undo deposit" }));
+    expect(within(reopenedDialog).getByText(/Undo this \$35\.00 deposit\?/i)).toBeInTheDocument();
+    fireEvent.click(within(reopenedDialog).getByRole("button", { name: "Confirm undo" }));
     await waitFor(() => {
-      expect(mockUndoDeposit).toHaveBeenCalledWith("00000000-0000-4000-8000-000000000088");
+      expect(mockUndoDeposit).toHaveBeenCalledWith(transferGroupId);
     });
 
     fireEvent.click(screen.getByRole("tab", { name: /Checks & cash to deposit/i }));
     expect(await screen.findByText("Clara Donor")).toBeInTheDocument();
     expect(screen.getByText("72 days old")).toBeInTheDocument();
+  });
+
+  it("jumps from Deposit details modal to Checks & cash filtered to that deposit", async () => {
+    const transferGroupId = "00000000-0000-4000-8000-000000000088";
+    const bankDepositEntry = {
+      account: "bank" as const,
+      amountCents: 3500,
+      categoryId: null,
+      categoryName: null,
+      createdAt: "2026-03-10T12:00:00.000Z",
+      createdBy: "user-1",
+      depositCategories: ["Donations & contributions"],
+      depositId: transferGroupId,
+      depositReceiptCount: 1,
+      entryDate: "2026-03-10",
+      entryKind: "deposit" as const,
+      id: "00000000-0000-4000-8000-000000000089",
+      importLineId: null,
+      isSplit: false,
+      memo: "",
+      payee: "Bank deposit",
+      priorPeriodTransfer: false,
+      reconciliationId: null,
+      sourceId: transferGroupId,
+      sourceRole: "deposit_in" as const,
+      sourceType: "deposit" as const,
+      status: "active" as const,
+      transferGroupId,
+      updatedAt: "2026-03-10T12:00:00.000Z",
+      updatedBy: "user-1",
+    };
+    const includedReceipt = {
+      account: "undeposited_funds" as const,
+      amountCents: 3500,
+      categoryId: otherIncomeCategoryId,
+      categoryName: "Donations & contributions",
+      createdAt: "2026-03-01T12:00:00.000Z",
+      createdBy: "user-1",
+      depositId: transferGroupId,
+      entryDate: "2026-03-01",
+      entryKind: "income" as const,
+      id: "00000000-0000-4000-8000-000000000071",
+      importLineId: null,
+      isSplit: false,
+      memo: "Check #11",
+      payee: "Included Donor",
+      priorPeriodTransfer: false,
+      reconciliationId: null,
+      sourceId: "don-1",
+      sourceRole: "gross" as const,
+      sourceType: "donation" as const,
+      status: "active" as const,
+      transferGroupId: null,
+      updatedAt: "2026-03-01T12:00:00.000Z",
+      updatedBy: "user-1",
+    };
+    const otherReceipt = {
+      ...includedReceipt,
+      depositId: "00000000-0000-4000-8000-000000000099",
+      id: "00000000-0000-4000-8000-000000000072",
+      payee: "Unrelated Donor",
+    };
+
+    mockGetRegister.mockImplementation((params: { account: string }) => {
+      if (params.account === "bank") {
+        return Promise.resolve({
+          account: "bank",
+          endingBalanceCents: 3500,
+          openingBalanceCents: 0,
+          reconciledThroughDate: null,
+          requestId: "req-bank",
+          rows: [
+            {
+              entry: bankDepositEntry,
+              id: bankDepositEntry.id,
+              rowType: "entry",
+              runningBalanceCents: 3500,
+            },
+          ],
+        });
+      }
+      return Promise.resolve({
+        account: "undeposited_funds",
+        endingBalanceCents: 0,
+        openingBalanceCents: 0,
+        reconciledThroughDate: null,
+        requestId: "req-uf",
+        rows: [
+          {
+            entry: {
+              ...bankDepositEntry,
+              account: "undeposited_funds",
+              amountCents: -3500,
+              id: "00000000-0000-4000-8000-000000000090",
+              sourceRole: "deposit_out",
+            },
+            id: "row-dep-out",
+            rowType: "entry",
+            runningBalanceCents: 0,
+          },
+          { entry: includedReceipt, id: "row-inc", rowType: "entry", runningBalanceCents: 3500 },
+          { entry: otherReceipt, id: "row-other", rowType: "entry", runningBalanceCents: 7000 },
+        ],
+      });
+    });
+    mockGetDepositDetail.mockResolvedValue({
+      bankEntry: bankDepositEntry,
+      receipts: [includedReceipt],
+      requestId: "req-dep-detail",
+      sourceEntry: null,
+      transferGroupId,
+    });
+
+    renderWithQueryClient(<RegisterTab />);
+    fireEvent.click(await screen.findByRole("button", { name: "Details" }));
+    const dialog = await screen.findByRole("dialog", { name: "Bank deposit" });
+    fireEvent.click(await within(dialog).findByRole("button", { name: /View in Checks & cash/i }));
+
+    expect(await screen.findByText(/Showing/i)).toBeInTheDocument();
+    expect(await screen.findByText("Included Donor")).toBeInTheDocument();
+    expect(screen.queryByText("Unrelated Donor")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to Bank" }));
+    expect(await screen.findByRole("heading", { name: "Bank" })).toBeInTheDocument();
+  });
+
+  it("shows prior-period notice, hides Undo when reconciled, and offers Retry on load error", async () => {
+    const priorEntry = {
+      account: "bank" as const,
+      amountCents: 12000,
+      categoryId: null,
+      categoryName: null,
+      createdAt: "2026-01-10T12:00:00.000Z",
+      createdBy: "user-1",
+      depositCategories: [],
+      depositId: "00000000-0000-4000-8000-000000000101",
+      depositReceiptCount: 0,
+      entryDate: "2026-01-10",
+      entryKind: "deposit" as const,
+      id: "00000000-0000-4000-8000-000000000102",
+      importLineId: null,
+      isSplit: false,
+      memo: "",
+      payee: "Prior-period cash deposit",
+      priorPeriodTransfer: true,
+      reconciliationId: "recon-1",
+      sourceId: "00000000-0000-4000-8000-000000000101",
+      sourceRole: "deposit_in" as const,
+      sourceType: "deposit" as const,
+      status: "active" as const,
+      transferGroupId: "00000000-0000-4000-8000-000000000101",
+      updatedAt: "2026-01-10T12:00:00.000Z",
+      updatedBy: "user-1",
+    };
+    const errorEntry = {
+      ...priorEntry,
+      depositId: "00000000-0000-4000-8000-000000000103",
+      depositReceiptCount: 1,
+      id: "00000000-0000-4000-8000-000000000104",
+      payee: "Retry deposit",
+      priorPeriodTransfer: false,
+      reconciliationId: null,
+      sourceId: "00000000-0000-4000-8000-000000000103",
+      transferGroupId: "00000000-0000-4000-8000-000000000103",
+    };
+
+    mockGetRegister.mockResolvedValue({
+      account: "bank",
+      endingBalanceCents: 24000,
+      openingBalanceCents: 0,
+      reconciledThroughDate: null,
+      requestId: "req-edge-deps",
+      rows: [
+        { entry: priorEntry, id: priorEntry.id, rowType: "entry", runningBalanceCents: 12000 },
+        { entry: errorEntry, id: errorEntry.id, rowType: "entry", runningBalanceCents: 24000 },
+      ],
+    });
+    mockGetDepositDetail.mockRejectedValueOnce(new Error("Temporary error")).mockResolvedValueOnce({
+      bankEntry: errorEntry,
+      receipts: [],
+      requestId: "req-retry-ok",
+      sourceEntry: null,
+      transferGroupId: errorEntry.transferGroupId,
+    });
+
+    renderWithQueryClient(<RegisterTab />);
+    expect(
+      await screen.findByText("Prior-period deposit · no linked receipts"),
+    ).toBeInTheDocument();
+
+    const detailsButtons = screen.getAllByRole("button", { name: "Details" });
+    const priorDetailsButton = detailsButtons[0];
+    const retryDetailsButton = detailsButtons[1];
+    if (!priorDetailsButton || !retryDetailsButton) {
+      throw new Error("Expected Details buttons for both deposit rows");
+    }
+    fireEvent.click(priorDetailsButton);
+    const priorDialog = await screen.findByRole("dialog", { name: "Prior-period cash deposit" });
+    expect(
+      within(priorDialog).getByText(/This deposit covers checks or cash received before/i),
+    ).toBeInTheDocument();
+    expect(
+      within(priorDialog).queryByRole("button", { name: "Undo deposit" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(within(priorDialog).getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(retryDetailsButton);
+    const retryDialog = await screen.findByRole("dialog", { name: "Retry deposit" });
+    expect(
+      await within(retryDialog).findByText("Unable to load included receipts for this deposit."),
+    ).toBeInTheDocument();
+    fireEvent.click(within(retryDialog).getByRole("button", { name: "Retry" }));
+    expect(
+      await within(retryDialog).findByText(
+        "No individual receipt lines are linked to this deposit.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("suggests existing payees in the Received from input datalist", async () => {

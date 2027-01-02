@@ -686,6 +686,7 @@ export function renderMemberPage(
     return (
       <MemberPollVoteView
         enabled={enabled}
+        key={`${pollId}:${search ?? ""}`}
         navigate={navigate}
         pollId={pollId}
         search={search ?? ""}

@@ -1,3 +1,4 @@
+import { readDuesRecordByIdFromStore } from "./seasonStore/queries";
 import { convertAuditionToProfileInStore } from "./organizationStore/profiles";
 import { readOrganizationExportMetadata, readOrganizationExportTablePage } from "./exportStore";
 import {
@@ -33,6 +34,7 @@ import {
   readBookkeepingSettingsFromStore,
   readBookkeepingStatusFromStore,
   readCashFlowReportFromStore,
+  readDepositDetailFromStore,
   readEventFinancialReportFromStore,
   readForm990SummaryFromStore,
   readIncomeExpenseReportFromStore,
@@ -1390,6 +1392,10 @@ export class OrganizationStore extends DurableObject {
     );
   }
 
+  readDuesRecordById(organizationId: string, duesId: string) {
+    return readDuesRecordByIdFromStore(this.ctx.storage, organizationId, duesId);
+  }
+
   convertAuditionToProfile(input: Parameters<typeof convertAuditionToProfileInStore>[1]) {
     return convertAuditionToProfileInStore(this.ctx.storage, input);
   }
@@ -1745,6 +1751,17 @@ export class OrganizationStore extends DurableObject {
     readonly input: BookkeepingRecordDepositRequest;
   }) {
     return recordDepositInStore(this.ctx.storage, params.actor, params.input);
+  }
+
+  readBookkeepingDepositDetail(params: {
+    readonly organizationId: string;
+    readonly transferGroupId: string;
+  }) {
+    return readDepositDetailFromStore(
+      this.ctx.storage,
+      params.organizationId,
+      params.transferGroupId,
+    );
   }
 
   undoBookkeepingDeposit(params: {

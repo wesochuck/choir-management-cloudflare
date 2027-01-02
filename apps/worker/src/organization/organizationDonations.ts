@@ -604,9 +604,7 @@ export async function refundOrganizationDonation(
   actor: ActorContext,
   donationId: string,
 ): Promise<DonationRecord> {
-  const current = (await listOrganizationDonations(env, actor.organizationId)).find(
-    ({ id }) => id === donationId,
-  );
+  const current = await readOrganizationDonationById(env, actor.organizationId, donationId);
   if (!current) throw new DonationError("donation_not_found", 404, "Donation not found.");
   if (current.ticketPurchaseId) {
     throw new DonationError(

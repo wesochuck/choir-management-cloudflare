@@ -10,7 +10,7 @@ import {
   type BookkeepingStatusSummary,
 } from "@choir/contracts";
 import { formatCents } from "@choir/domain";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Fragment, useMemo, useState } from "react";
 
 import {
@@ -19,10 +19,9 @@ import {
   listBookkeepingCategories,
   listBookkeepingEvents,
   listOpenUndepositedReceipts,
-  undoBookkeepingDeposit,
 } from "../../api/bookkeeping";
-import { AuthApiError } from "../../api/client";
 import { queryKeys } from "../../api/queryKeys";
+import { DepositDetailsDialog } from "./DepositDetailsDialog";
 import { EntryDrawer } from "./EntryDrawer";
 import { bookkeepingSourceLink } from "./sourceLinks";
 import { RecordDepositDialog, RecordStripePayoutDialog } from "./TransferDialogs";
@@ -387,19 +386,31 @@ function RegisterAmountPill({ amountCents }: { readonly amountCents: number }) {
   );
 }
 
+function formatDepositSubtitle(entry: BookkeepingLedgerEntry): string | null {
+  if (entry.sourceType !== "deposit") return null;
+  if (entry.priorPeriodTransfer) {
+    return "Prior-period deposit · no linked receipts";
+  }
+  const count = entry.depositReceiptCount;
+  if (count === undefined || count === 0) return null;
+  const countLabel = `${String(count)} ${count === 1 ? "receipt" : "receipts"}`;
+  const categories = entry.depositCategories ?? [];
+  if (categories.length === 0) return countLabel;
+  const summary =
+    categories.length <= 2
+      ? categories.join(", ")
+      : `${categories.slice(0, 2).join(", ")} +${String(categories.length - 2)} more`;
+  return `${countLabel} · ${summary}`;
+}
+
 function RegisterEntryRow(props: {
   readonly entry: BookkeepingLedgerEntry;
   readonly onEdit: (entry: BookkeepingLedgerEntry) => void;
-  readonly onUndoDeposit: (transferGroupId: string) => void;
   readonly runningBalanceCents: number;
-  readonly undoPending: boolean;
 }) {
   const { entry } = props;
-  const canUndoDeposit =
-    entry.sourceType === "deposit" &&
-    entry.transferGroupId !== null &&
-    entry.status === "active" &&
-    entry.reconciliationId === null;
+  const isDeposit = entry.sourceType === "deposit";
+  const depositSubtitle = formatDepositSubtitle(entry);
   return (
     <tr
       className={
@@ -421,6 +432,9 @@ function RegisterEntryRow(props: {
             </span>
           ) : null}
         </div>
+        {depositSubtitle ? (
+          <div className="text-xs text-[var(--color-text-muted)]">{depositSubtitle}</div>
+        ) : null}
         {entry.memo && entry.payee ? (
           <div className="text-xs text-[var(--color-text-muted)]">{entry.memo}</div>
         ) : null}
@@ -444,18 +458,6 @@ function RegisterEntryRow(props: {
         {formatCents(props.runningBalanceCents)}
       </td>
       <td className="text-right whitespace-nowrap">
-        {canUndoDeposit ? (
-          <button
-            className="button button--danger button--control-height mr-1"
-            disabled={props.undoPending}
-            onClick={() => {
-              if (entry.transferGroupId) props.onUndoDeposit(entry.transferGroupId);
-            }}
-            type="button"
-          >
-            Undo deposit
-          </button>
-        ) : null}
         <button
           className="button button--secondary button--control-height"
           onClick={() => {
@@ -463,7 +465,7 @@ function RegisterEntryRow(props: {
           }}
           type="button"
         >
-          Edit
+          {isDeposit ? "Details" : "Edit"}
         </button>
       </td>
     </tr>
@@ -569,11 +571,9 @@ function RegisterTableContent(props: {
   readonly onPageChange: (page: number) => void;
   readonly onPageSizeChange: (pageSize: number) => void;
   readonly onToggleGroup: (groupId: string) => void;
-  readonly onUndoDeposit: (transferGroupId: string) => void;
   readonly page: number;
   readonly pageSize: number;
   readonly rows: readonly BookkeepingRegisterRow[];
-  readonly undoPending: boolean;
 }) {
   if (props.isPending) {
     return <p className="field-help">Loading register…</p>;
@@ -639,9 +639,7 @@ function RegisterTableContent(props: {
                 entry={row.entry}
                 key={row.id}
                 onEdit={props.onEdit}
-                onUndoDeposit={props.onUndoDeposit}
                 runningBalanceCents={row.runningBalanceCents}
-                undoPending={props.undoPending}
               />
             ),
           )}
@@ -867,9 +865,47 @@ function collectPayeeSuggestions(
   return [...byKey.values()].sort((a, b) => a.localeCompare(b));
 }
 
+interface DepositFilterState {
+  readonly amountCents: number;
+  readonly entry: BookkeepingLedgerEntry;
+  readonly entryDate: string;
+  readonly payee: string;
+  readonly transferGroupId: string;
+}
+
+function filterRowsByDepositId(
+  rows: readonly BookkeepingRegisterRow[],
+  transferGroupId: string,
+): readonly BookkeepingRegisterRow[] {
+  const filtered: BookkeepingRegisterRow[] = [];
+  for (const row of rows) {
+    if (row.rowType === "entry") {
+      if (
+        row.entry.depositId === transferGroupId ||
+        row.entry.transferGroupId === transferGroupId
+      ) {
+        filtered.push(row);
+      }
+    } else {
+      const matchingEntries = row.entries.filter(
+        (entry) => entry.depositId === transferGroupId || entry.transferGroupId === transferGroupId,
+      );
+      if (matchingEntries.length > 0) {
+        filtered.push(summarizeFilteredGroup(row, matchingEntries));
+      }
+    }
+  }
+  return filtered;
+}
+
 function RegisterDialogs(props: {
   readonly account: BookkeepingAccount;
+  readonly backToDeposit: {
+    readonly label: string;
+    readonly onBack: () => void;
+  } | null;
   readonly categories: readonly BookkeepingCategory[];
+  readonly depositDialogEntry: BookkeepingLedgerEntry | null;
   readonly depositOpen: boolean;
   readonly drawerState: {
     readonly entry?: BookkeepingLedgerEntry | null;
@@ -880,9 +916,16 @@ function RegisterDialogs(props: {
   readonly eventsLoading: boolean;
   readonly expectedStripeBalanceCents: number | null;
   readonly onCloseDeposit: () => void;
+  readonly onCloseDepositDetails: () => void;
   readonly onCloseDrawer: () => void;
   readonly onClosePayout: () => void;
+  readonly onEditReceiptFromDeposit: (
+    receipt: BookkeepingLedgerEntry,
+    depositEntry: BookkeepingLedgerEntry,
+  ) => void;
   readonly onRetryEvents: () => void;
+  readonly onSavedDrawer: () => void;
+  readonly onViewInUndeposited: (depositEntry: BookkeepingLedgerEntry) => void;
   readonly payeeSuggestions: readonly string[];
   readonly payoutOpen: boolean;
 }) {
@@ -891,7 +934,8 @@ function RegisterDialogs(props: {
     <>
       {props.drawerState ? (
         <EntryDrawer
-          account={props.account}
+          account={props.drawerState.entry?.account ?? props.account}
+          backToDeposit={props.backToDeposit}
           categories={props.categories}
           defaultDate={defaultDate}
           editingEntry={props.drawerState.entry ?? null}
@@ -901,8 +945,19 @@ function RegisterDialogs(props: {
           mode={props.drawerState.mode}
           onClose={props.onCloseDrawer}
           onRetryEvents={props.onRetryEvents}
+          onSaved={props.onSavedDrawer}
           open
           payeeSuggestions={props.payeeSuggestions}
+        />
+      ) : null}
+
+      {props.depositDialogEntry ? (
+        <DepositDetailsDialog
+          entry={props.depositDialogEntry}
+          onClose={props.onCloseDepositDetails}
+          onEditReceipt={props.onEditReceiptFromDeposit}
+          onViewInUndeposited={props.onViewInUndeposited}
+          open
         />
       ) : null}
 
@@ -989,8 +1044,125 @@ function useRegisterQueries(account: BookkeepingAccount, includeVoided: boolean)
   };
 }
 
+function DepositFilterBanner(props: {
+  readonly filter: DepositFilterState;
+  readonly onBackToBank: () => void;
+  readonly onClear: () => void;
+  readonly onOpenDeposit: () => void;
+}) {
+  return (
+    <div
+      aria-label="Deposit filter"
+      className="notice notice--info deposit-filter-banner"
+      role="status"
+    >
+      <span>
+        Showing <strong>{props.filter.payee}</strong> ({props.filter.entryDate} ·{" "}
+        <span className="tabular-nums">{formatCents(Math.abs(props.filter.amountCents))}</span>)
+      </span>
+      <div className="deposit-filter-banner__actions">
+        <button
+          className="button button--secondary button--control-height"
+          onClick={props.onOpenDeposit}
+          type="button"
+        >
+          Open deposit
+        </button>
+        <button
+          className="button button--secondary button--control-height"
+          onClick={props.onBackToBank}
+          type="button"
+        >
+          Back to Bank
+        </button>
+        <button
+          className="button button--primary button--control-height"
+          onClick={props.onClear}
+          type="button"
+        >
+          Clear filter
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function buildDepositBackLink(
+  returnToDepositEntry: BookkeepingLedgerEntry | null,
+  onBack: () => void,
+) {
+  if (!returnToDepositEntry) return null;
+  const label = `${returnToDepositEntry.payee || "Bank deposit"} (${formatCents(Math.abs(returnToDepositEntry.amountCents))})`;
+  return { label, onBack };
+}
+
+function RegisterOpenReceiptsOrError(props: {
+  readonly entryById: ReadonlyMap<string, BookkeepingLedgerEntry>;
+  readonly error: boolean;
+  readonly isUndeposited: boolean;
+  readonly onEdit: (entry: BookkeepingLedgerEntry) => void;
+  readonly onPageChange: (page: number) => void;
+  readonly onPageSizeChange: (pageSize: number) => void;
+  readonly onRetry: () => void;
+  readonly page: number;
+  readonly pageSize: number;
+  readonly pending: boolean;
+  readonly receipts: readonly BookkeepingOpenReceipt[];
+}) {
+  if (!props.isUndeposited) return null;
+  if (props.error) {
+    return (
+      <div role="alert" className="notice notice--error">
+        Could not load open receipts.{" "}
+        <button type="button" className="button button--secondary" onClick={props.onRetry}>
+          Retry open receipts
+        </button>
+      </div>
+    );
+  }
+  return (
+    <OpenReceiptsSection
+      entryById={props.entryById}
+      isPending={props.pending}
+      onEdit={props.onEdit}
+      onPageChange={props.onPageChange}
+      onPageSizeChange={props.onPageSizeChange}
+      page={props.page}
+      pageSize={props.pageSize}
+      receipts={props.receipts}
+    />
+  );
+}
+
+function shouldShowRegisterTable(params: {
+  readonly hasActiveDepositFilter: boolean;
+  readonly isError: boolean;
+  readonly isPending: boolean;
+  readonly isUndeposited: boolean;
+  readonly ledgerRowCount: number;
+  readonly visibleOpenReceiptCount: number;
+  readonly waitingForReceipts: boolean;
+}): boolean {
+  if (!params.hasActiveDepositFilter && params.waitingForReceipts) return false;
+  return (
+    !params.isUndeposited ||
+    params.hasActiveDepositFilter ||
+    params.isPending ||
+    params.isError ||
+    params.ledgerRowCount > 0 ||
+    params.visibleOpenReceiptCount === 0
+  );
+}
+
+function shouldShowLedgerHeading(
+  isUndeposited: boolean,
+  visibleOpenReceiptCount: number,
+  ledgerRowCount: number,
+): boolean {
+  return isUndeposited && visibleOpenReceiptCount > 0 && ledgerRowCount > 0;
+}
+
 export function RegisterTab() {
-  const queryClient = useQueryClient();
   const [account, setAccount] = useState<BookkeepingAccount>("bank");
   const [search, setSearch] = useState("");
   const [includeVoided, setIncludeVoided] = useState(false);
@@ -999,9 +1171,13 @@ export function RegisterTab() {
   const [openReceiptsPage, setOpenReceiptsPage] = useState(1);
   const [openReceiptsPageSize, setOpenReceiptsPageSize] = useState(25);
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set());
-  const [actionError, setActionError] = useState<string | null>(null);
   const [depositOpen, setDepositOpen] = useState(false);
   const [payoutOpen, setPayoutOpen] = useState(false);
+  const [depositDialogEntry, setDepositDialogEntry] = useState<BookkeepingLedgerEntry | null>(null);
+  const [returnToDepositEntry, setReturnToDepositEntry] = useState<BookkeepingLedgerEntry | null>(
+    null,
+  );
+  const [depositFilter, setDepositFilter] = useState<DepositFilterState | null>(null);
   const [drawerState, setDrawerState] = useState<{
     readonly entry?: BookkeepingLedgerEntry | null;
     readonly mode: "create_expense" | "create_income" | "edit";
@@ -1009,6 +1185,7 @@ export function RegisterTab() {
 
   const data = useRegisterQueries(account, includeVoided);
   const isUndeposited = account === "undeposited_funds";
+  const hasActiveDepositFilter = isUndeposited && depositFilter !== null;
 
   const entryById = useMemo(() => collectEntriesById(data.rows), [data.rows]);
   const registerSearchIndex = useMemo(() => {
@@ -1027,38 +1204,57 @@ export function RegisterTab() {
     [data.openReceipts, isUndeposited],
   );
   const visibleOpenReceipts = useMemo(
-    () => (isUndeposited ? filterOpenReceipts(data.openReceipts, search) : []),
-    [data.openReceipts, isUndeposited, search],
+    () =>
+      isUndeposited && !hasActiveDepositFilter ? filterOpenReceipts(data.openReceipts, search) : [],
+    [data.openReceipts, hasActiveDepositFilter, isUndeposited, search],
   );
   const ledgerRows = useMemo(() => {
-    const baseRows = isUndeposited ? filterRowsExcludingIds(data.rows, openReceiptIds) : data.rows;
+    const baseRows = hasActiveDepositFilter
+      ? filterRowsByDepositId(data.rows, depositFilter.transferGroupId)
+      : isUndeposited
+        ? filterRowsExcludingIds(data.rows, openReceiptIds)
+        : data.rows;
     return filterRegisterRowsBySearch(baseRows, search, registerSearchIndex);
-  }, [data.rows, isUndeposited, openReceiptIds, registerSearchIndex, search]);
-  const showRegisterTable =
-    !isUndeposited ||
-    data.isPending ||
-    data.isError ||
-    ledgerRows.length > 0 ||
-    visibleOpenReceipts.length === 0;
-
-  const undoDepositMutation = useMutation({
-    mutationFn: (transferGroupId: string) => undoBookkeepingDeposit(transferGroupId),
-    onError: (error: unknown) => {
-      setActionError(
-        error instanceof AuthApiError || error instanceof Error
-          ? error.message
-          : "Unable to undo deposit.",
-      );
-    },
-    onSuccess: async () => {
-      setActionError(null);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["organization", "bookkeeping", "register"] }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.organization.bookkeepingStatus }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.organization.bookkeepingOpenReceipts }),
-      ]);
-    },
+  }, [
+    data.rows,
+    depositFilter,
+    hasActiveDepositFilter,
+    isUndeposited,
+    openReceiptIds,
+    registerSearchIndex,
+    search,
+  ]);
+  const showRegisterTable = shouldShowRegisterTable({
+    hasActiveDepositFilter,
+    isError: data.isError,
+    isPending: data.isPending,
+    isUndeposited,
+    ledgerRowCount: ledgerRows.length,
+    visibleOpenReceiptCount: visibleOpenReceipts.length,
+    waitingForReceipts: data.waitingForReceipts,
   });
+
+  const openEntryOrDeposit = (entry: BookkeepingLedgerEntry) => {
+    if (entry.sourceType === "deposit") {
+      setDepositDialogEntry(entry);
+      return;
+    }
+    setReturnToDepositEntry(null);
+    setDrawerState({ entry, mode: "edit" });
+  };
+
+  const reopenParentDeposit = () => {
+    if (!returnToDepositEntry) {
+      setDrawerState(null);
+      return;
+    }
+    const target = returnToDepositEntry;
+    setDrawerState(null);
+    setReturnToDepositEntry(null);
+    setDepositDialogEntry(target);
+  };
+
+  const backToDeposit = buildDepositBackLink(returnToDepositEntry, reopenParentDeposit);
 
   const toggleGroup = (groupId: string) => {
     setExpandedGroups((prev) => {
@@ -1077,6 +1273,7 @@ export function RegisterTab() {
         activeReconciledThroughDate={data.reconciledThroughDate}
         onSelect={(nextAccount) => {
           setAccount(nextAccount);
+          setDepositFilter(null);
           setPage(1);
           setOpenReceiptsPage(1);
         }}
@@ -1085,10 +1282,22 @@ export function RegisterTab() {
 
       {data.status ? <AttentionNotices status={data.status} /> : null}
 
-      {actionError ? (
-        <div className="notice notice--error" role="alert">
-          {actionError}
-        </div>
+      {hasActiveDepositFilter ? (
+        <DepositFilterBanner
+          filter={depositFilter}
+          onBackToBank={() => {
+            setDepositFilter(null);
+            setAccount("bank");
+            setPage(1);
+          }}
+          onClear={() => {
+            setDepositFilter(null);
+            setPage(1);
+          }}
+          onOpenDeposit={() => {
+            setDepositDialogEntry(depositFilter.entry);
+          }}
+        />
       ) : null}
 
       <section className="panel" style={{ minWidth: 0 }}>
@@ -1102,9 +1311,11 @@ export function RegisterTab() {
             <RegisterHeaderActions
               account={account}
               onAddExpense={() => {
+                setReturnToDepositEntry(null);
                 setDrawerState({ mode: "create_expense" });
               }}
               onAddIncome={() => {
+                setReturnToDepositEntry(null);
                 setDrawerState({ mode: "create_income" });
               }}
               onRecordDeposit={() => {
@@ -1144,38 +1355,30 @@ export function RegisterTab() {
           </label>
         </div>
 
-        {data.openReceiptsError ? (
-          <div role="alert" className="notice notice--error">
-            Could not load open receipts.{" "}
-            <button
-              type="button"
-              className="button button--secondary"
-              onClick={data.retryOpenReceipts}
-            >
-              Retry open receipts
-            </button>
-          </div>
-        ) : isUndeposited ? (
-          <OpenReceiptsSection
-            entryById={entryById}
-            isPending={data.openReceiptsPending}
-            onEdit={(entry) => {
-              setDrawerState({ entry, mode: "edit" });
-            }}
-            onPageChange={setOpenReceiptsPage}
-            onPageSizeChange={(nextPageSize) => {
-              setOpenReceiptsPageSize(nextPageSize);
-              setOpenReceiptsPage(1);
-            }}
-            page={openReceiptsPage}
-            pageSize={openReceiptsPageSize}
-            receipts={visibleOpenReceipts}
-          />
-        ) : null}
+        <RegisterOpenReceiptsOrError
+          entryById={entryById}
+          error={data.openReceiptsError}
+          isUndeposited={isUndeposited && !hasActiveDepositFilter}
+          onEdit={openEntryOrDeposit}
+          onPageChange={setOpenReceiptsPage}
+          onPageSizeChange={(nextPageSize) => {
+            setOpenReceiptsPageSize(nextPageSize);
+            setOpenReceiptsPage(1);
+          }}
+          onRetry={data.retryOpenReceipts}
+          page={openReceiptsPage}
+          pageSize={openReceiptsPageSize}
+          pending={data.openReceiptsPending}
+          receipts={visibleOpenReceipts}
+        />
 
-        {showRegisterTable && !data.waitingForReceipts ? (
+        {showRegisterTable ? (
           <div className="register-ledger-section">
-            {isUndeposited && visibleOpenReceipts.length > 0 && ledgerRows.length > 0 ? (
+            {shouldShowLedgerHeading(
+              isUndeposited,
+              visibleOpenReceipts.length,
+              ledgerRows.length,
+            ) ? (
               <h3 className="register-ledger-heading">Deposit &amp; transfer history</h3>
             ) : null}
             <RegisterTableContent
@@ -1183,22 +1386,16 @@ export function RegisterTab() {
               expandedGroups={expandedGroups}
               isError={data.isError}
               isPending={data.isPending}
-              onEdit={(entry) => {
-                setDrawerState({ entry, mode: "edit" });
-              }}
+              onEdit={openEntryOrDeposit}
               onPageChange={setPage}
               onPageSizeChange={(nextPageSize) => {
                 setPageSize(nextPageSize);
                 setPage(1);
               }}
               onToggleGroup={toggleGroup}
-              onUndoDeposit={(transferGroupId) => {
-                undoDepositMutation.mutate(transferGroupId);
-              }}
               page={page}
               pageSize={pageSize}
               rows={ledgerRows}
-              undoPending={undoDepositMutation.isPending}
             />
           </div>
         ) : null}
@@ -1206,7 +1403,9 @@ export function RegisterTab() {
 
       <RegisterDialogs
         account={account}
+        backToDeposit={backToDeposit}
         categories={data.categories}
+        depositDialogEntry={depositDialogEntry}
         depositOpen={depositOpen}
         drawerState={drawerState}
         events={data.events}
@@ -1216,13 +1415,43 @@ export function RegisterTab() {
         onCloseDeposit={() => {
           setDepositOpen(false);
         }}
+        onCloseDepositDetails={() => {
+          setDepositDialogEntry(null);
+        }}
         onCloseDrawer={() => {
           setDrawerState(null);
+          setReturnToDepositEntry(null);
         }}
         onClosePayout={() => {
           setPayoutOpen(false);
         }}
+        onEditReceiptFromDeposit={(receipt, depositEntry) => {
+          setReturnToDepositEntry(depositEntry);
+          setDepositDialogEntry(null);
+          setDrawerState({ entry: receipt, mode: "edit" });
+        }}
         onRetryEvents={data.retryEvents}
+        onSavedDrawer={() => {
+          if (returnToDepositEntry) {
+            reopenParentDeposit();
+          } else {
+            setDrawerState(null);
+          }
+        }}
+        onViewInUndeposited={(depositEntry) => {
+          if (!depositEntry.transferGroupId) return;
+          setDepositDialogEntry(null);
+          setAccount("undeposited_funds");
+          setSearch("");
+          setPage(1);
+          setDepositFilter({
+            amountCents: depositEntry.amountCents,
+            entry: depositEntry,
+            entryDate: depositEntry.entryDate,
+            payee: depositEntry.payee || "Bank deposit",
+            transferGroupId: depositEntry.transferGroupId,
+          });
+        }}
         payeeSuggestions={data.payeeSuggestions}
         payoutOpen={payoutOpen}
       />

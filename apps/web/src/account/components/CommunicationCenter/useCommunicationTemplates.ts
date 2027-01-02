@@ -5,6 +5,8 @@ import {
   deleteOrganizationCommunicationTemplate,
   saveOrganizationCommunicationTemplate,
 } from "../../../api/communications";
+import { appQueryClient } from "../../../api/queryClient";
+import { queryKeys } from "../../../api/queryKeys";
 import { failureMessage } from "./utils";
 
 export function useCommunicationTemplates({
@@ -46,6 +48,9 @@ export function useCommunicationTemplates({
           title,
         });
         setTemplates((current) => [saved, ...current.filter((t) => t.id !== saved.id)]);
+        void appQueryClient.invalidateQueries({
+          queryKey: queryKeys.organization.communicationTemplates,
+        });
         setSaveTemplateOpen(false);
         setSuccessNotice(`Template "${title}" saved.`);
       } catch (err: unknown) {
@@ -71,6 +76,9 @@ export function useCommunicationTemplates({
       try {
         await deleteOrganizationCommunicationTemplate(templateId);
         setTemplates((current) => current.filter((t) => t.id !== templateId));
+        void appQueryClient.invalidateQueries({
+          queryKey: queryKeys.organization.communicationTemplates,
+        });
         setSuccessNotice("Template deleted.");
       } catch (err: unknown) {
         setError(failureMessage(err));

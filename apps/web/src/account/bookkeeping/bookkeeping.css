@@ -221,7 +221,11 @@
   #bookkeeping-entry-form
     .field
     input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
-  #bookkeeping-entry-form .field select {
+  #bookkeeping-entry-form .field select,
+  #bookkeeping-deposit-details-form
+    .field
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  #bookkeeping-deposit-details-form .field select {
     height: var(--control-height);
     min-height: var(--control-height);
     padding-block: var(--spacing-3xs);
@@ -229,7 +233,8 @@
   }
 
   .bookkeeping-workspace .button--control-height,
-  #bookkeeping-entry-form .button--control-height {
+  #bookkeeping-entry-form .button--control-height,
+  #bookkeeping-deposit-details-form .button--control-height {
     height: var(--control-height);
     min-height: var(--control-height);
     padding: var(--spacing-xs) var(--spacing-md);
@@ -420,7 +425,9 @@
     line-height: 1.4;
   }
 
-  .bookkeeping-workspace .inline-link-button {
+  .bookkeeping-workspace .inline-link-button,
+  #bookkeeping-entry-form .inline-link-button,
+  #bookkeeping-deposit-details-form .inline-link-button {
     padding: 0;
     border: 0;
     background: transparent;
@@ -575,5 +582,121 @@
     background: var(--color-surface);
     border: 1.5px solid color-mix(in srgb, var(--color-text) 35%, transparent);
     color: var(--color-text);
+  }
+
+  .bookkeeping-workspace .deposit-filter-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+  }
+
+  .bookkeeping-workspace .deposit-filter-banner__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+  }
+
+  .entry-drawer__back-bar {
+    display: flex;
+    align-items: center;
+    padding-bottom: var(--spacing-xs);
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+
+  .deposit-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--spacing-xs);
+  }
+
+  @media (max-width: 640px) {
+    .deposit-summary-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .deposit-summary-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-3xs);
+    min-width: 0;
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-subtle);
+  }
+
+  .deposit-summary-card__label {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  .deposit-summary-card__value {
+    color: var(--color-text);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold, 600);
+  }
+
+  .deposit-summary-card__value--route {
+    font-size: var(--font-size-xs);
+    line-height: 1.4;
+  }
+
+  .deposit-receipts-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+  }
+
+  .deposit-receipts-card__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-xs);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border-bottom: 1px solid var(--color-border-subtle);
+    background: var(--color-surface-subtle);
+  }
+
+  .deposit-receipts-card__status {
+    margin: var(--spacing-sm);
+  }
+
+  .deposit-receipts-card .data-table-container {
+    min-width: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .deposit-receipts-table {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .deposit-receipts-card__footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-xs);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border-top: 1px solid var(--color-border-subtle);
+    background: var(--color-surface-subtle);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  .deposit-receipts-card__footer strong {
+    color: var(--color-text);
+    font-size: var(--font-size-sm);
   }
 }

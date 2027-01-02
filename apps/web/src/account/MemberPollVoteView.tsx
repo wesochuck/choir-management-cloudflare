@@ -1,5 +1,5 @@
 import type { PublicPollDetailsResponse } from "@choir/contracts";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
 import { getPublicPollDetails, submitPublicPollVote } from "../api/public";
@@ -93,6 +93,7 @@ export function MemberPollVoteView({
   readonly pollId: string;
   readonly search: string;
 }) {
+  const queryClient = useQueryClient();
   const { pollQuery, setSubmissionState, status, token } = useMemberPollVoteState({
     enabled,
     pollId,
@@ -133,6 +134,7 @@ export function MemberPollVoteView({
         details: { ...variables.details, responseOptionIds: variables.optionIds },
         type: "submitted",
       });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.memberPolls });
     },
   });
 

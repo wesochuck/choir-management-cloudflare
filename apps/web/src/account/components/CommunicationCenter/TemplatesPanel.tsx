@@ -1,3 +1,5 @@
+import { appQueryClient } from "../../../api/queryClient";
+import { queryKeys } from "../../../api/queryKeys";
 import {
   donationThankYouPlaceholderTags,
   isCheckoutReminderTemplate,
@@ -522,6 +524,9 @@ export function TemplatesPanel() {
       setTemplates((current) =>
         [...current, created].sort((a, b) => a.title.localeCompare(b.title)),
       );
+      void appQueryClient.invalidateQueries({
+        queryKey: queryKeys.organization.communicationTemplates,
+      });
       setIsCreating(false);
       setNewTitle("");
       setNewSubject("");
@@ -559,6 +564,9 @@ export function TemplatesPanel() {
           .map((t) => (t.id === updated.id ? updated : t))
           .sort((a, b) => a.title.localeCompare(b.title)),
       );
+      void appQueryClient.invalidateQueries({
+        queryKey: queryKeys.organization.communicationTemplates,
+      });
       setEditingTemplate(null);
       setSuccess(`Template "${updated.title}" updated.`);
     } catch (err: unknown) {
@@ -574,6 +582,9 @@ export function TemplatesPanel() {
         .map((item) => (item.id === template.id ? template : item))
         .sort((a, b) => a.title.localeCompare(b.title)),
     );
+    void appQueryClient.invalidateQueries({
+      queryKey: queryKeys.organization.communicationTemplates,
+    });
     setEditingTemplate(null);
     setSuccess(`${template.title} reset to the system default.`);
   }
@@ -591,6 +602,9 @@ export function TemplatesPanel() {
     try {
       await deleteOrganizationCommunicationTemplate(template.id);
       setTemplates((current) => current.filter((t) => t.id !== template.id));
+      void appQueryClient.invalidateQueries({
+        queryKey: queryKeys.organization.communicationTemplates,
+      });
       setSuccess("Template deleted.");
     } catch (err: unknown) {
       setError(failureMessage(err));

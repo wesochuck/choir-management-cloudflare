@@ -560,50 +560,54 @@ function InboundEmailAliasDialogBody({
     event.preventDefault();
     const trimmedLabel = effectiveLabel.trim();
     if (!trimmedLabel) return;
-    if (editingAlias) {
-      if (editingAlias.kind === "contact_list") {
-        if (!contactListId) return;
+    try {
+      if (editingAlias) {
+        if (editingAlias.kind === "contact_list") {
+          if (!contactListId) return;
+          await onUpdate(editingAlias.id, {
+            contactListId,
+            label: trimmedLabel,
+          });
+          return;
+        }
+        if (globalStatuses.length === 0) return;
         await onUpdate(editingAlias.id, {
-          contactListId,
+          globalStatuses: [...globalStatuses],
           label: trimmedLabel,
+          ...(editingAlias.kind === "event_rsvp" ? { rsvpFilter } : {}),
+          voiceParts: [...voiceParts],
+        });
+        return;
+      }
+      if (kind === "contact_list") {
+        if (!contactListId) return;
+        await onCreate({
+          contactListId,
+          enabled: true,
+          eventId: null,
+          globalStatuses: ["Active"],
+          kind: "contact_list",
+          label: trimmedLabel,
+          rsvpFilter: "All",
+          voiceParts: [],
         });
         return;
       }
       if (globalStatuses.length === 0) return;
-      await onUpdate(editingAlias.id, {
+      if (kind === "event_rsvp" && !eventId) return;
+      await onCreate({
+        contactListId: null,
+        enabled: true,
+        eventId: kind === "event_rsvp" ? eventId : null,
         globalStatuses: [...globalStatuses],
+        kind,
         label: trimmedLabel,
-        ...(editingAlias.kind === "event_rsvp" ? { rsvpFilter } : {}),
+        rsvpFilter: kind === "event_rsvp" ? rsvpFilter : "All",
         voiceParts: [...voiceParts],
       });
-      return;
+    } catch {
+      // Caller surfaces the error via the `error` prop.
     }
-    if (kind === "contact_list") {
-      if (!contactListId) return;
-      await onCreate({
-        contactListId,
-        enabled: true,
-        eventId: null,
-        globalStatuses: ["Active"],
-        kind: "contact_list",
-        label: trimmedLabel,
-        rsvpFilter: "All",
-        voiceParts: [],
-      });
-      return;
-    }
-    if (globalStatuses.length === 0) return;
-    if (kind === "event_rsvp" && !eventId) return;
-    await onCreate({
-      contactListId: null,
-      enabled: true,
-      eventId: kind === "event_rsvp" ? eventId : null,
-      globalStatuses: [...globalStatuses],
-      kind,
-      label: trimmedLabel,
-      rsvpFilter: kind === "event_rsvp" ? rsvpFilter : "All",
-      voiceParts: [...voiceParts],
-    });
   }
 
   return (

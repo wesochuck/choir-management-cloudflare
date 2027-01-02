@@ -473,13 +473,24 @@ function SendMessageDialog({
   );
 }
 
+function DialogErrorAlert({ error }: { readonly error: string | null }) {
+  if (!error) return null;
+  return (
+    <p className="notice notice--error" role="alert">
+      {error}
+    </p>
+  );
+}
+
 export function AuditionDialogs({
+  actionBusy = false,
   confirm,
   convertAudition,
   convertTarget,
   customScheduleTime,
   createAudition,
   createOpen,
+  dialogError = null,
   editing,
   executeConfirm,
   message,
@@ -512,9 +523,11 @@ export function AuditionDialogs({
     readonly audition: OrganizationAudition;
   } | null;
   readonly convertAudition: (audition: OrganizationAudition, voicePart: string) => Promise<void>;
+  readonly actionBusy?: boolean;
   readonly convertTarget: OrganizationAudition | null;
   readonly createAudition: (next: OrganizationAuditionCreateRequest) => Promise<void>;
   readonly createOpen: boolean;
+  readonly dialogError?: string | null;
   readonly editing: OrganizationAudition | null;
   readonly executeConfirm: () => Promise<void>;
   readonly message: OrganizationAudition | null;
@@ -600,6 +613,7 @@ export function AuditionDialogs({
             void scheduleAudition();
           }}
         >
+          <DialogErrorAlert error={dialogError} />
           {schedule?.requestedSlots && schedule.requestedSlots.length > 0 ? (
             <>
               <fieldset className="schedule-time-section">
@@ -664,8 +678,8 @@ export function AuditionDialogs({
                 Cancel
               </button>
             </DialogClose>
-            <button className="button button--primary" type="submit">
-              Confirm schedule
+            <button className="button button--primary" disabled={actionBusy} type="submit">
+              {actionBusy ? "Scheduling…" : "Confirm schedule"}
             </button>
           </div>
         </form>
@@ -688,19 +702,21 @@ export function AuditionDialogs({
       >
         {confirm ? (
           <div className="form-stack">
+            <DialogErrorAlert error={dialogError} />
             <p>{`Delete the audition request for ${confirm.audition.name}?`}</p>
             <div className="dialog__actions">
               <DialogClose asChild>
-                <button className="button button--secondary" type="button">
+                <button className="button button--secondary" disabled={actionBusy} type="button">
                   Cancel
                 </button>
               </DialogClose>
               <button
                 className="button button--danger"
+                disabled={actionBusy}
                 onClick={() => void executeConfirm()}
                 type="button"
               >
-                Delete
+                {actionBusy ? "Deleting…" : "Delete"}
               </button>
             </div>
           </div>

@@ -268,7 +268,7 @@ export function StripePaymentReconciliation({
     readonly cursor: PlatformStripeReconciliationCursor | null;
     readonly since: string | null;
     readonly snapshotAt: string | null;
-  }) {
+  }): Promise<boolean> {
     setLoadingPreview(true);
     setError(null);
     if (args.clearSuccess) {
@@ -283,12 +283,14 @@ export function StripePaymentReconciliation({
       setPreviewData(data);
       setPreviewSinceIso(args.since);
       setPreviewCursor(args.cursor);
+      return true;
     } catch (err: unknown) {
       setError(
         err instanceof AuthApiError
           ? err.message
           : "Stripe payment reconciliation preview could not be loaded. Please try again.",
       );
+      return false;
     } finally {
       setLoadingPreview(false);
     }
@@ -296,32 +298,39 @@ export function StripePaymentReconciliation({
 
   async function handleRunPreview(clearSuccess = true) {
     const since = sinceDate ? new Date(`${sinceDate}T00:00:00Z`).toISOString() : null;
-    setCursorHistory([]);
-    await runPreviewPage({ clearSuccess, cursor: null, since, snapshotAt: null });
+    const ok = await runPreviewPage({ clearSuccess, cursor: null, since, snapshotAt: null });
+    if (ok) {
+      setCursorHistory([]);
+    }
   }
 
   async function handleNextPage() {
     const cursor = previewData?.nextCursor;
     if (!previewData || !cursor) return;
-    setCursorHistory((history) => [...history, previewCursor]);
-    await runPreviewPage({
+    const prevCursor = previewCursor;
+    const ok = await runPreviewPage({
       clearSuccess: false,
       cursor,
       since: previewSinceIso,
       snapshotAt: previewData.snapshotAt,
     });
+    if (ok) {
+      setCursorHistory((history) => [...history, prevCursor]);
+    }
   }
 
   async function handlePreviousPage() {
     const previousCursor = cursorHistory.at(-1);
     if (!previewData || previousCursor === undefined) return;
-    setCursorHistory((history) => history.slice(0, -1));
-    await runPreviewPage({
+    const ok = await runPreviewPage({
       clearSuccess: false,
       cursor: previousCursor,
       since: previewSinceIso,
       snapshotAt: previewData.snapshotAt,
     });
+    if (ok) {
+      setCursorHistory((history) => history.slice(0, -1));
+    }
   }
 
   async function handleApplySubmit() {

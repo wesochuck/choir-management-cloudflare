@@ -10,6 +10,7 @@ import {
   bookkeepingCategoryUpdateRequestSchema,
   bookkeepingCsvPreviewRequestSchema,
   bookkeepingCsvPreviewResponseSchema,
+  bookkeepingDepositDetailResponseSchema,
   bookkeepingEntryResponseSchema,
   bookkeepingEntryUpdateRequestSchema,
   bookkeepingEventFinancialQuerySchema,
@@ -48,6 +49,7 @@ import {
   bookkeepingUndoDepositResponseSchema,
   bookkeepingVoidEntryRequestSchema,
   type ProblemDetails,
+  type BookkeepingLedgerEntry,
   type BookkeepingRegisterResponse,
 } from "@choir/contracts";
 import { BankCsvImportError, previewBankCsv } from "@choir/domain";
@@ -347,31 +349,24 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     }
   });
 
-  async function resolveRegisterActorNames(
+  async function resolveEntryActorNamesMap(
     db: D1Database,
     organizationId: string,
-    register: BookkeepingRegisterResponse,
-  ): Promise<BookkeepingRegisterResponse> {
+    entries: readonly BookkeepingLedgerEntry[],
+  ): Promise<ReadonlyMap<string, string>> {
     const actorIds = new Set<string>();
     const collectActor = (raw: string): void => {
       const id = raw.trim();
       if (!id || id === "system" || id.startsWith("system:")) return;
       actorIds.add(id);
     };
-    for (const row of register.rows) {
-      if (row.rowType === "entry") {
-        collectActor(row.entry.createdBy);
-        collectActor(row.entry.updatedBy);
-      } else {
-        for (const entry of row.entries) {
-          collectActor(entry.createdBy);
-          collectActor(entry.updatedBy);
-        }
-      }
+    for (const entry of entries) {
+      collectActor(entry.createdBy);
+      collectActor(entry.updatedBy);
     }
-    if (actorIds.size === 0) return register;
-
     const nameByUserId = new Map<string, string>();
+    if (actorIds.size === 0) return nameByUserId;
+
     const allIds = [...actorIds];
     const CHUNK_SIZE = 80;
     for (let i = 0; i < allIds.length; i += CHUNK_SIZE) {
@@ -394,10 +389,26 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         }
       }
     }
+    return nameByUserId;
+  }
 
-    const attachNames = (
-      entry: Extract<BookkeepingRegisterResponse["rows"][number], { rowType: "entry" }>["entry"],
-    ) => ({
+  async function resolveRegisterActorNames(
+    db: D1Database,
+    organizationId: string,
+    register: BookkeepingRegisterResponse,
+  ): Promise<BookkeepingRegisterResponse> {
+    const entries: BookkeepingLedgerEntry[] = [];
+    for (const row of register.rows) {
+      if (row.rowType === "entry") {
+        entries.push(row.entry);
+      } else {
+        entries.push(...row.entries);
+      }
+    }
+    const nameByUserId = await resolveEntryActorNamesMap(db, organizationId, entries);
+    if (nameByUserId.size === 0) return register;
+
+    const attachNames = (entry: BookkeepingLedgerEntry) => ({
       ...entry,
       createdByName: nameByUserId.get(entry.createdBy) ?? null,
       updatedByName: nameByUserId.get(entry.updatedBy) ?? null,
@@ -705,6 +716,58 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         input: parsed.data,
       });
       return context.json(bookkeepingTransferResponseSchema.parse({ ...result, requestId }), 201);
+    } catch (error: unknown) {
+      return mapBookkeepingError(context, error);
+    }
+  });
+
+  router.get("/api/organization/bookkeeping/deposits/:transferGroupId", async (context) => {
+    const auth = await authorizeCalendarRoute(context, false, "treasurer");
+    const requestId = context.get("requestId");
+    if (!auth.ok) return context.json({ ...auth, requestId }, auth.status);
+    const transferGroupId = z.uuid().safeParse(context.req.param("transferGroupId"));
+    if (!transferGroupId.success) {
+      return context.json(
+        {
+          code: "validation_failed",
+          message: "A valid deposit ID is required.",
+          requestId,
+        } satisfies ProblemDetails,
+        400,
+      );
+    }
+    try {
+      const detail = await organizationStoreStub(
+        context.env,
+        auth.organizationId,
+      ).readBookkeepingDepositDetail({
+        organizationId: auth.organizationId,
+        transferGroupId: transferGroupId.data,
+      });
+      const allEntries: BookkeepingLedgerEntry[] = [
+        ...(detail.bankEntry ? [detail.bankEntry] : []),
+        ...(detail.sourceEntry ? [detail.sourceEntry] : []),
+        ...detail.receipts,
+      ];
+      const nameByUserId = await resolveEntryActorNamesMap(
+        context.env.CONTROL_DB,
+        auth.organizationId,
+        allEntries,
+      );
+      const attachNames = (entry: BookkeepingLedgerEntry): BookkeepingLedgerEntry => ({
+        ...entry,
+        createdByName: nameByUserId.get(entry.createdBy) ?? null,
+        updatedByName: nameByUserId.get(entry.updatedBy) ?? null,
+      });
+      return context.json(
+        bookkeepingDepositDetailResponseSchema.parse({
+          bankEntry: detail.bankEntry ? attachNames(detail.bankEntry) : null,
+          receipts: detail.receipts.map(attachNames),
+          requestId,
+          sourceEntry: detail.sourceEntry ? attachNames(detail.sourceEntry) : null,
+          transferGroupId: detail.transferGroupId,
+        }),
+      );
     } catch (error: unknown) {
       return mapBookkeepingError(context, error);
     }

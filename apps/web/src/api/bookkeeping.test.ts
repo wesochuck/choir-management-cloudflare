@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { getBookkeepingSettings, listBookkeepingCategories } from "./bookkeeping";
+import {
+  getBookkeepingDepositDetail,
+  getBookkeepingSettings,
+  listBookkeepingCategories,
+} from "./bookkeeping";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -63,5 +67,83 @@ describe("bookkeeping API client", () => {
     const categories = await listBookkeepingCategories();
     expect(categories).toHaveLength(1);
     expect(categories[0]?.systemKey).toBe("donations");
+  });
+
+  it("fetches and parses deposit detail response", async () => {
+    const transferGroupId = "00000000-0000-4000-8000-000000000088";
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          bankEntry: {
+            account: "bank",
+            amountCents: 5555,
+            categoryId: null,
+            categoryName: null,
+            createdAt: "2027-01-02T12:00:00.000Z",
+            createdBy: "user-1",
+            depositCategories: ["Donations & contributions"],
+            depositId: transferGroupId,
+            depositReceiptCount: 1,
+            entryDate: "2027-01-02",
+            entryKind: "deposit",
+            id: "00000000-0000-4000-8000-000000000089",
+            importLineId: null,
+            isSplit: false,
+            memo: "",
+            payee: "Bank deposit",
+            priorPeriodTransfer: false,
+            reconciliationId: null,
+            sourceId: transferGroupId,
+            sourceRole: "deposit_in",
+            sourceType: "deposit",
+            status: "active",
+            transferGroupId,
+            updatedAt: "2027-01-02T12:00:00.000Z",
+            updatedBy: "user-1",
+          },
+          receipts: [
+            {
+              account: "undeposited_funds",
+              amountCents: 5555,
+              categoryId: "00000000-0000-4000-8000-000000000013",
+              categoryName: "Donations & contributions",
+              createdAt: "2027-01-01T12:00:00.000Z",
+              createdBy: "user-1",
+              depositId: transferGroupId,
+              entryDate: "2027-01-01",
+              entryKind: "income",
+              id: "00000000-0000-4000-8000-000000000091",
+              importLineId: null,
+              isSplit: false,
+              memo: "Check #12",
+              payee: "Alice Donor",
+              priorPeriodTransfer: false,
+              reconciliationId: null,
+              sourceId: "don-1",
+              sourceRole: "gross",
+              sourceType: "donation",
+              status: "active",
+              transferGroupId: null,
+              updatedAt: "2027-01-01T12:00:00.000Z",
+              updatedBy: "user-1",
+            },
+          ],
+          requestId: "8ff0ec18-6258-417d-aab7-1bbba9730a9e",
+          sourceEntry: null,
+          transferGroupId,
+        }),
+        { headers: { "content-type": "application/json" }, status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const detail = await getBookkeepingDepositDetail(transferGroupId);
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/organization/bookkeeping/deposits/${transferGroupId}`,
+      expect.objectContaining({ method: "GET" }),
+    );
+    expect(detail.bankEntry?.depositReceiptCount).toBe(1);
+    expect(detail.receipts).toHaveLength(1);
+    expect(detail.receipts[0]?.payee).toBe("Alice Donor");
   });
 });

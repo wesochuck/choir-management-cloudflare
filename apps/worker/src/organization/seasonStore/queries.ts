@@ -1,3 +1,4 @@
+import type { DuesRecord } from "@choir/contracts";
 import { z } from "zod";
 
 import { duesSelect, seasonSelect } from "./contracts";
@@ -95,4 +96,21 @@ export function readDuesTargetFromStore(
     createdAt: target.createdAt,
     providerSessionId: target.providerSessionId,
   });
+}
+
+export function readDuesRecordByIdFromStore(
+  storage: DurableObjectStorage,
+  organizationId: string,
+  duesId: string,
+): DuesRecord | null {
+  if (identity(storage)?.organizationId !== organizationId) {
+    return null;
+  }
+  const parsedDuesId = z.uuid().safeParse(duesId);
+  if (!parsedDuesId.success) return null;
+  const row = storage.sql
+    .exec<DuesRow>(`${duesSelect} WHERE d.id = ? LIMIT 1`, parsedDuesId.data)
+    .toArray()
+    .at(0);
+  return row ? duesResult(row) : null;
 }

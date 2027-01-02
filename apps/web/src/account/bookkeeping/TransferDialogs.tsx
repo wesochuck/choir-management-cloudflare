@@ -17,8 +17,13 @@ function useInvalidateBookkeeping() {
   return async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["organization", "bookkeeping", "register"] }),
+      queryClient.invalidateQueries({ queryKey: ["organization", "bookkeeping", "deposits"] }),
+      queryClient.invalidateQueries({ queryKey: ["organization", "bookkeeping", "reports"] }),
       queryClient.invalidateQueries({ queryKey: queryKeys.organization.bookkeepingStatus }),
       queryClient.invalidateQueries({ queryKey: queryKeys.organization.bookkeepingOpenReceipts }),
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.organization.bookkeepingReconciliations,
+      }),
     ]);
   };
 }

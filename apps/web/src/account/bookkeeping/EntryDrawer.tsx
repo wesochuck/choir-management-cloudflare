@@ -215,6 +215,10 @@ function EventOrSeriesPicker({
 
 export interface EntryDrawerProps {
   readonly account: BookkeepingAccount;
+  readonly backToDeposit?: {
+    readonly label: string;
+    readonly onBack: () => void;
+  } | null;
   readonly categories: readonly BookkeepingCategory[];
   readonly defaultDate: string;
   readonly editingEntry?: BookkeepingLedgerEntry | null;
@@ -224,6 +228,7 @@ export interface EntryDrawerProps {
   readonly mode: "create_expense" | "create_income" | "edit";
   readonly onClose: () => void;
   readonly onRetryEvents?: () => void;
+  readonly onSaved?: () => void;
   readonly open: boolean;
   readonly payeeSuggestions?: readonly string[];
 }
@@ -1118,6 +1123,35 @@ function isEntrySaveDisabled(input: {
   return input.savePending || splitInvalid || input.parsedParentCents === null || payeeMissing;
 }
 
+function EntryDrawerBackBar({
+  backToDeposit,
+  showDepositedReceiptNote,
+}: {
+  readonly backToDeposit: EntryDrawerProps["backToDeposit"];
+  readonly showDepositedReceiptNote: boolean;
+}) {
+  return (
+    <>
+      {backToDeposit ? (
+        <div className="entry-drawer__back-bar">
+          <button
+            className="inline-link-button text-sm"
+            onClick={backToDeposit.onBack}
+            type="button"
+          >
+            ← Back to {backToDeposit.label}
+          </button>
+        </div>
+      ) : null}
+      {showDepositedReceiptNote ? (
+        <p className="field-help">
+          This receipt is included in a bank deposit. Undo the deposit before changing its amount.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
   const { account, editingEntry, onClose } = props;
   const queryClient = useQueryClient();
@@ -1166,9 +1200,13 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
   const invalidateRegister = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["organization", "bookkeeping", "register"] }),
+      queryClient.invalidateQueries({ queryKey: ["organization", "bookkeeping", "deposits"] }),
       queryClient.invalidateQueries({ queryKey: ["organization", "bookkeeping", "reports"] }),
       queryClient.invalidateQueries({ queryKey: queryKeys.organization.bookkeepingBackfill }),
       queryClient.invalidateQueries({ queryKey: queryKeys.organization.bookkeepingStatus }),
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.organization.bookkeepingReconciliations,
+      }),
       queryClient.invalidateQueries({ queryKey: queryKeys.organization.bookkeepingOpenReceipts }),
     ]);
   };
@@ -1205,7 +1243,7 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
     },
     onSuccess: async () => {
       await invalidateRegister();
-      onClose();
+      (props.onSaved ?? onClose)();
     },
   });
 
@@ -1219,7 +1257,7 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
     },
     onSuccess: async () => {
       await invalidateRegister();
-      onClose();
+      (props.onSaved ?? onClose)();
     },
   });
 
@@ -1234,6 +1272,11 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
   });
   const canVoid =
     ctx.isEditing && !ctx.lockCoreFields && editingEntry?.status === "active" && !confirmVoid;
+
+  const showDepositedReceiptNote =
+    ctx.isEditing &&
+    editingEntry?.account === "undeposited_funds" &&
+    editingEntry.depositId !== null;
 
   return (
     <Dialog
@@ -1264,6 +1307,10 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
           saveMutation.mutate();
         }}
       >
+        <EntryDrawerBackBar
+          backToDeposit={props.backToDeposit}
+          showDepositedReceiptNote={showDepositedReceiptNote}
+        />
         <EntryDrawerNotices
           confirmVoid={confirmVoid}
           entryKind={ctx.entryKind}

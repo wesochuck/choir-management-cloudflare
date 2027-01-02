@@ -768,11 +768,23 @@ export async function refundFakeTicketPurchase(
   actor: ActorContext,
   purchaseId: string,
 ): Promise<OrganizationTicketOrder> {
-  const current = (await listOrganizationTicketOrders(env, actor.organizationId)).find(
-    ({ id }) => id === purchaseId,
+  const lookupResponse = await readOrganizationStore(
+    env,
+    actor.organizationId,
+    "/internal/ticketing/purchase",
+    { purchaseId },
   );
-  if (!current)
+  if (lookupResponse.status === 404) {
     throw new TicketingError("ticket_purchase_not_found", 404, "Ticket order not found.");
+  }
+  if (!lookupResponse.ok) {
+    throw new TicketingError(
+      await storeErrorCode(lookupResponse, "ticket_order_unavailable"),
+      lookupResponse.status,
+      "The ticket order could not be loaded.",
+    );
+  }
+  const current = organizationTicketOrderSchema.parse(await lookupResponse.json());
   if (current.checkoutMode === "fake" || current.checkoutMode === "free") {
     return refundFakeTicketPurchaseInStore(env, actor, purchaseId);
   }

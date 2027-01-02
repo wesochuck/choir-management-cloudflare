@@ -490,7 +490,10 @@ export async function refundDues(
   actor: ActorContext,
   duesId: string,
 ): Promise<DuesRecord> {
-  const current = (await listDues(env, actor.organizationId)).find(({ id }) => id === duesId);
+  const current = await organizationStoreStub(env, actor.organizationId).readDuesRecordById(
+    actor.organizationId,
+    duesId,
+  );
   if (!current) throw new SeasonError("dues_not_found", 404, "Dues record not found.");
   let refundRequest: { readonly fake: boolean };
   try {
@@ -674,9 +677,7 @@ export async function markOrganizationDuesPaidInCash(
       const target = targetParsed.data;
       if (target.status === "paid") {
         if (target.paymentMethod === "cash") {
-          const current = (await listDues(env, actor.organizationId)).find(
-            ({ id }) => id === target.id,
-          );
+          const current = await stub.readDuesRecordById(actor.organizationId, target.id);
           if (current) return current;
         }
         throw new SeasonError("dues_already_paid", 409, "Dues have already been paid.");

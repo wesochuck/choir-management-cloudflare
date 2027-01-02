@@ -397,7 +397,9 @@ export const bookkeepingLedgerEntrySchema = z.object({
   createdAt: z.iso.datetime(),
   createdBy: z.string(),
   createdByName: z.string().nullable().optional(),
+  depositCategories: z.array(z.string()).optional(),
   depositId: z.string().nullable(),
+  depositReceiptCount: z.number().int().min(0).optional(),
   entryDate: dateOnlyStringSchema,
   entryKind: bookkeepingEntryKindSchema,
   eventId: z.uuid().nullable().optional(),
@@ -701,6 +703,17 @@ export const bookkeepingUndoDepositResponseSchema = z.object({
   voidedEntryIds: z.array(z.uuid()),
 });
 export type BookkeepingUndoDepositResponse = z.infer<typeof bookkeepingUndoDepositResponseSchema>;
+
+export const bookkeepingDepositDetailResponseSchema = z.object({
+  bankEntry: bookkeepingLedgerEntrySchema.nullable(),
+  receipts: z.array(bookkeepingLedgerEntrySchema),
+  requestId: requestIdSchema,
+  sourceEntry: bookkeepingLedgerEntrySchema.nullable(),
+  transferGroupId: z.uuid(),
+});
+export type BookkeepingDepositDetailResponse = z.infer<
+  typeof bookkeepingDepositDetailResponseSchema
+>;
 
 export const ACCOUNT_LABELS: Readonly<Record<BookkeepingAccount, string>> = {
   bank: "Bank",

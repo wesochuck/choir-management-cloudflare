@@ -392,6 +392,39 @@ describe("StripePaymentReconciliation", () => {
     });
   });
 
+  it("keeps cursor history intact when a Next page preview request fails", async () => {
+    vi.mocked(platformApi.previewPlatformStripeReconciliation)
+      .mockResolvedValueOnce({
+        accountId: "acct_test",
+        hasMore: true,
+        manualReviewCount: 0,
+        matchedCount: 1,
+        nextCursor: { createdAt: "2026-01-01T00:00:00.000Z", paymentAttemptId: "pa_1" },
+        organizationId: "org_test",
+        repairableCount: 0,
+        requestId: "req_p1",
+        rows: [],
+        scannedCount: 1,
+        snapshotAt: "2026-01-02T00:00:00.000Z",
+      })
+      .mockRejectedValueOnce(new Error("Preview network error"));
+
+    render(<StripePaymentReconciliation canEdit={false} organizationId="org_test" />);
+    fireEvent.click(screen.getByRole("button", { name: "Run reconciliation preview" }));
+
+    const nextButton = await screen.findByRole("button", { name: "Next page" });
+    fireEvent.click(nextButton);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "Stripe payment reconciliation preview could not be loaded. Please try again.",
+        ),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  });
+
   describe("formatApplySuccessMessage", () => {
     it("formats singular counts correctly", () => {
       expect(

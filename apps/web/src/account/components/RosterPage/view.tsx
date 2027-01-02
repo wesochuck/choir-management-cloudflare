@@ -94,21 +94,6 @@ export function RosterPageView({
   const [linkDialogProfile, setLinkDialogProfile] = useState<OrganizationProfile | null>(null);
   const [currentUser, setCurrentUser] = useState<CurrentAuthSession | null>(null);
 
-  useEffect(() => {
-    if (!roleDialogMembership) return;
-    const controller = new AbortController();
-    getCurrentSession(controller.signal)
-      .then((session) => {
-        setCurrentUser(session);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setCurrentUser(null);
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [roleDialogMembership]);
-
   const {
     accessFilter,
     baselineFolderNumbers,
@@ -182,6 +167,20 @@ export function RosterPageView({
     toggleVoiceFilter,
     unlinkedMemberships,
   } = model;
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    getCurrentSession(controller.signal)
+      .then((session) => {
+        setCurrentUser(session);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCurrentUser(null);
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [enabled]);
   const linkedMembership = useMemo(() => {
     if (roster.status !== "ready" || !editingId) return undefined;
     return membershipByProfileId.get(editingId);
@@ -852,7 +851,11 @@ export function RosterPageView({
         onRestore={
           editingId
             ? () => {
-                void model.restoreProfile(editingId);
+                if (editingProfileRecord?.globalStatus === "Inactive") {
+                  void model.restoreProfile(editingId);
+                } else {
+                  void model.returnProfileToRoster(editingId);
+                }
               }
             : undefined
         }

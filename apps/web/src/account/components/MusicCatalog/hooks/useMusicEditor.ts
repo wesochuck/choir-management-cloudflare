@@ -277,6 +277,40 @@ export function useMusicEditor({
     },
     [resetDurationDetection, setDurationValue, setError, setMessage],
   );
+  const syncSavedMediaFiles = useCallback(
+    (saved: OrganizationMusicPiece): void => {
+      const shouldUpdateDuration = durationInput === durationText(piece.durationSeconds);
+      setPiece((current) => ({
+        ...current,
+        ...(shouldUpdateDuration ? { durationSeconds: saved.durationSeconds } : {}),
+        scoreFileIds: saved.scoreFileIds,
+        trackFileIds: saved.trackFileIds,
+      }));
+      if (shouldUpdateDuration) {
+        setDurationValue(durationText(saved.durationSeconds), false);
+      }
+      setBaseline((current) => {
+        const parsed: unknown = JSON.parse(current.details);
+        if (typeof parsed !== "object" || parsed === null || !("piece" in parsed)) {
+          return current;
+        }
+        const prevPiece = parsed.piece;
+        if (typeof prevPiece !== "object" || prevPiece === null) return current;
+        const nextDetails = {
+          ...parsed,
+          piece: {
+            ...prevPiece,
+            ...(shouldUpdateDuration ? { durationSeconds: saved.durationSeconds } : {}),
+            scoreFileIds: saved.scoreFileIds,
+            trackFileIds: saved.trackFileIds,
+          },
+          ...(shouldUpdateDuration ? { duration: durationText(saved.durationSeconds) } : {}),
+        };
+        return { ...current, details: JSON.stringify(nextDetails) };
+      });
+    },
+    [durationInput, piece.durationSeconds, setDurationValue],
+  );
   function captureParent(movementId: string | null): void {
     if (!editingId) return;
     setParentDraft({
@@ -545,6 +579,7 @@ export function useMusicEditor({
     setGenresInput,
     setPiece,
     setUnlinkChildren,
+    syncSavedMediaFiles,
     unlinkChildren,
   };
 }

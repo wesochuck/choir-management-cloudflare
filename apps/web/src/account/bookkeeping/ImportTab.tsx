@@ -623,6 +623,10 @@ function ReviewDraftStep({
       queryKey: queryKeys.organization.bookkeepingOpenReceipts,
     });
     void queryClient.invalidateQueries({ queryKey: ["organization", "bookkeeping", "register"] });
+    void queryClient.invalidateQueries({ queryKey: ["organization", "bookkeeping", "reports"] });
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.organization.bookkeepingReconciliations,
+    });
     void queryClient.invalidateQueries({
       queryKey: queryKeys.organization.bookkeepingImportDetail(importId),
     });

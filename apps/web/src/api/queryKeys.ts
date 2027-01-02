@@ -164,6 +164,8 @@ export const queryKeys = {
     bookkeepingBackfill: ["organization", "bookkeeping", "backfill"] as const,
     bookkeepingStatus: ["organization", "bookkeeping", "status"] as const,
     bookkeepingOpenReceipts: ["organization", "bookkeeping", "undeposited-receipts"] as const,
+    bookkeepingDepositDetail: (transferGroupId: string) =>
+      ["organization", "bookkeeping", "deposits", transferGroupId] as const,
     bookkeepingImports: ["organization", "bookkeeping", "imports"] as const,
     bookkeepingImportDetail: (importId: string) =>
       ["organization", "bookkeeping", "imports", importId] as const,

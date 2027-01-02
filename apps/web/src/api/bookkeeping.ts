@@ -6,6 +6,7 @@ import {
   bookkeepingCategoriesResponseSchema,
   bookkeepingCategoryResponseSchema,
   bookkeepingCsvPreviewResponseSchema,
+  bookkeepingDepositDetailResponseSchema,
   bookkeepingEntryResponseSchema,
   bookkeepingEventFinancialResponseSchema,
   bookkeepingEventsResponseSchema,
@@ -35,6 +36,7 @@ import {
   type BookkeepingCategoryUpdateRequest,
   type BookkeepingCsvPreviewRequest,
   type BookkeepingCsvPreviewResponse,
+  type BookkeepingDepositDetailResponse,
   type BookkeepingEntryUpdateRequest,
   type BookkeepingEventFinancialReport,
   type BookkeepingEventOption,
@@ -230,6 +232,16 @@ export async function recordBookkeepingDeposit(
     body: JSON.stringify(input),
     method: "POST",
   });
+}
+
+export async function getBookkeepingDepositDetail(
+  transferGroupId: string,
+): Promise<BookkeepingDepositDetailResponse> {
+  return requestJson(
+    `/api/organization/bookkeeping/deposits/${encodeURIComponent(transferGroupId)}`,
+    bookkeepingDepositDetailResponseSchema,
+    { method: "GET" },
+  );
 }
 
 export async function undoBookkeepingDeposit(

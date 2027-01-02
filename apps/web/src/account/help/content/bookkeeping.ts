@@ -222,13 +222,18 @@ export const bookkeepingArticles: readonly HelpArticle[] = [
               "Click Record deposit from the Register. Check off each receipt included in the bank deposit slip and enter the deposit date. For deposits covering receipts dated before your Books Start Date, choose prior-period deposit instead.",
           },
           {
+            title: "Inspect a recorded deposit or its receipts",
+            detail:
+              "Click a deposit row or Details in the Register to view the deposit summary, every included receipt, source links, and deposit metadata. From the dialog you can edit an individual receipt, jump to Checks & cash to deposit, or undo an unreconciled deposit.",
+          },
+          {
             title: "Record a Stripe payout to Bank",
             detail:
               "Click Stripe payout to bank, enter the payout date and positive dollar amount arriving at your bank. The Register header shows your expected Stripe Balance for comparison.",
           },
         ],
         expectedResult:
-          "Both legs of the transfer post together. You can undo an unreconciled Deposit in one click to return its receipts to Checks & cash to deposit.",
+          "Both legs of the transfer post together. Open Details on an unreconciled Deposit to review its included receipts or undo the deposit and return its receipts to Checks & cash to deposit.",
       },
     ],
   },

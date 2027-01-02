@@ -204,6 +204,8 @@ export function AuditionManager({ enabled }: Props) {
   const [convertTarget, setConvertTarget] = useState<OrganizationAudition | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
   const [statusFilter, setStatusFilter] = useState<AuditionStatus | "all">("all");
   const [search, setSearch] = useState("");
   const { confirm: requestConfirmation, confirmationDialog } = useConfirmation();
@@ -296,8 +298,10 @@ export function AuditionManager({ enabled }: Props) {
   }
 
   async function executeConfirm() {
-    if (!confirm) return;
+    if (!confirm || actionBusy) return;
+    setActionBusy(true);
     setActionError(null);
+    setDialogError(null);
     try {
       await deleteOrganizationAudition(confirm.audition.id);
       queryClient.setQueryData<OrganizationAudition[]>(
@@ -307,11 +311,14 @@ export function AuditionManager({ enabled }: Props) {
       setNotice("Audition deleted.");
       setConfirm(null);
     } catch (error: unknown) {
-      setActionError(
+      const msg =
         error instanceof AuthApiError && error.message.trim().length > 0
           ? error.message
-          : "That audition action could not be completed. Try again.",
-      );
+          : "That audition action could not be completed. Try again.";
+      setActionError(msg);
+      setDialogError(msg);
+    } finally {
+      setActionBusy(false);
     }
   }
 
@@ -329,17 +336,21 @@ export function AuditionManager({ enabled }: Props) {
   }
 
   async function scheduleAudition() {
-    if (!schedule || !scheduleTime || !timezone) return;
+    if (!schedule || !scheduleTime || !timezone || actionBusy) return;
     setActionError(null);
+    setDialogError(null);
     const scheduledTimeSlot = slotUtcValue(
       scheduleTime.slice(0, 10),
       scheduleTime.slice(11, 16),
       timezone,
     );
     if (!scheduledTimeSlot) {
-      setActionError("The audition time is not valid in the Organization timezone.");
+      const msg = "The audition time is not valid in the Organization timezone.";
+      setActionError(msg);
+      setDialogError(msg);
       return;
     }
+    setActionBusy(true);
     try {
       const updated = await updateOrganizationAudition(schedule.id, {
         scheduledTimeSlot,
@@ -351,7 +362,11 @@ export function AuditionManager({ enabled }: Props) {
       setCustomScheduleTime("");
       setNotice("Audition scheduled.");
     } catch {
-      setActionError("The audition could not be scheduled. Choose a valid time and try again.");
+      const msg = "The audition could not be scheduled. Choose a valid time and try again.";
+      setActionError(msg);
+      setDialogError(msg);
+    } finally {
+      setActionBusy(false);
     }
   }
 
@@ -559,11 +574,13 @@ export function AuditionManager({ enabled }: Props) {
         </Tabs>
 
         <AuditionDialogs
+          actionBusy={actionBusy}
           confirm={confirm}
           convertAudition={convertAudition}
           convertTarget={convertTarget}
           createAudition={createAudition}
           createOpen={createOpen}
+          dialogError={dialogError}
           editing={editing}
           executeConfirm={executeConfirm}
           message={messageTarget}
@@ -571,6 +588,7 @@ export function AuditionManager({ enabled }: Props) {
           mode={settings.mode}
           onCancelConfirm={() => {
             setConfirm(null);
+            setDialogError(null);
           }}
           onCancelConvert={() => {
             setConvertTarget(null);
@@ -588,6 +606,7 @@ export function AuditionManager({ enabled }: Props) {
             setSchedule(null);
             setScheduleTime("");
             setCustomScheduleTime("");
+            setDialogError(null);
           }}
           onCustomScheduleTimeChange={(value) => {
             setCustomScheduleTime(value);

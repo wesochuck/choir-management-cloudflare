@@ -341,6 +341,8 @@ export function useContactsPageController({ enabled }: { readonly enabled: boole
           smsStatus: values.smsStatus,
           source: nullIfBlank(values.source),
         });
+        setEditorState({ contactId: created.id, kind: "edit" });
+        void queryClient.invalidateQueries({ queryKey: ["organization", "contacts", "list"] });
         await syncMemberships(created.id, [], values.listIds);
         setSuccess("Contact created.");
         queryClient.setQueriesData<ContactsListResult>(

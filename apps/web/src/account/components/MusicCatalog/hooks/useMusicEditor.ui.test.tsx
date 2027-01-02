@@ -121,6 +121,20 @@ function MusicEditorHarness({ piece }: { readonly piece: OrganizationMusicPiece 
           Use {mismatch.suggested}
         </button>
       ) : null}
+      <button
+        type="button"
+        onClick={() => {
+          editor.syncSavedMediaFiles({
+            ...piece,
+            trackFileIds: {
+              ...piece.trackFileIds,
+              S1: "99999999-9999-4999-8999-999999999999",
+            },
+          });
+        }}
+      >
+        Sync saved track
+      </button>
       <MusicAudioTracks
         configuration={ROSTER}
         piece={piece}
@@ -267,5 +281,20 @@ describe("music editor track metadata detection", () => {
     const downloadLink = screen.getByRole("link", { name: "Download" });
     expect(downloadLink).toHaveAttribute("href", `/api/organization/files/${TUTTI_FILE_ID}`);
     expect(downloadLink).toHaveAttribute("download", "sunrise-mass-full-mix.mp3");
+  });
+
+  it("preserves unsaved title edits when syncing saved track or score files", async () => {
+    const user = userEvent.setup();
+    render(<MusicEditorHarness piece={musicPiece()} />);
+
+    const titleInput = screen.getByLabelText("Title");
+    await user.type(titleInput, " (Draft)");
+    expect(titleInput).toHaveValue("Sunrise Mass (Draft)");
+    expect(screen.getByTestId("details-dirty")).toHaveTextContent("true");
+
+    await user.click(screen.getByRole("button", { name: "Sync saved track" }));
+
+    expect(titleInput).toHaveValue("Sunrise Mass (Draft)");
+    expect(screen.getByTestId("details-dirty")).toHaveTextContent("true");
   });
 });
