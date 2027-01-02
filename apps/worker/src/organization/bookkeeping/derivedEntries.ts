@@ -540,7 +540,7 @@ export function recordDerivedDisputeInStore(
     insertDerivedRowIdempotent(storage, gate, {
       account: "stripe_balance",
       amountCents: -Math.abs(input.amountCents),
-      categorySystemKey: "other_expenses",
+      categorySystemKey: "processing_fees",
       entryDate,
       entryKind: "expense",
       memo: `Stripe dispute opened (${input.reason})`,
@@ -554,7 +554,7 @@ export function recordDerivedDisputeInStore(
     insertDerivedRowIdempotent(storage, gate, {
       account: "stripe_balance",
       amountCents: Math.abs(input.amountCents),
-      categorySystemKey: "other_expenses",
+      categorySystemKey: "processing_fees",
       entryDate,
       entryKind: "expense",
       memo: `Stripe dispute won (${input.reason})`,

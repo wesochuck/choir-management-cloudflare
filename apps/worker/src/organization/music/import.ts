@@ -466,7 +466,7 @@ export function importPieces(
     changedFields: [...item.changedFields],
     pieceId: item.pieceId,
     row: item.row,
-    title: item.piece.title,
+    title: item.piece.title.slice(0, 200),
   }));
 
   if (!operation.dryRun) {

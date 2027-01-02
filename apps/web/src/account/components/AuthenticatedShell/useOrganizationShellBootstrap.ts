@@ -76,15 +76,18 @@ function resolveWorkspacePermissions(
 ) {
   const websiteOnly = access.status === "ready" && access.context.websiteOnly === true;
   const boxOfficeOnly = access.status === "ready" && access.context.boxOfficeOnly === true;
-  const scopedOnly = websiteOnly || boxOfficeOnly;
+  const treasurerOnly = access.status === "ready" && access.context.treasurerOnly === true;
+  const scopedOnly = websiteOnly || boxOfficeOnly || treasurerOnly;
   const websiteEditor = access.status === "ready" && access.context.websiteEditor === true;
   const boxOffice = access.status === "ready" && access.context.boxOffice === true;
-  const delegatedAccess = websiteEditor || boxOffice;
+  const treasurer = access.status === "ready" && access.context.treasurer === true;
+  const delegatedAccess = websiteEditor || boxOffice || treasurer;
   const scopedNavigationOnly = delegatedAccess && !canManage;
   const workspaces = availableWorkspaces(canManage || delegatedAccess, platformAvailable);
   return {
     boxOffice,
     scopedNavigationOnly,
+    treasurer,
     websiteEditor,
     memberEnabled: !scopedOnly && isOrganizationAccessEnabled(access),
     workspaceOptions: scopedOnly
@@ -717,6 +720,7 @@ export function useOrganizationShellBootstrap({
   const {
     boxOffice,
     scopedNavigationOnly,
+    treasurer,
     websiteEditor,
     memberEnabled,
     workspaceOptions,
@@ -743,11 +747,12 @@ export function useOrganizationShellBootstrap({
       const items = group.items.filter(
         (item) =>
           (websiteEditor && item.href === "/admin/website") ||
-          (boxOffice && item.href === "/admin/tickets"),
+          (boxOffice && item.href === "/admin/tickets") ||
+          (treasurer && item.href === "/admin/bookkeeping"),
       );
       return items.length ? [{ ...group, items }] : [];
     });
-  }, [boxOffice, featureContext, scopedNavigationOnly, websiteEditor]);
+  }, [boxOffice, featureContext, scopedNavigationOnly, treasurer, websiteEditor]);
   const effectiveAccess = useMemo(() => resolveEffectiveAccess(access, modules), [access, modules]);
   const visibleMemberGroups = useMemo(
     () => visibleMemberNavigationGroups(moduleController.snapshot.status, modules),

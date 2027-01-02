@@ -9,7 +9,7 @@ export const playerPlaylistItemSchema = z.object({
   isFeaturedNumber: z.boolean().nullable().optional(),
   notes: z.string().nullable().optional(),
   pieceId: z.uuid().nullable().optional(),
-  title: z.string().min(1).max(300),
+  title: z.string().min(1).max(500),
   trackFileIds: musicTrackFileIdsSchema,
 });
 

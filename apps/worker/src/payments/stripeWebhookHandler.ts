@@ -37,16 +37,16 @@ function isV2EventPayload(rawBody: string): boolean {
 }
 
 export async function handleStripeWebhook(context: StripeContext): Promise<Response> {
-  const secret = context.env.STRIPE_WEBHOOK_SECRET?.trim() ?? "";
-  const secretUnavailable = checkWebhookSecretConfigured(context, secret);
-  if (secretUnavailable) return secretUnavailable;
-
   const rawBody = await readRawBody(context);
   if (rawBody instanceof Response) return rawBody;
 
   if (isV2EventPayload(rawBody)) {
     return await dispatchStripeV2Webhook(context, rawBody);
   }
+
+  const secret = context.env.STRIPE_WEBHOOK_SECRET?.trim() ?? "";
+  const secretUnavailable = checkWebhookSecretConfigured(context, secret);
+  if (secretUnavailable) return secretUnavailable;
 
   return await dispatchStripeV1Webhook(context, rawBody, secret);
 }

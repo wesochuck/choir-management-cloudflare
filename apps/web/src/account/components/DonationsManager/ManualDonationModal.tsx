@@ -40,6 +40,15 @@ export function ManualDonationModal({
     useState<Exclude<DonationPaymentMethod, "stripe">>("check");
   const [paymentReference, setPaymentReference] = useState("");
   const [receivedDate, setReceivedDate] = useState(() => datePartInTimeZone(new Date(), timezone));
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [prevTimezone, setPrevTimezone] = useState(timezone);
+  if (open !== prevOpen || timezone !== prevTimezone) {
+    setPrevOpen(open);
+    setPrevTimezone(timezone);
+    if (open) {
+      setReceivedDate(datePartInTimeZone(new Date(), timezone));
+    }
+  }
   const [tributeType, setTributeType] = useState<DonationTributeInput>("none");
   const [tributeName, setTributeName] = useState("");
   const [tributeNotifyEmail, setTributeNotifyEmail] = useState("");

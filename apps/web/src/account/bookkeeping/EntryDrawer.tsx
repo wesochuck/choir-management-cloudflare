@@ -344,6 +344,8 @@ function resolveDrawerContext(props: Omit<EntryDrawerProps, "open">) {
   const isEditing = activeEntry !== null;
   const entryKind = resolveEntryKind(mode, activeEntry);
   const isDerived = activeEntry !== null && DERIVED_SOURCES.has(activeEntry.sourceType);
+  const isTransferOrDeposit =
+    activeEntry?.entryKind === "transfer" || activeEntry?.entryKind === "deposit";
   const isReconciled = activeEntry?.reconciliationId != null;
   const targetAccount = activeEntry?.account ?? account;
   const availableCategories = categories.filter(
@@ -358,12 +360,13 @@ function resolveDrawerContext(props: Omit<EntryDrawerProps, "open">) {
   return {
     ...resolveInitialDraft(activeEntry, defaultDate, availableCategories),
     availableCategories,
-    canSplit: targetAccount === "bank" && !isDerived,
+    canSplit: targetAccount === "bank" && !isDerived && !isTransferOrDeposit,
     entryKind,
     isDerived,
     isEditing,
     isReconciled,
-    lockCoreFields: isDerived || isReconciled,
+    isTransferOrDeposit,
+    lockCoreFields: isDerived || isReconciled || isTransferOrDeposit,
     title,
   };
 }
@@ -378,6 +381,7 @@ function submitEntryForm(params: {
   readonly eventId: string;
   readonly isEditing: boolean;
   readonly isSplit: boolean;
+  readonly isTransferOrDeposit: boolean;
   readonly lockCoreFields: boolean;
   readonly memo: string;
   readonly parsedParentCents: number | null;
@@ -407,6 +411,13 @@ function submitEntryForm(params: {
   const resolvedSeriesId = seriesId || null;
   const resolvedEventId = resolvedSeriesId ? null : eventId || null;
   if (isEditing && editingEntry) {
+    if (editingEntry.entryKind === "transfer" || editingEntry.entryKind === "deposit") {
+      return updateBookkeepingEntry(editingEntry.id, {
+        memo: memo.trim(),
+        payee: payee.trim(),
+        referenceNumber: referenceNumber.trim(),
+      });
+    }
     const core =
       !lockCoreFields && parsedParentCents !== null
         ? { amountCents: parsedParentCents, entryDate }
@@ -797,6 +808,7 @@ function EntryDrawerFields(props: {
   readonly eventsError: boolean;
   readonly eventsLoading: boolean;
   readonly isSplit: boolean;
+  readonly isTransferOrDeposit: boolean;
   readonly lockCoreFields: boolean;
   readonly memo: string;
   readonly onAmountChange: (value: string) => void;
@@ -911,7 +923,7 @@ function EntryDrawerFields(props: {
         </label>
       </div>
       <div className="flex flex-wrap items-end justify-between gap-2">
-        {!props.isSplit ? (
+        {props.isTransferOrDeposit ? null : !props.isSplit ? (
           <label className="field min-w-0 flex-1">
             <span className="field__label field__label--required">Category</span>
             <select
@@ -943,7 +955,7 @@ function EntryDrawerFields(props: {
           </button>
         ) : null}
       </div>
-      {!props.isSplit ? (
+      {!props.isSplit && !props.isTransferOrDeposit ? (
         <EntryEventOrSeriesField
           eventId={props.eventId}
           events={props.events}
@@ -1169,6 +1181,7 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
         eventId,
         isEditing: ctx.isEditing,
         isSplit,
+        isTransferOrDeposit: ctx.isTransferOrDeposit,
         lockCoreFields: ctx.lockCoreFields,
         memo,
         parsedParentCents,
@@ -1272,6 +1285,7 @@ function EntryDrawerForm(props: Omit<EntryDrawerProps, "open">) {
           eventsError={props.eventsError ?? false}
           eventsLoading={props.eventsLoading ?? false}
           isSplit={isSplit}
+          isTransferOrDeposit={ctx.isTransferOrDeposit}
           lockCoreFields={ctx.lockCoreFields}
           memo={memo}
           onAmountChange={setAmountText}

@@ -140,6 +140,25 @@ export function bulkDeletePieces(
         }
       }
     }
+    const deletedIdSet = new Set(storedPieces.map((piece) => piece.id));
+    const affectedParents = new Set<string>();
+    for (const piece of storedPieces) {
+      if (piece.parentId && !deletedIdSet.has(piece.parentId)) {
+        affectedParents.add(piece.parentId);
+      }
+    }
+    for (const parentId of affectedParents) {
+      const parent = readPiece(storage, parentId);
+      if (parent?.movementOrder && parent.movementOrder.some((id) => deletedIdSet.has(id))) {
+        const nextOrder = parent.movementOrder.filter((id) => !deletedIdSet.has(id));
+        storage.sql.exec(
+          "UPDATE music_pieces SET movement_order_json = ?, updated_at = ? WHERE id = ?",
+          JSON.stringify(nextOrder),
+          occurredAt,
+          parentId,
+        );
+      }
+    }
     for (const piece of storedPieces) {
       storage.sql.exec("DELETE FROM music_pieces WHERE id = ?", piece.id);
       insertAudit(

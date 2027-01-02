@@ -53,14 +53,23 @@ export function QueueDeadLetterDirectory() {
       setActionError(null);
     },
     onSuccess: (result) => {
-      setSuccess(
-        result.actionStatus === "retry_queued"
-          ? "The job was reset and a fresh queue attempt was created."
-          : "The dead-letter record was dismissed. The originating job was not deleted.",
-      );
+      if (result.actionStatus === "retry_failed") {
+        setActionError("The retry attempt failed. Review the queue failure details and try again.");
+      } else {
+        setSuccess(
+          result.actionStatus === "retry_queued"
+            ? "The job was reset and a fresh queue attempt was created."
+            : result.actionStatus === "retry_requested"
+              ? "A retry was requested for the dead-lettered job."
+              : "The dead-letter record was dismissed. The originating job was not deleted.",
+        );
+      }
       setActionTarget(null);
       setActionReason("");
-      void queryClient.invalidateQueries({ queryKey: queryKeys.platform.deadLetters({ view }) });
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["platform", "dead-letters"] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.platform.setupStatus }),
+      ]);
     },
   });
 

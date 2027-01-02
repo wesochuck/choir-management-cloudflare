@@ -287,10 +287,9 @@ export function createPartReviewBatches(
     for (const [fIndex, fileMeta] of (group.fileMetadata ?? []).entries()) {
       if (fileMeta.excluded) continue;
 
-      const isConflict = Boolean(
-        fileMeta.detectedPartKey && duplicatePartKeys.has(fileMeta.detectedPartKey),
-      );
-      const isMissing = !fileMeta.detectedPartKey && !fileMeta.currentPartKey;
+      const effectivePartKey = fileMeta.detectedPartKey ?? fileMeta.currentPartKey;
+      const isConflict = Boolean(effectivePartKey && duplicatePartKeys.has(effectivePartKey));
+      const isMissing = !effectivePartKey;
 
       if (!isMissing && !isConflict && fileMeta.manualPart) {
         continue;

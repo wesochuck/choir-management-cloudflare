@@ -31,7 +31,7 @@ export class BookkeepingStoreError extends Error {
   readonly status: 400 | 404 | 409;
 
   constructor(code: string, message: string, status: 400 | 404 | 409) {
-    super(message);
+    super(`[bookkeeping:${String(status)}:${code}] ${message}`);
     this.name = "BookkeepingStoreError";
     this.code = code;
     this.status = status;

@@ -139,6 +139,12 @@ const NO_REFERRER_EXACT_PATHS = new Set([
   "/api/public/poll-details",
   "/api/public/poll-vote",
   "/api/public/player/share",
+  "/api/public/quick-rsvp",
+  "/api/public/rsvp-details",
+  "/api/public/series-rsvp",
+  "/api/public/tickets/gift",
+  "/api/public/tickets/order",
+  "/api/public/tickets/wallet",
   "/api/public/unsubscribe",
 ]);
 
@@ -171,9 +177,12 @@ router.use("*", async (context, next) => {
         ? "public, max-age=31536000, immutable"
         : (routeCacheControl ?? "no-store"),
   );
+  const existingReferrerPolicy = context.res.headers.get("referrer-policy");
   setSecurityHeaders(
     context.res.headers,
-    requiresNoReferrerHeader(responsePath) ? "no-referrer" : "strict-origin-when-cross-origin",
+    existingReferrerPolicy === "no-referrer" || requiresNoReferrerHeader(responsePath)
+      ? "no-referrer"
+      : "strict-origin-when-cross-origin",
   );
   const allowOrigin = resolveCorsOrigin(context.req.header("origin"), requestUrl);
   setCorsHeaders(context.res.headers, allowOrigin);

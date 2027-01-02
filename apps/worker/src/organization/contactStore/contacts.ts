@@ -300,6 +300,21 @@ function resolveNextContactFields(
       "An update must not leave a contact without identity.",
     );
   }
+  const validated = contactCreateRequestSchema.safeParse({
+    displayName: nextDisplayName ?? undefined,
+    email: nextEmail ?? undefined,
+    firstName: nextFirstName ?? undefined,
+    lastName: nextLastName ?? undefined,
+    phone: nextPhone ?? undefined,
+    profileId: nextProfileId ?? undefined,
+    source: nextSource ?? undefined,
+  });
+  if (!validated.success) {
+    throw new ContactStoreError(
+      "validation_failed",
+      validated.error.issues[0]?.message ?? "Invalid contact fields.",
+    );
+  }
   return {
     nextDisplayName,
     nextEmail,

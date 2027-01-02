@@ -72,7 +72,7 @@ export const websiteButtonDestinationSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("document"),
     downloadPath: documentDownloadPathSchema,
-    title: z.string().trim().max(200).optional(),
+    title: z.string().trim().max(300).optional(),
   }),
   z.object({
     kind: z.literal("external"),
@@ -257,7 +257,7 @@ export const websiteContactInfoSectionSchema = z.object({
 
 export const websiteDocumentItemSchema = z.object({
   id: z.string().min(1).max(64),
-  title: z.string().trim().min(1).max(200),
+  title: z.string().trim().min(1).max(300),
   downloadPath: documentDownloadPathSchema,
   description: z.string().trim().max(300).default(""),
 });

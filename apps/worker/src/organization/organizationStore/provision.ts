@@ -462,14 +462,13 @@ export async function terminalJob(
   const result = storage.sql.exec(
     `UPDATE job_ledger SET status = 'failed', completed_at = NULL, failed_at = ?,
        retry_count = MAX(retry_count, ?), terminal_at = ?, last_error_code = ?
-     WHERE idempotency_key = ? AND job_id = ? AND attempt <= ? AND status != 'completed'`,
+     WHERE idempotency_key = ? AND job_id = ? AND status != 'completed'`,
     parsed.data.failedAt,
     parsed.data.attempt,
     parsed.data.terminalAt,
     parsed.data.errorCode,
     parsed.data.idempotencyKey,
     parsed.data.jobId,
-    parsed.data.attempt,
   );
   if (result.rowsWritten === 1)
     failTicketNotification(storage, parsed.data.idempotencyKey, parsed.data.failedAt);

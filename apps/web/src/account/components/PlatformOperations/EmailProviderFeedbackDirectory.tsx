@@ -86,7 +86,7 @@ export function EmailProviderFeedbackDirectory() {
       );
       setActionTarget(null);
       setActionReason("");
-      void queryClient.invalidateQueries({ queryKey: queryKeys.platform.emailFeedback({ view }) });
+      void queryClient.invalidateQueries({ queryKey: ["platform", "email-feedback"] });
     },
   });
 

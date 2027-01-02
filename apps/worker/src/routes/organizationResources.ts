@@ -159,7 +159,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
           fileId: result.previousFileId,
           organizationId: authorization.organizationId,
           requestId: crypto.randomUUID(),
-        });
+        }).catch(() => undefined);
       }
       return context.json({ ...result.resource, requestId: context.get("requestId") });
     } catch (error: unknown) {
@@ -205,7 +205,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
           fileId: deleted.fileId,
           organizationId: authorization.organizationId,
           requestId: context.get("requestId"),
-        });
+        }).catch(() => undefined);
       return context.json({
         requestId: context.get("requestId"),
         resourceId: resourceId.data,

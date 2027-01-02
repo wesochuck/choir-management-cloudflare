@@ -10,7 +10,7 @@ const stripeConnectResponseSchema = z.object({
 });
 
 const unreconciledResponseSchema = z.object({
-  providerPaymentIds: z.array(z.string()).optional(),
+  providerPaymentIds: z.array(z.string()),
 });
 
 async function resolveConnectedAccountId(
@@ -59,9 +59,17 @@ async function resolvePaymentIdsToReconcile(
   const unreconciledUrl = new URL("https://organization.internal/internal/payments/unreconciled");
   unreconciledUrl.searchParams.set("organizationId", job.organizationId);
   const unreconciledRes = await invokeOrganizationRpc(objectStub, unreconciledUrl);
+  if (!unreconciledRes.ok) {
+    throw new Error(
+      `Failed to read unreconciled payments (status ${String(unreconciledRes.status)}).`,
+    );
+  }
   const unreconciledJson: unknown = await unreconciledRes.json().catch(() => null);
   const parsed = unreconciledResponseSchema.safeParse(unreconciledJson);
-  return parsed.success ? (parsed.data.providerPaymentIds ?? []) : [];
+  if (!parsed.success) {
+    throw new Error("Invalid unreconciled payments payload.");
+  }
+  return parsed.data.providerPaymentIds;
 }
 
 async function reconcileSinglePayment(
@@ -130,8 +138,9 @@ export async function deliverPaymentFeeReconciliationJob(
     return;
   }
 
-  const accountId = await resolveConnectedAccountId(env, objectStub, job.organizationId);
   const paymentIds = await resolvePaymentIdsToReconcile(objectStub, job);
+  if (paymentIds.length === 0) return;
+  const accountId = await resolveConnectedAccountId(env, objectStub, job.organizationId);
 
   for (const providerPaymentId of paymentIds) {
     await reconcileSinglePayment(env, objectStub, job.organizationId, accountId, providerPaymentId);

@@ -142,7 +142,10 @@ export function readBookkeepingStatusFromStore(
 
   const unmatchedRow = storage.sql
     .exec<{ readonly count: number }>(
-      "SELECT COUNT(*) AS count FROM bank_import_lines WHERE review_status = 'pending'",
+      `SELECT COUNT(*) AS count
+       FROM bank_import_lines l
+       JOIN bank_imports i ON i.id = l.import_id
+       WHERE l.review_status = 'pending' AND i.status = 'draft'`,
     )
     .toArray()
     .at(0);

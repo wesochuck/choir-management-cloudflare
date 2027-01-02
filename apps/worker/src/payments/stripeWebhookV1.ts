@@ -627,7 +627,11 @@ async function prepareWebhookContext(
   const providerSessionId = objectString(object, "id");
   const providerPaymentId =
     objectString(object, "payment_intent") ||
-    (event.type.startsWith("charge.") ? objectString(object, "id") : "");
+    (event.type.startsWith("charge.dispute.")
+      ? objectString(object, "charge")
+      : event.type.startsWith("charge.")
+        ? objectString(object, "id")
+        : "");
   const disputeReason = objectString(object, "reason");
   const disputeAmountCents =
     typeof object.amount === "number" && Number.isSafeInteger(object.amount) && object.amount >= 0
@@ -720,7 +724,7 @@ async function dispatchPreparedWebhook(
     return handleDispute(
       context,
       prepared.organizationId,
-      prepared.paymentType || "unknown",
+      paymentTarget(prepared.paymentType) !== null ? prepared.paymentType : "unknown",
       {
         providerDisputeId: prepared.values.providerSessionId,
         providerPaymentId: prepared.values.providerPaymentId,

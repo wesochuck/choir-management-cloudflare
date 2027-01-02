@@ -10,6 +10,7 @@ import { OrganizationMfaPrompt } from "../../OrganizationMfaPrompt";
 
 import { AppLink } from "./navigation";
 import {
+  BookkeepingPage,
   HelpCenterPage,
   PlatformAccess,
   PlatformDesignSystem,
@@ -285,6 +286,34 @@ function isBoxOfficeRoute(context: OrganizationAuthStatusResponse, pathname: str
   );
 }
 
+function isTreasurerRoute(context: OrganizationAuthStatusResponse, pathname: string): boolean {
+  return (
+    context.role === "member" &&
+    context.treasurer === true &&
+    (pathname === "/admin/bookkeeping" || pathname.startsWith("/admin/bookkeeping/"))
+  );
+}
+
+function TreasurerWorkspacePage({
+  access,
+}: {
+  readonly access: Extract<AccessState, { readonly status: "ready" }>;
+}) {
+  if (!readyAccessFlags(access).enabled) {
+    return <OrganizationMfaPrompt message="Verify Organization MFA to access Bookkeeping." />;
+  }
+  if (!routeHasModule({ module: "bookkeeping" }, access.modules)) {
+    return <AccessDeniedPage workspace="Bookkeeping" />;
+  }
+  return (
+    <BookkeepingPage
+      canUndoReconciliation={false}
+      enabled
+      treasurerOnly={access.context.treasurerOnly === true}
+    />
+  );
+}
+
 function WebsiteEditorWorkspacePage({
   access,
   navigate,
@@ -314,7 +343,9 @@ function WebsiteEditorWorkspacePage({
 }
 
 function isScopedOnlyAccount(context: OrganizationAuthStatusResponse): boolean {
-  return context.websiteOnly === true || context.boxOfficeOnly === true;
+  return (
+    context.websiteOnly === true || context.boxOfficeOnly === true || context.treasurerOnly === true
+  );
 }
 
 function BoxOfficeWorkspacePage({
@@ -358,6 +389,9 @@ function renderDelegatedMemberOrganizationPage(
   }
   if (isBoxOfficeRoute(access.context, route.pathname)) {
     return <BoxOfficeWorkspacePage access={access} navigate={navigate} route={route} />;
+  }
+  if (isTreasurerRoute(access.context, route.pathname)) {
+    return <TreasurerWorkspacePage access={access} />;
   }
   return null;
 }

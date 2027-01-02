@@ -11,7 +11,7 @@ import {
   requireAuthenticatedRun,
 } from "./authenticated-release.mjs";
 import { createReleaseManifest } from "./release-artifact.mjs";
-import { promoteToProduction } from "./release-promote.mjs";
+import { defaultQualifyProduction, promoteToProduction } from "./release-promote.mjs";
 import {
   artifactDirForSha,
   createStagingReceipt,
@@ -371,6 +371,32 @@ describe("release promotion safeguards", () => {
       promoteToProduction({ argv: ["node", "x", "--yes", "--sha", SHA_A], releasesDir, ...mocks }),
     ).rejects.toThrow(/passing run|missing/u);
     expect(mocks.wrangler).not.toHaveBeenCalled();
+  });
+
+  it("clears staging URL environment variables when qualifying production", () => {
+    const runner = vi.fn(() => "");
+    defaultQualifyProduction(SHA_A, { runner });
+    expect(runner).toHaveBeenCalledTimes(1);
+    const [, args, options] = runner.mock.calls[0];
+    expect(args).toEqual(["scripts/qualify-staging.mjs"]);
+    expect(options.env.DEPLOY_EXPECTED_ENVIRONMENT).toBe("production");
+    expect(options.env.DEPLOY_WORKER_URL).toBe("");
+    expect(options.env.STAGING_WORKER_URL).toBe("");
+    expect(options.env.STAGING_PRODUCT_URL).toBe("");
+    expect(options.env.STAGING_ORG_SLUGS).toBe("");
+  });
+
+  it("leaves production traffic in place without writing a receipt on propagation delay", async () => {
+    const releasesDir = await trackTemp("promote-releases-");
+    const { receipt } = await qualifiedStaging(releasesDir, SHA_A);
+    const mocks = baseMocks({ releasesDir, receipt });
+    const delayError = Object.assign(new Error("propagation delay"), { exitCode: 2 });
+    mocks.qualifyProduction.mockRejectedValueOnce(delayError);
+    await expect(
+      promoteToProduction({ argv: ["node", "x", "--yes", "--sha", SHA_A], releasesDir, ...mocks }),
+    ).rejects.toThrow(/propagation delay/u);
+    expect(mocks.deployVersion).toHaveBeenCalledTimes(1);
+    await expect(readFile(productionReceiptPath(SHA_A, { releasesDir }), "utf8")).rejects.toThrow();
   });
 
   it("rolls back production Worker code when qualification fails", async () => {

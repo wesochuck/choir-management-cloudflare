@@ -33,7 +33,7 @@ export const stripeV2EventSchema = z.object({
   object: z.literal("v2.core.event").default("v2.core.event"),
   related_object: z
     .object({
-      id: z.string().regex(/^acct_[A-Za-z0-9]+$/),
+      id: z.string().min(1).max(256),
       type: z.string().optional(),
       url: z.string().optional(),
     })

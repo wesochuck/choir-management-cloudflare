@@ -45,8 +45,16 @@ describe("OrganizationAccess MFA state synchronization", () => {
 
   it("sets mfaSatisfied and mfaSatisfiedBy after verifyAccess succeeds", async () => {
     const user = userEvent.setup();
-    vi.mocked(organizationApi.getOrganizationAuthStatus).mockResolvedValue(authStatus());
     const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
+    vi.mocked(organizationApi.getOrganizationAuthStatus)
+      .mockResolvedValueOnce(authStatus())
+      .mockResolvedValueOnce(
+        authStatus({
+          mfaSatisfied: true,
+          mfaSatisfiedBy: "totp",
+          mfaVerifiedUntil: expiresAt,
+        }),
+      );
     vi.mocked(organizationApi.verifyOrganizationMfa).mockResolvedValue({
       expiresAt,
       organizationId: ORGANIZATION_ID,

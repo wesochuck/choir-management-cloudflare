@@ -542,9 +542,14 @@ export function previewContactImport(context: ContactImportPreviewContext): {
       // Suppression visibility: an imported subscribe that must lose to an
       // existing unsubscribe/suppression is reported, never applied.
       const importedEmail = parseContactImportStatus(record.emailStatus) ?? "unknown";
-      const preserved =
+      const importedSms = parseContactImportStatus(record.smsStatus) ?? "unknown";
+      const emailPreserved =
         (existing.emailStatus === "unsubscribed" || existing.emailStatus === "suppressed") &&
         importedEmail === "subscribed";
+      const smsPreserved =
+        (existing.smsStatus === "unsubscribed" || existing.smsStatus === "suppressed") &&
+        importedSms === "subscribed";
+      const preserved = emailPreserved || smsPreserved;
       if (preserved) suppressedPreserved += 1;
       classifications.push({
         ...validated,

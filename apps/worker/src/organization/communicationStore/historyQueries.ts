@@ -82,10 +82,15 @@ interface HistoryRow {
   readonly channel: string;
   readonly contentMarkdown: string | null;
   readonly createdAt: string | null;
+  readonly draftRevision: number | null;
   readonly eventId: string | null;
+  readonly eventPromotionJson: string | null;
   readonly eventTitle: string | null;
   readonly id: string;
+  readonly inboundRelayJson: string | null;
   readonly kind: "automated" | "manual";
+  readonly queuedByName: string | null;
+  readonly queuedByUserId: string | null;
   readonly reachJson: string | null;
   readonly recipientCount: number | null;
   readonly sentAt: string | null;
@@ -170,11 +175,16 @@ function mapHistoryRow(row: HistoryRow, timezone: string) {
       channel: row.channel === "Both" || row.channel === "SMS" ? row.channel : "Email",
       contentMarkdown: row.contentMarkdown ?? "",
       createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : sortTimestamp,
+      draftRevision: row.draftRevision ?? 1,
+      eventPromotionJson: row.eventPromotionJson ?? null,
       id: row.id,
+      inboundRelayJson: row.inboundRelayJson ?? null,
+      queuedByName: row.queuedByName ?? null,
+      queuedByUserId: row.queuedByUserId ?? null,
       reachJson: row.reachJson ?? "{}",
       sentAt: row.sentAt ? new Date(row.sentAt).toISOString() : null,
       status: parseManualMessageStatus(row.status),
-      subject: row.subject,
+      subject: row.subject.slice(0, 300),
       updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : sortTimestamp,
     });
     return {
@@ -269,7 +279,9 @@ export function queryCommunicationHistoryFromStore(
         NULL AS createdAt,NULL AS updatedAt,NULL AS sentAt,NULL AS canceledAt,NULL AS reachJson,NULL AS audienceJson,
         json_object('email',p.email,'skipReason',r.skip_reason) AS contentMarkdown,
         NULL AS eventId,CASE r.kind WHEN 'ticket' THEN 'Ticket checkout' ELSE 'Donation checkout' END AS eventTitle,
-        'checkout_reminder' AS autoKind,1 AS recipientCount
+        'checkout_reminder' AS autoKind,1 AS recipientCount,
+        NULL AS draftRevision, NULL AS eventPromotionJson, NULL AS inboundRelayJson,
+        NULL AS queuedByUserId, NULL AS queuedByName
       FROM checkout_reminders r JOIN checkout_reminder_recipients p ON p.id = r.recipient_id
     ), existing_history AS (
       SELECT 'automated' AS kind, 4 AS source_rank,
@@ -279,7 +291,9 @@ export function queryCommunicationHistoryFromStore(
         'Email' AS channel, NULL AS createdAt, NULL AS updatedAt, NULL AS sentAt,
         NULL AS canceledAt, NULL AS reachJson, NULL AS audienceJson, NULL AS contentMarkdown,
         json_extract(value, '$.eventId') AS eventId, json_extract(value, '$.eventTitle') AS eventTitle,
-        json_extract(value, '$.kind') AS autoKind, json_extract(value, '$.recipientCount') AS recipientCount
+        json_extract(value, '$.kind') AS autoKind, json_extract(value, '$.recipientCount') AS recipientCount,
+        NULL AS draftRevision, NULL AS eventPromotionJson, NULL AS inboundRelayJson,
+        NULL AS queuedByUserId, NULL AS queuedByName
       FROM json_each(?)
       UNION ALL
       SELECT
@@ -304,7 +318,12 @@ export function queryCommunicationHistoryFromStore(
         COALESCE(json_extract(m.automation_json, '$.eventId'), json_extract(m.audience_json, '$.eventId')) AS eventId,
         e.title AS eventTitle,
         CASE WHEN m.automation_json IS NOT NULL OR m.created_by='system:scheduler' THEN COALESCE(json_extract(m.automation_json, '$.kind'),'automatic') ELSE NULL END AS autoKind,
-        NULL AS recipientCount
+        NULL AS recipientCount,
+        m.draft_revision AS draftRevision,
+        m.event_promotion_json AS eventPromotionJson,
+        m.inbound_relay_json AS inboundRelayJson,
+        m.queued_by_user_id AS queuedByUserId,
+        m.queued_by_name AS queuedByName
       FROM communication_messages m
       LEFT JOIN events e ON e.id = COALESCE(json_extract(m.automation_json, '$.eventId'), json_extract(m.audience_json, '$.eventId'))
 
@@ -349,7 +368,9 @@ export function queryCommunicationHistoryFromStore(
           WHEN n.kind = 'reminder' THEN 'ticket_reminder'
           ELSE 'ticket_confirmation'
         END AS autoKind,
-        1 AS recipientCount
+        1 AS recipientCount,
+        NULL AS draftRevision, NULL AS eventPromotionJson, NULL AS inboundRelayJson,
+        NULL AS queuedByUserId, NULL AS queuedByName
       FROM ticket_notifications n
       JOIN ticket_purchases p ON p.id = n.purchase_id
       LEFT JOIN events e ON e.id = n.event_id
@@ -384,7 +405,9 @@ export function queryCommunicationHistoryFromStore(
         NULL AS eventId,
         ('Audition: ' || a.name) AS eventTitle,
         CASE WHEN n.kind = 'audition_reminder' THEN 'audition_reminder' ELSE 'audition_confirmation' END AS autoKind,
-        1 AS recipientCount
+        1 AS recipientCount,
+        NULL AS draftRevision, NULL AS eventPromotionJson, NULL AS inboundRelayJson,
+        NULL AS queuedByUserId, NULL AS queuedByName
       FROM audition_notifications n
       JOIN auditions a ON a.id = n.audition_id
       WHERE n.kind IN ('scheduled_confirmation', 'audition_reminder')
@@ -421,7 +444,9 @@ export function queryCommunicationHistoryFromStore(
         e.id AS eventId,
         e.title AS eventTitle,
         o.kind AS autoKind,
-        0 AS recipientCount
+        0 AS recipientCount,
+        NULL AS draftRevision, NULL AS eventPromotionJson, NULL AS inboundRelayJson,
+        NULL AS queuedByUserId, NULL AS queuedByName
       FROM scheduled_job_outbox o
       LEFT JOIN job_ledger l ON l.job_id = o.job_id
       JOIN events e ON (o.idempotency_key LIKE ('%:' || e.id) OR o.idempotency_key LIKE ('%:' || e.id || ':%'))

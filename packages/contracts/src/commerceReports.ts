@@ -15,13 +15,14 @@ export const commerceReportPageRequestSchema = z
     cursorDate: reportTimestampSchema.optional(),
     cursorId: z.uuid().optional(),
   })
-  .refine(
-    ({ from, before, cursorDate, cursorId }) =>
-      from < before &&
-      (cursorDate === undefined
-        ? cursorId === undefined
-        : Boolean(cursorId) && cursorDate >= from && cursorDate < before),
-  );
+  .refine(({ from, before, cursorDate, cursorId }) => {
+    const fromMs = Date.parse(from);
+    const beforeMs = Date.parse(before);
+    if (fromMs >= beforeMs) return false;
+    if (cursorDate === undefined) return cursorId === undefined;
+    const cursorMs = Date.parse(cursorDate);
+    return Boolean(cursorId) && cursorMs >= fromMs && cursorMs < beforeMs;
+  });
 
 const reportDonationSchema = donationRecordSchema.pick({
   amountCents: true,

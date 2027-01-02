@@ -20,6 +20,7 @@ type BackfillSource = (typeof BACKFILL_SOURCES)[number];
 interface BackfillCursor {
   readonly cursorDate: string;
   readonly cursorId: string;
+  readonly runId: string;
   readonly sourceIndex: number;
 }
 
@@ -60,7 +61,7 @@ export function readBackfillStatusFromStore(
 }
 
 function parseCursor(json: string | null): BackfillCursor {
-  if (!json) return { cursorDate: "", cursorId: "", sourceIndex: 0 };
+  if (!json) return { cursorDate: "", cursorId: "", runId: "legacy", sourceIndex: 0 };
   try {
     const raw: unknown = JSON.parse(json);
     if (raw && typeof raw === "object" && !Array.isArray(raw)) {
@@ -68,17 +69,19 @@ function parseCursor(json: string | null): BackfillCursor {
       const map = new Map<string, unknown>(entries);
       const cursorDate = map.get("cursorDate");
       const cursorId = map.get("cursorId");
+      const runId = map.get("runId");
       const sourceIndex = map.get("sourceIndex");
       return {
         cursorDate: typeof cursorDate === "string" ? cursorDate : "",
         cursorId: typeof cursorId === "string" ? cursorId : "",
+        runId: typeof runId === "string" && runId.length > 0 ? runId : "legacy",
         sourceIndex: typeof sourceIndex === "number" ? sourceIndex : 0,
       };
     }
   } catch {
     // Fall back to fresh cursor if stored JSON is malformed.
   }
-  return { cursorDate: "", cursorId: "", sourceIndex: 0 };
+  return { cursorDate: "", cursorId: "", runId: "legacy", sourceIndex: 0 };
 }
 
 export function queueBookkeepingBackfillInStore(
@@ -89,9 +92,10 @@ export function queueBookkeepingBackfillInStore(
 ): void {
   const settings = ensureBookkeepingInitialized(storage, organizationId, nowIso);
   const startDate = targetStartDate ?? settings.books_start_date;
-  const cursorJson = JSON.stringify({ cursorDate: "", cursorId: "", sourceIndex: 0 });
+  const runId = crypto.randomUUID();
+  const cursorJson = JSON.stringify({ cursorDate: "", cursorId: "", runId, sourceIndex: 0 });
   const jobId = crypto.randomUUID();
-  const idempotencyKey = `bookkeeping_backfill:${organizationId}:${startDate}:${nowIso}`;
+  const idempotencyKey = `bookkeeping_backfill:${organizationId}:${runId}:${startDate}:${nowIso}`;
 
   storage.sql.exec(
     `INSERT INTO bookkeeping_backfill_state
@@ -131,6 +135,8 @@ function processBackfillTickets(
       readonly bundle_title: string | null;
       readonly buyer_name: string;
       readonly created_at: string;
+      readonly donation_amount_cents: number | null;
+      readonly donation_fee_cents: number | null;
       readonly event_title: string;
       readonly fee_cents: number;
       readonly id: string;
@@ -138,7 +144,7 @@ function processBackfillTickets(
       readonly status: string;
     }>(
       `SELECT id, created_at, refunded_at, status, buyer_name, event_title, bundle_id, bundle_title,
-              amount_paid_cents, fee_cents
+              amount_paid_cents, fee_cents, donation_amount_cents, donation_fee_cents
        FROM ticket_purchases
        WHERE status IN ('paid', 'refunded')
          AND (created_at, id) > (?, ?)
@@ -151,25 +157,34 @@ function processBackfillTickets(
     .toArray();
 
   for (const row of rows) {
-    recordDerivedTicketPaidInStore(storage, {
-      amountPaidCents: row.amount_paid_cents,
-      buyerName: row.buyer_name,
-      feeCents: row.fee_cents,
-      isBundle: row.bundle_id !== null,
-      label: row.bundle_title ?? row.event_title,
-      occurredAt: row.created_at,
-      purchaseId: row.id,
-    });
-    if (row.status === "refunded") {
-      recordDerivedTicketRefundInStore(storage, {
-        amountPaidCents: row.amount_paid_cents,
+    const donationAmountCents = row.donation_amount_cents ?? 0;
+    const donationFeeCents = row.donation_fee_cents ?? 0;
+    const netTicketAmountCents = Math.max(
+      0,
+      row.amount_paid_cents - donationAmountCents - donationFeeCents,
+    );
+    const netTicketFeeCents = Math.max(0, row.fee_cents - donationFeeCents);
+    if (netTicketAmountCents > 0) {
+      recordDerivedTicketPaidInStore(storage, {
+        amountPaidCents: netTicketAmountCents,
         buyerName: row.buyer_name,
-        feeCents: row.fee_cents,
+        feeCents: netTicketFeeCents,
         isBundle: row.bundle_id !== null,
         label: row.bundle_title ?? row.event_title,
-        occurredAt: row.refunded_at ?? row.created_at,
+        occurredAt: row.created_at,
         purchaseId: row.id,
       });
+      if (row.status === "refunded") {
+        recordDerivedTicketRefundInStore(storage, {
+          amountPaidCents: netTicketAmountCents,
+          buyerName: row.buyer_name,
+          feeCents: netTicketFeeCents,
+          isBundle: row.bundle_id !== null,
+          label: row.bundle_title ?? row.event_title,
+          occurredAt: row.refunded_at ?? row.created_at,
+          purchaseId: row.id,
+        });
+      }
     }
   }
 
@@ -177,7 +192,12 @@ function processBackfillTickets(
   return {
     nextCursor:
       rows.length === limit && last
-        ? { cursorDate: last.created_at, cursorId: last.id, sourceIndex: cursor.sourceIndex }
+        ? {
+            cursorDate: last.created_at,
+            cursorId: last.id,
+            runId: cursor.runId,
+            sourceIndex: cursor.sourceIndex,
+          }
         : null,
     processed: rows.length,
   };
@@ -237,7 +257,12 @@ function processBackfillDonations(
   return {
     nextCursor:
       rows.length === limit && last
-        ? { cursorDate: last.created_at, cursorId: last.id, sourceIndex: cursor.sourceIndex }
+        ? {
+            cursorDate: last.created_at,
+            cursorId: last.id,
+            runId: cursor.runId,
+            sourceIndex: cursor.sourceIndex,
+          }
         : null,
     processed: rows.length,
   };
@@ -304,6 +329,7 @@ function processBackfillDues(
         ? {
             cursorDate: last.paid_at ?? last.updated_at,
             cursorId: last.id,
+            runId: cursor.runId,
             sourceIndex: cursor.sourceIndex,
           }
         : null,
@@ -350,7 +376,12 @@ function processBackfillFees(
   return {
     nextCursor:
       rows.length === limit && last
-        ? { cursorDate: last.created_at, cursorId: last.id, sourceIndex: cursor.sourceIndex }
+        ? {
+            cursorDate: last.created_at,
+            cursorId: last.id,
+            runId: cursor.runId,
+            sourceIndex: cursor.sourceIndex,
+          }
         : null,
     processed: rows.length,
   };
@@ -406,7 +437,12 @@ function processBackfillDisputes(
   return {
     nextCursor:
       rows.length === limit && last
-        ? { cursorDate: last.created_at, cursorId: last.id, sourceIndex: cursor.sourceIndex }
+        ? {
+            cursorDate: last.created_at,
+            cursorId: last.id,
+            runId: cursor.runId,
+            sourceIndex: cursor.sourceIndex,
+          }
         : null,
     processed: rows.length,
   };
@@ -440,7 +476,7 @@ export function runBookkeepingBackfillBatchInStore(
       )
       .toArray()
       .at(0);
-    if (!state) {
+    if (!state || (state.status !== "queued" && state.status !== "running")) {
       return { done: true, processedCount: 0, source: null };
     }
 
@@ -482,7 +518,7 @@ export function runBookkeepingBackfillBatchInStore(
           (job_id, idempotency_key, kind, due_at, enqueued_at, created_at)
          VALUES (?, ?, 'bookkeeping_backfill', ?, NULL, ?)`,
         crypto.randomUUID(),
-        `bookkeeping_backfill:${organizationId}:${String(cursor.sourceIndex)}:${step.nextCursor.cursorId}`,
+        `bookkeeping_backfill:${organizationId}:${cursor.runId}:${String(cursor.sourceIndex)}:${step.nextCursor.cursorId}`,
         nowIso,
         nowIso,
       );
@@ -503,6 +539,7 @@ export function runBookkeepingBackfillBatchInStore(
     const nextCursor: BackfillCursor = {
       cursorDate: "",
       cursorId: "",
+      runId: cursor.runId,
       sourceIndex: nextSourceIndex,
     };
     storage.sql.exec(
@@ -517,7 +554,7 @@ export function runBookkeepingBackfillBatchInStore(
         (job_id, idempotency_key, kind, due_at, enqueued_at, created_at)
        VALUES (?, ?, 'bookkeeping_backfill', ?, NULL, ?)`,
       crypto.randomUUID(),
-      `bookkeeping_backfill:${organizationId}:${String(nextSourceIndex)}:start`,
+      `bookkeeping_backfill:${organizationId}:${cursor.runId}:${String(nextSourceIndex)}:start`,
       nowIso,
       nowIso,
     );

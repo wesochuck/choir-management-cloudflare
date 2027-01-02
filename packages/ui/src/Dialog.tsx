@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from "react";
 
+import { PortalContainerProvider } from "./PortalContainer";
 import { usePortalContainer } from "./usePortalContainer";
 import { useConfirmation } from "./useConfirmation";
 
@@ -217,7 +218,13 @@ export function Dialog({
           </DialogPrimitive.Portal>
         ) : null}
       </DialogPrimitive.Root>
-      {confirmationDialog}
+      {explicitContainer !== undefined ? (
+        <PortalContainerProvider container={explicitContainer}>
+          {confirmationDialog}
+        </PortalContainerProvider>
+      ) : (
+        confirmationDialog
+      )}
     </>
   );
 }

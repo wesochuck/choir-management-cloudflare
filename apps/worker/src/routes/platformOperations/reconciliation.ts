@@ -251,6 +251,7 @@ async function selectReconciliationApplyCandidates(args: {
   const { candidates } = await args.stub.listStripePaymentReconciliationCandidates({
     limit: 200,
     organizationId: args.organizationId,
+    snapshotAt: args.snapshotAt,
     since: args.since,
   });
   return candidates;

@@ -336,7 +336,18 @@ export async function disablePublicDomain(
   }
   if (domain.status === "disabled") {
     await invalidatePublicDomainCaches(env, domain.hostname);
-    return success(toResponse(domain));
+    if (domain.providerHostnameId) {
+      await deleteCustomHostname(env, domain.providerHostnameId);
+      await env.CONTROL_DB.prepare(
+        `UPDATE organization_domains
+         SET provider_hostname_id = NULL, updated_at = ?
+         WHERE id = ? AND organization_id = ? AND kind = 'custom_public'`,
+      )
+        .bind(now.toISOString(), input.domainId, input.organizationId)
+        .run();
+    }
+    const current = await readPublicDomain(env.CONTROL_DB, input);
+    return current ? success(toResponse(current)) : success(toResponse(domain));
   }
 
   const occurredAt = now.toISOString();
@@ -370,6 +381,15 @@ export async function disablePublicDomain(
   ]);
   await invalidatePublicDomainCaches(env, domain.hostname);
   await deleteCustomHostname(env, domain.providerHostnameId);
+  if (domain.providerHostnameId) {
+    await env.CONTROL_DB.prepare(
+      `UPDATE organization_domains
+       SET provider_hostname_id = NULL, updated_at = ?
+       WHERE id = ? AND organization_id = ? AND kind = 'custom_public'`,
+    )
+      .bind(now.toISOString(), input.domainId, input.organizationId)
+      .run();
+  }
 
   const disabled = await readPublicDomain(env.CONTROL_DB, input);
   return disabled

@@ -143,4 +143,72 @@ describe("linkOrganizationProfile (R3 #16)", () => {
       harness.close();
     }
   });
+
+  it("rejects linking a profile to a standalone treasurer membership without hitting the D1 CHECK constraint (BUG-001)", async () => {
+    const harness = createMigratedControlDb();
+    try {
+      const now = "2026-06-01T00:00:00.000Z";
+      harness.raw
+        .prepare(
+          `INSERT INTO organizations (id, slug, name, lifecycle_state, durable_object_key, created_at, updated_at)
+           VALUES ('org-1', 'alpha', 'Alpha Choir', 'active', 'org-1', ?, ?)`,
+        )
+        .run(now, now);
+      harness.raw
+        .prepare(
+          `INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt)
+           VALUES ('user-t', 'Treasurer', 'treasurer@example.test', 1, 1, 1)`,
+        )
+        .run();
+      harness.raw
+        .prepare(
+          `INSERT INTO member (id, organizationId, userId, role, createdAt, profileId)
+           VALUES ('mem-t', 'org-1', 'user-t', 'treasurer', 1, NULL)`,
+        )
+        .run();
+
+      const profileId = "11111111-1111-4111-8111-111111111111";
+      const stub = {
+        profileRpc: vi.fn(() =>
+          Promise.resolve({
+            headers: [],
+            ok: true,
+            status: 200,
+            value: { id: profileId },
+          }),
+        ),
+      };
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only partial Env
+      const fakeEnv = {
+        CONTROL_DB: harness.db,
+        ORGANIZATION_STORE: { getByName: () => stub },
+      } as unknown as Env;
+
+      const manualResult = await linkOrganizationProfile(fakeEnv, {
+        actorUserId: "user-t",
+        membershipId: "mem-t",
+        organizationId: "org-1",
+        profileId,
+        requestId: "33333333-3333-4333-8333-333333333333",
+        requireUnlinked: false,
+        source: "manual",
+      });
+      expect(manualResult.ok).toBe(false);
+      if (!manualResult.ok) expect(manualResult.error.code).toBe("not_found");
+
+      const inviteResult = await linkOrganizationProfile(fakeEnv, {
+        actorUserId: "user-t",
+        membershipId: "mem-t",
+        organizationId: "org-1",
+        profileId,
+        requestId: "44444444-4444-4444-8444-444444444444",
+        requireUnlinked: true,
+        source: "organization_invitation",
+      });
+      expect(inviteResult.ok).toBe(false);
+      if (!inviteResult.ok) expect(inviteResult.error.code).toBe("not_found");
+    } finally {
+      harness.close();
+    }
+  });
 });

@@ -495,8 +495,19 @@ function assertMutableFieldsAllowed(
   existing: LedgerEntryRow,
   input: BookkeepingEntryUpdateRequest,
 ): void {
+  if (existing.status === "voided") {
+    throw new BookkeepingStoreError(
+      "entry_voided_locked",
+      "Voided Ledger Entries cannot be edited.",
+      409,
+    );
+  }
   const isReconciled = existing.reconciliation_id !== null;
   const isDerived = DERIVED_SOURCE_TYPES.has(existing.source_type);
+  const isTransferOrDeposit =
+    existing.entry_kind === "transfer" ||
+    existing.entry_kind === "deposit" ||
+    existing.transfer_group_id !== null;
 
   if (input.entryDate !== undefined && input.entryDate !== existing.entry_date) {
     if (isReconciled) {
@@ -510,6 +521,13 @@ function assertMutableFieldsAllowed(
       throw new BookkeepingStoreError(
         "derived_entry_immutable",
         "Derived Entry dates come from the source payment record and cannot be edited here.",
+        409,
+      );
+    }
+    if (isTransferOrDeposit) {
+      throw new BookkeepingStoreError(
+        "transfer_entry_immutable",
+        "Date cannot be changed on a transfer or deposit leg.",
         409,
       );
     }
@@ -533,7 +551,32 @@ function assertMutableFieldsAllowed(
           409,
         );
       }
+      if (isTransferOrDeposit) {
+        throw new BookkeepingStoreError(
+          "transfer_entry_immutable",
+          "Amount cannot be changed on a transfer or deposit leg.",
+          409,
+        );
+      }
+      if (existing.deposit_id !== null) {
+        throw new BookkeepingStoreError(
+          "receipt_already_deposited",
+          "Undo the deposit containing this receipt before changing its amount.",
+          409,
+        );
+      }
     }
+  }
+
+  if (
+    isTransferOrDeposit &&
+    (input.categoryId !== undefined || (input.splits !== undefined && input.splits !== null))
+  ) {
+    throw new BookkeepingStoreError(
+      "transfer_entry_immutable",
+      "Categories and splits cannot be assigned to a transfer or deposit leg.",
+      409,
+    );
   }
 
   if (isDerived && input.splits !== undefined && input.splits !== null) {
@@ -840,6 +883,14 @@ export function voidLedgerEntryInStore(
         nowIso,
       );
       return readLedgerEntryFromStore(storage, actor.organizationId, entryId);
+    }
+
+    if (existing.deposit_id !== null) {
+      throw new BookkeepingStoreError(
+        "receipt_already_deposited",
+        "Undo the deposit containing this receipt before voiding it.",
+        409,
+      );
     }
 
     storage.sql.exec(

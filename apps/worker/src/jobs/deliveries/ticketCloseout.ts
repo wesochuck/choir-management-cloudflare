@@ -81,7 +81,9 @@ export async function deliverTicketCloseoutJob(
   }
 
   const profiles = await listOrganizationProfiles(env, job.organizationId);
-  const recipients = await financialAlertRecipients(env.CONTROL_DB, job.organizationId, profiles);
+  const recipients = (
+    await financialAlertRecipients(env.CONTROL_DB, job.organizationId, profiles)
+  ).filter((recipient) => recipient.profileId.trim().length > 0);
 
   if (recipients.length === 0) {
     console.warn(

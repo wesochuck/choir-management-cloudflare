@@ -1,5 +1,5 @@
 import { practiceShareCodePattern, practiceSharePathSlug } from "@choir/domain";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { InstallAppCard } from "../account/components/MemberDashboard/InstallAppCard";
 
@@ -113,6 +113,8 @@ function PlayerPage({
   const [pageStatus, setPageStatus] = useState<PageStatus>({
     type: currentToken ? "loading" : "no_token",
   });
+  const pageStatusRef = useRef<PageStatus>(pageStatus);
+  pageStatusRef.current = pageStatus;
   const [rosterReloadTrigger, setRosterReloadTrigger] = useState(0);
   const rosterResolution = useRosterPartStatus(rosterReloadTrigger);
   const rosterPart = rosterResolution.status === "assigned" ? rosterResolution.voicePart : null;
@@ -155,8 +157,19 @@ function PlayerPage({
     runFetch();
 
     const handleOnline = () => {
-      setPageStatus({ type: "loading" });
-      runFetch();
+      const current = pageStatusRef.current;
+      if (current.type === "offline" || current.type === "not_found") {
+        setPageStatus({ type: "loading" });
+        runFetch();
+      } else if (current.type === "ready" && shareSlug && current.mediaToken === "") {
+        fetchSharedPracticePlayer(shareSlug, currentToken)
+          .then(({ details, mediaToken }) => {
+            if (!cancelled && mediaToken) {
+              setPageStatus({ details, mediaToken, type: "ready" });
+            }
+          })
+          .catch(() => undefined);
+      }
     };
 
     // We only listen for "online" here so when connection is restored, we auto-retry.

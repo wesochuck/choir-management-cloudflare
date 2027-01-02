@@ -504,9 +504,22 @@ export async function queueAutomatedOrganizationCommunication(
     readonly subject: string;
   },
 ): Promise<CommunicationMessage> {
+  const profileRecipients = input.recipients.filter(
+    (recipient) => recipient.profileId.trim().length > 0,
+  );
+  if (profileRecipients.length < input.recipients.length) {
+    console.warn(
+      JSON.stringify({
+        event: "automated_communication_skipped_profileless_recipients",
+        organizationId: context.organizationId,
+        requestId: context.requestId,
+        skippedCount: input.recipients.length - profileRecipients.length,
+      }),
+    );
+  }
   const issuedAt = Math.floor(Date.now() / 1_000);
   const recipients = await Promise.all(
-    input.recipients.map(async (recipient) => {
+    profileRecipients.map(async (recipient) => {
       const unsubscribeToken = recipient.email
         ? await issueSignedLink(env.SIGNED_LINK_SECRET, {
             algorithm: "HS256",

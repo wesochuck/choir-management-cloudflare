@@ -1,4 +1,5 @@
 import {
+  organizationIdSchema,
   organizationProvisionRequestSchema,
   publicDomainRegistrationRequestSchema,
   type OrganizationProvisionResponse,
@@ -93,7 +94,7 @@ export function registerPlatformOrganizationRoutes(router: Hono<WorkerHonoEnviro
         404,
       );
     }
-    const organizationId = z.uuid().safeParse(context.req.param("organizationId"));
+    const organizationId = organizationIdSchema.safeParse(context.req.param("organizationId"));
     if (!organizationId.success) {
       return context.json(
         {
@@ -142,7 +143,7 @@ export function registerPlatformOrganizationRoutes(router: Hono<WorkerHonoEnviro
         404,
       );
     }
-    const organizationId = z.uuid().safeParse(context.req.param("organizationId"));
+    const organizationId = organizationIdSchema.safeParse(context.req.param("organizationId"));
     const parsedBody = publicDomainRegistrationRequestSchema.safeParse(
       await context.req.json<unknown>().catch(() => null),
     );
@@ -208,7 +209,7 @@ export function registerPlatformOrganizationRoutes(router: Hono<WorkerHonoEnviro
           404,
         );
       }
-      const organizationId = z.uuid().safeParse(context.req.param("organizationId"));
+      const organizationId = organizationIdSchema.safeParse(context.req.param("organizationId"));
       const domainId = z.uuid().safeParse(context.req.param("domainId"));
       if (!organizationId.success || !domainId.success) {
         return context.json(

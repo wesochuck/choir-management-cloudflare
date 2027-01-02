@@ -351,7 +351,21 @@ export function StripePaymentReconciliation({
       });
       setApplyDialogOpen(false);
       setApplyReason("");
-      setSuccessMessage(formatApplySuccessMessage(result));
+      if (result.failedCount > 0) {
+        const failedIds = result.results
+          .filter((item) => item.status === "failed")
+          .map((item) => item.providerPaymentId)
+          .slice(0, 5)
+          .join(", ");
+        setError(
+          `Reconciliation repairs finished with ${String(result.failedCount)} failure${result.failedCount === 1 ? "" : "s"} (${String(result.appliedCount)} updated, ${String(result.skippedCount)} skipped)${failedIds ? `: ${failedIds}` : "."}`,
+        );
+      }
+      if (result.appliedCount > 0) {
+        setSuccessMessage(formatApplySuccessMessage(result));
+      } else if (result.failedCount === 0) {
+        setSuccessMessage(formatApplySuccessMessage(result));
+      }
       // Automatically refresh the preview to reflect the repairs
       await handleRunPreview(false);
     } catch (err: unknown) {

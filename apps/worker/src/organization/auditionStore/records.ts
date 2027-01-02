@@ -31,7 +31,7 @@ function readSlotsForAudition(
     .toArray();
 }
 
-function readAuditionRow(
+export function readAuditionRow(
   storage: DurableObjectStorage,
   auditionId: string,
 ): AuditionRow | undefined {
@@ -381,6 +381,19 @@ export function deleteAuditionInStore(
   }
   const now = new Date().toISOString();
   storage.transactionSync(() => {
+    const notifications = storage.sql
+      .exec<{ readonly id: string }>(
+        "SELECT id FROM audition_notifications WHERE audition_id = ?",
+        auditionId,
+      )
+      .toArray();
+    for (const notification of notifications) {
+      storage.sql.exec(
+        `DELETE FROM scheduled_job_outbox
+         WHERE kind = 'audition_notification' AND idempotency_key = ?`,
+        `audition-notification:${notification.id}`,
+      );
+    }
     storage.sql.exec("DELETE FROM auditions WHERE id = ?", auditionId);
     insertAudit(storage, actor, "audition.deleted", auditionId, {}, now);
   });
@@ -430,7 +443,7 @@ function auditionUpdateFields(input: AuditionUpdateInput): {
   return { params, updates };
 }
 
-function recordAuditionUpdateSideEffects(
+export function recordAuditionUpdateSideEffects(
   storage: DurableObjectStorage,
   auditionId: string,
   input: AuditionUpdateInput,
@@ -448,9 +461,35 @@ function recordAuditionUpdateSideEffects(
       now,
     );
   }
+  const nextStatus = input.status ?? previous.status;
+  if (previous.status === "scheduled" && nextStatus !== "scheduled") {
+    const staleReminders = storage.sql
+      .exec<{ readonly id: string }>(
+        `SELECT id FROM audition_notifications
+         WHERE audition_id = ? AND kind = 'audition_reminder' AND status = 'queued'`,
+        auditionId,
+      )
+      .toArray();
+    for (const stale of staleReminders) {
+      storage.sql.exec(
+        `UPDATE audition_notifications
+         SET status = 'suppressed', failure_detail = 'superseded_by_status_change', updated_at = ?
+         WHERE id = ?`,
+        now,
+        stale.id,
+      );
+      storage.sql.exec(
+        `DELETE FROM scheduled_job_outbox
+         WHERE kind = 'audition_notification' AND idempotency_key = ?`,
+        `audition-notification:${stale.id}`,
+      );
+    }
+    return;
+  }
+  const slotChanged =
+    input.scheduledTimeSlot !== undefined && input.scheduledTimeSlot !== previous.scheduledTimeSlot;
   const shouldNotify =
-    input.status === "scheduled" &&
-    (previous.status !== "scheduled" || input.scheduledTimeSlot !== undefined);
+    nextStatus === "scheduled" && (previous.status !== "scheduled" || slotChanged);
   if (!shouldNotify) return;
   const scheduledFor = input.scheduledTimeSlot ?? previous.scheduledTimeSlot ?? now;
   const newReminderDedupeKey = `audition-reminder:${auditionId}:${scheduledFor}`;

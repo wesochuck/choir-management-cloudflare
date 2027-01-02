@@ -454,6 +454,10 @@ function isBoxOfficePath(path: string): boolean {
   return path === "/admin/tickets" || path === "/admin/ticketing" || path === "/admin/tickets/scan";
 }
 
+function isTreasurerPath(path: string): boolean {
+  return path === "/admin/bookkeeping" || path.startsWith("/admin/bookkeeping/");
+}
+
 function scopedRoleLanding(
   auth: OrganizationAuthStatusResponse,
   returnTo: string | null,
@@ -466,11 +470,21 @@ function scopedRoleLanding(
     }
     return { kind: "navigate", path: "/admin/tickets" };
   }
+  if (auth.treasurerOnly) {
+    const requestedPath = returnTo ? pathOf(returnTo) : null;
+    if (returnTo && requestedPath && isTreasurerPath(requestedPath)) {
+      return { kind: "navigate", path: returnTo };
+    }
+    return { kind: "navigate", path: "/admin/bookkeeping" };
+  }
   const requestedPath = returnTo ? pathOf(returnTo) : null;
   if (auth.websiteEditor && requestedPath === "/admin/website" && returnTo) {
     return { kind: "navigate", path: returnTo };
   }
   if (auth.boxOffice && requestedPath && isBoxOfficePath(requestedPath) && returnTo) {
+    return { kind: "navigate", path: returnTo };
+  }
+  if (auth.treasurer && requestedPath && isTreasurerPath(requestedPath) && returnTo) {
     return { kind: "navigate", path: returnTo };
   }
   return null;
@@ -588,7 +602,22 @@ export async function resolvePostSignInResolution(
   const returnTo = parseReturnTo(options.search ?? "", checkRoute);
   const isTenantHost = isPostSignInTenantHost(options);
   if (options.baseHostnameResolved === true && !isTenantHost) {
-    const platformLanding = await attemptPlatformAdminLanding(deps, returnTo, options.signal);
+    let platformLanding: PostSignInLanding | null = null;
+    try {
+      const status = await deps.getPlatformMfaStatus(options.signal);
+      if (status.activePlatformAdministrator) {
+        if (
+          returnTo &&
+          (pathOf(returnTo).startsWith("/platform") || !isPrivilegedRoute(pathOf(returnTo)))
+        ) {
+          platformLanding = { kind: "navigate", path: returnTo };
+        } else {
+          platformLanding = { kind: "navigate", path: "/platform" };
+        }
+      }
+    } catch {
+      platformLanding = { kind: "unavailable" };
+    }
     return createPostSignInResolution(
       platformLanding ?? resolveNonTenantLanding(returnTo, options.currentPathname, checkRoute),
       null,

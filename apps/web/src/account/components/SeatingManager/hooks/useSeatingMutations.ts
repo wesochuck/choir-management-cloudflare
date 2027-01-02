@@ -342,13 +342,22 @@ export function useSeatingMutations({
         : `Mark ${profile.displayName} not attending for this Performance?`,
       confirmLabel: "Mark not attending",
       onConfirm: async () => {
-        await setOrganizationEventRsvp(eventId, profile.id, "No");
-        const assignments = unassignProfile(chart.assignments, profile.id);
-        applyChart({ ...chart, assignments });
-        setAttendance((c) =>
-          c.map((row) => (row.profileId === profile.id ? { ...row, rsvp: "No" } : row)),
-        );
-        setConfirmState(null);
+        try {
+          await setOrganizationEventRsvp(eventId, profile.id, "No");
+          const assignments = unassignProfile(chart.assignments, profile.id);
+          applyChart({ ...chart, assignments });
+          setAttendance((c) =>
+            c.map((row) => (row.profileId === profile.id ? { ...row, rsvp: "No" } : row)),
+          );
+        } catch (caught: unknown) {
+          setError(
+            caught instanceof AuthApiError
+              ? caught.message
+              : "Could not mark this Profile as not attending.",
+          );
+        } finally {
+          setConfirmState(null);
+        }
       },
     });
   }

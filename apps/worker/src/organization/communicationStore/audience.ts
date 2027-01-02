@@ -278,10 +278,13 @@ function readTicketBuyerSelections(
       ...exclusionFilter.params,
     )
     .toArray();
-  if (ticketRows.length > AUDIENCE_COMMERCE_LIMIT) ticketBuyerPurchasesOverLimit = 1;
+  const overLimit = ticketRows.length > AUDIENCE_COMMERCE_LIMIT;
+  if (isTicketService && overLimit) {
+    ticketBuyerPurchasesOverLimit = Math.max(ticketBuyerPurchasesOverLimit, 1);
+  }
   const selectedRows = ticketRows.slice(0, AUDIENCE_COMMERCE_LIMIT);
   return {
-    audienceOverLimit: false,
+    audienceOverLimit: !isTicketService && overLimit,
     selections: selectedRows.map((row) => ({
       row,
       ticketBuyerMode: audience.ticketBuyerMode,
@@ -294,7 +297,7 @@ function readTicketBuyerSelections(
 function readCommerceSelections(storage: AudienceStorage, audience: Audience): CommerceSelections {
   const ticketBuyerSelections = readTicketBuyerSelections(storage, audience);
   const selections = [...ticketBuyerSelections.selections];
-  let audienceOverLimit = false;
+  let audienceOverLimit = ticketBuyerSelections.audienceOverLimit;
   if (audience.targetAudiences.includes("Donors")) {
     const donorRows = storage.sql
       .exec<CommerceTransactionRow>(
@@ -305,7 +308,7 @@ function readCommerceSelections(storage: AudienceStorage, audience: Audience): C
          ORDER BY d.buyer_name COLLATE NOCASE, d.id LIMIT ${String(AUDIENCE_COMMERCE_LIMIT + 1)}`,
       )
       .toArray();
-    audienceOverLimit = donorRows.length > AUDIENCE_COMMERCE_LIMIT;
+    audienceOverLimit = audienceOverLimit || donorRows.length > AUDIENCE_COMMERCE_LIMIT;
     for (const row of donorRows.slice(0, AUDIENCE_COMMERCE_LIMIT)) {
       selections.push({ row, ticketBuyerMode: "marketing", voicePart: "Donor" });
     }

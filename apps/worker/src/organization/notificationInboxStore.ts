@@ -42,7 +42,7 @@ interface StoredNotificationReceiptRow extends Record<string, SqlStorageValue> {
 function parseCursor(cursor: string): { readonly createdAt: string; readonly id: string } | null {
   try {
     const raw = cursor.includes(":") ? cursor : atob(cursor);
-    const separatorIndex = raw.indexOf(":");
+    const separatorIndex = raw.lastIndexOf(":");
     if (separatorIndex <= 0) return null;
     const createdAt = raw.slice(0, separatorIndex);
     const id = raw.slice(separatorIndex + 1);

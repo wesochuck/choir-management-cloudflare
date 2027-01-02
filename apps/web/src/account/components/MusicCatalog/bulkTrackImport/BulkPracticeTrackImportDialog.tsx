@@ -199,9 +199,12 @@ export function BulkPracticeTrackImportDialog({
   }, [importSession]);
 
   const handleClose = useCallback(() => {
+    if (summary.attached > 0) {
+      onTracksAttached();
+    }
     resetWizard();
     onClose();
-  }, [onClose, resetWizard]);
+  }, [onClose, onTracksAttached, resetWizard, summary.attached]);
 
   const handleFinish = useCallback(() => {
     onTracksAttached();

@@ -142,15 +142,24 @@ export function refundFakePurchase(
       operation.purchaseId,
     );
     refundLinkedTicketDonation(storage, row.id, occurredAt);
-    recordDerivedTicketRefundInStore(storage, {
-      amountPaidCents: row.amountPaidCents,
-      buyerName: row.buyerName,
-      feeCents: row.feeCents,
-      isBundle: row.bundleId !== null,
-      label: row.bundleTitle || row.eventTitle,
-      occurredAt,
-      purchaseId: row.id,
-    });
+    const refundDonationAmountCents = row.donationAmountCents ?? 0;
+    const refundDonationFeeCents = row.donationFeeCents ?? 0;
+    const netRefundTicketAmountCents = Math.max(
+      0,
+      row.amountPaidCents - refundDonationAmountCents - refundDonationFeeCents,
+    );
+    const netRefundTicketFeeCents = Math.max(0, row.feeCents - refundDonationFeeCents);
+    if (netRefundTicketAmountCents > 0) {
+      recordDerivedTicketRefundInStore(storage, {
+        amountPaidCents: netRefundTicketAmountCents,
+        buyerName: row.buyerName,
+        feeCents: netRefundTicketFeeCents,
+        isBundle: row.bundleId !== null,
+        label: row.bundleTitle || row.eventTitle,
+        occurredAt,
+        purchaseId: row.id,
+      });
+    }
     suppressRefundedTicketNotifications(storage, row.id, occurredAt);
     storage.sql.exec(
       `INSERT INTO audit_events
@@ -279,15 +288,24 @@ export function completeStripeTicketPurchase(
         providerSessionId: operation.providerSessionId,
         purchaseId: row.id,
       });
-      recordDerivedTicketPaidInStore(storage, {
-        amountPaidCents: row.amountPaidCents,
-        buyerName: row.buyerName,
-        feeCents: row.feeCents,
-        isBundle: row.bundleId !== null,
-        label: row.bundleTitle || row.eventTitle,
-        occurredAt: operation.paidAt ?? occurredAt,
-        purchaseId: row.id,
-      });
+      const paidDonationAmountCents = row.donationAmountCents ?? 0;
+      const paidDonationFeeCents = row.donationFeeCents ?? 0;
+      const netPaidTicketAmountCents = Math.max(
+        0,
+        row.amountPaidCents - paidDonationAmountCents - paidDonationFeeCents,
+      );
+      const netPaidTicketFeeCents = Math.max(0, row.feeCents - paidDonationFeeCents);
+      if (netPaidTicketAmountCents > 0) {
+        recordDerivedTicketPaidInStore(storage, {
+          amountPaidCents: netPaidTicketAmountCents,
+          buyerName: row.buyerName,
+          feeCents: netPaidTicketFeeCents,
+          isBundle: row.bundleId !== null,
+          label: row.bundleTitle || row.eventTitle,
+          occurredAt: operation.paidAt ?? occurredAt,
+          purchaseId: row.id,
+        });
+      }
       schedulerWorkQueued = queueTicketConfirmation(storage, row, occurredAt);
     }
     storage.sql.exec(
@@ -465,6 +483,27 @@ export function refundStripeTicketPurchases(
   }
   const refundableRows = rows.filter((row) => row.status === "paid");
   if (refundableRows.length === 0) {
+    if (rows.every((row) => row.status === "refunded")) {
+      const occurredAt = new Date().toISOString();
+      storage.sql.exec(
+        `INSERT OR IGNORE INTO audit_events
+          (id, actor_type, actor_id, action, target_type, target_id, request_id, change_summary, occurred_at)
+         VALUES (?, 'provider', 'stripe', 'stripe.webhook.processed', 'stripe_event', ?, ?, ?, ?)`,
+        marker,
+        operation.stripeEventId,
+        operation.stripeEventId,
+        JSON.stringify({
+          duplicate: true,
+          providerPaymentId: operation.providerPaymentId,
+          refunded: 0,
+        }),
+        occurredAt,
+      );
+      return {
+        response: Response.json({ refunded: 0, duplicate: true }),
+        schedulerWorkQueued: false,
+      };
+    }
     return {
       response: Response.json({ code: "ticket_purchase_not_found" }, { status: 404 }),
       schedulerWorkQueued: false,
@@ -489,15 +528,24 @@ export function refundStripeTicketPurchases(
           .toArray().length > 0;
       if (!transitioned) continue;
       refundLinkedTicketDonation(storage, row.id, occurredAt);
-      recordDerivedTicketRefundInStore(storage, {
-        amountPaidCents: row.amountPaidCents,
-        buyerName: row.buyerName,
-        feeCents: row.feeCents,
-        isBundle: row.bundleId !== null,
-        label: row.bundleTitle || row.eventTitle,
-        occurredAt,
-        purchaseId: row.id,
-      });
+      const stripeRefundDonationAmountCents = row.donationAmountCents ?? 0;
+      const stripeRefundDonationFeeCents = row.donationFeeCents ?? 0;
+      const netStripeRefundAmountCents = Math.max(
+        0,
+        row.amountPaidCents - stripeRefundDonationAmountCents - stripeRefundDonationFeeCents,
+      );
+      const netStripeRefundFeeCents = Math.max(0, row.feeCents - stripeRefundDonationFeeCents);
+      if (netStripeRefundAmountCents > 0) {
+        recordDerivedTicketRefundInStore(storage, {
+          amountPaidCents: netStripeRefundAmountCents,
+          buyerName: row.buyerName,
+          feeCents: netStripeRefundFeeCents,
+          isBundle: row.bundleId !== null,
+          label: row.bundleTitle || row.eventTitle,
+          occurredAt,
+          purchaseId: row.id,
+        });
+      }
       suppressRefundedTicketNotifications(storage, row.id, occurredAt);
       schedulerWorkQueued =
         queueTicketRefundNotification(storage, row, occurredAt, {

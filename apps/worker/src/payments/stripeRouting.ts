@@ -24,17 +24,21 @@ export async function upsertStripeAccountOrganization(
   if (existing && existing.organizationId !== input.organizationId) {
     throw new Error("stripe_account_organization_conflict");
   }
-  await db
+  const result = await db
     .prepare(
       `INSERT INTO stripe_connected_accounts
         (account_id, organization_id, status, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?)
        ON CONFLICT(account_id) DO UPDATE SET
          status = excluded.status,
-         updated_at = excluded.updated_at`,
+         updated_at = excluded.updated_at
+       WHERE stripe_connected_accounts.organization_id = excluded.organization_id`,
     )
     .bind(input.accountId, input.organizationId, input.status, now, now)
     .run();
+  if ((result.meta.changes ?? 0) === 0) {
+    throw new Error("stripe_account_organization_conflict");
+  }
 }
 
 export async function resolveOrganizationForStripeAccount(

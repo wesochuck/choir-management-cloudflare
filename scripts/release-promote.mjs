@@ -136,7 +136,7 @@ async function defaultUploadProductionVersion(artifactDir, commitSha, options = 
   }
 }
 
-function defaultQualifyProduction(commitSha, options = {}) {
+export function defaultQualifyProduction(commitSha, options = {}) {
   const runner = options.runner ?? sharedRun;
   runner("node", ["scripts/qualify-staging.mjs"], {
     env: {
@@ -144,8 +144,12 @@ function defaultQualifyProduction(commitSha, options = {}) {
       DEPLOY_EXPECTED_VERSION: commitSha,
       DEPLOY_ORG_SLUGS: "",
       DEPLOY_PRODUCT_URL: productionProductUrl,
+      DEPLOY_WORKER_URL: "",
+      STAGING_ORG_SLUGS: "",
+      STAGING_PRODUCT_URL: "",
       STAGING_QUALIFY_ATTEMPTS: "36",
       STAGING_QUALIFY_RETRY_MS: "5000",
+      STAGING_WORKER_URL: "",
     },
   });
 }
@@ -287,9 +291,21 @@ async function executeDeployment(options, timing) {
 
     console.log("Qualifying the exact promoted production build...");
     const qualifyFn = options.qualifyProduction ?? defaultQualifyProduction;
-    await timing.measure("Production API checks", () =>
-      qualifyFn(commitSha, { runner: commandRunner, wrangler: wranglerRunner }),
-    );
+    try {
+      await timing.measure("Production API checks", () =>
+        qualifyFn(commitSha, { runner: commandRunner, wrangler: wranglerRunner }),
+      );
+    } catch (qualifyError) {
+      if (qualifyError && typeof qualifyError === "object" && qualifyError.exitCode === 2) {
+        const error = new Error(
+          `Production qualification observed propagation delay for ${commitSha}; traffic is left in place and no passing production receipt was written. Recheck the deployed version before relying on this release.`,
+          { cause: qualifyError },
+        );
+        Object.assign(error, { exitCode: 2, propagationDelay: true });
+        throw error;
+      }
+      throw qualifyError;
+    }
 
     const finalStatus = await getProductionStatus(wranglerRunner);
     if (sharedActiveVersionId(finalStatus, "production") !== uploadedId) {
@@ -326,7 +342,9 @@ async function executeDeployment(options, timing) {
     );
     return { commitSha, productionReceipt: record, uploadedId };
   } catch (error) {
-    if (trafficShifted && previousVersionId) {
+    const isPropagationDelay =
+      error && typeof error === "object" && error.propagationDelay === true;
+    if (trafficShifted && previousVersionId && !isPropagationDelay) {
       console.error(
         "Production qualification failed; restoring the captured previous Worker version...",
       );

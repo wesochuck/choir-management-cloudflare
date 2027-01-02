@@ -419,17 +419,17 @@ function ExpandedDetail({
   readonly controller: ReturnType<typeof useMusicFolderReportController>;
   readonly presentation: DataTablePresentation;
 }) {
-  if (controller.detailState === "loading" || !controller.detail) {
-    return (
-      <p className="empty-state" role="status">
-        Loading selected Performance details…
-      </p>
-    );
-  }
   if (controller.detailState === "error") {
     return (
       <p className="notice notice--error" role="alert">
         The Profile details could not be loaded. Try again.
+      </p>
+    );
+  }
+  if (controller.detailState === "loading" || !controller.detail) {
+    return (
+      <p className="empty-state" role="status">
+        Loading selected Performance details…
       </p>
     );
   }

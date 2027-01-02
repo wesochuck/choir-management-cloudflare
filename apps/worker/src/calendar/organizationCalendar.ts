@@ -267,7 +267,12 @@ async function mutate(
   ) {
     try {
       const changed = organizationEventSchema.safeParse(result);
-      const isScheduleWide = input.action === "update_venue" || input.action === "update_timezone";
+      const isScheduleWide =
+        input.action === "update_venue" ||
+        input.action === "update_timezone" ||
+        (input.action === "update_event" &&
+          Array.isArray(input.applyToSeriesFields) &&
+          input.applyToSeriesFields.length > 0);
       await refreshOrganizationPublicSchedule(env, input, {
         eventId: changed.success
           ? changed.data.id

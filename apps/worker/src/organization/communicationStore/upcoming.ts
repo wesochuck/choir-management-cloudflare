@@ -13,6 +13,7 @@ import {
   EVENT_REMINDER_LEAD_MS,
   ATTENDANCE_REPORT_LOOKBACK_MS,
   TICKET_CLOSEOUT_DELAY_MS,
+  TICKET_REMINDER_LEAD_MS,
   TICKET_WILL_CALL_LEAD_MS,
   DONOR_LIST_LEAD_MS,
 } from "../communicationSchedule";
@@ -26,6 +27,7 @@ interface UpcomingEvent {
   readonly reminderSentAt: string | null;
   readonly rsvpDeadlineDate: string | null;
   readonly exemptFromRsvpProcessing: number;
+  readonly otherEventRsvpMode: string | null;
   readonly rsvpFollowUpMode: "disabled" | "enabled" | "inherit";
   readonly rsvpFollowUpLeadHours: number | null;
 }
@@ -62,9 +64,9 @@ function upcomingTicketReminderMessages(
          ('ticket-reminder:' || t.purchaseId || ':' || t.eventId || ':' || strftime('%Y-%m-%dT%H:%M:%fZ', t.startsAt))
      ) GROUP BY t.eventId, t.title, t.startsAt`,
       now.toISOString(),
-      new Date(horizon + 86400000).toISOString(),
+      new Date(horizon + TICKET_REMINDER_LEAD_MS).toISOString(),
       now.toISOString(),
-      new Date(horizon + 86400000).toISOString(),
+      new Date(horizon + TICKET_REMINDER_LEAD_MS).toISOString(),
     )
     .toArray();
   const messages: CommunicationScheduledMessage[] = [];
@@ -104,6 +106,7 @@ export function upcomingCommunications(
   const horizon = now.getTime() + previewDays * 86400000;
   const eventColumns = `id, title, type, starts_at AS startsAt, reminder_sent_at AS reminderSentAt,
     rsvp_deadline_date AS rsvpDeadlineDate, exempt_from_rsvp_processing AS exemptFromRsvpProcessing,
+    other_event_rsvp_mode AS otherEventRsvpMode,
     rsvp_follow_up_mode AS rsvpFollowUpMode,
     rsvp_follow_up_lead_hours AS rsvpFollowUpLeadHours`;
   const events = storage.sql
@@ -241,7 +244,10 @@ export function upcomingCommunications(
         `event-reminder:${organizationId}:${event.id}`,
         `Event reminder: ${event.title}`,
       );
-    if (event.type === "Performance") {
+    if (
+      event.type === "Performance" ||
+      (event.type === "Other" && event.otherEventRsvpMode === "response_requested")
+    ) {
       const schedule = rsvpFollowUpSchedule(event, configuration, timezone);
       if (schedule)
         add(
@@ -251,6 +257,8 @@ export function upcomingCommunications(
           `rsvp-follow-up:${organizationId}:${event.id}`,
           `RSVP follow-up: ${event.title}`,
         );
+    }
+    if (event.type === "Performance") {
       add(
         event,
         "attendance_report",

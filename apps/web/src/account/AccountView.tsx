@@ -251,7 +251,9 @@ export function AccountView({
                               ? "Website Editor"
                               : organization.boxOfficeOnly
                                 ? "Box Office"
-                                : organizationRoleLabel(organization.role)}
+                                : organization.treasurerOnly
+                                  ? "Treasurer"
+                                  : organizationRoleLabel(organization.role)}
                           </p>
                         </div>
                         {available ? (

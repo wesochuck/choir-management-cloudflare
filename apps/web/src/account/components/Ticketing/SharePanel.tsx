@@ -41,7 +41,13 @@ export function SharePanel({
             />
           ))}
         {bundles
-          .filter((bundle) => bundle.isActive)
+          .filter((bundle) => {
+            if (!bundle.isActive) return false;
+            const rawSaleEnd = bundle.effectiveSaleEndAt ?? bundle.saleEndAt;
+            if (!rawSaleEnd) return true;
+            const saleEndMs = Date.parse(rawSaleEnd);
+            return Number.isNaN(saleEndMs) || Date.now() < saleEndMs;
+          })
           .map((bundle) => (
             <QRCodeShareCard
               asFieldset

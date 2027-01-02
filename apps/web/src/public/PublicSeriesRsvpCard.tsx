@@ -261,9 +261,15 @@ export function PublicSeriesRsvpCard({
   const changedUpdates = openNights.flatMap((night) => {
     const choice = selections[night.event.id];
     if (choice !== "Yes" && choice !== "No") return [];
-    return [
-      { eventId: night.event.id, rsvp: choice, rsvpNote: choice === "No" ? declineNote : "" },
-    ];
+    const preservedNote =
+      choice === "No"
+        ? declineNote.trim()
+          ? declineNote
+          : night.rsvp === "No"
+            ? (night.rsvpNote ?? "")
+            : ""
+        : "";
+    return [{ eventId: night.event.id, rsvp: choice, rsvpNote: preservedNote }];
   });
 
   function setAllOpen(value: "No" | "Yes") {
@@ -293,6 +299,13 @@ export function PublicSeriesRsvpCard({
         }),
       };
       onUpdated(nextSeries);
+      const skipped = response.results.filter((item) => item.status === "skipped");
+      if (skipped.length > 0) {
+        setError(
+          `${String(skipped.length)} ${skipped.length === 1 ? "performance was" : "performances were"} skipped because the RSVP window closed or the event changed.`,
+        );
+        return;
+      }
       setSubmitted(true);
     } catch (caught) {
       setError(

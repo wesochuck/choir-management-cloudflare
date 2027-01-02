@@ -115,13 +115,24 @@ export async function retrieveStripeCheckoutSession(
   connectedAccountId: string,
   sessionId: string,
 ): Promise<{ readonly id: string; readonly url: string }> {
-  return stripeCheckoutSessionSchema.parse(
-    await stripeV1Request(secretKey, `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {
+  const raw: unknown = await stripeV1Request(
+    secretKey,
+    `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`,
+    {
       errorType: "checkout",
       method: "GET",
       stripeAccount: connectedAccountId,
-    }),
+    },
   );
+  const parsed = stripeCheckoutSessionSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new StripeCheckoutError(
+      "Stripe Checkout session is no longer open.",
+      409,
+      "stripe_checkout_session_unavailable",
+    );
+  }
+  return parsed.data;
 }
 
 export async function retrieveStripeCheckoutReconciliationSession(

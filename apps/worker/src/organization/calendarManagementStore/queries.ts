@@ -383,6 +383,33 @@ export function readEventRsvpExportFromStore(
              AND COALESCE(r.rsvp, 'Pending') = 'Pending'
              AND parent.rsvp IN ('Yes', 'No')
            THEN parent.rsvp
+           WHEN e.type = 'Rehearsal'
+             AND COALESCE(r.rsvp, 'Pending') = 'Pending'
+             AND e.linked_series_id IS NOT NULL
+             AND EXISTS (
+               SELECT 1 FROM events night
+               JOIN event_rosters nr ON nr.event_id = night.id AND nr.profile_id = p.id
+               WHERE night.series_id = e.linked_series_id AND night.type = 'Performance'
+                 AND night.is_archived = 0 AND night.is_canceled = 0 AND nr.rsvp = 'Yes'
+             )
+           THEN 'Yes'
+           WHEN e.type = 'Rehearsal'
+             AND COALESCE(r.rsvp, 'Pending') = 'Pending'
+             AND e.linked_series_id IS NOT NULL
+             AND EXISTS (
+               SELECT 1 FROM events night
+               JOIN event_rosters nr ON nr.event_id = night.id AND nr.profile_id = p.id
+               WHERE night.series_id = e.linked_series_id AND night.type = 'Performance'
+                 AND night.is_archived = 0 AND night.is_canceled = 0 AND nr.rsvp = 'No'
+             )
+             AND NOT EXISTS (
+               SELECT 1 FROM events night
+               LEFT JOIN event_rosters nr ON nr.event_id = night.id AND nr.profile_id = p.id
+               WHERE night.series_id = e.linked_series_id AND night.type = 'Performance'
+                 AND night.is_archived = 0 AND night.is_canceled = 0
+                 AND COALESCE(nr.rsvp, 'Pending') <> 'No'
+             )
+           THEN 'No'
            ELSE COALESCE(r.rsvp, 'Pending')
          END AS rsvp
        FROM profiles p

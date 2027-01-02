@@ -807,7 +807,8 @@ export function applyHistoricalStripeReconciliationInStore(
   const existingAttempts = storage.sql
     .exec<ReconciliationAttemptRow>(
       `SELECT id, status, processor_fee_cents AS processorFeeCents,
-        provider_balance_transaction_id AS providerBalanceTransactionId
+        provider_balance_transaction_id AS providerBalanceTransactionId,
+        provider_payment_id AS providerPaymentId
        FROM payment_attempts WHERE id = ? AND resource_id = ?`,
       input.candidate.paymentAttemptId,
       input.candidate.resourceId,

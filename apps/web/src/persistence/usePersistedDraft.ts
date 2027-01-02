@@ -147,10 +147,8 @@ export function usePersistedDraft<T, TRequest = T>({
   );
 
   const discard = useCallback((): void => {
-    if (persisted !== null) {
-      setDraftState(toDraftRequest(persisted));
-      draftRevisionRef.current += 1;
-    }
+    setDraftState(toDraftRequest(persisted));
+    draftRevisionRef.current += 1;
     setError(null);
   }, [persisted, toDraftRequest]);
 

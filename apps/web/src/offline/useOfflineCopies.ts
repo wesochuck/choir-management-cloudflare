@@ -49,15 +49,20 @@ export function useOfflineCopies({ scope, source }: UseOfflineCopiesOptions): Of
     if (version === refreshVersion.current) setOfflineIds(ids);
   }, [scope]);
   const generation = useRef(0);
+  const inFlight = useRef(new Set<string>());
+  const urls = useRef<Record<string, string>>({});
+
   useEffect(
     () => () => {
       generation.current += 1;
       refreshVersion.current += 1;
+      for (const fileId of Object.keys(urls.current)) {
+        releaseOfflineAudioUrl(scope, fileId);
+      }
+      urls.current = {};
     },
     [scope, source.kind],
   );
-  const inFlight = useRef(new Set<string>());
-  const urls = useRef<Record<string, string>>({});
 
   const desiredFileIdsRef = useRef<readonly string[]>([]);
   const ensureOfflineCopiesRef = useRef<((fileIds: readonly string[]) => void) | undefined>(
@@ -96,6 +101,10 @@ export function useOfflineCopies({ scope, source }: UseOfflineCopiesOptions): Of
   const saveOfflineCopy = useCallback(
     async (fileId: string): Promise<void> => {
       if (!scope) throw new Error("Offline storage is unavailable.");
+      if (urls.current[fileId]) {
+        releaseOfflineAudioUrl(scope, fileId);
+        delete urls.current[fileId];
+      }
       await saveOfflineAudio(scope, fileId, source.mediaUrl(fileId), { source: source.kind });
       await refresh();
     },
@@ -116,6 +125,10 @@ export function useOfflineCopies({ scope, source }: UseOfflineCopiesOptions): Of
             if (known.has(fileId) || inFlight.current.has(fileId)) continue;
             inFlight.current.add(fileId);
             try {
+              if (urls.current[fileId]) {
+                releaseOfflineAudioUrl(scope, fileId);
+                delete urls.current[fileId];
+              }
               await saveOfflineAudio(scope, fileId, source.mediaUrl(fileId), {
                 source: source.kind,
               });

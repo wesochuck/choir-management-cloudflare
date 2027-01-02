@@ -22,7 +22,11 @@ export function CommunicationTestDialog({
     event.preventDefault();
     event.stopPropagation();
     if (!email.trim()) return;
-    await onSend(email.trim());
+    try {
+      await onSend(email.trim());
+    } catch {
+      // Caller surfaces the error via the `error` prop.
+    }
   }
 
   return (

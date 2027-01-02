@@ -17,7 +17,14 @@ async function precacheAsset(cache, url) {
     if (!response.ok || isDocumentPath(url) !== isHtmlResponse(response)) {
       throw new Error("Invalid shell response for " + url);
     }
-    await cache.put(url, response);
+    const responseToStore = response.redirected
+      ? new Response(response.body, {
+          headers: response.headers,
+          status: response.status,
+          statusText: response.statusText,
+        })
+      : response;
+    await cache.put(url, responseToStore);
   } catch (err) {
     if (isDocumentPath(url) || url.startsWith("/assets/")) throw err;
     console.warn("SW precache skipped:", url, err);
@@ -31,7 +38,7 @@ async function handleNavigationRequest(request) {
     return await fetch(request);
   } catch {
     const cache = await caches.open(SHELL_CACHE_NAME);
-    const cachedResponse = (await cache.match("/index.html")) || (await cache.match("/"));
+    const cachedResponse = (await cache.match("/")) || (await cache.match("/index.html"));
     if (cachedResponse) {
       return cachedResponse;
     }

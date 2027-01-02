@@ -100,7 +100,9 @@ export function writePiece(
     { readonly action: "create" | "update" }
   >,
 ): Response {
-  if (operation.action === "update" && !readPiece(storage, operation.pieceId)) {
+  const existingPiece =
+    operation.action === "update" ? readPiece(storage, operation.pieceId) : undefined;
+  if (operation.action === "update" && !existingPiece) {
     return Response.json({ code: "music_piece_not_found" }, { status: 404 });
   }
   const validation = validatePiece(storage, operation.pieceId, operation.piece);
@@ -108,6 +110,18 @@ export function writePiece(
   const occurredAt = new Date().toISOString();
   const piece = operation.piece;
   storage.transactionSync(() => {
+    if (existingPiece && existingPiece.parentId && existingPiece.parentId !== piece.parentId) {
+      const oldParent = readPiece(storage, existingPiece.parentId);
+      if (oldParent?.movementOrder && oldParent.movementOrder.includes(operation.pieceId)) {
+        const nextOrder = oldParent.movementOrder.filter((id) => id !== operation.pieceId);
+        storage.sql.exec(
+          "UPDATE music_pieces SET movement_order_json = ?, updated_at = ? WHERE id = ?",
+          JSON.stringify(nextOrder),
+          occurredAt,
+          existingPiece.parentId,
+        );
+      }
+    }
     if (operation.action === "create") {
       storage.sql.exec(
         `INSERT INTO music_pieces
@@ -199,6 +213,18 @@ export function deletePiece(
   }
   const occurredAt = new Date().toISOString();
   storage.transactionSync(() => {
+    if (piece.parentId) {
+      const parent = readPiece(storage, piece.parentId);
+      if (parent?.movementOrder && parent.movementOrder.includes(operation.pieceId)) {
+        const nextOrder = parent.movementOrder.filter((id) => id !== operation.pieceId);
+        storage.sql.exec(
+          "UPDATE music_pieces SET movement_order_json = ?, updated_at = ? WHERE id = ?",
+          JSON.stringify(nextOrder),
+          occurredAt,
+          piece.parentId,
+        );
+      }
+    }
     if (childCount > 0) {
       storage.sql.exec(
         "UPDATE music_pieces SET parent_id = NULL, updated_at = ? WHERE parent_id = ?",

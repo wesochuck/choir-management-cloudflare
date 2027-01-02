@@ -228,11 +228,10 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     if (!eventId.success) {
       return context.json(
         {
-          code: "invalid_event_id",
+          code: "validation_failed",
+          message: "A valid event is required.",
           requestId: context.get("requestId"),
-          title: "Invalid event",
-          status: 400,
-        },
+        } satisfies ProblemDetails,
         400,
       );
     }

@@ -255,8 +255,16 @@ export function createPublicWebsiteDocumentInStore(
         base,
       )
       .one();
-    const suffix = (slugSuffixRow.maxSuffix ?? 0) + 1;
-    const slug = suffix === 1 ? base : `${base}-${String(suffix)}`;
+    let suffix = (slugSuffixRow.maxSuffix ?? 0) + 1;
+    let slug = suffix === 1 ? base : `${base}-${String(suffix)}`;
+    while (
+      storage.sql
+        .exec("SELECT 1 FROM public_website_document_slugs WHERE slug = ? LIMIT 1", slug)
+        .toArray().length > 0
+    ) {
+      suffix += 1;
+      slug = `${base}-${String(suffix)}`;
+    }
 
     const nextSortOrder = storage.sql
       .exec<{ readonly [column: string]: SqlStorageValue; readonly nextSortOrder: number }>(

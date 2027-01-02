@@ -1,4 +1,5 @@
 import { readFile, readdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 
 const routerDirectoryUrl = new URL("../apps/worker/src/", import.meta.url);
 const routeModulesDirectoryUrl = new URL("../apps/worker/src/routes/", import.meta.url);
@@ -20,7 +21,9 @@ export async function collectRouteFiles(directory, prefix) {
 export async function discoverWorkerRoutes() {
   const routeFileNames = ["router.ts"];
   try {
-    routeFileNames.push(...(await collectRouteFiles(routeModulesDirectoryUrl.pathname, "routes")));
+    routeFileNames.push(
+      ...(await collectRouteFiles(fileURLToPath(routeModulesDirectoryUrl), "routes")),
+    );
   } catch (error) {
     if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
   }

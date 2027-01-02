@@ -73,7 +73,7 @@ export async function updateProfilePhotoRoute(
         fileId: result.previousFileId,
         organizationId: authorization.organizationId,
         requestId: crypto.randomUUID(),
-      });
+      }).catch(() => undefined);
     }
     return context.json({
       photoFileId: result.profile.photoFileId,

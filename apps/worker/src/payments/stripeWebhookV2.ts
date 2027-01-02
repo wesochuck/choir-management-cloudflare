@@ -204,11 +204,10 @@ export async function dispatchStripeV2Webhook(
   context: StripeContext,
   preReadBody?: string,
 ): Promise<Response> {
-  const secret = (
-    context.env.STRIPE_V2_EVENT_DESTINATION_SECRET ??
-    context.env.STRIPE_WEBHOOK_SECRET ??
-    ""
-  ).trim();
+  const secret =
+    context.env.STRIPE_V2_EVENT_DESTINATION_SECRET?.trim() ||
+    context.env.STRIPE_WEBHOOK_SECRET?.trim() ||
+    "";
   const secretUnavailable = checkV2SecretConfigured(context, secret);
   if (secretUnavailable) return secretUnavailable;
 
@@ -220,7 +219,7 @@ export async function dispatchStripeV2Webhook(
   const event = eventOrResponse;
 
   const accountId = event.related_object?.id;
-  if (!accountId) {
+  if (!accountId || !/^acct_[A-Za-z0-9]+$/.test(accountId)) {
     return context.json({
       eventId: event.id,
       ignored: true,

@@ -106,7 +106,11 @@ export function countRsvpExpirations(
        WHERE COALESCE(r.rsvp, 'Pending') = 'Pending'
          AND e.type = 'Performance' AND e.is_archived = 0 AND e.is_canceled = 0
          AND e.exempt_from_rsvp_processing = 0
+         AND e.starts_at > ?
+         AND e.rsvp_deadline_date IS NOT NULL AND e.rsvp_deadline_date != ''
+         AND trim(COALESCE(p.voice_part, '')) != ''
        ORDER BY e.starts_at, e.id, p.id LIMIT 100000`,
+      now.toISOString(),
     )
     .toArray();
   const profileIds = new Set<string>();

@@ -234,6 +234,8 @@ export async function runPieceMatchingStep(
       );
     }
   } catch (error: unknown) {
+    if (error instanceof DOMException && error.name === "AbortError") return;
+    if (error instanceof Error && error.name === "AbortError") return;
     setMatchError(
       error instanceof Error
         ? error.message

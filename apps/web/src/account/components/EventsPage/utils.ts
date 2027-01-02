@@ -68,6 +68,7 @@ export function eventRequestFrom(event: OrganizationEvent): OrganizationEventReq
     otherEventAudience: event.otherEventAudience,
     otherEventRsvpMode: event.otherEventRsvpMode,
     otherEventStaffingGoal: event.otherEventStaffingGoal,
+    linkedSeriesId: event.type === "Rehearsal" ? (event.linkedSeriesId ?? null) : null,
     parentPerformanceId: event.type === "Rehearsal" ? event.parentPerformanceId : null,
     publicDetails: event.publicDetails,
     publicGraphicFileId: event.publicGraphicFileId,

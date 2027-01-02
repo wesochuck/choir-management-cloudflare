@@ -225,8 +225,19 @@ function buildActiveReconciliation(
     };
   });
 
+  const settingsOpeningBalance =
+    lastCompleted === null
+      ? storage.sql
+          .exec<{ readonly bank_opening_balance_cents: number }>(
+            "SELECT bank_opening_balance_cents FROM bookkeeping_settings WHERE singleton = 1 LIMIT 1",
+          )
+          .toArray()
+          .at(0)?.bank_opening_balance_cents
+      : undefined;
+  const effectiveOpeningBalanceCents = settingsOpeningBalance ?? row.opening_balance_cents;
+
   const summary = computeReconciliationSummary(
-    row.opening_balance_cents,
+    effectiveOpeningBalanceCents,
     row.statement_ending_balance_cents,
     clearedAmounts,
   );
@@ -246,7 +257,7 @@ function buildActiveReconciliation(
     discrepancyHints: [...hints],
     id: row.id,
     isBalanced: summary.isBalanced,
-    openingBalanceCents: row.opening_balance_cents,
+    openingBalanceCents: effectiveOpeningBalanceCents,
     periodStartDate: nextPeriodStartDateFor(lastCompleted, booksStartDate),
     statementEndDate: row.statement_end_date,
     statementEndingBalanceCents: row.statement_ending_balance_cents,
@@ -599,12 +610,14 @@ export function completeReconciliationInStore(
     }
 
     const lastCompleted = loadLatestCompleted(storage);
+    const effectiveOpeningBalanceCents =
+      lastCompleted === null ? settings.bank_opening_balance_cents : current.opening_balance_cents;
     const candidates = loadCandidateBankEntries(storage, current.statement_end_date);
     const clearedSet = new Set(parseClearedIdsJson(current.cleared_entry_ids_json));
     const clearedRows = candidates.filter((entry) => clearedSet.has(entry.id));
 
     const summary = computeReconciliationSummary(
-      current.opening_balance_cents,
+      effectiveOpeningBalanceCents,
       current.statement_ending_balance_cents,
       clearedRows.map((entry) => entry.amount_cents),
     );
@@ -640,7 +653,7 @@ export function completeReconciliationInStore(
       completedAt: nowIso,
       completedBy: actor.actorUserId,
       entries: snapshotEntries,
-      openingBalanceCents: current.opening_balance_cents,
+      openingBalanceCents: effectiveOpeningBalanceCents,
       periodStartDate,
       statementEndDate: current.statement_end_date,
       statementEndingBalanceCents: current.statement_ending_balance_cents,
@@ -661,12 +674,14 @@ export function completeReconciliationInStore(
     storage.sql.exec(
       `UPDATE reconciliations
        SET status = 'completed',
+           opening_balance_cents = ?,
            cleared_net_cents = ?,
            cleared_entry_ids_json = ?,
            snapshot_json = ?,
            completed_by = ?,
            completed_at = ?
        WHERE id = ?`,
+      effectiveOpeningBalanceCents,
       summary.clearedNetCents,
       JSON.stringify(clearedRows.map((entry) => entry.id)),
       JSON.stringify(snapshot),
@@ -692,7 +707,7 @@ export function completeReconciliationInStore(
         clearedCount: summary.clearedCount,
         clearedNetCents: summary.clearedNetCents,
         completedReminderTaskId,
-        openingBalanceCents: current.opening_balance_cents,
+        openingBalanceCents: effectiveOpeningBalanceCents,
         statementEndDate: current.statement_end_date,
         statementEndingBalanceCents: current.statement_ending_balance_cents,
       },
@@ -733,6 +748,14 @@ export function undoLatestReconciliationInStore(
       throw new BookkeepingStoreError(
         "reconciliation_not_completed",
         "Only a completed reconciliation can be undone.",
+        409,
+      );
+    }
+
+    if (loadInProgress(storage)) {
+      throw new BookkeepingStoreError(
+        "reconciliation_in_progress",
+        "Discard or complete the in-progress reconciliation before undoing a completed one.",
         409,
       );
     }

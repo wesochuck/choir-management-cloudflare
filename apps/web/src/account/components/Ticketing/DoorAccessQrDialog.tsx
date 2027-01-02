@@ -424,7 +424,10 @@ function DoorAccessQrDialogContent({
                 Try again
               </button>
             </div>
-          ) : status?.active && absoluteUrl ? (
+          ) : status?.active &&
+            absoluteUrl &&
+            !windowClosed &&
+            (!status.expiresAt || Date.parse(status.expiresAt) > nowMs) ? (
             <ActiveDoorAccessBody
               busy={busy}
               copied={copied}

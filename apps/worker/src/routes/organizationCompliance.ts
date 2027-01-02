@@ -283,10 +283,9 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     }
     try {
       let responsibleUserId: string | null | undefined;
-      if (
-        body.data.responsibleMembershipId !== undefined &&
-        body.data.responsibleMembershipId !== null
-      ) {
+      if (body.data.responsibleMembershipId === null) {
+        responsibleUserId = null;
+      } else if (body.data.responsibleMembershipId !== undefined) {
         const resolved = await resolveAssigneeUserId(
           context.env.CONTROL_DB,
           authorization.organizationId,

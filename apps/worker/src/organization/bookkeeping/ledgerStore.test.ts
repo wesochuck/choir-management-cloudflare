@@ -435,4 +435,45 @@ describe("bookkeeping ledger, derived entries, parity, and backfill (real SQLite
       adapter.db.close();
     }
   });
+
+  it("blocks editing voided entries and editing or voiding deposited receipts (BUG-008, BUG-009)", () => {
+    const adapter = createMigratedStorage({ bookkeepingEnabled: true });
+    const storage = adapter.storage;
+    try {
+      const cat = listBookkeepingCategoriesFromStore(storage, DEFAULT_CONTACT_TEST_ORG_ID).find(
+        (c) => c.kind === "income",
+      );
+      if (!cat) throw new Error("Expected income category.");
+
+      const receipt = createManualLedgerEntryInStore(storage, actor, {
+        account: "undeposited_funds",
+        amountCents: 2500,
+        categoryId: cat.id,
+        entryDate: "2026-03-01",
+        entryKind: "income",
+        memo: "",
+        payee: "Cash Buyer",
+      });
+      // Simulate being linked to a deposit.
+      storage.sql.exec(
+        "UPDATE ledger_entries SET deposit_id = 'deposit-1' WHERE id = ?",
+        receipt.id,
+      );
+      expect(() =>
+        updateLedgerEntryInStore(storage, actor, receipt.id, { amountCents: 3000 }),
+      ).toThrow(/Undo the deposit/i);
+      expect(() => voidLedgerEntryInStore(storage, actor, receipt.id, "mistake")).toThrow(
+        /Undo the deposit/i,
+      );
+
+      // Unlink, void, then ensure further edits are blocked.
+      storage.sql.exec("UPDATE ledger_entries SET deposit_id = NULL WHERE id = ?", receipt.id);
+      voidLedgerEntryInStore(storage, actor, receipt.id, "mistake");
+      expect(() => updateLedgerEntryInStore(storage, actor, receipt.id, { memo: "nope" })).toThrow(
+        /Voided Ledger Entries cannot be edited/i,
+      );
+    } finally {
+      adapter.db.close();
+    }
+  });
 });

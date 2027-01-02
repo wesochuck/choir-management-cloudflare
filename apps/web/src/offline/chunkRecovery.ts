@@ -56,7 +56,7 @@ function recordReloadAttempt(
   now: number,
 ): boolean {
   if (!storage) {
-    return true;
+    return false;
   }
   const storageKey = `${CHUNK_RELOAD_STORAGE_PREFIX}${pathname}`;
   try {

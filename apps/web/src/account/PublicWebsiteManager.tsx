@@ -345,7 +345,10 @@ export function PublicWebsiteManager({
         }
         setLoadState({ settings: saved, status: "ready" });
         if (historyRef.current.revision === saveRevision) {
-          dispatchHistory({ type: "reset", draft: requestFrom(saved) });
+          dispatchHistory({
+            type: "patchAfterSave",
+            updater: () => requestFrom(saved),
+          });
           handleLogoFileSelect(null);
           setAutosaveState("saved");
         } else {

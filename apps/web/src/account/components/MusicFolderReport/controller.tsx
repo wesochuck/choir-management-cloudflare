@@ -183,7 +183,17 @@ export function useMusicFolderReportController(enabled: boolean): MusicFolderRep
 
   const setDraft = useCallback((row: MusicFolderReportDetailRow, value: string) => {
     const key = folderRowKey(row.profileId, row.eventId);
-    setDrafts((current) => ({ ...current, [key]: value }));
+    setDrafts((current) => {
+      if (value === row.folderNumber) {
+        if (!(key in current)) return current;
+        const next: Record<string, string> = {};
+        for (const [entryKey, entryValue] of Object.entries(current)) {
+          if (entryKey !== key) next[entryKey] = entryValue;
+        }
+        return next;
+      }
+      return { ...current, [key]: value };
+    });
     setRowErrors((current) => {
       if (!(key in current)) return current;
       const next: Record<string, string> = {};

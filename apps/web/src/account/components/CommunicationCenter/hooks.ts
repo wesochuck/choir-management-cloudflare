@@ -85,7 +85,7 @@ function useCommunicationResourceQueries(enabled: boolean) {
 
   const refreshEvents = useCallback(async () => {
     await Promise.all([eventsQuery.refetch(), venuesQuery.refetch()]);
-  }, [eventsQuery, venuesQuery]);
+  }, [eventsQuery.refetch, venuesQuery.refetch]);
 
   const refetchAll = useCallback(() => {
     void Promise.all([
@@ -333,8 +333,11 @@ export function useCommunicationCenterController({
     setTemplates(templatesData);
   }
 
+  const loadedInitialDraftIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (!enabled || !initialNav.draftId) return;
+    if (loadedInitialDraftIdRef.current === initialNav.draftId) return;
+    loadedInitialDraftIdRef.current = initialNav.draftId;
     const controller = new AbortController();
     listOrganizationCommunications(controller.signal)
       .then((loadedMessages) => {
@@ -345,7 +348,9 @@ export function useCommunicationCenterController({
           resumeDraft(draft);
         }
       })
-      .catch(() => undefined);
+      .catch(() => {
+        loadedInitialDraftIdRef.current = null;
+      });
     return () => {
       controller.abort();
     };

@@ -1,7 +1,6 @@
 import {
   organizationAuditionMessageRequestSchema,
   organizationAuditionMessageResponseSchema,
-  organizationProfileRequestSchema,
   organizationAuditionSchema,
   organizationAuditionUpdateRequestSchema,
   type ProblemDetails,
@@ -11,10 +10,7 @@ import {
   assertEmailProviderRecipientAvailable,
   EmailRecipientSuppressedError,
 } from "../communications/emailFeedback";
-import {
-  createOrganizationProfile,
-  OrganizationProfileMutationError,
-} from "../organization/profiles";
+import { OrganizationProfileMutationError } from "../organization/profiles";
 import { invokeOrganizationRpc, organizationStoreStub } from "../organization/rpc/client";
 
 import type { Hono } from "hono";
@@ -370,35 +366,35 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
           409,
         );
       }
-      const voicePart = convertPayload.data.voicePart ?? audition.data.voicePart ?? "";
-      const profile = await createOrganizationProfile(context.env, {
+      if (audition.data.email) {
+        await assertEmailProviderRecipientAvailable(context.env.CONTROL_DB, audition.data.email);
+      }
+      const converted = await stub.convertAuditionToProfile({
         actorUserId: authorization.userId,
-        email: audition.data.email,
+        auditionId: auditionId.data,
         organizationId: authorization.organizationId,
-        profile: organizationProfileRequestSchema.parse({
-          displayName: audition.data.name,
-          phone: audition.data.phone ?? "",
-          voicePart,
-        }),
+        profileId: crypto.randomUUID(),
         requestId: context.get("requestId"),
+        ...(convertPayload.data.voicePart !== undefined
+          ? { voicePart: convertPayload.data.voicePart }
+          : {}),
       });
-      const updateResponse = await invokeOrganizationRpc(
-        stub,
-        `https://organization.internal/internal/audition/update?auditionId=${encodeURIComponent(auditionId.data)}`,
-        {
-          body: JSON.stringify({
-            actorUserId: authorization.userId,
-            organizationId: authorization.organizationId,
+      if (!converted.ok) {
+        return context.json(
+          {
+            code: converted.code,
+            message: converted.message,
             requestId: context.get("requestId"),
-            status: "completed",
-          }),
-          headers: { "content-type": "application/json" },
-          method: "POST",
-        },
-      );
-      if (!updateResponse.ok) throw new Error("audition_update_failed");
+          } satisfies ProblemDetails,
+          converted.status,
+        );
+      }
       return context.json(
-        { auditionId: auditionId.data, profile, requestId: context.get("requestId") },
+        {
+          auditionId: auditionId.data,
+          profile: converted.profile,
+          requestId: context.get("requestId"),
+        },
         201,
       );
     } catch (error: unknown) {

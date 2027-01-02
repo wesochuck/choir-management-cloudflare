@@ -12,7 +12,7 @@ import {
 import { resolveOrganization } from "../../tenancy/resolveOrganization";
 import { verifySignedLinkScope } from "../../security/signedLinks";
 import { organizationStoreStub } from "../../organization/rpc/client";
-import { readPublicTicketPurchase } from "../../organization/organizationTicketing";
+import { readPublicTicketPurchase, TicketingError } from "../../organization/organizationTicketing";
 
 const walletRequest = z.object({
   eventId: z.string().min(1).max(128).optional(),
@@ -43,7 +43,15 @@ async function resolveOrIssueWalletPass(params: {
   { readonly status: "expired" | "missing" | "unavailable" } | { readonly shareUrl: string }
 > {
   const { env, eventId, key, organizationId, purchaseId } = params;
-  const order = await readPublicTicketPurchase(env, organizationId, purchaseId);
+  let order;
+  try {
+    order = await readPublicTicketPurchase(env, organizationId, purchaseId);
+  } catch (error: unknown) {
+    if (error instanceof TicketingError && error.status === 404) {
+      return { status: "missing" };
+    }
+    throw error;
+  }
   if (!order.scanToken) return { status: "missing" };
   const targetEvent = resolveWalletPassEvent(order, eventId);
   if (!targetEvent) return { status: "missing" };
@@ -141,21 +149,21 @@ export async function ticketWallet(context: Context<WorkerHonoEnvironment>) {
       expectedPurpose: "ticket_gift",
     }));
   if (!envelope?.resourceId) return missing();
-  if (
-    envelope.purpose === "ticket_gift" &&
-    !(await organizationStoreStub(context.env, organizationId).readTicketGift({
-      organizationId,
-      purchaseId: envelope.resourceId,
-    }))
-  )
-    return missing();
-  const key = walletApiKey(context.env);
-  if (!key) {
-    logWalletUnavailable({ organizationId, reason: "missing_api_key" });
-    return unavailable();
-  }
   const purchaseId = envelope.resourceId;
   try {
+    if (
+      envelope.purpose === "ticket_gift" &&
+      !(await organizationStoreStub(context.env, organizationId).readTicketGift({
+        organizationId,
+        purchaseId,
+      }))
+    )
+      return missing();
+    const key = walletApiKey(context.env);
+    if (!key) {
+      logWalletUnavailable({ organizationId, reason: "missing_api_key" });
+      return unavailable();
+    }
     const result = await resolveOrIssueWalletPass({
       env: context.env,
       eventId: input.data.eventId,

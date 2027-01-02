@@ -64,9 +64,34 @@ export function addCalendarDays(datePart: string, days: number): string {
 
 export function startOfLocalDate(datePart: string, timezone: string): Date | null {
   const utc = zonedLocalDateTimeToUtc(`${datePart}T00:00`, timezone);
-  if (!utc) return null;
-  const result = new Date(utc);
-  return Number.isFinite(result.getTime()) ? result : null;
+  if (utc) {
+    const result = new Date(utc);
+    return Number.isFinite(result.getTime()) ? result : null;
+  }
+  // Handle midnight spring-forward DST gaps (e.g., America/Havana, America/Santiago).
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return null;
+  const prevEnd = zonedLocalDateTimeToUtc(`${addCalendarDays(datePart, -1)}T23:00`, timezone);
+  const currLater = zonedLocalDateTimeToUtc(`${datePart}T03:00`, timezone);
+  if (!prevEnd || !currLater) return null;
+  let lo = Date.parse(prevEnd);
+  let hi = Date.parse(currLater);
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    day: "2-digit",
+    month: "2-digit",
+    timeZone: timezone,
+    year: "numeric",
+  });
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    const localDate = formatter.format(new Date(mid));
+    if (localDate < datePart) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  const resolved = new Date(lo);
+  return formatter.format(resolved) === datePart ? resolved : null;
 }
 
 export function endOfLocalDate(datePart: string, timezone: string): Date | null {

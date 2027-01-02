@@ -366,6 +366,10 @@ function SendThankYouEmailDialogBody({
               setCustomBody("");
             }}
             onStartCustomizing={() => {
+              if (previewQuery.isFetching || personalNote.trim() !== appliedPersonalNote) {
+                setAppliedPersonalNote(personalNote.trim());
+                return;
+              }
               setCustomSubject(preview.subject);
               setCustomBody(preview.contentMarkdown);
               setCustomizing(true);

@@ -322,8 +322,8 @@ describe("qualify-staging helper logic", () => {
         workerUrl: "https://choir.staging.workers.dev",
       });
 
-      expect(outcome.success).toBe(true);
-      expect(outcome.exitCode).toBe(0);
+      expect(outcome.success).toBe(false);
+      expect(outcome.exitCode).toBe(2);
       expect(outcome.propagationDelay).toBe(true);
       expect(outcome.qualified).toBe(false);
       expect(logger.error).not.toHaveBeenCalled();

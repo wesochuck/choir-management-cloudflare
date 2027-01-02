@@ -473,7 +473,8 @@ export function listMemberEventsFromStore(
            SELECT COUNT(*) FROM events rehearsal
            JOIN event_rosters attendance ON attendance.event_id = rehearsal.id
              AND attendance.profile_id = ?
-           WHERE rehearsal.parent_performance_id = e.id
+           WHERE (rehearsal.parent_performance_id = e.id
+               OR (e.series_id IS NOT NULL AND rehearsal.linked_series_id = e.series_id))
              AND rehearsal.type = 'Rehearsal'
              AND rehearsal.is_archived = 0 AND rehearsal.is_canceled = 0
          ) ELSE 0 END AS attendanceTotal,
@@ -481,7 +482,8 @@ export function listMemberEventsFromStore(
            SELECT COUNT(*) FROM events rehearsal
            JOIN event_rosters attendance ON attendance.event_id = rehearsal.id
              AND attendance.profile_id = ?
-           WHERE rehearsal.parent_performance_id = e.id
+           WHERE (rehearsal.parent_performance_id = e.id
+               OR (e.series_id IS NOT NULL AND rehearsal.linked_series_id = e.series_id))
              AND rehearsal.type = 'Rehearsal'
              AND rehearsal.is_archived = 0 AND rehearsal.is_canceled = 0
              AND (attendance.attendance = 'Absent'

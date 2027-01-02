@@ -565,6 +565,7 @@ export function OrganizationAccess() {
         },
         status: "ready",
       });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.organization.access });
       setVerificationCode("");
       setSuccessMessage("Organization MFA verified for this browser session.");
     } catch {

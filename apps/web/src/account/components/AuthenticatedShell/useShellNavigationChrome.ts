@@ -361,9 +361,17 @@ export function useShellNavigationChrome({
       access.status === "ready" &&
       access.context.role === "member"
     ) {
-      if (access.context.boxOffice && !access.context.websiteEditor) return "/admin/tickets";
-      if (access.context.websiteEditor && !access.context.boxOffice) return "/admin/website";
+      if (access.context.boxOffice && !access.context.websiteEditor && !access.context.treasurer) {
+        return "/admin/tickets";
+      }
+      if (access.context.websiteEditor && !access.context.boxOffice && !access.context.treasurer) {
+        return "/admin/website";
+      }
+      if (access.context.treasurer && !access.context.boxOffice && !access.context.websiteEditor) {
+        return "/admin/bookkeeping";
+      }
       if (access.context.boxOffice) return "/admin/tickets";
+      if (access.context.treasurer) return "/admin/bookkeeping";
     }
     return workspaceHome(workspace);
   }

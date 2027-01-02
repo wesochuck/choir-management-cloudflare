@@ -447,6 +447,14 @@ export async function redeemRosterInvite(
       status: 409,
     };
   }
+  if (existingMembership?.role === "treasurer") {
+    return {
+      code: "conflict",
+      message: "Treasurer-only access cannot be linked to a roster Profile.",
+      ok: false,
+      status: 409,
+    };
+  }
 
   if (existingMembership?.profileId) {
     const existingEnrollment = await env.CONTROL_DB.prepare(

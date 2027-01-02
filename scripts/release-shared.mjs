@@ -71,7 +71,9 @@ export function run(command, args, options = {}) {
     const output = options.capture
       ? sanitizeExternalOutput(`${result.stdout ?? ""}\n${result.stderr ?? ""}`.trim())
       : "See the command output above.";
-    throw new Error(`${command} ${args.join(" ")} failed. ${output}`);
+    const error = new Error(`${command} ${args.join(" ")} failed. ${output}`);
+    Object.assign(error, { exitCode: result.status });
+    throw error;
   }
   return options.capture ? String(result.stdout ?? "") : "";
 }

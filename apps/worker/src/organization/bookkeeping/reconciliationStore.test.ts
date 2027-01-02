@@ -390,4 +390,33 @@ describe("bookkeeping reconciliation store (real SQLite)", () => {
       adapter.db.close();
     }
   });
+
+  it("blocks undoing a completed reconciliation while another reconciliation is in progress (BUG-010)", () => {
+    const adapter = createMigratedStorage();
+    try {
+      updateBookkeepingSettingsInStore(adapter.storage, treasurerActor, {
+        bankOpeningBalanceCents: 100_000,
+        booksStartDate: "2026-01-01",
+      });
+      const rec1 = startReconciliationInStore(adapter.storage, treasurerActor, {
+        statementEndDate: "2026-01-31",
+        statementEndingBalanceCents: 100_000,
+      });
+      completeReconciliationInStore(adapter.storage, treasurerActor, rec1.id);
+
+      const rec2 = startReconciliationInStore(adapter.storage, treasurerActor, {
+        statementEndDate: "2026-02-28",
+        statementEndingBalanceCents: 100_000,
+      });
+      expect(() => undoLatestReconciliationInStore(adapter.storage, adminActor, rec1.id)).toThrow(
+        /in-progress reconciliation/i,
+      );
+
+      discardReconciliationInStore(adapter.storage, treasurerActor, rec2.id);
+      const undone = undoLatestReconciliationInStore(adapter.storage, adminActor, rec1.id);
+      expect(undone.reconciliation.status).toBe("undone");
+    } finally {
+      adapter.db.close();
+    }
+  });
 });

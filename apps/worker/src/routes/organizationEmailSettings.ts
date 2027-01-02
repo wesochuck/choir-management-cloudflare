@@ -357,7 +357,7 @@ async function handleVerifyEmailDomain(
 
 export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   router.get("/api/organization/email-settings", async (context) => {
-    const authorization = await authorizeCalendarRoute(context, false);
+    const authorization = await authorizeCalendarRoute(context, true);
     if (!authorization.ok) {
       return context.json(
         { ...authorization, requestId: context.get("requestId") },

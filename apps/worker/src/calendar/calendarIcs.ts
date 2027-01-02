@@ -39,9 +39,35 @@ function escapeIcsText(value: string): string {
   return value
     .replaceAll("\\", "\\\\")
     .replaceAll("\r\n", "\\n")
+    .replaceAll("\r", "\\n")
     .replaceAll("\n", "\\n")
     .replaceAll(",", "\\,")
     .replaceAll(";", "\\;");
+}
+
+const icsEncoder = new TextEncoder();
+
+function foldIcsLine(line: string): string {
+  const maxBytes = 75;
+  if (icsEncoder.encode(line).length <= maxBytes) return line;
+  const chunks: string[] = [];
+  let current = "";
+  let currentBytes = 0;
+  let limit = maxBytes;
+  for (const char of line) {
+    const charBytes = icsEncoder.encode(char).length;
+    if (currentBytes + charBytes > limit && current.length > 0) {
+      chunks.push(current);
+      current = char;
+      currentBytes = charBytes;
+      limit = maxBytes - 1; // Leading space octet on continuation lines.
+    } else {
+      current += char;
+      currentBytes += charBytes;
+    }
+  }
+  if (current.length > 0) chunks.push(current);
+  return chunks.join("\r\n ");
 }
 
 function escapeHtml(value: string): string {
@@ -164,7 +190,7 @@ function eventHtmlDescription(event: CalendarProjectionEvent, practicePlayerUrl:
   sections.push(`<p><a href="${escapeHtml(practicePlayerUrl)}">Open Practice Player</a></p>`);
   if (event.details) {
     sections.push(
-      `<p><strong>Details:</strong><br>${escapeHtml(event.details).replaceAll(/\r?\n/g, "<br>")}</p>`,
+      `<p><strong>Details:</strong><br>${escapeHtml(event.details).replaceAll(/\r\n|\r|\n/g, "<br>")}</p>`,
     );
   }
   if (event.setListApproved && event.resolvedRsvp === "Yes") {
@@ -246,5 +272,5 @@ export function renderCalendarIcs(input: CalendarProjection): string {
     );
   }
   lines.push("END:VCALENDAR", "");
-  return lines.join("\r\n");
+  return lines.map((line) => (line.length > 0 ? foldIcsLine(line) : line)).join("\r\n");
 }

@@ -327,6 +327,10 @@ export function EventFinancialPanel() {
 
       {eventsQuery.isPending ? (
         <p className="text-sm">Loading events…</p>
+      ) : eventsQuery.isError ? (
+        <p className="notice notice--error" role="alert">
+          Could not load events for the Event Financial Report.
+        </p>
       ) : events.length === 0 ? (
         <p className="text-sm text-[var(--color-text-muted)]">
           Create a performance or event on the schedule to run an Event Financial Report.

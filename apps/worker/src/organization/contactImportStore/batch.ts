@@ -396,7 +396,6 @@ function applyBatchRow(
       );
       return;
     }
-    maps.seen.add(key);
   }
   const matchedId = resolveRowMatch(maps, result.normalizedEmail, result.normalizedPhone);
   try {
@@ -425,6 +424,7 @@ function applyBatchRow(
         entry.rowIndex,
       );
     }
+    if (key !== null) maps.seen.add(key);
   } catch (error: unknown) {
     if (error instanceof ContactStoreError) {
       tallies.invalidRows += 1;

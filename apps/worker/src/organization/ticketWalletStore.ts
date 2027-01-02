@@ -20,14 +20,18 @@ export function claimTicketWalletPass(
     .exec("SELECT 1 FROM ticket_purchases WHERE id = ? AND status = 'paid'", purchaseId)
     .toArray()[0];
   if (!organization || !paid) return { state: "unavailable" } as const;
+  const now = Date.now();
+  const leaseUntil = now + 60_000;
   const claimed = storage.sql
     .exec(
-      `INSERT INTO ticket_event_wallet_passes (purchase_id, event_id) VALUES (?, ?)
-     ON CONFLICT (purchase_id, event_id) DO UPDATE SET retry_after = NULL
+      `INSERT INTO ticket_event_wallet_passes (purchase_id, event_id, retry_after) VALUES (?, ?, ?)
+     ON CONFLICT (purchase_id, event_id) DO UPDATE SET retry_after = ?
      WHERE share_url IS NULL AND retry_after <= ? RETURNING purchase_id`,
       purchaseId,
       eventId,
-      Date.now(),
+      leaseUntil,
+      leaseUntil,
+      now,
     )
     .toArray()[0];
   if (!claimed) {
@@ -61,7 +65,7 @@ export function finishTicketWalletPass(
   const updated = storage.sql
     .exec(
       `UPDATE ticket_event_wallet_passes SET share_url = ?, retry_after = ?
-       WHERE purchase_id = ? AND event_id = ? AND share_url IS NULL AND retry_after IS NULL
+       WHERE purchase_id = ? AND event_id = ? AND share_url IS NULL
          AND EXISTS (SELECT 1 FROM ticket_purchases WHERE id = ? AND status = 'paid')
        RETURNING purchase_id`,
       "shareUrl" in input ? input.shareUrl : null,

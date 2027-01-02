@@ -1,7 +1,7 @@
 import { donationStatusDisplay } from "./types";
 import { formatTimezoneName } from "@choir/domain";
 import { useMemo, useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DataTable, useConfirmation, type DataTableColumn } from "@choir/ui";
 import type { DonationPublication, DonationRecord } from "@choir/contracts";
 import {
@@ -12,6 +12,7 @@ import {
 import { queryKeys } from "../../../api/queryKeys";
 
 export function PublicationReview() {
+  const queryClient = useQueryClient();
   const [publicationId, setPublicationId] = useState("");
   const [filter, setFilter] = useState("review");
   const [cursor, setCursor] = useState<string>();
@@ -56,7 +57,9 @@ export function PublicationReview() {
         expectedRevision: d.inclusionRevision ?? 0,
         requestId: crypto.randomUUID(),
       });
-      await query.refetch();
+      await queryClient.invalidateQueries({
+        queryKey: ["organization", "donations", "publication-review"],
+      });
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Inclusion could not be saved.");
     } finally {
@@ -293,7 +296,9 @@ function useAccumulatedPublications(publicationCursor: string | undefined) {
     queryKey: queryKeys.organization.donationPublications(publicationCursor),
     queryFn: () => listDonationPublications(publicationCursor),
   });
-  const [loadedPublications, setLoadedPublications] = useState<readonly DonationPublication[]>([]);
+  const [loadedPublications, setLoadedPublications] = useState<readonly DonationPublication[]>(
+    () => query.data?.publications ?? [],
+  );
   const [lastPublicationsData, setLastPublicationsData] = useState(query.data);
   if (query.data && query.data !== lastPublicationsData) {
     const nextData = query.data;

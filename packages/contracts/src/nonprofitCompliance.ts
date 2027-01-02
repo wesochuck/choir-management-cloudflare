@@ -21,9 +21,7 @@ export const MAX_COMPLIANCE_TASKS = 50;
 export const complianceTaskSourceSchema = z.enum(["builtin", "custom"]);
 export type ComplianceTaskSource = z.infer<typeof complianceTaskSourceSchema>;
 
-export const dateOnlyStringSchema = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected a YYYY-MM-DD date.");
+export const dateOnlyStringSchema = z.iso.date("Expected a YYYY-MM-DD date.");
 export type DateOnlyString = z.infer<typeof dateOnlyStringSchema>;
 
 const complianceTitleSchema = z.string().trim().min(1).max(200);

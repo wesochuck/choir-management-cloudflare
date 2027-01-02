@@ -443,18 +443,19 @@ export async function readPublicDonationReceipt(
   const response = await invokeOrganizationRpc(organizationStoreStub(env, organizationId), url);
   if (!response.ok) throw new DonationError("donation_not_found", 404, "Donation not found.");
   const donation = donationRecordSchema.parse(await response.json());
-  const sponsorToken = donation.includesProgramAd
-    ? await issueSignedLink(env.SIGNED_LINK_SECRET, {
-        algorithm: "HS256",
-        expiresAt: Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60,
-        issuedAt: Math.floor(Date.now() / 1000),
-        nonce: crypto.randomUUID(),
-        organizationId,
-        purpose: "donation_sponsor_artwork",
-        resourceId: donation.id,
-        version: 1,
-      })
-    : null;
+  const sponsorToken =
+    donation.includesProgramAd && donation.status === "paid"
+      ? await issueSignedLink(env.SIGNED_LINK_SECRET, {
+          algorithm: "HS256",
+          expiresAt: Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60,
+          issuedAt: Math.floor(Date.now() / 1000),
+          nonce: crypto.randomUUID(),
+          organizationId,
+          purpose: "donation_sponsor_artwork",
+          resourceId: donation.id,
+          version: 1,
+        })
+      : null;
   return publicDonationReceiptResponseSchema.parse({
     ...donation,
     requestId: crypto.randomUUID(),

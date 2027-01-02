@@ -152,7 +152,9 @@ export function PublicDonationView({
         }
       })
       .catch(() => {
-        setLoadError("Donation options could not be loaded. Please try again later.");
+        if (!controller.signal.aborted) {
+          setLoadError("Donation options could not be loaded. Please try again later.");
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setSettingsLoading(false);
@@ -292,6 +294,10 @@ export function PublicDonationView({
       setError("The minimum donation is $1.00.");
       return;
     }
+    if (!useCustom && !selectedLevel) {
+      setError("The selected donation level is no longer available. Please choose another option.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -303,12 +309,12 @@ export function PublicDonationView({
         buyerEmail: buyerEmail.trim(),
         buyerName: buyerName.trim(),
         checkoutRequestId,
-        levelId: !useCustom ? selectedLevelId : null,
+        levelId: selectedLevel?.id ?? null,
         marketingConsent,
         recognitionOptIn: isRecognitionEligible ? recognitionOptIn : false,
         sponsorName: isAdLevel ? sponsorName.trim() || buyerName.trim() : undefined,
-        tributeName,
-        tributeNotifyEmail,
+        tributeName: tributeType === "none" ? "" : tributeName,
+        tributeNotifyEmail: tributeType === "none" ? "" : tributeNotifyEmail,
         tributeType,
       });
       window.location.assign(result.url || "/donate/success");

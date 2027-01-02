@@ -121,7 +121,12 @@ function commitChunkItem(
 ): CommitResultEntry {
   const fail = (errorCode: string, reason: string): CommitResultEntry =>
     markChunkItemFailed(storage, item, input.now, errorCode, reason);
-  const peer = readPieceSlots(storage, [item.pieceId]);
+  let peer: ReturnType<typeof readPieceSlots>;
+  try {
+    peer = readPieceSlots(storage, [item.pieceId]);
+  } catch {
+    return fail("piece_not_found", "Target piece no longer exists.");
+  }
   const mapping = peer.slots.get(item.pieceId) ?? new Map<string, string>();
   const occupied = mapping.get(item.partKey);
   const attemptFile = item.currentFileId;
@@ -364,7 +369,7 @@ export async function commitMusicTrackImportInStore(
        SET state = ?, last_user_action_at = ?, expires_at = ?,
            closed_at = CASE WHEN ? = 'completed' THEN ? ELSE closed_at END,
            next_cleanup_due_at = CASE WHEN ? THEN ? ELSE NULL END
-       WHERE id = ?`,
+       WHERE id = ? AND state IN ('active', 'partial')`,
       nextState,
       input.now,
       new Date(parseNow(input.now) + MUSIC_TRACK_IMPORT_IDLE_EXPIRY_SECONDS * 1000).toISOString(),

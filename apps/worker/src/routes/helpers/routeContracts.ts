@@ -689,6 +689,14 @@ export async function authorizeExportRoute(
     };
   }
   if (!platform.ok) {
+    if (!member.ok && member.error.code === "unauthorized") {
+      return {
+        code: member.error.code,
+        message: member.error.message,
+        ok: false,
+        status: 401,
+      };
+    }
     if (member.ok) {
       return {
         code: "forbidden",
@@ -787,7 +795,12 @@ export async function downloadOrganizationExportFile(
           message: "The export is not ready to download.",
           requestId,
         } satisfies ProblemDetails,
-        { status: job.success && job.data.status === "queued" ? 409 : 404 },
+        {
+          status:
+            job.success && (job.data.status === "queued" || job.data.status === "processing")
+              ? 409
+              : 404,
+        },
       );
     }
     const expectedKey = organizationExportKey(organizationId, exportId);

@@ -306,6 +306,17 @@ describe("bookkeeping bank CSV import store (real SQLite)", () => {
       expect(() =>
         confirmBankImportSuggestionInStore(storage, actor, draft.bankImport.id, depositLine.id),
       ).toThrow();
+
+      // BUG-007: discarded unposted lines (feeLine) can be re-imported, while posted lines stay deduped.
+      const reimported = createBankImportDraftInStore(
+        storage,
+        actor,
+        { csvText: csv, fileName: "jan-retry.csv", mapping: signedMapping },
+        "2026-01-12T12:10:00.000Z",
+      );
+      expect(reimported.bankImport.status).toBe("draft");
+      expect(reimported.lines).toHaveLength(1);
+      expect(reimported.lines[0]?.description).toBe("UNKNOWN FEE");
     } finally {
       close();
     }

@@ -58,6 +58,9 @@ export async function prepareEmailProviderRoute(
       .run();
   } catch {
     const raced = await readRoute(database, input);
+    if (raced && !routeMatchesInput(raced, input)) {
+      throw new Error("The email source route is already reserved for another recipient.");
+    }
     if (raced?.providerMessageId) {
       return { alreadyAccepted: true, providerMessageId: raced.providerMessageId };
     }

@@ -195,11 +195,15 @@ export function formatApplySuccessMessage(
   result: Pick<
     PlatformStripeReconciliationApplyResponse,
     "appliedCount" | "feeBackfilledCount" | "paidCount" | "refundedCount"
-  >,
+  > & { readonly skippedCount?: number },
 ): string {
   const records = pluralize(result.appliedCount, "record");
   const tickets = pluralize(result.paidCount, "ticket");
   const refunds = pluralize(result.refundedCount, "refund");
   const fees = pluralize(result.feeBackfilledCount, "fee");
-  return `Applied reconciliation repairs: ${records} updated (${tickets} restored, ${refunds}, ${fees} backfilled).`;
+  const skipped =
+    result.skippedCount && result.skippedCount > 0
+      ? `, ${String(result.skippedCount)} skipped`
+      : "";
+  return `Applied reconciliation repairs: ${records} updated (${tickets} restored, ${refunds}, ${fees} backfilled${skipped}).`;
 }

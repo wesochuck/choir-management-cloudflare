@@ -712,7 +712,7 @@ function ReviewDraftStep({
     },
   });
 
-  if (detailQuery.isPending) {
+  if (detailQuery.isPending || categoriesQuery.isPending) {
     return (
       <section className="panel">
         <p className="field-help">Loading bank import review…</p>
@@ -720,11 +720,11 @@ function ReviewDraftStep({
     );
   }
 
-  if (detailQuery.isError) {
+  if (detailQuery.isError || categoriesQuery.isError) {
     return (
       <section className="panel form-stack">
         <p className="field-help" role="alert">
-          {errorMessage(detailQuery.error)}
+          {errorMessage(detailQuery.isError ? detailQuery.error : categoriesQuery.error)}
         </p>
         <button className="button button--secondary" onClick={onBack} type="button">
           Back to Upload
@@ -1469,6 +1469,7 @@ function NeedsCategoryLineRow({
   const defaultCategoryId = resolveDefaultCategoryId(line, matchingCategories);
 
   const [categoryId, setCategoryId] = useState<string>(defaultCategoryId);
+  const effectiveCategoryId = categoryId || defaultCategoryId;
   const [splitMode, setSplitMode] = useState(false);
   const [splits, setSplits] = useState<SplitDraftRow[]>(() => [
     { amountText: "", categoryId: defaultCategoryId, key: makeSplitKey(), memo: "" },
@@ -1498,7 +1499,7 @@ function NeedsCategoryLineRow({
               payee: line.description,
               splits: buildImportSplitPayload(splits),
             }
-          : { categoryId, memo: "", payee: line.description },
+          : { categoryId: effectiveCategoryId, memo: "", payee: line.description },
       ),
     onError: (err) => {
       onError(errorMessage(err));
@@ -1509,7 +1510,9 @@ function NeedsCategoryLineRow({
   });
 
   const saveDisabled =
-    saveMutation.isPending || (!splitMode && !categoryId) || (splitMode && remainingCents !== 0);
+    saveMutation.isPending ||
+    (!splitMode && !effectiveCategoryId) ||
+    (splitMode && (remainingCents !== 0 || splits.some((s) => !s.categoryId)));
   const displayLabel = line.description || "Bank line";
 
   return (

@@ -240,10 +240,11 @@ export function completeStripeDonation(
     : row.contactId;
 
   storage.transactionSync(() => {
-    if (operation.paidAt)
+    const effectivePaidAt = operation.paidAt ?? occurredAt;
+    if (shouldFulfill || operation.paidAt)
       storage.sql.exec(
         "UPDATE donation_publication_facts SET paid_at=COALESCE(paid_at,?) WHERE donation_id=?",
-        operation.paidAt,
+        effectivePaidAt,
         row.id,
       );
     if (shouldFulfill) {

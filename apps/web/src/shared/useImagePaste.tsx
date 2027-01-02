@@ -1,7 +1,14 @@
 import { useRef, useState, type ClipboardEvent, type RefObject } from "react";
 
 function supportsImage(input: HTMLInputElement, type: string) {
-  return type.startsWith("image/") && (!input.accept || input.accept.split(",").includes(type));
+  const normalized = type.trim().toLowerCase();
+  if (!normalized.startsWith("image/")) return false;
+  if (!input.accept.trim()) return true;
+  const accepted = input.accept
+    .split(",")
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+  return accepted.includes("image/*") || accepted.includes(normalized);
 }
 
 async function readImage(input: HTMLInputElement) {

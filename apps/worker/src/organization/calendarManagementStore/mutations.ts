@@ -9,7 +9,7 @@ import {
 
 import { decorateEventWithRsvpDeadline } from "../statusAutomationStore";
 import { type EventOperation, type ManagementRequest, type VenueOperation } from "./contracts";
-import { propagateSeriesFieldsToSiblings } from "./performanceSeries";
+import { dissolveSeriesIfBelowMinimum, propagateSeriesFieldsToSiblings } from "./performanceSeries";
 import { existingRecordIds, insertAudit, recordExists } from "./shared";
 
 function ticketConfigurationError(
@@ -207,8 +207,8 @@ function updateEventRow(
   occurredAt: string,
 ): void {
   const existingEvent = storage.sql
-    .exec<{ readonly startsAt: string }>(
-      "SELECT starts_at AS startsAt FROM events WHERE id = ? LIMIT 1",
+    .exec<{ readonly seriesId: string | null; readonly startsAt: string }>(
+      "SELECT series_id AS seriesId, starts_at AS startsAt FROM events WHERE id = ? LIMIT 1",
       event.id,
     )
     .toArray()
@@ -222,6 +222,7 @@ function updateEventRow(
       event.id,
     );
   }
+  const detachFromSeries = Boolean(existingEvent?.seriesId && event.type !== "Performance");
   storage.sql.exec(
     `UPDATE events SET title = ?, type = ?, starts_at = ?, duration_minutes = ?,
        call_time = ?, location = ?, venue_id = ?, parent_performance_id = ?,
@@ -234,7 +235,7 @@ function updateEventRow(
        is_ticketing_enabled = ?, ticket_sales_open_at = ?, ticket_capacity = ?, set_list_json = ?,
        set_list_approved = ?, set_list_default_transition_seconds = ?,
        other_event_rsvp_mode = ?, other_event_staffing_goal = ?, other_event_audience_json = ?,
-       updated_at = ?
+       updated_at = ?${detachFromSeries ? ", series_id = NULL" : ""}
      WHERE id = ?`,
     event.title,
     event.type,
@@ -269,6 +270,9 @@ function updateEventRow(
     occurredAt,
     event.id,
   );
+  if (detachFromSeries && existingEvent?.seriesId) {
+    dissolveSeriesIfBelowMinimum(storage, existingEvent.seriesId, occurredAt);
+  }
 }
 
 function eventForWrite(storage: DurableObjectStorage, operation: EventOperation) {
@@ -320,6 +324,35 @@ export function writeEvent(
   const localStart = utcToZonedLocalDateTime(event.startsAt, timezone) ?? "";
   if (event.callTime && callTimeAfterStart(event.callTime, localStart)) {
     return Response.json({ code: "call_time_after_start" }, { status: 400 });
+  }
+  if (
+    operation.action === "update_event" &&
+    event.callTime &&
+    operation.applyToSeriesFields?.includes("callTime")
+  ) {
+    const sourceSeries = storage.sql
+      .exec<{ readonly seriesId: string | null }>(
+        "SELECT series_id AS seriesId FROM events WHERE id = ? LIMIT 1",
+        event.id,
+      )
+      .toArray()
+      .at(0)?.seriesId;
+    if (sourceSeries) {
+      const siblings = storage.sql
+        .exec<{ readonly startsAt: string }>(
+          `SELECT starts_at AS startsAt FROM events
+           WHERE series_id = ? AND id <> ? AND is_archived = 0 AND is_canceled = 0`,
+          sourceSeries,
+          event.id,
+        )
+        .toArray();
+      for (const sibling of siblings) {
+        const siblingLocalStart = utcToZonedLocalDateTime(sibling.startsAt, timezone) ?? "";
+        if (callTimeAfterStart(event.callTime, siblingLocalStart)) {
+          return Response.json({ code: "call_time_after_start" }, { status: 400 });
+        }
+      }
+    }
   }
   if (event.doorsOpenTime && doorsOpenTimeAfterStart(event.doorsOpenTime, localStart)) {
     return Response.json({ code: "doors_open_time_after_start" }, { status: 400 });

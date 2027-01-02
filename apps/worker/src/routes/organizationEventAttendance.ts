@@ -233,6 +233,27 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
           409,
         );
       }
+      if (error instanceof CalendarMutationError) {
+        const status =
+          error.status === 400
+            ? 400
+            : error.status === 404
+              ? 404
+              : error.status === 409
+                ? 409
+                : 503;
+        return context.json(
+          {
+            code: error.code,
+            message:
+              error.code === "event_not_found"
+                ? "The Organization event was not found."
+                : "Organization attendance could not be updated.",
+            requestId: context.get("requestId"),
+          } satisfies ProblemDetails,
+          status,
+        );
+      }
       return context.json(
         {
           code: "service_unavailable",

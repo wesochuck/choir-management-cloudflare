@@ -139,17 +139,27 @@ export function mergeGenres(
     return Response.json({ code: "music_genre_not_found" }, { status: 404 });
   }
 
+  const remainingGenres = settings.genres.filter(
+    (label: string) => !sourceKeySet.has(label.toLowerCase()),
+  );
+  const hasTarget = remainingGenres.some((label: string) => label.toLowerCase() === targetKey);
+  const nextGenres = (hasTarget ? remainingGenres : [...remainingGenres, targetLabel]).sort(
+    (a, b) => a.localeCompare(b),
+  );
+  if (nextGenres.length > 100) {
+    return Response.json(
+      {
+        code: "music_genre_limit_exceeded",
+        message: "At most 100 genres may be configured.",
+      },
+      { status: 400 },
+    );
+  }
+
   const removedLabels = sourceLabels.filter((label: string) => label.toLowerCase() !== targetKey);
   const occurredAt = new Date().toISOString();
 
   storage.transactionSync(() => {
-    const remainingGenres = settings.genres.filter(
-      (label: string) => !sourceKeySet.has(label.toLowerCase()),
-    );
-    const hasTarget = remainingGenres.some((label: string) => label.toLowerCase() === targetKey);
-    const nextGenres = (hasTarget ? remainingGenres : [...remainingGenres, targetLabel]).sort(
-      (a, b) => a.localeCompare(b),
-    );
     storage.sql.exec(
       "UPDATE organization_metadata SET music_genres_json = ?, updated_at = ?",
       JSON.stringify(nextGenres),

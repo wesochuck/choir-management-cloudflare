@@ -168,17 +168,23 @@ export class FleetSchemaWorkflow extends WorkflowEntrypoint<Env, FleetSchemaPara
         )
           .bind(prepared.length, lastOrganizationId, updatedAt, params.runId, lastOrganizationId)
           .run();
-        // eslint-disable-next-line @typescript-eslint/no-deprecated -- Miniflare in @cloudflare/vitest-pool-workers@0.20.1 only implements the array overload of Workflow.createBatch.
-        await this.env.FLEET_SCHEMA_WORKFLOW.createBatch([
-          {
-            id: continuationId(params.runId, nextSegment),
-            params: {
-              ...params,
-              cursorOrganizationId: lastOrganizationId,
-              segment: nextSegment,
+        const nextId = continuationId(params.runId, nextSegment);
+        const alreadyCreated = await this.env.FLEET_SCHEMA_WORKFLOW.get(nextId)
+          .then(() => true)
+          .catch(() => false);
+        if (!alreadyCreated) {
+          // eslint-disable-next-line @typescript-eslint/no-deprecated -- Miniflare in @cloudflare/vitest-pool-workers@0.20.1 only implements the array overload of Workflow.createBatch.
+          await this.env.FLEET_SCHEMA_WORKFLOW.createBatch([
+            {
+              id: nextId,
+              params: {
+                ...params,
+                cursorOrganizationId: lastOrganizationId,
+                segment: nextSegment,
+              },
             },
-          },
-        ]);
+          ]);
+        }
         return { continued: true, prepared: prepared.length };
       }
 

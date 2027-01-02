@@ -547,6 +547,7 @@ export function EventEditorDialog({
           exemptFromRsvpProcessing: false,
           isTicketingEnabled: false,
           ticketSalesOpenAt: null,
+          linkedSeriesId: null,
           parentPerformanceId: null,
           publicGraphicFileId: null,
           publishOnWebsite: false,
@@ -558,6 +559,7 @@ export function EventEditorDialog({
       }
       return {
         ...current,
+        linkedSeriesId: null,
         parentPerformanceId: null,
         type: nextType,
       };

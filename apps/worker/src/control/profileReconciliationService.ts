@@ -187,7 +187,7 @@ async function prepareAndRelink(
   const updateRecStmt = env.CONTROL_DB.prepare(
     `UPDATE organization_profile_reconciliations
      SET state = 'relinked', updated_at = ?
-     WHERE id = ? AND state IN ('reserved', 'prepared') AND changes() = 1`,
+     WHERE id = ? AND state IN ('reserved', 'prepared', 'failed') AND changes() = 1`,
   ).bind(timestamp, reconciliationId);
 
   const updateEnrollmentStmt = env.CONTROL_DB.prepare(

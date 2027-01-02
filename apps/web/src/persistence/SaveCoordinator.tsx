@@ -76,19 +76,19 @@ export function SaveCoordinatorProvider({ children }: { readonly children: React
   }, [isBusy]);
 
   const discardAll = useCallback(() => {
-    if (isBusy) return;
+    if (isBusyRef.current) return;
     for (const reg of Object.values(registrationsRef.current)) {
       if (reg.dirty) {
         reg.discard();
       }
     }
-  }, [isBusy]);
+  }, []);
 
   const saveAll = useCallback(async (): Promise<{
     errors: readonly string[];
     success: boolean;
   }> => {
-    if (isBusy) return { errors: ["Save already in progress."], success: false };
+    if (isBusyRef.current) return { errors: ["Save already in progress."], success: false };
     const dirtyItems = Object.values(registrationsRef.current).filter(
       (registration): registration is SaveRegistration & { save: () => Promise<boolean> } =>
         registration.dirty && registration.save !== undefined,

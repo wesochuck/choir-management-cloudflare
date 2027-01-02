@@ -136,6 +136,7 @@ export function PlatformEmailSuppressions() {
           };
         },
       );
+      void queryClient.invalidateQueries({ queryKey: ["platform", "email-suppressions"] });
       setSuccess(`Application suppression released for ${response.email}.`);
       setReleaseTarget(null);
       setReleaseReason("");
@@ -193,6 +194,7 @@ export function PlatformEmailSuppressions() {
           };
         },
       );
+      void queryClient.invalidateQueries({ queryKey: ["platform", "email-suppressions"] });
       setSuccess(
         `Local provider suppression released for ${variables.email} in ${variables.organizationName}. Manual or Cloudflare-managed suppression may still block delivery.`,
       );

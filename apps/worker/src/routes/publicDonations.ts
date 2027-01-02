@@ -464,7 +464,7 @@ export function registerPublicDonationsRoutesWithOptions(
         resolved.value.organizationId,
         envelope.resourceId,
       );
-      if (!donation?.includesProgramAd) {
+      if (!donation?.includesProgramAd || donation.status !== "paid") {
         return context.json(
           {
             code: "sponsor_not_found",
@@ -540,7 +540,7 @@ export function registerPublicDonationsRoutesWithOptions(
         resolved.value.organizationId,
         envelope.resourceId,
       );
-      if (!donation?.includesProgramAd) {
+      if (!donation?.includesProgramAd || donation.status !== "paid") {
         return context.json(
           {
             code: "sponsor_not_found",
@@ -624,6 +624,7 @@ export function registerPublicDonationsRoutesWithOptions(
       });
       uploadedFileId = uploaded.id;
 
+      const previousFileId = donation.artworkFileId;
       const updatedDonation = await attachOrganizationDonationArtwork(context.env, {
         actorType: "public_sponsor",
         actorUserId: "public_sponsor",
@@ -632,6 +633,14 @@ export function registerPublicDonationsRoutesWithOptions(
         organizationId: resolved.value.organizationId,
         requestId: requestIdValue,
       });
+      if (previousFileId && previousFileId !== uploaded.id) {
+        await reclaimPrivateOrganizationFile(context.env, {
+          actorUserId: "public_sponsor",
+          fileId: previousFileId,
+          organizationId: resolved.value.organizationId,
+          requestId: requestIdValue,
+        }).catch(() => undefined);
+      }
 
       return context.json(
         {
@@ -727,7 +736,7 @@ async function serveVerifiedArtworkDownload(
 ): Promise<Response> {
   try {
     const donation = await readOrganizationDonationById(context.env, organizationId, donationId);
-    if (donation?.artworkFileId !== fileId) {
+    if (!donation || donation.status !== "paid" || donation.artworkFileId !== fileId) {
       return context.json(
         {
           code: "artwork_not_found",

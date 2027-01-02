@@ -301,6 +301,7 @@ function AuthenticatedOrganizationShell({
             {access.status === "ready" &&
             !access.context.websiteOnly &&
             !access.context.boxOfficeOnly &&
+            !access.context.treasurerOnly &&
             selectedWorkspace !== "platform" ? (
               <NotificationBell
                 onNavigate={(href) => {

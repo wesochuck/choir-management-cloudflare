@@ -18,6 +18,7 @@ import {
   identityMatches,
   queryUpcomingPerformancesForCommunication,
 } from "./shared";
+import { COMMUNICATION_MESSAGE_EVENT_ID_SQL } from "./renderedSubject";
 import { upcomingCommunications } from "./upcoming";
 
 function renderBulletinContentWithLinks(
@@ -151,9 +152,10 @@ export function listMemberBulletinsFromStore(
   }
 
   const rawBulletins = storage.sql
-    .exec<MemberBulletinQueryResult>(
+    .exec<MemberBulletinQueryResult & { readonly eventId: string | null }>(
       `SELECT m.id, m.subject, m.content_markdown AS contentMarkdown,
          m.audience_json AS audienceJson, m.sent_at AS sentAt,
+         ${COMMUNICATION_MESSAGE_EVENT_ID_SQL} AS eventId,
          MAX(d.rendered_subject) AS renderedSubject,
          COALESCE(NULLIF(d.recipient_name, ''), p.display_name, '') AS recipientName
        FROM communication_messages m
@@ -173,12 +175,14 @@ export function listMemberBulletinsFromStore(
   >();
 
   const bulletins = rawBulletins.map((raw) => {
-    let eventId: string | null = null;
+    let eventId: string | null =
+      typeof raw.eventId === "string" && raw.eventId.length > 0 ? raw.eventId : null;
     let targetAudiences: readonly string[] = [];
     try {
       const parsedAudience: unknown = JSON.parse(raw.audienceJson);
       if (typeof parsedAudience === "object" && parsedAudience !== null) {
         if (
+          !eventId &&
           "eventId" in parsedAudience &&
           typeof parsedAudience.eventId === "string" &&
           parsedAudience.eventId.length > 0

@@ -519,7 +519,9 @@ function upsertPublicSignupContact(
   const contactId = crypto.randomUUID();
   const firstName = nonEmptyOrNull(input.firstName);
   const lastName = nonEmptyOrNull(input.lastName);
-  const displayName = deriveDisplayName({ email: input.email, firstName, lastName });
+  const displayName = deriveDisplayName({ email: input.email, firstName, lastName })
+    .trim()
+    .slice(0, 200);
   storage.sql.exec(
     `INSERT INTO contacts
        (id, first_name, last_name, display_name, email, normalized_email,

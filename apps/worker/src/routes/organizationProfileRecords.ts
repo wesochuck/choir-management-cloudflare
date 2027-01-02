@@ -512,7 +512,14 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       return context.json({ ...folderNumber, requestId: context.get("requestId") });
     } catch (error: unknown) {
       if (error instanceof CalendarMutationError) {
-        const status = error.status === 409 ? 409 : 503;
+        const status =
+          error.status === 400
+            ? 400
+            : error.status === 404
+              ? 404
+              : error.status === 409
+                ? 409
+                : 503;
         return context.json(
           {
             code: error.code,
@@ -521,7 +528,11 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
                 ? "Folder numbers can only be assigned to Performance events."
                 : error.code === "folder_number_conflict"
                   ? "That Folder Number is already used for this Performance."
-                  : "The profile folder number could not be saved.",
+                  : error.code === "event_not_found"
+                    ? "The Performance event was not found."
+                    : error.code === "profile_not_found"
+                      ? "The Organization profile was not found."
+                      : "The profile folder number could not be saved.",
             requestId: context.get("requestId"),
           } satisfies ProblemDetails,
           status,

@@ -324,7 +324,7 @@ export function PollsPage({ enabled }: { readonly enabled: boolean }) {
       } else {
         await createOrganizationPoll({ ...request.data, id: pollId });
       }
-      await queryClient.invalidateQueries({ queryKey: queryKeys.organization.polls(showArchived) });
+      await queryClient.invalidateQueries({ queryKey: ["organization", "polls"] });
       const createdTitle = request.data.title;
       setFormData(defaultInitialPollFormData);
       setFieldErrors({});

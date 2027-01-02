@@ -64,7 +64,7 @@ export const otherNavigationItems: readonly CommandPaletteAction[] = [
   {
     badge: "Action",
     category: "actions",
-    href: "/admin/events?action=new",
+    href: "/admin/events?action=create",
     id: "act-create-event",
     subtitle: "Schedule a new rehearsal or performance event",
     title: "Create New Event",

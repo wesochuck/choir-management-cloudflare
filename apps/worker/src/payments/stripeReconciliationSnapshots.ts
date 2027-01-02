@@ -304,12 +304,9 @@ function selectRefundCompletedAt(
   const succeeded = refunds.filter(
     (refund) => refund.status === undefined || refund.status === "succeeded",
   );
-  const timingCandidates = succeeded.length > 0 ? succeeded : refunds;
   const latest =
-    timingCandidates.length > 0
-      ? timingCandidates.reduce((newest, current) =>
-          current.created > newest.created ? current : newest,
-        )
+    succeeded.length > 0
+      ? succeeded.reduce((newest, current) => (current.created > newest.created ? current : newest))
       : null;
   return latest?.created ? new Date(latest.created * 1000).toISOString() : null;
 }

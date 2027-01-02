@@ -167,6 +167,7 @@ export const communicationPlaceholderDefinitions: readonly CommunicationPlacehol
       "bundle",
       "attendance",
       "audition",
+      "checkout",
       "donation_thank_you",
     ],
     description: "The name of the person receiving this message.",
@@ -187,7 +188,7 @@ export const communicationPlaceholderDefinitions: readonly CommunicationPlacehol
   },
   {
     category: "Organization",
-    contexts: ["standard", "donation_thank_you"],
+    contexts: ["standard", "checkout", "donation_thank_you"],
     description: "The organization name.",
     label: "Organization name",
     tag: "{organizationName}",

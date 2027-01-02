@@ -498,6 +498,10 @@ function ReconciliationSnapshotsPanel({
 
       {query.isPending ? (
         <p className="text-sm">Loading reconciliation snapshots…</p>
+      ) : query.isError ? (
+        <p className="notice notice--error" role="alert">
+          Could not load reconciliation snapshots.
+        </p>
       ) : completed.length === 0 ? (
         <p className="text-sm text-[var(--color-text-muted)]">No completed reconciliations yet.</p>
       ) : (

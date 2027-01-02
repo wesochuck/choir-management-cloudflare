@@ -27,6 +27,12 @@ const sourceKindSchema = z.enum([
   "ticket_notification",
   "audition_notification",
   "payment_notification",
+  "compliance_reminder",
+  "checkout_reminder",
+  "inbound_relay_receipt",
+  "ticket_gift",
+  "ticket_lookup",
+  "organization_invitation",
   "platform_auth",
   "test_email",
 ]);

@@ -19,6 +19,7 @@ import {
 import {
   BankCsvImportError,
   classifyImportLineBucket,
+  normalizeBankDescription,
   normalizePayee,
   parseBankCsvForImport,
   suggestForBankImportLine,
@@ -271,10 +272,11 @@ function loadMatchingContext(storage: BookkeepingStorage): {
 
   const rememberedByPayee = new Map<string, RememberedCategoryCandidate>();
   for (const row of payeeRows) {
-    if (rememberedByPayee.has(row.normalized_payee)) continue;
+    const key = normalizeBankDescription(row.normalized_payee);
+    if (!key || rememberedByPayee.has(key)) continue;
     const kindParsed = bookkeepingCategoryKindSchema.safeParse(row.category_kind);
     if (!kindParsed.success) continue;
-    rememberedByPayee.set(row.normalized_payee, {
+    rememberedByPayee.set(key, {
       categoryId: row.category_id,
       categoryKind: kindParsed.data,
       categoryName: row.category_name,
@@ -1303,6 +1305,10 @@ export function discardBankImportInStore(
     const importRow = readImportRow(storage, importId);
     assertDraftImport(importRow);
 
+    storage.sql.exec(
+      "DELETE FROM bank_import_lines WHERE import_id = ? AND review_status IN ('pending', 'skipped')",
+      importId,
+    );
     storage.sql.exec(
       "UPDATE bank_imports SET status = 'discarded', completed_at = ? WHERE id = ?",
       nowIso,

@@ -194,13 +194,11 @@ export async function syncOrganizationEmailDomainRegistry(
   input: SyncEmailDomainRegistryInput,
 ): Promise<SyncEmailDomainRegistryResult> {
   const { organizationId } = input;
-  const rawDomain = input.customDomain?.trim() ?? "";
-  if (!rawDomain) {
+  const domain = normalizeRegistryDomain(input.customDomain?.trim() ?? "");
+  if (!domain) {
     const deleted = await deleteRegistryRowsForOrganization(db, organizationId);
     return deleted ? { ok: true } : syncFailedResult("Email domain registry cleanup failed.");
   }
-
-  const domain = normalizeRegistryDomain(rawDomain);
   const verifiedAtMs = convertRegistryVerifiedAt(input.verifiedAt);
 
   const preflight = await readDomainOwner(db, domain);
@@ -211,10 +209,13 @@ export async function syncOrganizationEmailDomainRegistry(
     return domainInUseResult();
   }
 
+  const upserted = await upsertRegistryRow(db, domain, organizationId, input.status, verifiedAtMs);
+  if (!upserted.ok) return upserted;
+
   const staleCleaned = await deleteStaleRegistryRows(db, organizationId, domain);
   if (!staleCleaned) {
     return syncFailedResult("Email domain registry cleanup failed.");
   }
 
-  return upsertRegistryRow(db, domain, organizationId, input.status, verifiedAtMs);
+  return upserted;
 }

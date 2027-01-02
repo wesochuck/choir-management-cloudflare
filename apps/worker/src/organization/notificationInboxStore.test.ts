@@ -346,4 +346,50 @@ describe("notificationInboxStore", () => {
     const cleaned = cleanupExpiredNotificationReceipts(adapter.storage, after90Days);
     expect(cleaned).toBe(1);
   });
+
+  it("paginates without skipping notices created in the same UTC hour (BUG-050)", () => {
+    const adapter = setupStoreTestDb();
+    seedProfiles(adapter);
+
+    for (let i = 0; i < 5; i += 1) {
+      const minute = String(10 + i).padStart(2, "0");
+      insertNotificationReceipt(adapter.storage, {
+        body: `Body ${String(i)}`,
+        destinationPath: "/admin/donations",
+        kind: "donation",
+        now: `2026-07-01T12:${minute}:30.000Z`,
+        originalOccurredAt: `2026-07-01T12:${minute}:30.000Z`,
+        recipientProfileId: profile1,
+        sourceKey: `donation:same-hour:${String(i)}`,
+        title: `Notice ${String(i)}`,
+      });
+    }
+
+    const now = new Date("2026-07-01T13:00:00.000Z");
+    const page1 = listNotificationReceipts(adapter.storage, {
+      limit: 2,
+      now,
+      profileId: profile1,
+    });
+    expect(page1.notifications.map((n) => n.title)).toEqual(["Notice 4", "Notice 3"]);
+    expect(page1.nextCursor).toBeTruthy();
+
+    const page2 = listNotificationReceipts(adapter.storage, {
+      cursor: page1.nextCursor,
+      limit: 2,
+      now,
+      profileId: profile1,
+    });
+    expect(page2.notifications.map((n) => n.title)).toEqual(["Notice 2", "Notice 1"]);
+    expect(page2.nextCursor).toBeTruthy();
+
+    const page3 = listNotificationReceipts(adapter.storage, {
+      cursor: page2.nextCursor,
+      limit: 2,
+      now,
+      profileId: profile1,
+    });
+    expect(page3.notifications.map((n) => n.title)).toEqual(["Notice 0"]);
+    expect(page3.nextCursor).toBeNull();
+  });
 });

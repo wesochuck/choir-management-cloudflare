@@ -73,9 +73,14 @@ export function ProgramRecognitionPanel({ timezone }: { readonly timezone: strin
 
   async function refresh(): Promise<void> {
     setSelectedIds([]);
-    await queryClient.invalidateQueries({
-      queryKey: ["organization", "donations", "recognition"],
-    });
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: ["organization", "donations", "recognition"],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["organization", "donations", "publication-review"],
+      }),
+    ]);
   }
 
   function toggleSelected(id: string): void {
@@ -155,12 +160,25 @@ export function ProgramRecognitionPanel({ timezone }: { readonly timezone: strin
   }
 
   async function handleMarkIncluded(ids: readonly string[]): Promise<void> {
-    const targetPubId = activePublicationId;
+    const selectedListings = listings.filter((listing) => ids.includes(listing.id));
+    const singleListingPublicationId =
+      selectedListings.length === 1 ? selectedListings[0]?.publicationId : undefined;
+    const distinctPubIds = new Set(
+      selectedListings.map((l) => l.publicationId).filter((id): id is string => Boolean(id)),
+    );
+    if (!publicationId && distinctPubIds.size > 1) {
+      setError("Select a specific program before marking listings from multiple programs.");
+      return;
+    }
+    const targetPubId = publicationId || singleListingPublicationId || activePublicationId;
     if (!targetPubId) {
       setError("Open or select a program before marking names as included.");
       return;
     }
-    const targetName = activePublication?.name ?? "the selected program";
+    const targetName =
+      publications.find((p) => p.id === targetPubId)?.name ??
+      activePublication?.name ??
+      "the selected program";
     const ok = await confirm({
       confirmLabel: "Mark as included",
       description: `Mark ${String(ids.length)} ${ids.length === 1 ? "listing" : "listings"} as included in ${targetName}? Included names will not roll into the next program.`,

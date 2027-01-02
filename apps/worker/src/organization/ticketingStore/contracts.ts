@@ -158,6 +158,7 @@ export interface TicketEventRow {
   readonly [column: string]: SqlStorageValue;
   readonly advancePriceCents: number;
   readonly dayOfPriceCents: number;
+  readonly doorsOpenTime: string;
   readonly isArchived: number;
   readonly isCanceled: number;
   readonly isTicketingEnabled: number;

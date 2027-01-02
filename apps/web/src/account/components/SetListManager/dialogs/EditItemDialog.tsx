@@ -597,7 +597,8 @@ export function EditItemDialog({
             Featured number
           </label>
         ) : null}
-        {itemType(editingItem) === "song" && editingItem.isFeaturedNumber ? (
+        {itemType(editingItem) === "song" &&
+        (editingItem.isFeaturedNumber ?? editingItem.soloSmallGroup ?? false) ? (
           <SetListCreditEditor
             item={editingItem}
             profiles={resources.profiles}

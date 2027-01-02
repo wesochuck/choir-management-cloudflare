@@ -128,6 +128,10 @@ export function DashboardView({
         await setMyEventRsvp(event.id, rsvp, rsvpNote);
       }
       await loadDashboard();
+      void Promise.all([
+        appQueryClient.invalidateQueries({ queryKey: queryKeys.organization.mySchedule }),
+        appQueryClient.invalidateQueries({ queryKey: queryKeys.organization.dashboardSummary }),
+      ]);
       setActionMessage("Your RSVP was updated.");
       return true;
     } catch (error: unknown) {

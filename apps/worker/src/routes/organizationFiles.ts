@@ -36,11 +36,13 @@ function canReadScopedPrivateFile(
   input: Parameters<typeof stub.canWebsiteEditorReadFile>[0],
   scoped: {
     readonly boxOfficeOnly?: boolean | undefined;
+    readonly treasurerOnly?: boolean | undefined;
     readonly websiteOnly?: boolean | undefined;
   },
 ): Promise<boolean> {
   if (scoped.websiteOnly) return stub.canWebsiteEditorReadFile(input);
   if (scoped.boxOfficeOnly) return stub.canBoxOfficeReadFile(input);
+  if (scoped.treasurerOnly) return Promise.resolve(false);
   return stub.canMemberReadPrivateFile(input);
 }
 

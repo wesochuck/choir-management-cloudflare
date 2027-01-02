@@ -61,6 +61,7 @@ function aggregateClefResults(
   for (const { answers, questions } of rawResults) {
     for (const q of questions) {
       const answer = answers[q.questionId];
+      if (!answer) continue;
       const collector = groupResults.get(q.groupId);
       if (!collector) continue;
 

@@ -366,11 +366,20 @@ export function linkPaidTicketPurchaseContact(
     source: "ticket_purchase",
   });
   if (contactId !== null) {
-    storage.sql.exec(
-      "UPDATE ticket_purchases SET contact_id = ? WHERE id = ? AND contact_id IS NULL",
-      contactId,
-      row.id,
-    );
+    if (row.contactId === null) {
+      storage.sql.exec(
+        "UPDATE ticket_purchases SET contact_id = ? WHERE id = ? AND contact_id IS NULL",
+        contactId,
+        row.id,
+      );
+    } else {
+      storage.sql.exec(
+        "UPDATE ticket_purchases SET contact_id = ? WHERE id = ? AND contact_id = ?",
+        contactId,
+        row.id,
+        row.contactId,
+      );
+    }
     syncPaidTicketPurchaseContactLists(storage, row.id);
   }
   return contactId;
@@ -402,11 +411,20 @@ export function linkPaidDonationContact(
     source: "donation",
   });
   if (contactId !== null) {
-    storage.sql.exec(
-      "UPDATE donations SET contact_id = ? WHERE id = ? AND contact_id IS NULL",
-      contactId,
-      row.id,
-    );
+    if (row.contactId === null) {
+      storage.sql.exec(
+        "UPDATE donations SET contact_id = ? WHERE id = ? AND contact_id IS NULL",
+        contactId,
+        row.id,
+      );
+    } else {
+      storage.sql.exec(
+        "UPDATE donations SET contact_id = ? WHERE id = ? AND contact_id = ?",
+        contactId,
+        row.id,
+        row.contactId,
+      );
+    }
     syncPaidDonationContactLists(storage, row.id);
   }
   return contactId;

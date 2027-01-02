@@ -20,6 +20,9 @@ export function attachDonationArtwork(
   if (donation.includesProgramAd !== 1) {
     return Response.json({ code: "donation_not_eligible_for_ad" }, { status: 400 });
   }
+  if (donation.status === "refunded" || donation.status === "expired") {
+    return Response.json({ code: "donation_not_eligible_for_ad" }, { status: 409 });
+  }
   const fileRow = storage.sql
     .exec<{ readonly fileName: string; readonly id: string }>(
       "SELECT id, file_name AS fileName FROM private_files WHERE id = ? AND status = 'ready' LIMIT 1",

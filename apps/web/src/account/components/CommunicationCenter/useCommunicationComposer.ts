@@ -445,6 +445,13 @@ export function useCommunicationComposer({
           subject,
         });
         setActiveDraft(saved);
+        setBaseline({
+          audience,
+          channel,
+          contentMarkdown,
+          eventPromotion,
+          subject,
+        });
         setMessages((current) => [saved, ...current.filter((message) => message.id !== saved.id)]);
         previewRequest = {
           audience,
@@ -565,7 +572,8 @@ export function useCommunicationComposer({
       setError(null);
       try {
         if (eventPromotion) {
-          await saveDraftAction();
+          const saved = await saveDraftAction();
+          if (!saved) return;
         }
         await sendOrganizationCommunicationTestEmail(
           {

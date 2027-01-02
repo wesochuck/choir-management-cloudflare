@@ -11,7 +11,7 @@ import {
   type MusicCsvInspection,
   type RosterCsvInspection,
 } from "@choir/domain";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { AuthApiError } from "../api/client";
 import { importOrganizationMusicCsv } from "../api/music";
@@ -149,6 +149,10 @@ export function SetupDataImportStep() {
   const { partLabel, performerLabel } = useOrganizationTerminology();
   const [activeImport, setActiveImport] = useState<ImportKind | null>(null);
   const [importing, setImporting] = useState<ImportKind | null>(null);
+  const fileReadGenerationRef = useRef<{ music: number; roster: number }>({
+    music: 0,
+    roster: 0,
+  });
   const [roster, setRoster] = useState<ImportState>(emptyImportState);
   const [music, setMusic] = useState<ImportState>(emptyImportState);
 
@@ -187,9 +191,11 @@ export function SetupDataImportStep() {
       mappings: [],
     }));
     if (!file) return;
+    const readGeneration = (fileReadGenerationRef.current[kind] += 1);
     void file
       .text()
       .then((csv) => {
+        if (fileReadGenerationRef.current[kind] !== readGeneration) return;
         const initialInspection = inspectImport(kind, csv, performerLabel);
         const headers = initialInspection.headers;
         const mappings = createMappings(kind, headers, performerLabel);
@@ -209,6 +215,7 @@ export function SetupDataImportStep() {
         }));
       })
       .catch(() => {
+        if (fileReadGenerationRef.current[kind] !== readGeneration) return;
         updateState(kind, (current) => ({
           ...current,
           error: "The CSV could not be read.",

@@ -263,6 +263,9 @@ export function moveFilesBetweenTrackImportGroups(
   clientFileIds: readonly string[],
   targetGroupId: string,
 ): TrackImportGroup[] {
+  if (!groups.some((group) => group.groupId === targetGroupId)) {
+    return [...groups];
+  }
   const targetFileIds = new Set(clientFileIds);
   const filesToMove: ParsedTrackFile[] = [];
 
@@ -310,8 +313,7 @@ export function splitFileToNewTrackImportGroup(
   clientFileId: string,
   newGroupId?: string,
 ): TrackImportGroup[] {
-  const defaultNewGroupId = newGroupId ?? `group-${String(groups.length + 1)}`;
-  return splitFilesToNewTrackImportGroup(groups, [clientFileId], defaultNewGroupId);
+  return splitFilesToNewTrackImportGroup(groups, [clientFileId], newGroupId);
 }
 
 export function updateFileInTrackImportGroup(

@@ -145,6 +145,7 @@ export function useSeatingResources({ enabled }: { readonly enabled: boolean }) 
         queryClient.setQueryData(queryKeys.organization.seatingConfiguration, next.seating);
         queryClient.setQueryData(queryKeys.organization.rosterConfiguration, next.roster);
         queryClient.setQueryData(queryKeys.organization.calendarSettings, next.calendarSettings);
+        queryClient.setQueryData(queryKeys.organization.profiles, next.profiles);
       }
     },
     [queryClient],

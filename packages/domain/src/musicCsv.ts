@@ -348,16 +348,9 @@ export function parseMusicCsvWithRows(csv: string, maximumRows = 500): MusicCsvP
     const rowNumber = index + 2;
     // Skip entirely empty rows (no title and no other data) without error, matching parseMusicCsv's `if (row.some(Boolean))` filtering
     if (cells.every((cell) => !cell.trim())) continue;
+    let piece: MusicCsvPiece | null;
     try {
-      const piece = parsePiece(cells, indexes, rowNumber);
-      if (!piece) {
-        errors.push({ reason: "Title is required.", row: rowNumber });
-        continue;
-      }
-      if (pieces.length >= maximumRows) {
-        throw new MusicCsvError(`The CSV may contain at most ${String(maximumRows)} music pieces.`);
-      }
-      pieces.push({ piece, row: rowNumber });
+      piece = parsePiece(cells, indexes, rowNumber);
     } catch (error: unknown) {
       if (error instanceof MusicCsvError) {
         errors.push({ reason: error.message, row: error.row ?? rowNumber });
@@ -365,6 +358,14 @@ export function parseMusicCsvWithRows(csv: string, maximumRows = 500): MusicCsvP
       }
       throw error;
     }
+    if (!piece) {
+      errors.push({ reason: "Title is required.", row: rowNumber });
+      continue;
+    }
+    if (pieces.length >= maximumRows) {
+      throw new MusicCsvError(`The CSV may contain at most ${String(maximumRows)} music pieces.`);
+    }
+    pieces.push({ piece, row: rowNumber });
   }
   return { errors, pieces };
 }

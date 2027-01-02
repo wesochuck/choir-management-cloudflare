@@ -389,7 +389,10 @@ export function renderRosterCsv(
   profiles: readonly RosterCsvProfile[],
   performerLabel = "Performer",
 ): string {
-  const header = `Name,Last Name,Email,Phone,${performerLabel},Status,ID`;
+  const safePerformerLabel = /^[=+\-@\t\r]|[,\"\r\n]/.test(performerLabel)
+    ? escapeCsvField(performerLabel)
+    : performerLabel;
+  const header = `Name,Last Name,Email,Phone,${safePerformerLabel},Status,ID`;
   const rows = profiles.map(profileRow);
   const leaders = profiles.filter(({ isSectionLeader }) => isSectionLeader).map(profileRow);
   const leaderSectionHeader = ["Section Leaders", "", "", "", "", "", ""]

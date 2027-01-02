@@ -1,3 +1,4 @@
+import { convertAuditionToProfileInStore } from "./organizationStore/profiles";
 import { readOrganizationExportMetadata, readOrganizationExportTablePage } from "./exportStore";
 import {
   batchUpdateSeriesRsvpInStore,
@@ -1387,6 +1388,10 @@ export class OrganizationStore extends DurableObject {
     return Promise.resolve(
       queryUpcomingPerformancesForCommunication(this.ctx.storage, parsed.includeUnpublished),
     );
+  }
+
+  convertAuditionToProfile(input: Parameters<typeof convertAuditionToProfileInStore>[1]) {
+    return convertAuditionToProfileInStore(this.ctx.storage, input);
   }
 
   readProfileActivity(input: ReadProfileActivityInput) {

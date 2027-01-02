@@ -160,10 +160,11 @@ export function createDuesCheckout(
         if (existing) {
           storage.sql.exec(
             `UPDATE dues
-           SET fee_cents = ?, payer_email = COALESCE(NULLIF(?, ''), payer_email),
+           SET amount_cents = ?, fee_cents = ?, payer_email = COALESCE(NULLIF(?, ''), payer_email),
              provider_session_id = ?, provider_payment_id = ?, status = ?,
              payment_method = 'online', paid_at = ?, updated_at = ?
            WHERE id = ? AND status = 'pending'`,
+            season.duesAmountCents,
             profileFeeCents,
             operation.recipientEmail ?? "",
             sessionId,
@@ -450,8 +451,9 @@ export function markDuesCashPaid(
     if (existing) {
       storage.sql.exec(
         `UPDATE dues
-         SET fee_cents = 0, payment_method = 'cash', paid_at = ?, status = 'paid', updated_at = ?
+         SET amount_cents = ?, fee_cents = 0, payment_method = 'cash', paid_at = ?, status = 'paid', updated_at = ?
          WHERE id = ? AND status = 'pending'`,
+        season.duesAmountCents,
         occurredAt,
         occurredAt,
         existing.id,
@@ -503,7 +505,7 @@ export function markDuesCashPaid(
       operation.requestId,
       JSON.stringify({
         ...(batch ? { batchId: batch.batchId } : {}),
-        amountCents: existing?.amountCents ?? season.duesAmountCents,
+        amountCents: season.duesAmountCents,
         paymentMethod: "cash",
         priorPaymentMethod: existing?.paymentMethod ?? null,
         priorProviderSessionId: existing?.providerSessionId ?? null,
@@ -695,7 +697,7 @@ export function expireStripeDues(
           `INSERT OR IGNORE INTO dues_expirations (dues_id, stripe_event_id, expired_at)
            VALUES (?, ?, ?)`,
           row.id,
-          operation.stripeEventId,
+          `${operation.stripeEventId}:${row.id}`,
           occurredAt,
         );
         storage.sql.exec(

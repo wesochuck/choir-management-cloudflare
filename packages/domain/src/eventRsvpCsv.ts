@@ -95,7 +95,11 @@ export function eventRsvpExportFilename(eventTitle: string, eventType: string): 
 }
 
 export function renderEventRsvpCsv(input: RenderEventRsvpCsvInput): string {
-  const header = `Name,Last Name,Section,${input.performerLabel ?? "Performer"},Event Title,RSVP Status`;
+  const performerLabel = input.performerLabel ?? "Performer";
+  const safePerformerLabel = /^[=+\-@\t\r]|[,\"\r\n]/.test(performerLabel)
+    ? quoteCsvValue(performerLabel)
+    : performerLabel;
+  const header = `Name,Last Name,Section,${safePerformerLabel},Event Title,RSVP Status`;
   const lines = [header];
   let firstGroup = true;
   for (const status of ["Yes", "No", "Pending"] as const) {

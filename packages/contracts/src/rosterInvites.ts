@@ -120,7 +120,7 @@ export const rosterInviteOptionsResponseSchema = z.object({
   existingProfile: z
     .object({
       displayName: z.string().min(1).max(200),
-      voicePart: z.string().max(50),
+      voicePart: z.string().max(100),
     })
     .nullable(),
   organizationName: z.string().min(1).max(120),
@@ -132,7 +132,7 @@ export const rosterInviteOptionsResponseSchema = z.object({
 });
 
 export const rosterInviteRedeemRequestSchema = z.object({
-  displayName: z.string().trim().min(1).max(100),
+  displayName: z.string().trim().min(1).max(200),
   idempotencyKey: z.string().trim().min(1).max(128),
   phone: z.string().trim().max(50).optional().default(""),
   showInDirectory: z.boolean(),

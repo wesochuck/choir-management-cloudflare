@@ -334,7 +334,14 @@ function contactSignupRoute(pathname: string) {
   }
   if (pathname.startsWith("/contacts/signup/")) {
     const rawSegment = pathname.slice("/contacts/signup/".length);
-    const decodedToken = rawSegment ? decodeURIComponent(rawSegment) : null;
+    let decodedToken: string | null = null;
+    if (rawSegment) {
+      try {
+        decodedToken = decodeURIComponent(rawSegment);
+      } catch {
+        return <PublicContactSignupView token={null} />;
+      }
+    }
     return <PublicContactSignupView token={decodedToken} />;
   }
   return null;

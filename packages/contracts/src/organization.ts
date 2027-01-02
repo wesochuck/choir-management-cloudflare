@@ -33,7 +33,7 @@ export const organizationSetListItemSchema = z.object({
     .optional(),
   pieceId: z.uuid().optional(),
   soloSmallGroup: z.boolean().optional(),
-  title: z.string().trim().min(1).max(300),
+  title: z.string().trim().min(1).max(500),
   type: z.enum(["intermission", "song"]).optional(),
 });
 

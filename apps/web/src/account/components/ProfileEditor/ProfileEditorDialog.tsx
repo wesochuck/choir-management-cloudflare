@@ -136,7 +136,8 @@ export function ProfileEditorDialog({
 
   const dirtySections: Readonly<Record<ProfileTab, boolean>> = {
     info:
-      hasProfileInfoChanged(profile, baselineProfile, profileEmail, baselineEmail) || photoPending,
+      hasProfileInfoChanged(profile, baselineProfile, profileEmail, baselineEmail) ||
+      (Boolean(editingId) && photoPending),
     email: hasEmailSettingsChanged(profile, baselineProfile),
     activity: false,
     folders: isFoldersDirty,

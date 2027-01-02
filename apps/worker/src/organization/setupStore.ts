@@ -230,7 +230,7 @@ function saveProgressUpdate(
     operation.step,
     JSON.stringify(nextModuleConfig),
     JSON.stringify(nextThemeConfig),
-    operation.data?.name ?? "",
+    typeof operation.data?.name === "string" ? operation.data.name : existing.organizationName,
     now,
     operation.organizationId,
   );
@@ -253,7 +253,7 @@ function saveProgressInsert(
        launched, module_config, theme_config, created_at, updated_at)
      VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)`,
     operation.organizationId,
-    operation.data?.name ?? "",
+    typeof operation.data?.name === "string" ? operation.data.name : "",
     JSON.stringify(completedSteps),
     operation.step,
     JSON.stringify(nextModuleConfig),
@@ -276,7 +276,8 @@ function saveProgress(
   const existing = storage.sql
     .exec<SetupStateRow>(
       `SELECT completed_steps AS completedSteps, current_step AS currentStep,
-        launched, module_config AS moduleConfig, theme_config AS themeConfig
+        launched, module_config AS moduleConfig, organization_name AS organizationName,
+        theme_config AS themeConfig
        FROM setup_state LIMIT 1`,
     )
     .toArray()

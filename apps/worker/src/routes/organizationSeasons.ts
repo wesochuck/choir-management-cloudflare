@@ -48,6 +48,13 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   router.post("/api/organization/seasons", (context) => saveSeasonRoute(context, null));
 
   router.put("/api/organization/seasons/:seasonId", async (context) => {
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
     const seasonId = z.uuid().safeParse(context.req.param("seasonId"));
     if (!seasonId.success) {
       return context.json(

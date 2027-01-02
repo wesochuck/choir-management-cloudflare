@@ -266,6 +266,38 @@ export async function commitInboundEmailCommunicationInStore(
       throw new Error("inbound_alias_not_found");
     }
     const alias = mapAliasRow(aliasRow, null);
+    if (!isCommunicationsModuleEnabled(storage)) {
+      throw new Error("communications_module_disabled");
+    }
+    const availabilityRejection = checkAliasAvailability(alias);
+    if (availabilityRejection?.decision === "reject") {
+      throw new Error(availabilityRejection.reason);
+    }
+    const nowMs = Date.parse(now);
+    const oneHourAgo = new Date(nowMs - 60 * 60 * 1_000).toISOString();
+    const oneDayAgo = new Date(nowMs - 24 * 60 * 60 * 1_000).toISOString();
+    const hourlyCount =
+      storage.sql
+        .exec<{ readonly count: number }>(
+          "SELECT COUNT(*) AS count FROM inbound_email_events WHERE received_at >= ? AND status = 'queued'",
+          oneHourAgo,
+        )
+        .toArray()
+        .at(0)?.count ?? 0;
+    if (hourlyCount >= INBOUND_HOURLY_RATE_LIMIT) {
+      throw new Error("inbound_rate_limited");
+    }
+    const dailyCount =
+      storage.sql
+        .exec<{ readonly count: number }>(
+          "SELECT COUNT(*) AS count FROM inbound_email_events WHERE received_at >= ? AND status = 'queued'",
+          oneDayAgo,
+        )
+        .toArray()
+        .at(0)?.count ?? 0;
+    if (dailyCount >= INBOUND_DAILY_RATE_LIMIT) {
+      throw new Error("inbound_rate_limited");
+    }
     const audience = audienceFromInboundEmailAlias(alias);
 
     const deliverable = input.recipients.filter((recipient) => recipient.email.trim().length > 0);

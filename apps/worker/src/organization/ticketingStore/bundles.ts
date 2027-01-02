@@ -103,6 +103,15 @@ export function deleteTicketBundle(
   if (purchases > 0) {
     return Response.json({ code: "ticket_bundle_has_orders" }, { status: 409 });
   }
+  const discountCodes = storage.sql
+    .exec<{ readonly [column: string]: SqlStorageValue; readonly count: number }>(
+      "SELECT COUNT(*) AS count FROM discount_codes WHERE bundle_id = ?",
+      operation.bundleId,
+    )
+    .one().count;
+  if (discountCodes > 0) {
+    return Response.json({ code: "ticket_bundle_has_discount_codes" }, { status: 409 });
+  }
   const occurredAt = new Date().toISOString();
   const existing = storage.sql
     .exec<{ readonly [column: string]: SqlStorageValue; readonly id: string }>(

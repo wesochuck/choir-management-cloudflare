@@ -94,7 +94,8 @@ function sameCheckoutRequest(
     existing.buyerEmail === checkout.buyerEmail.toLowerCase() &&
     existing.quantity === checkout.quantity &&
     existing.marketingOptIn === (checkout.marketingOptIn ? 1 : 0) &&
-    existing.discountCode === normalizeDiscountCode(checkout.discountCode ?? "")
+    normalizeDiscountCode(existing.discountCode) ===
+      normalizeDiscountCode(checkout.discountCode ?? "")
   );
 }
 
@@ -206,8 +207,10 @@ function resolveCheckoutItem(
     const bundleReservedQuantity = storage.sql
       .exec<{ readonly [column: string]: SqlStorageValue; readonly quantity: number }>(
         `SELECT COALESCE(SUM(quantity), 0) AS quantity FROM ticket_purchases
-         WHERE bundle_id = ? AND status IN ('pending', 'paid')`,
+         WHERE bundle_id = ?
+           AND (status = 'paid' OR (status = 'pending' AND (expires_at IS NULL OR expires_at = '' OR expires_at >= ?)))`,
         bundle.id,
+        now.toISOString(),
       )
       .one().quantity;
     const bundleCapacityExceeded =
@@ -602,15 +605,22 @@ export function createFakeCheckout(
         occurredAt,
       );
       if (status === "paid") {
-        recordDerivedTicketPaidInStore(storage, {
-          amountPaidCents: quote.totalCents,
-          buyerName: operation.checkout.buyerName,
-          feeCents: quote.feeCents,
-          isBundle: Boolean(resolution.bundleId),
-          label: resolution.bundleTitle || primaryEvent.title,
-          occurredAt,
-          purchaseId: operation.purchaseId,
-        });
+        const netTicketAmountCents = Math.max(
+          0,
+          quote.totalCents - quoteDonationAmountCents - quoteDonationFeeCents,
+        );
+        const netTicketFeeCents = Math.max(0, quote.feeCents - quoteDonationFeeCents);
+        if (netTicketAmountCents > 0) {
+          recordDerivedTicketPaidInStore(storage, {
+            amountPaidCents: netTicketAmountCents,
+            buyerName: operation.checkout.buyerName,
+            feeCents: netTicketFeeCents,
+            isBundle: Boolean(resolution.bundleId),
+            label: resolution.bundleTitle || primaryEvent.title,
+            occurredAt,
+            purchaseId: operation.purchaseId,
+          });
+        }
       }
       if (resolution.bundleId) {
         for (const event of resolution.events) {

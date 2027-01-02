@@ -203,7 +203,7 @@ export function eventsPagePropsFromSearch(search: string) {
       : null;
   return {
     initialAction:
-      eventsAction === "create" || routeParams.get("create") === "true"
+      eventsAction === "create" || eventsAction === "new" || routeParams.get("create") === "true"
         ? ("create" as const)
         : null,
     initialEventId: eventIdParam,

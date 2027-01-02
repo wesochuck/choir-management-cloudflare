@@ -269,4 +269,31 @@ describe("contact public signup store", () => {
       .at(0);
     expect(stillSuppressed).toEqual({ source: "provider_bounce", status: "unsubscribed" });
   });
+
+  it("clamps combined public signup display_name to 200 chars so contact reads never throw ZodError (BUG-030)", () => {
+    const storage = createTestStorage();
+    updateContactSignupSettingsInStore(storage, {
+      actorUserId: ACTOR_ID,
+      enabled: true,
+      organizationId: ORG_ID,
+      requestId: REQ_ID,
+    });
+    const longFirst = "A".repeat(150);
+    const longLast = "B".repeat(150);
+    const res = submitPublicContactSignupInStore(storage, {
+      email: "longname@example.com",
+      firstName: longFirst,
+      lastName: longLast,
+      organizationId: ORG_ID,
+      requestId: REQ_ID,
+    });
+    expect(res.outcome).toBe("created");
+    const row = storage.sql
+      .exec<{ readonly display_name: string }>(
+        "SELECT display_name FROM contacts WHERE email = 'longname@example.com'",
+      )
+      .toArray()
+      .at(0);
+    expect(row?.display_name.length).toBe(200);
+  });
 });

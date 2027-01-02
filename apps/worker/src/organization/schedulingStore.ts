@@ -684,7 +684,7 @@ export function recordEventReminderResult(storage: DurableObjectStorage, input: 
     ledger &&
     (ledger.jobId !== parsed.data.jobId ||
       ledger.status === "completed" ||
-      ledger.attempt > parsed.data.attempt)
+      (parsed.data.status !== "terminal" && ledger.attempt > parsed.data.attempt))
   )
     return Response.json({ recorded: true });
   const eventId = job.idempotencyKey.slice(prefix.length).split(":retry:", 1)[0];

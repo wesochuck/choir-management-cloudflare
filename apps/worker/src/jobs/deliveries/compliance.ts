@@ -295,6 +295,16 @@ export async function deliverComplianceReminderJob(
     });
   }
 
+  const profileRecipients = adminRecipients.recipients.filter(
+    (recipient) => recipient.profileId.trim().length > 0,
+  );
+  if (profileRecipients.length === 0) {
+    console.warn(
+      `No profile-backed recipients found for compliance reminder in organization ${job.organizationId}`,
+    );
+    return;
+  }
+
   await queueAutomatedOrganizationCommunication(
     env,
     {
@@ -307,7 +317,7 @@ export async function deliverComplianceReminderJob(
       contentMarkdown,
       dedupeKey: `compliance-reminder:${job.idempotencyKey}`,
       eventId: null,
-      recipients: adminRecipients.recipients,
+      recipients: profileRecipients,
       subject,
     },
   );

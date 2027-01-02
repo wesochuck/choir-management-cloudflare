@@ -256,7 +256,7 @@ export function discountCodeRows(storage: DurableObjectStorage): DiscountCodeRow
         c.redemption_limit AS redemptionLimit, c.active,
         c.first_redeemed_at AS firstRedeemedAt, c.deactivated_at AS deactivatedAt,
         c.created_at AS createdAt, c.updated_at AS updatedAt,
-        COALESCE(e.title, b.title, '') AS itemTitle,
+        COALESCE(e.title, b.title, 'Deleted item') AS itemTitle,
         COALESCE((SELECT COUNT(*) FROM discount_code_redemptions r
           WHERE r.discount_code_id = c.id AND r.status = 'confirmed'), 0) AS redemptionCount,
         COALESCE((SELECT COUNT(*) FROM discount_code_redemptions r
@@ -297,7 +297,8 @@ export function readTicketEvent(
 ): TicketEventRow | undefined {
   return storage.sql
     .exec<TicketEventRow>(
-      `SELECT title, type, starts_at AS startsAt, is_archived AS isArchived,
+      `SELECT title, type, starts_at AS startsAt, COALESCE(doors_open_time, '') AS doorsOpenTime,
+        is_archived AS isArchived,
         is_canceled AS isCanceled,
         publish_on_website AS publishOnWebsite, is_ticketing_enabled AS isTicketingEnabled,
         advance_price_cents AS advancePriceCents, day_of_price_cents AS dayOfPriceCents,

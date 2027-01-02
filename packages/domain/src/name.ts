@@ -165,10 +165,17 @@ export function getLastName(fullName: string): string {
 export function getFirstName(fullName: string): string {
   if (!fullName) return "";
   const trimmed = fullName.trim();
-  const lastName = getLastName(trimmed);
-  if (!lastName || trimmed === lastName) return "";
-  const index = trimmed.indexOf(lastName);
-  return index === -1 ? "" : trimmed.substring(0, index).trim();
+  if (!trimmed) return "";
+
+  const tokens = trimmed.split(/\s+/).filter(Boolean);
+  if (tokens.length <= 1) return "";
+
+  stripTrailingSuffixes(tokens);
+  if (tokens.length <= 1) return "";
+
+  const startIndex = findCompoundSurnameStartIndex(tokens);
+  if (startIndex <= 0) return "";
+  return tokens.slice(0, startIndex).join(" ");
 }
 
 export function getInitials(fullName: string): string {

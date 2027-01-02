@@ -110,4 +110,16 @@ describe("CSP verification check", () => {
     expect(result.ok).toBe(false);
     expect(result.errors.some((err) => err.includes("challenges.cloudflare.com"))).toBe(true);
   });
+
+  it("fails when unexpected weaker sources are added to an existing directive", () => {
+    const invalidHeaders = validHeaders.replace(
+      "script-src 'self' 'wasm-unsafe-eval'",
+      "script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'",
+    );
+    const result = validateStaticCsp(invalidHeaders, sampleRouter);
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((err) => err.includes("unexpected source `'unsafe-eval'`"))).toBe(
+      true,
+    );
+  });
 });

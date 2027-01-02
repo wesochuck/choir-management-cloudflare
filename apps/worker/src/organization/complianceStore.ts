@@ -639,7 +639,9 @@ function applyComplianceUpdate(
     values.referenceUrl,
     values.responsibleMembershipId,
     values.responsibleUserId,
-    update.nextDueDate === undefined ? null : "reset",
+    update.nextDueDate !== undefined && update.nextDueDate !== existing.next_due_date
+      ? "reset"
+      : null,
     occurredAt,
     taskId,
   );
@@ -845,11 +847,15 @@ export function advanceComplianceReminder(
     )
     .toArray()
     .at(0);
-  const intervalDays = row?.reminder_interval_days ?? 7;
-  const base = fromReminderAt ?? occurredAt;
+  const intervalDays = Math.max(1, row?.reminder_interval_days ?? 7);
+  let nextReminderAt = addDaysToIsoDateTime(fromReminderAt ?? occurredAt, intervalDays);
+  const occurredMs = Date.parse(occurredAt);
+  while (Date.parse(nextReminderAt) <= occurredMs) {
+    nextReminderAt = addDaysToIsoDateTime(nextReminderAt, intervalDays);
+  }
   storage.sql.exec(
     "UPDATE organization_compliance_tasks SET next_reminder_at = ?, updated_at = ? WHERE id = ?",
-    addDaysToIsoDateTime(base, intervalDays),
+    nextReminderAt,
     occurredAt,
     taskId,
   );

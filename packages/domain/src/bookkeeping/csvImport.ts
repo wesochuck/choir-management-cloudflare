@@ -115,14 +115,16 @@ function detectDateFormatFromSamples(samples: readonly string[]): BookkeepingCsv
       const first = Number(slash[1]);
       const second = Number(slash[2]);
       if (first > 12 && second <= 12) return "dmy_slash";
-      return "mdy_slash";
+      if (first <= 12 && second > 12) return "mdy_slash";
+      continue;
     }
     const dash = DASH_DATE_PATTERN.exec(trimmed);
     if (dash) {
       const first = Number(dash[1]);
       const second = Number(dash[2]);
       if (first > 12 && second <= 12) return "dmy_dash";
-      return "mdy_dash";
+      if (first <= 12 && second > 12) return "mdy_dash";
+      continue;
     }
   }
   return "mdy_slash";

@@ -364,4 +364,42 @@ describe("provider route-attach bookkeeping", () => {
     expect(second).toEqual(first);
     expect(sends).toBe(1);
   });
+
+  it("rejects a concurrent route conflict when the winning row belongs to another recipient (BUG-074)", async () => {
+    const database = setupRouteDatabase();
+    const otherRoute: EmailProviderRouteInput = {
+      ...routeInput,
+      destination: "other@example.test",
+    };
+    await prepareEmailProviderRoute(database, otherRoute);
+    await attachProviderRouteResult(database, otherRoute, "msg-other-recipient");
+
+    // Simulate a TOCTOU race: force first SELECT to return null, INSERT hits UNIQUE, second SELECT sees otherRoute.
+    const originalPrepare = database.prepare.bind(database);
+    let selectCount = 0;
+    const racedDatabase = {
+      ...database,
+      prepare(query: string) {
+        const stmt = originalPrepare(query);
+        if (query.includes("SELECT") && selectCount === 0) {
+          selectCount += 1;
+          return {
+            ...stmt,
+            bind: (...args: unknown[]) => {
+              const bound = stmt.bind(...args);
+              return {
+                ...bound,
+                first: () => Promise.resolve(null),
+              };
+            },
+          };
+        }
+        return stmt;
+      },
+    } as D1Database;
+
+    await expect(prepareEmailProviderRoute(racedDatabase, routeInput)).rejects.toThrow(
+      /already reserved for another recipient/i,
+    );
+  });
 });

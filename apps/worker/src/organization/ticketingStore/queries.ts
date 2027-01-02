@@ -312,7 +312,17 @@ export function readTicketNotificationJobFromStore(
         p.recipient_email AS recipientEmail,
         p.gift_message AS giftMessage,
         p.currency, p.bundle_title AS bundleTitle, p.event_timezone AS timezone,
-        COALESCE(e.starts_at,
+        COALESCE(
+          CASE
+            WHEN n.event_id IS NULL THEN (
+              SELECT MAX(bundle_event.starts_at)
+              FROM ticket_bundle_allocations allocation
+              JOIN events bundle_event ON bundle_event.id = allocation.event_id
+              WHERE allocation.purchase_id = p.id
+            )
+            ELSE NULL
+          END,
+          e.starts_at,
           (SELECT MAX(bundle_event.starts_at)
            FROM ticket_bundle_allocations allocation
            JOIN events bundle_event ON bundle_event.id = allocation.event_id

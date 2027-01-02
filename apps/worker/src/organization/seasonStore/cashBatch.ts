@@ -4,6 +4,7 @@ import {
   type CashDuesRow,
 } from "@choir/contracts";
 import { identity } from "./shared";
+import { recordDerivedDuesRefundInStore } from "../bookkeeping/derivedEntries";
 import { markDuesCashPaid } from "./payments";
 
 interface Context {
@@ -117,10 +118,19 @@ function correctEntry(
   if (!row?.correctable || row.id !== input.entryId)
     return conflict("The cash entry has changed. Refresh the roster.");
   storage.transactionSync(() => {
+    const nowIso = new Date().toISOString();
     storage.sql.exec(
       "DELETE FROM dues WHERE id = ? AND payment_method = 'cash' AND status = 'paid'",
       row.id,
     );
+    recordDerivedDuesRefundInStore(storage, {
+      amountCents: row.amountCents,
+      duesId: row.id,
+      feeCents: 0,
+      occurredAt: nowIso,
+      payerName: "Member",
+      paymentMethod: "cash",
+    });
     storage.sql.exec(
       `INSERT INTO audit_events (id,actor_type,actor_id,action,target_type,target_id,request_id,change_summary,occurred_at)
         VALUES (?, 'organization_member', ?, 'dues.cash_entry_corrected', 'dues', ?, ?, ?, ?)`,
@@ -134,7 +144,7 @@ function correctEntry(
         amountCents: row.amountCents,
         reason: input.reason,
       }),
-      new Date().toISOString(),
+      nowIso,
     );
   });
   return { rows: [] };

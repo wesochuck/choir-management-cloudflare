@@ -5,11 +5,14 @@ import {
   resolveVoicePartLabel,
 } from "@choir/domain";
 import {
+  organizationProfileRequestSchema,
   organizationRosterConfigurationRequestSchema,
+  type OrganizationProfile,
   type OrganizationProfileImportChange,
   type OrganizationProfileImportMode,
   type OrganizationProfileRequest,
 } from "@choir/contracts";
+import { readAuditionRow, recordAuditionUpdateSideEffects } from "../auditionStore/records";
 import {
   recalculateProfileStatuses,
   recordProfileStatusChange,
@@ -366,6 +369,135 @@ export async function createProfile(
     [parsed.data.profileId],
   );
   return Response.json(readProfile(storage, parsed.data.profileId));
+}
+
+export type ConvertAuditionToProfileResult =
+  | {
+      readonly ok: true;
+      readonly profile: OrganizationProfile;
+    }
+  | {
+      readonly ok: false;
+      readonly status: 400 | 404 | 409;
+      readonly code: string;
+      readonly message: string;
+      readonly configuredVoiceParts?: readonly string[];
+      readonly performerLabel?: string;
+      readonly rejectedValue?: string;
+    };
+
+export function convertAuditionToProfileInStore(
+  storage: DurableObjectStorage,
+  input: {
+    readonly actorUserId: string;
+    readonly auditionId: string;
+    readonly organizationId: string;
+    readonly profileId: string;
+    readonly requestId: string;
+    readonly voicePart?: string;
+  },
+): ConvertAuditionToProfileResult {
+  if (organizationIdentity(storage)?.organizationId !== input.organizationId) {
+    return {
+      code: "organization_identity_conflict",
+      message: "The Organization identity does not match this store.",
+      ok: false,
+      status: 409,
+    };
+  }
+  const occurredAt = new Date().toISOString();
+  let errorResult: ConvertAuditionToProfileResult | null = null;
+  storage.transactionSync(() => {
+    const previous = readAuditionRow(storage, input.auditionId);
+    if (!previous) {
+      errorResult = {
+        code: "audition_not_found",
+        message: "The audition was not found.",
+        ok: false,
+        status: 404,
+      };
+      return;
+    }
+    if (previous.status === "completed") {
+      errorResult = {
+        code: "audition_already_converted",
+        message: "This audition has already been converted to an Organization Profile.",
+        ok: false,
+        status: 409,
+      };
+      return;
+    }
+    const email = previous.email.trim();
+    if (rosterContactConflict(storage, input.profileId, email || undefined)) {
+      errorResult = {
+        code: "contact_duplicate_email",
+        message: "This email belongs to another Contact. Resolve the Contact link before saving.",
+        ok: false,
+        status: 409,
+      };
+      return;
+    }
+    const rawVoicePart = input.voicePart ?? previous.voicePart ?? "";
+    const voicePartResolution = resolveConfiguredVoicePart(storage, rawVoicePart);
+    if (!voicePartResolution.valid) {
+      errorResult = {
+        code: "voice_part_not_configured",
+        configuredVoiceParts: voicePartResolution.configuredVoiceParts,
+        message: "The voice part is not configured for this Organization.",
+        ok: false,
+        performerLabel: performerLabel(storage),
+        rejectedValue: rawVoicePart,
+        status: 409,
+      };
+      return;
+    }
+    const profileRequest: OrganizationProfileRequest = organizationProfileRequestSchema.parse({
+      displayName: previous.name,
+      ...(email ? { email } : {}),
+      phone: previous.phone ?? "",
+      voicePart: voicePartResolution.canonicalLabel,
+    });
+    insertProfileRow(
+      storage,
+      {
+        actorUserId: input.actorUserId,
+        organizationId: input.organizationId,
+        requestId: input.requestId,
+      },
+      profileRequest,
+      input.profileId,
+      voicePartResolution.canonicalLabel,
+      "profile.created",
+      occurredAt,
+    );
+    storage.sql.exec(
+      "UPDATE auditions SET status = 'completed', updated_at = ? WHERE id = ? AND status != 'completed'",
+      occurredAt,
+      input.auditionId,
+    );
+    recordAuditionUpdateSideEffects(
+      storage,
+      input.auditionId,
+      { status: "completed" },
+      previous,
+      { actorUserId: input.actorUserId, requestId: input.requestId },
+      occurredAt,
+    );
+  });
+  if (errorResult !== null) return errorResult;
+  recalculateProfileStatuses(storage, input.organizationId, new Date(occurredAt), input.requestId, [
+    input.profileId,
+  ]);
+  const created = readProfile(storage, input.profileId);
+  if (!created) {
+    return {
+      code: "service_unavailable",
+      message: "The created Organization Profile could not be read.",
+      ok: false,
+      status: 409,
+    };
+  }
+  return { ok: true, profile: created };
 }
 
 interface ExistingProfileImportRow {

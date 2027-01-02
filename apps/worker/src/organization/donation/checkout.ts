@@ -6,6 +6,7 @@ import {
   recordPublicationArtwork,
 } from "../donationPublicationStore";
 import { enqueuePaidGiftForRecognition } from "../donationRecognitionStore";
+import { recordDerivedDonationPaidInStore } from "../bookkeeping/derivedEntries";
 import { isProgramAcceptingAds, transactionProcessingFeeCents } from "@choir/domain";
 import type { z } from "zod";
 
@@ -277,9 +278,18 @@ export function createDonationCheckout(
       );
       recordPublicationArtwork(storage, operation.donationId, artworkFileId, submittedArtworkAt);
       if (!pending) {
+        recordDerivedDonationPaidInStore(storage, {
+          amountCents: operation.checkout.amountCents,
+          buyerName: operation.checkout.buyerName,
+          donationId: operation.donationId,
+          feeCents,
+          occurredAt: now,
+          paymentMethod: "stripe",
+        });
         enqueuePaidGiftForRecognition(storage, operation.donationId, now);
         syncPaidDonationContactListsSql(storage.sql, {
           contactId: donationContactId,
+          donationId: operation.donationId,
           marketingConsent: operation.checkout.marketingConsent,
           occurredAt: now,
         });

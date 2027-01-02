@@ -120,7 +120,7 @@ export interface DataTableProps<T> {
 }
 
 function isInteractiveTarget(target: EventTarget | null, currentTarget: HTMLElement): boolean {
-  if (!(target instanceof HTMLElement)) return false;
+  if (!(target instanceof Element)) return false;
   const closest = target.closest(
     "a,button,input,select,textarea,[role='button'],.table-actions,.data-table__cell--actions,.data-table-card__field--actions",
   );
@@ -287,7 +287,9 @@ export function DataTable<T>({
     return <p className="empty-state">{emptyMessage}</p>;
   }
 
-  const showPagination = pagination !== undefined && pageCount > 1;
+  const showPagination =
+    pagination !== undefined &&
+    (pageCount > 1 || (pagination.onPageSizeChange !== undefined && sortedRows.length > 0));
 
   return (
     <div className="data-table-container">

@@ -216,16 +216,23 @@ export function AcceptInvitationView({ invitationId }: { readonly invitationId: 
               : `You did not join ${state.organizationName}.`}
           </p>
           {accepted && state.profileLinkStatus === "pending" ? (
-            <button
-              className="button button--secondary"
-              disabled={busy}
-              onClick={() => {
-                void acceptInvitation();
-              }}
-              type="button"
-            >
-              {busy ? "Retrying profile connection…" : "Retry profile connection"}
-            </button>
+            <>
+              {errorMessage ? (
+                <p className="notice notice--error" role="alert">
+                  {errorMessage}
+                </p>
+              ) : null}
+              <button
+                className="button button--secondary"
+                disabled={busy}
+                onClick={() => {
+                  void acceptInvitation();
+                }}
+                type="button"
+              >
+                {busy ? "Retrying profile connection…" : "Retry profile connection"}
+              </button>
+            </>
           ) : null}
           <a
             className="button button--primary"

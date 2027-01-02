@@ -140,10 +140,18 @@ export function validateStaticCsp(headersContent, routerSource) {
         continue;
       }
       const headerSet = new Set(headerSources);
+      const baselineSet = new Set(baselineSources);
       for (const src of baselineSources) {
         if (!headerSet.has(src)) {
           errors.push(
             `Directive \`${name}\` is missing source \`${src}\` required by Worker baseline`,
+          );
+        }
+      }
+      for (const src of headerSources) {
+        if (!baselineSet.has(src)) {
+          errors.push(
+            `Directive \`${name}\` contains unexpected source \`${src}\` not present in Worker baseline`,
           );
         }
       }

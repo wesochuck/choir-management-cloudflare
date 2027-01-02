@@ -103,7 +103,7 @@ export function Autocomplete({
       }
       case "ArrowUp": {
         event.preventDefault();
-        setActiveIndex((current) => Math.max(current - 1, 0));
+        setActiveIndex((current) => Math.max(Math.min(current, maxIndex) - 1, 0));
         return;
       }
       case "Home": {

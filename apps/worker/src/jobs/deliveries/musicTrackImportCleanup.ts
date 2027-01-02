@@ -112,37 +112,54 @@ async function reclaimPendingFile(
   return true;
 }
 
+function parseMusicTrackImportCleanupSessionId(job: DeliveryJob): string {
+  const prefix = `music-track-import-cleanup:${job.organizationId}:`;
+  const roundMarker = ":round:";
+  if (!job.idempotencyKey.startsWith(prefix)) {
+    throw new Error("Invalid music track import cleanup idempotency key.");
+  }
+  const remainder = job.idempotencyKey.slice(prefix.length);
+  const markerIndex = remainder.lastIndexOf(roundMarker);
+  const sessionId = markerIndex >= 0 ? remainder.slice(0, markerIndex) : "";
+  if (!sessionId) {
+    throw new Error("Missing session ID in music track import cleanup idempotency key.");
+  }
+  return sessionId;
+}
+
 export async function drainMusicTrackImportCleanup(
   stub: MusicTrackImportCleanupStub,
   fileStub: OrganizationStoreStub,
   env: MusicTrackImportCleanupEnv,
   job: DeliveryJob,
 ): Promise<void> {
+  const sessionId = parseMusicTrackImportCleanupSessionId(job);
   const claimed = await stub.claimMusicTrackImportCleanupBatch({
     limit: 25,
     now: new Date().toISOString(),
     organizationId: job.organizationId,
-    sessionId: job.jobId,
+    sessionId,
   });
   const settled: string[] = [];
   try {
     for (const attempt of claimed.attempts) {
-      if (attempt.privateFileStatus === "ready") {
-        await reclaimReadyFile(fileStub, env, {
-          fileId: attempt.fileId,
-          organizationId: job.organizationId,
-          storageKey: attempt.storageKey,
-        });
-      } else {
-        await reclaimPendingFile(fileStub, env, {
-          fileId: attempt.fileId,
-          organizationId: job.organizationId,
-          storageKey: attempt.storageKey,
-          uploadRequestId: attempt.uploadRequestId,
-          uploadedBy: attempt.uploadedBy,
-        });
+      const reclaimed =
+        attempt.privateFileStatus === "ready"
+          ? await reclaimReadyFile(fileStub, env, {
+              fileId: attempt.fileId,
+              organizationId: job.organizationId,
+              storageKey: attempt.storageKey,
+            })
+          : await reclaimPendingFile(fileStub, env, {
+              fileId: attempt.fileId,
+              organizationId: job.organizationId,
+              storageKey: attempt.storageKey,
+              uploadRequestId: attempt.uploadRequestId,
+              uploadedBy: attempt.uploadedBy,
+            });
+      if (reclaimed) {
+        settled.push(attempt.fileId);
       }
-      settled.push(attempt.fileId);
     }
   } catch (error: unknown) {
     // Persist the attempts that were already reclaimed, then fail noisily so
@@ -152,7 +169,7 @@ export async function drainMusicTrackImportCleanup(
       fileIds: settled,
       now: new Date().toISOString(),
       organizationId: job.organizationId,
-      sessionId: job.jobId,
+      sessionId,
     });
     throw error;
   }
@@ -160,13 +177,13 @@ export async function drainMusicTrackImportCleanup(
     fileIds: settled,
     now: new Date().toISOString(),
     organizationId: job.organizationId,
-    sessionId: job.jobId,
+    sessionId,
   });
   if (completed.remaining > 0) {
     await stub.scheduleMusicTrackImportCleanupContinuation({
       now: new Date().toISOString(),
       organizationId: job.organizationId,
-      sessionId: job.jobId,
+      sessionId,
     });
   }
 }

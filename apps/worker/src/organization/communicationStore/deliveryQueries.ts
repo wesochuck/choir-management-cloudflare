@@ -89,19 +89,21 @@ export function listProfileDeliveriesFromStore(
         renderedSubject: row.renderedSubject,
         subject: row.subject,
       });
+      const boundedSubject =
+        resolvedSubject.length > 0 ? resolvedSubject.slice(0, 300) : "(no subject)";
       return {
         attempts: row.attempts,
         channel: row.channel,
         destination: row.destination,
-        failureDetail: row.failureDetail,
+        failureDetail: row.failureDetail.slice(0, 2_000),
         lastAttemptAt: row.lastAttemptAt ?? row.updatedAt,
         messageId: row.messageId,
         providerEventAt: row.providerEventAt,
-        providerReason: row.providerReason,
+        providerReason: row.providerReason.slice(0, 500),
         providerStatus: row.providerStatus,
         recipientName: row.recipientName,
         status: row.status,
-        subject: resolvedSubject.length > 0 ? resolvedSubject : "(no subject)",
+        subject: boundedSubject,
         updatedAt: row.updatedAt,
       };
     });

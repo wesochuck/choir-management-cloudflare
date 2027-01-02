@@ -86,7 +86,7 @@ export function upsertDiscountCode(
     ? storage.sql
         .exec<{ readonly count: number }>(
           `SELECT COUNT(*) AS count FROM discount_code_redemptions
-           WHERE discount_code_id = ? AND status = 'confirmed'`,
+           WHERE discount_code_id = ? AND status IN ('pending', 'confirmed')`,
           operation.codeId,
         )
         .one().count

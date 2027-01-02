@@ -133,7 +133,9 @@ export function OrganizationNonprofitCompliancePanel({
       setSettings(updated);
       const saved = updated.tasks.find((task) => task.id === snapshot.taskId);
       if (!saved) throw new Error("The saved compliance task was not returned.");
-      return taskDraft(saved);
+      const savedDraft = taskDraft(saved);
+      setEditBaseline(savedDraft);
+      return savedDraft;
     },
     onSaveSuccess: () => {
       setSuccess("Compliance task updated successfully.");

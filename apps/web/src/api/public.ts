@@ -113,6 +113,13 @@ const inFlightProjectionRequests = new Map<
   string,
   Promise<PublishedOrganizationProjection | null>
 >();
+const projectionGenerations = new Map<string, number>();
+
+function nextProjectionGeneration(hostKey: string): number {
+  const next = (projectionGenerations.get(hostKey) ?? 0) + 1;
+  projectionGenerations.set(hostKey, next);
+  return next;
+}
 
 function currentHostKey(): string {
   return typeof window !== "undefined" && window.location.host ? window.location.host : "default";
@@ -120,9 +127,17 @@ function currentHostKey(): string {
 
 export function clearPublishedOrganizationProjectionCache(host?: string): void {
   if (host) {
+    nextProjectionGeneration(host);
     projectionCache.delete(host);
     inFlightProjectionRequests.delete(host);
   } else {
+    for (const key of new Set([
+      ...projectionCache.keys(),
+      ...inFlightProjectionRequests.keys(),
+      ...projectionGenerations.keys(),
+    ])) {
+      nextProjectionGeneration(key);
+    }
     projectionCache.clear();
     inFlightProjectionRequests.clear();
   }
@@ -174,6 +189,7 @@ export async function getPublishedOrganizationProjection(
   const hostKey = currentHostKey();
 
   if (options?.bypassCache) {
+    nextProjectionGeneration(hostKey);
     projectionCache.delete(hostKey);
     inFlightProjectionRequests.delete(hostKey);
   } else {
@@ -188,30 +204,38 @@ export async function getPublishedOrganizationProjection(
   }
 
   const url = "/api/public/projection";
+  const requestGeneration = projectionGenerations.get(hostKey) ?? 0;
 
-  const fetchPromise = (async () => {
-    try {
-      const response = await fetch(url, {
-        cache: options?.bypassCache ? "no-store" : "default",
-        headers: {
-          accept: "application/json",
-          ...(options?.bypassCache ? { "cache-control": "no-cache" } : {}),
-        },
-      });
-      if (response.status === 404) {
+  const fetchPromise: Promise<PublishedOrganizationProjection | null> = (async () => {
+    const response = await fetch(url, {
+      cache: options?.bypassCache ? "no-store" : "default",
+      headers: {
+        accept: "application/json",
+        ...(options?.bypassCache ? { "cache-control": "no-cache" } : {}),
+      },
+    });
+    if (response.status === 404) {
+      if ((projectionGenerations.get(hostKey) ?? 0) === requestGeneration) {
         projectionCache.set(hostKey, null);
-        return null;
       }
-      if (!response.ok) throw await responseError(response);
-      const parsed = publishedOrganizationProjectionSchema.parse(await response.json());
-      projectionCache.set(hostKey, parsed);
-      return parsed;
-    } finally {
-      inFlightProjectionRequests.delete(hostKey);
+      return null;
     }
+    if (!response.ok) throw await responseError(response);
+    const parsed = publishedOrganizationProjectionSchema.parse(await response.json());
+    if ((projectionGenerations.get(hostKey) ?? 0) === requestGeneration) {
+      projectionCache.set(hostKey, parsed);
+    }
+    return parsed;
   })();
 
   inFlightProjectionRequests.set(hostKey, fetchPromise);
+  void fetchPromise
+    .catch(() => undefined)
+    .finally(() => {
+      if (inFlightProjectionRequests.get(hostKey) === fetchPromise) {
+        inFlightProjectionRequests.delete(hostKey);
+      }
+    });
   return withCallerSignal(fetchPromise, signal);
 }
 

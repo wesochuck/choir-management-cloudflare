@@ -111,8 +111,26 @@ function serviceWorkerPrecachePlugin(): Plugin {
       );
       const precacheAssets = await collectPrecacheAssets(resolvedOutDir, bundleClosure);
 
-      // Hash over ALL built assets so every deploy rotates the SW cache cleanly.
-      const hashInput = [...precacheAssets, ...assetFiles.map((file) => `/assets/${file}`)]
+      // Hash over ALL built assets and contents of unhashed precached files so every deploy rotates the SW cache cleanly.
+      const unhashedDigests = await Promise.all(
+        precacheAssets
+          .filter((asset) => !asset.startsWith("/assets/"))
+          .map(async (asset) => {
+            const rel = asset === "/" ? "index.html" : asset.replace(/^\/+/, "");
+            try {
+              const bytes = await fs.readFile(path.join(resolvedOutDir, rel));
+              const digest = crypto.createHash("sha256").update(bytes).digest("hex").slice(0, 12);
+              return `${asset}:${digest}`;
+            } catch {
+              return asset;
+            }
+          }),
+      );
+      const hashInput = [
+        ...precacheAssets,
+        ...unhashedDigests,
+        ...assetFiles.map((file) => `/assets/${file}`),
+      ]
         .sort()
         .join(";");
       const buildHash = crypto.createHash("sha256").update(hashInput).digest("hex").slice(0, 10);

@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import { z } from "zod";
 import { recipientTicketSchema } from "@choir/contracts";
 import { validateStartupConfig } from "../../env";
-import { readPublicTicketPurchase } from "../../organization/organizationTicketing";
+import { readPublicTicketPurchase, TicketingError } from "../../organization/organizationTicketing";
 import { organizationStoreStub } from "../../organization/rpc/client";
 import { walletApiKey } from "../../payments/ticketWallet";
 import { evaluateEdgeRateLimit } from "../../security/edgeRateLimit";
@@ -42,19 +42,29 @@ export async function ticketGift(context: Context<WorkerHonoEnvironment>) {
   if (!auth?.resourceId) return missing();
   const key = { organizationId, purchaseId: auth.resourceId };
   const stub = organizationStoreStub(context.env, organizationId);
-  if (request.data.action === "claim") {
-    return (await stub.requestGiftClaim({ ...key, email: request.data.email }))
-      ? context.json({ ok: true })
-      : context.json(
-          { message: "A verification was recently requested or this gift is already claimed." },
-          409,
-        );
+  try {
+    if (request.data.action === "claim") {
+      return (await stub.requestGiftClaim({ ...key, email: request.data.email }))
+        ? context.json({ ok: true })
+        : context.json(
+            { message: "A verification was recently requested or this gift is already claimed." },
+            409,
+          );
+    }
+    if (action === "verify")
+      return auth.nonce && (await stub.confirmGiftClaim({ ...key, nonce: auth.nonce }))
+        ? context.json({ ok: true })
+        : missing();
+    return await readRecipientTicket(context, key);
+  } catch (error: unknown) {
+    if (error instanceof TicketingError && error.status === 404) {
+      return context.json({ code: "gift_unavailable", message: "This gift is unavailable." }, 404);
+    }
+    return context.json(
+      { code: "service_unavailable", message: "Gift tickets are temporarily unavailable." },
+      503,
+    );
   }
-  if (action === "verify")
-    return auth.nonce && (await stub.confirmGiftClaim({ ...key, nonce: auth.nonce }))
-      ? context.json({ ok: true })
-      : missing();
-  return readRecipientTicket(context, key);
 }
 
 async function readRecipientTicket(

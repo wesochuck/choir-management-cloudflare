@@ -39,10 +39,14 @@ export function upsertPatronAfterDonation(
     `UPDATE patrons SET
       total_donated_cents = total_donated_cents + ?,
       donation_count = donation_count + 1,
-      last_donated_at = ?,
-      updated_at = ?
+      first_donated_at = CASE WHEN donation_count = 0 OR ? < first_donated_at THEN ? ELSE first_donated_at END,
+      last_donated_at = CASE WHEN donation_count = 0 OR ? > last_donated_at THEN ? ELSE last_donated_at END,
+      updated_at = MAX(updated_at, ?)
      WHERE id = ?`,
     amountCents,
+    occurredAt,
+    occurredAt,
+    occurredAt,
     occurredAt,
     occurredAt,
     patronId,

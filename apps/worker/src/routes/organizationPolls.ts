@@ -63,22 +63,43 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     const url = new URL("https://organization.internal/internal/polls/poll");
     url.searchParams.set("organizationId", authorization.organizationId);
     url.searchParams.set("pollId", pollId.data);
-    const response = await invokeOrganizationRpc(
-      organizationStoreStub(context.env, authorization.organizationId),
-      url,
-    );
-    if (!response.ok) {
+    try {
+      const response = await invokeOrganizationRpc(
+        organizationStoreStub(context.env, authorization.organizationId),
+        url,
+      );
+      if (!response.ok) {
+        if (response.status >= 500) {
+          return context.json(
+            {
+              code: "service_unavailable",
+              message: "The poll could not be loaded.",
+              requestId: context.get("requestId"),
+            } satisfies ProblemDetails,
+            503,
+          );
+        }
+        return context.json(
+          {
+            code: "not_found",
+            message: "Poll not found.",
+            requestId: context.get("requestId"),
+          } satisfies ProblemDetails,
+          404,
+        );
+      }
+      const poll: object = await response.json();
+      return context.json({ ...poll, requestId: context.get("requestId") });
+    } catch {
       return context.json(
         {
-          code: "not_found",
-          message: "Poll not found.",
+          code: "service_unavailable",
+          message: "The poll could not be loaded.",
           requestId: context.get("requestId"),
         } satisfies ProblemDetails,
-        404,
+        503,
       );
     }
-    const poll: object = await response.json();
-    return context.json({ ...poll, requestId: context.get("requestId") });
   });
 
   router.get("/api/organization/polls/:pollId/results", async (context) => {
@@ -103,22 +124,43 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     const url = new URL("https://organization.internal/internal/polls/results");
     url.searchParams.set("organizationId", authorization.organizationId);
     url.searchParams.set("pollId", pollId.data);
-    const response = await invokeOrganizationRpc(
-      organizationStoreStub(context.env, authorization.organizationId),
-      url,
-    );
-    if (!response.ok) {
+    try {
+      const response = await invokeOrganizationRpc(
+        organizationStoreStub(context.env, authorization.organizationId),
+        url,
+      );
+      if (!response.ok) {
+        if (response.status >= 500) {
+          return context.json(
+            {
+              code: "service_unavailable",
+              message: "Poll results could not be loaded.",
+              requestId: context.get("requestId"),
+            } satisfies ProblemDetails,
+            503,
+          );
+        }
+        return context.json(
+          {
+            code: "not_found",
+            message: "Poll results not found.",
+            requestId: context.get("requestId"),
+          } satisfies ProblemDetails,
+          404,
+        );
+      }
+      const results: object = await response.json();
+      return context.json({ ...results, requestId: context.get("requestId") });
+    } catch {
       return context.json(
         {
-          code: "not_found",
-          message: "Poll results not found.",
+          code: "service_unavailable",
+          message: "Poll results could not be loaded.",
           requestId: context.get("requestId"),
         } satisfies ProblemDetails,
-        404,
+        503,
       );
     }
-    const results: object = await response.json();
-    return context.json({ ...results, requestId: context.get("requestId") });
   });
 
   router.post("/api/organization/polls", async (context) => {
@@ -227,6 +269,26 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         },
       );
       if (!response.ok) {
+        if (response.status === 404) {
+          return context.json(
+            {
+              code: "not_found",
+              message: "Poll not found.",
+              requestId: context.get("requestId"),
+            } satisfies ProblemDetails,
+            404,
+          );
+        }
+        if (response.status >= 500) {
+          return context.json(
+            {
+              code: "service_unavailable",
+              message: "The poll could not be updated.",
+              requestId: context.get("requestId"),
+            } satisfies ProblemDetails,
+            503,
+          );
+        }
         return context.json(
           {
             code: "validation_failed",

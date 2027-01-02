@@ -770,6 +770,29 @@ function entrySearchText(entry: BookkeepingLedgerEntry): string {
     .toLowerCase();
 }
 
+function summarizeFilteredGroup(
+  row: Extract<BookkeepingRegisterRow, { readonly rowType: "group" }>,
+  entries: Extract<BookkeepingRegisterRow, { readonly rowType: "entry" }>["entry"][],
+): BookkeepingRegisterRow {
+  const totalAmountCents = entries.reduce((sum, entry) => sum + entry.amountCents, 0);
+  if (entries.length === 1 && entries[0]) {
+    const entry = entries[0];
+    return {
+      entry,
+      id: entry.id,
+      rowType: "entry",
+      runningBalanceCents: row.runningBalanceCents,
+    };
+  }
+  return {
+    ...row,
+    count: entries.length,
+    entries,
+    label: `${String(entries.length)} ${row.sourceType} entries`,
+    totalAmountCents,
+  };
+}
+
 function filterRegisterRowsBySearch(
   rows: readonly BookkeepingRegisterRow[],
   search: string,
@@ -792,7 +815,7 @@ function filterRegisterRowsBySearch(
       }
       const matchingEntries = row.entries.filter((entry) => entrySearchText(entry).includes(query));
       if (matchingEntries.length > 0) {
-        filtered.push({ ...row, entries: matchingEntries });
+        filtered.push(summarizeFilteredGroup(row, matchingEntries));
       }
     }
   }
@@ -812,8 +835,10 @@ function filterRowsExcludingIds(
       }
     } else {
       const remainingEntries = row.entries.filter((entry) => !excludedIds.has(entry.id));
-      if (remainingEntries.length > 0) {
-        filtered.push({ ...row, entries: remainingEntries });
+      if (remainingEntries.length === row.entries.length) {
+        filtered.push(row);
+      } else if (remainingEntries.length > 0) {
+        filtered.push(summarizeFilteredGroup(row, remainingEntries));
       }
     }
   }

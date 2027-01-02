@@ -195,12 +195,18 @@ export async function fetchSharedPracticePlayer(
     throw new Error("offline");
   }
 
-  const mediaToken = await redeemPublicPracticeShare(slug, code);
-  const details = parsePublicPlaylistDetails(await getPublicPlayerPlaylist(mediaToken));
   try {
-    await saveCachedPlayerMetadata(scope, key, details);
-  } catch (error: unknown) {
-    console.debug("Failed to cache player playlist metadata:", error);
+    const mediaToken = await redeemPublicPracticeShare(slug, code);
+    const details = parsePublicPlaylistDetails(await getPublicPlayerPlaylist(mediaToken));
+    try {
+      await saveCachedPlayerMetadata(scope, key, details);
+    } catch (error: unknown) {
+      console.debug("Failed to cache player playlist metadata:", error);
+    }
+    return { details, mediaToken };
+  } catch (error) {
+    const cached = await loadCachedMetadata(scope, key, parsePlayerDetails);
+    if (cached) return { details: cached, mediaToken: "" };
+    throw classifyPlayerError(error);
   }
-  return { details, mediaToken };
 }

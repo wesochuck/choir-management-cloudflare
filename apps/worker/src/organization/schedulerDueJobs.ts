@@ -637,7 +637,9 @@ export function createDueJobs(
     if (schedulerDueAt.getTime() <= now.getTime()) {
       storage.sql.exec(
         `UPDATE scheduler_state SET next_due_at = ?, updated_at = ? WHERE singleton = 1`,
-        new Date(schedulerDueAt.getTime() + SCHEDULER_INTERVAL_MS).toISOString(),
+        new Date(
+          Math.max(schedulerDueAt.getTime(), now.getTime()) + SCHEDULER_INTERVAL_MS,
+        ).toISOString(),
         now.toISOString(),
       );
     }

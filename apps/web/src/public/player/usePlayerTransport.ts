@@ -266,6 +266,20 @@ export function usePlayerTransport({
     setBlockedFileId(null);
   }
 
+  function clearGapTimer(): void {
+    if (gapTimerRef.current !== null) {
+      window.clearInterval(gapTimerRef.current);
+      gapTimerRef.current = null;
+    }
+  }
+
+  function clearRetryTimer(): void {
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+  }
+
   function selectTrackKey(key: string): void {
     prepareLoudness();
     // Any manual choice counts as engagement — even re-choosing the
@@ -275,6 +289,8 @@ export function usePlayerTransport({
     markSelectorEngaged();
     writePersistedTrackKey(key);
     if (key === selectedTrackKey) return;
+    clearGapTimer();
+    clearRetryTimer();
     setUserOverrideTrackKey(key);
     autoplayRef.current = playing;
     wantPlayingRef.current = playing;
@@ -387,8 +403,9 @@ export function usePlayerTransport({
   }
 
   function startNextTrack(): void {
+    clearGapTimer();
     if (gapSeconds === 0 || document.visibilityState === "hidden") {
-      nextTrack(true);
+      nextTrackRef.current(true);
       return;
     }
     wantPlayingRef.current = false;
@@ -398,10 +415,9 @@ export function usePlayerTransport({
     gapTimerRef.current = window.setInterval(() => {
       remaining -= 1;
       if (remaining <= 0) {
-        if (gapTimerRef.current !== null) window.clearInterval(gapTimerRef.current);
-        gapTimerRef.current = null;
+        clearGapTimer();
         setCountdown(null);
-        nextTrack(true);
+        nextTrackRef.current(true);
       } else {
         setCountdown(remaining);
       }
@@ -426,6 +442,8 @@ export function usePlayerTransport({
   }
 
   function pauseCurrent(): void {
+    clearGapTimer();
+    setCountdown(null);
     wantPlayingRef.current = false;
     autoplayRef.current = false;
     audioRef.current?.pause();
@@ -434,6 +452,8 @@ export function usePlayerTransport({
 
   function togglePlay(): void {
     if (!audioRef.current) return;
+    clearGapTimer();
+    setCountdown(null);
     if (playing) {
       pauseCurrent();
       return;

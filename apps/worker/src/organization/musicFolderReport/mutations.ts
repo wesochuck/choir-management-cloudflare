@@ -85,24 +85,51 @@ export async function updateMusicFolderNumbersInStore(
       owners.delete(
         item.update.eventId + ":" + normalizedFolderNumberKey(item.current.folderNumber),
       );
-  const candidateOwners = new Map<string, string[]>();
+  const activeCandidates = new Set<string>();
   for (const item of preliminary) {
-    if (!isCandidate(item)) continue;
-    const key = normalizedFolderNumberKey(item.update.folderNumber);
-    if (key.length === 0) continue;
-    const ownersForNumber = candidateOwners.get(item.update.eventId + ":" + key) ?? [];
-    ownersForNumber.push(item.update.eventId + ":" + item.update.profileId);
-    candidateOwners.set(item.update.eventId + ":" + key, ownersForNumber);
+    if (isCandidate(item)) {
+      activeCandidates.add(item.update.eventId + ":" + item.update.profileId);
+    }
   }
+  let changed = true;
   const conflictKeys = new Set<string>();
-  for (const [key, candidateKeys] of candidateOwners)
-    if (candidateKeys.length > 1 || owners.has(key)) conflictKeys.add(key);
+  while (changed) {
+    changed = false;
+    const candidateOwners = new Map<string, string[]>();
+    for (const item of preliminary) {
+      if (!isCandidate(item)) continue;
+      const memberKey = item.update.eventId + ":" + item.update.profileId;
+      if (!activeCandidates.has(memberKey)) continue;
+      const key = normalizedFolderNumberKey(item.update.folderNumber);
+      if (key.length === 0) continue;
+      const ownersForNumber = candidateOwners.get(item.update.eventId + ":" + key) ?? [];
+      ownersForNumber.push(memberKey);
+      candidateOwners.set(item.update.eventId + ":" + key, ownersForNumber);
+    }
+    const roundConflicts = new Set<string>();
+    for (const [key, candidateKeys] of candidateOwners) {
+      if (candidateKeys.length > 1 || owners.has(key)) roundConflicts.add(key);
+    }
+    for (const item of preliminary) {
+      if (!isCandidate(item)) continue;
+      const memberKey = item.update.eventId + ":" + item.update.profileId;
+      if (!activeCandidates.has(memberKey)) continue;
+      const nextKey =
+        item.update.eventId + ":" + normalizedFolderNumberKey(item.update.folderNumber);
+      if (roundConflicts.has(nextKey)) {
+        activeCandidates.delete(memberKey);
+        conflictKeys.add(nextKey);
+        const currentKey = normalizedFolderNumberKey(item.current.folderNumber);
+        if (currentKey.length > 0) {
+          owners.set(item.update.eventId + ":" + currentKey, memberKey);
+        }
+        changed = true;
+      }
+    }
+  }
   const applied = preliminary.filter(
     (item): item is Extract<PreliminaryUpdate, { kind: "candidate" }> =>
-      isCandidate(item) &&
-      !conflictKeys.has(
-        item.update.eventId + ":" + normalizedFolderNumberKey(item.update.folderNumber),
-      ),
+      isCandidate(item) && activeCandidates.has(item.update.eventId + ":" + item.update.profileId),
   );
   const now = new Date().toISOString();
   storage.transactionSync(() => {

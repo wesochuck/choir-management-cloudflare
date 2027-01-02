@@ -38,6 +38,11 @@ export function ReportsView({
   readonly initialTab?: ReportTab | undefined;
 }) {
   const [tab, setTab] = useState<ReportTab>(initialTab);
+  const [prevInitialTab, setPrevInitialTab] = useState<ReportTab>(initialTab);
+  if (initialTab !== prevInitialTab) {
+    setPrevInitialTab(initialTab);
+    setTab(initialTab);
+  }
   const [referenceTime] = useState(() => Date.now());
   const [userSelectedPerformanceId, setUserSelectedPerformanceId] = useState<string | null>(null);
   const [musicFolderUnsaved, setMusicFolderUnsaved] = useState(false);

@@ -40,26 +40,44 @@ export async function preflightCheckoutRequest(
     sha256Hex(buyerEmail.trim().toLowerCase()),
   ]);
   const hasTurnstileToken = Boolean(turnstileToken?.trim());
-  const turnstileVerified = hasTurnstileToken
-    ? await verifyTurnstileToken(env, turnstileToken, clientIp)
-    : false;
-  const preflightRes = await invokeOrganizationRpc(
-    organizationStoreStub(env, organizationId),
-    "https://organization.internal/internal/checkout/rate-limit",
-    {
-      body: JSON.stringify({
-        action,
-        checkoutRequestId,
-        clientKey,
-        emailKey,
-        hasTurnstileToken,
-        organizationId,
-        turnstileVerified,
-      }),
-      headers: { "content-type": "application/json" },
-      method: "POST",
-    },
-  );
+  let preflightRes: Response;
+  try {
+    const turnstileVerified = hasTurnstileToken
+      ? await verifyTurnstileToken(env, turnstileToken, clientIp)
+      : false;
+    preflightRes = await invokeOrganizationRpc(
+      organizationStoreStub(env, organizationId),
+      "https://organization.internal/internal/checkout/rate-limit",
+      {
+        body: JSON.stringify({
+          action,
+          checkoutRequestId,
+          clientKey,
+          emailKey,
+          hasTurnstileToken,
+          organizationId,
+          turnstileVerified,
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
+    );
+  } catch {
+    return Response.json(
+      {
+        code:
+          action === "ticket_checkout"
+            ? "ticket_checkout_unavailable"
+            : "donation_checkout_unavailable",
+        message:
+          action === "ticket_checkout"
+            ? "Online ticket checkout is not available right now."
+            : "Online donation checkout is not available right now.",
+        requestId,
+      } satisfies ProblemDetails,
+      { status: 503 },
+    );
+  }
   if (preflightRes.ok) return null;
 
   if (preflightRes.status === 429) {
@@ -132,19 +150,31 @@ export async function preflightTicketQuoteRequest(
   if (edgeLimit) return edgeLimit;
 
   const clientKey = await sha256Hex(clientIp || "unknown");
-  const preflightRes = await invokeOrganizationRpc(
-    organizationStoreStub(env, organizationId),
-    "https://organization.internal/internal/checkout/rate-limit",
-    {
-      body: JSON.stringify({
-        action: "ticket_quote",
-        clientKey,
-        organizationId,
-      }),
-      headers: { "content-type": "application/json" },
-      method: "POST",
-    },
-  );
+  let preflightRes: Response;
+  try {
+    preflightRes = await invokeOrganizationRpc(
+      organizationStoreStub(env, organizationId),
+      "https://organization.internal/internal/checkout/rate-limit",
+      {
+        body: JSON.stringify({
+          action: "ticket_quote",
+          clientKey,
+          organizationId,
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
+    );
+  } catch {
+    return Response.json(
+      {
+        code: "ticket_checkout_unavailable",
+        message: "Online ticket checkout is not available right now.",
+        requestId,
+      } satisfies ProblemDetails,
+      { status: 503 },
+    );
+  }
   if (preflightRes.ok) return null;
 
   if (preflightRes.status === 429) {

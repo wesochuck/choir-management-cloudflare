@@ -27,7 +27,16 @@ function workspaceKey(manifestPath) {
 }
 
 const failures = [];
-for (const manifestPath of ["package.json", "apps/web/package.json"]) {
+const workspaceManifestPaths = [
+  "package.json",
+  "apps/web/package.json",
+  "apps/worker/package.json",
+  "packages/contracts/package.json",
+  "packages/domain/package.json",
+  "packages/testkit/package.json",
+  "packages/ui/package.json",
+];
+for (const manifestPath of workspaceManifestPaths) {
   const manifest = JSON.parse(read(manifestPath));
   const key = workspaceKey(manifestPath);
   const entry = lockEntries[key];

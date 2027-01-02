@@ -41,6 +41,7 @@ export function useConfirmation(): {
     confirm,
     confirmationDialog: pending ? (
       <ConfirmDialog
+        {...(pending.cancelLabel ? { cancelLabel: pending.cancelLabel } : {})}
         {...(pending.confirmLabel ? { confirmLabel: pending.confirmLabel } : {})}
         description={pending.description}
         destructive={pending.destructive === true}

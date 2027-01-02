@@ -673,6 +673,18 @@ export function SettingsTab() {
           key={settingsQuery.data.updatedAt}
           onSaved={(updated) => {
             queryClient.setQueryData(queryKeys.organization.bookkeepingSettings, updated);
+            void Promise.all([
+              queryClient.invalidateQueries({ queryKey: queryKeys.organization.bookkeepingStatus }),
+              queryClient.invalidateQueries({
+                queryKey: ["organization", "bookkeeping", "register"],
+              }),
+              queryClient.invalidateQueries({
+                queryKey: ["organization", "bookkeeping", "reports"],
+              }),
+              queryClient.invalidateQueries({
+                queryKey: queryKeys.organization.bookkeepingReconciliations,
+              }),
+            ]);
             setSettingsNotice("Bookkeeping settings saved.");
           }}
           settings={settingsQuery.data}

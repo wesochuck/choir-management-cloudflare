@@ -70,14 +70,19 @@ function isSafeLinkHref(rawHref: string): boolean {
 }
 
 function decodeBasicEntities(value: string): string {
-  return value
-    .replaceAll("&nbsp;", " ")
-    .replaceAll("&amp;", "&")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'")
-    .replaceAll("&#x27;", "'");
+  const entities: Readonly<Record<string, string>> = {
+    "&#39;": "'",
+    "&#x27;": "'",
+    "&amp;": "&",
+    "&gt;": ">",
+    "&lt;": "<",
+    "&nbsp;": " ",
+    "&quot;": '"',
+  };
+  return value.replace(
+    /&(?:nbsp|lt|gt|quot|#39|#x27|amp);/g,
+    (entity) => entities[entity] ?? entity,
+  );
 }
 
 function filterSpanAttribute(value: string | undefined): string | null {
@@ -137,7 +142,9 @@ const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
  */
 export function sanitizeInboundHtml(rawHtml: string): string {
   const bounded = rawHtml.slice(0, MAX_INBOUND_BODY_LENGTH * 2);
-  return sanitizeHtml(bounded, SANITIZE_OPTIONS).trim().slice(0, MAX_INBOUND_BODY_LENGTH);
+  const cleaned = sanitizeHtml(bounded, SANITIZE_OPTIONS).trim();
+  if (cleaned.length <= MAX_INBOUND_BODY_LENGTH) return cleaned;
+  return sanitizeHtml(cleaned.slice(0, MAX_INBOUND_BODY_LENGTH), SANITIZE_OPTIONS).trim();
 }
 
 /**
@@ -149,11 +156,27 @@ export function plainTextToSafeEmailHtml(rawText: string): string {
   const paragraphs = normalized.split(/\n{2,}/);
   return paragraphs
     .map((paragraph) => {
-      const escaped = escapeEmailHtml(paragraph.trim()).replace(
-        /\b(https?:\/\/[^\s<>"']+)/g,
-        (url) =>
-          `<a href="${url}" rel="noopener noreferrer" style="color:#1b4d3e;font-weight:700;text-decoration:underline;">${url}</a>`,
-      );
+      const trimmed = paragraph.trim();
+      const parts: string[] = [];
+      const urlRegex = /\b(https?:\/\/[^\s<>"']+)/g;
+      let lastIndex = 0;
+      let match: RegExpExecArray | null = urlRegex.exec(trimmed);
+      while (match !== null) {
+        const url = match[1] ?? match[0];
+        if (match.index > lastIndex) {
+          parts.push(escapeEmailHtml(trimmed.slice(lastIndex, match.index)));
+        }
+        const safeUrl = escapeEmailHtml(url);
+        parts.push(
+          `<a href="${safeUrl}" rel="noopener noreferrer" style="color:#1b4d3e;font-weight:700;text-decoration:underline;">${safeUrl}</a>`,
+        );
+        lastIndex = match.index + match[0].length;
+        match = urlRegex.exec(trimmed);
+      }
+      if (lastIndex < trimmed.length) {
+        parts.push(escapeEmailHtml(trimmed.slice(lastIndex)));
+      }
+      const escaped = parts.join("").replaceAll("\n", "<br>\n");
       return `<p style="color:#30343b;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:22px;margin:0 0 12px;">${escaped.replaceAll("\n", "<br />")}</p>`;
     })
     .join("\n");

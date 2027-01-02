@@ -35,7 +35,10 @@ export function listEventAttendanceFromStore(
              THEN 1 ELSE 0 END) AS missed
          FROM events rehearsal
          JOIN event_rosters attendance ON attendance.event_id = rehearsal.id
-         WHERE rehearsal.parent_performance_id = ? AND rehearsal.type = 'Rehearsal'
+         JOIN events target_event ON target_event.id = ?
+         WHERE (rehearsal.parent_performance_id = target_event.id
+             OR (target_event.series_id IS NOT NULL AND rehearsal.linked_series_id = target_event.series_id))
+           AND rehearsal.type = 'Rehearsal'
            AND rehearsal.is_archived = 0 AND rehearsal.is_canceled = 0
          GROUP BY attendance.profile_id
        )
@@ -46,6 +49,33 @@ export function listEventAttendanceFromStore(
              AND COALESCE(r.rsvp, 'Pending') = 'Pending'
              AND parent.rsvp IN ('Yes', 'No')
            THEN parent.rsvp
+           WHEN e.type = 'Rehearsal'
+             AND COALESCE(r.rsvp, 'Pending') = 'Pending'
+             AND e.linked_series_id IS NOT NULL
+             AND EXISTS (
+               SELECT 1 FROM events night
+               JOIN event_rosters nr ON nr.event_id = night.id AND nr.profile_id = p.id
+               WHERE night.series_id = e.linked_series_id AND night.type = 'Performance'
+                 AND night.is_archived = 0 AND night.is_canceled = 0 AND nr.rsvp = 'Yes'
+             )
+           THEN 'Yes'
+           WHEN e.type = 'Rehearsal'
+             AND COALESCE(r.rsvp, 'Pending') = 'Pending'
+             AND e.linked_series_id IS NOT NULL
+             AND EXISTS (
+               SELECT 1 FROM events night
+               JOIN event_rosters nr ON nr.event_id = night.id AND nr.profile_id = p.id
+               WHERE night.series_id = e.linked_series_id AND night.type = 'Performance'
+                 AND night.is_archived = 0 AND night.is_canceled = 0 AND nr.rsvp = 'No'
+             )
+             AND NOT EXISTS (
+               SELECT 1 FROM events night
+               LEFT JOIN event_rosters nr ON nr.event_id = night.id AND nr.profile_id = p.id
+               WHERE night.series_id = e.linked_series_id AND night.type = 'Performance'
+                 AND night.is_archived = 0 AND night.is_canceled = 0
+                 AND COALESCE(nr.rsvp, 'Pending') <> 'No'
+             )
+           THEN 'No'
            ELSE COALESCE(r.rsvp, 'Pending')
          END AS rsvp,
          CASE
@@ -101,9 +131,13 @@ export function readEventAttendanceReportFromStore(
 
   const totalRehearsals = storage.sql
     .exec<{ readonly total: number }>(
-      `SELECT COUNT(*) AS total FROM events
-       WHERE parent_performance_id = ? AND type = 'Rehearsal'
-         AND is_canceled = 0 AND is_archived = 0`,
+      `SELECT COUNT(*) AS total
+       FROM events rehearsal
+       JOIN events target_event ON target_event.id = ?
+       WHERE (rehearsal.parent_performance_id = target_event.id
+           OR (target_event.series_id IS NOT NULL AND rehearsal.linked_series_id = target_event.series_id))
+         AND rehearsal.type = 'Rehearsal'
+         AND rehearsal.is_canceled = 0 AND rehearsal.is_archived = 0`,
       eventId.data,
     )
     .one().total;
@@ -143,9 +177,12 @@ export function readEventAttendanceReportFromStore(
        LEFT JOIN event_rosters r
          ON r.profile_id = p.id
          AND r.event_id IN (
-           SELECT id FROM events
-           WHERE parent_performance_id = ? AND type = 'Rehearsal'
-             AND is_canceled = 0 AND is_archived = 0
+           SELECT rehearsal.id FROM events rehearsal
+           JOIN events target_event ON target_event.id = ?
+           WHERE (rehearsal.parent_performance_id = target_event.id
+               OR (target_event.series_id IS NOT NULL AND rehearsal.linked_series_id = target_event.series_id))
+             AND rehearsal.type = 'Rehearsal'
+             AND rehearsal.is_canceled = 0 AND rehearsal.is_archived = 0
          )
        GROUP BY p.id
        LIMIT 500`,

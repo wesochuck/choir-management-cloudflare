@@ -203,12 +203,32 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         );
       }
 
-      const routeSync = await upsertInboundAliasRoute(context.env.CONTROL_DB, {
-        aliasId: created.alias.id,
-        organizationId: authorization.organizationId,
-        routingTag: created.alias.routingTag,
-        status: created.alias.enabled ? "active" : "disabled",
-      });
+      let routeSync: Awaited<ReturnType<typeof upsertInboundAliasRoute>>;
+      try {
+        routeSync = await upsertInboundAliasRoute(context.env.CONTROL_DB, {
+          aliasId: created.alias.id,
+          organizationId: authorization.organizationId,
+          routingTag: created.alias.routingTag,
+          status: created.alias.enabled ? "active" : "disabled",
+        });
+      } catch {
+        await stub
+          .deleteInboundEmailAlias({
+            actorUserId: authorization.userId,
+            aliasId: created.alias.id,
+            organizationId: authorization.organizationId,
+            requestId,
+          })
+          .catch(() => undefined);
+        return context.json(
+          {
+            code: "service_unavailable",
+            message: "Email alias routing is temporarily unavailable.",
+            requestId,
+          },
+          503,
+        );
+      }
       if (routeSync.ok) {
         return context.json(
           inboundEmailAliasResponseSchema.parse({
@@ -298,12 +318,45 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       );
     }
 
-    const routeSync = await upsertInboundAliasRoute(context.env.CONTROL_DB, {
-      aliasId: updated.alias.id,
-      organizationId: authorization.organizationId,
-      routingTag: updated.alias.routingTag,
-      status: updated.alias.enabled ? "active" : "disabled",
-    });
+    let routeSync: Awaited<ReturnType<typeof upsertInboundAliasRoute>>;
+    try {
+      routeSync = await upsertInboundAliasRoute(context.env.CONTROL_DB, {
+        aliasId: updated.alias.id,
+        organizationId: authorization.organizationId,
+        routingTag: updated.alias.routingTag,
+        status: updated.alias.enabled ? "active" : "disabled",
+      });
+    } catch {
+      if (priorAlias) {
+        await stub
+          .updateInboundEmailAlias({
+            actorUserId: authorization.userId,
+            aliasId: parsedId.data,
+            baseAddress,
+            organizationId: authorization.organizationId,
+            request: {
+              contactListId: priorAlias.contactListId,
+              enabled: priorAlias.enabled,
+              ...(priorAlias.globalStatuses.length > 0
+                ? { globalStatuses: [...priorAlias.globalStatuses] }
+                : {}),
+              label: priorAlias.label,
+              ...(priorAlias.kind === "event_rsvp" ? { rsvpFilter: priorAlias.rsvpFilter } : {}),
+              voiceParts: [...priorAlias.voiceParts],
+            },
+            requestId,
+          })
+          .catch(() => undefined);
+      }
+      return context.json(
+        {
+          code: "service_unavailable",
+          message: "Email alias routing is temporarily unavailable.",
+          requestId,
+        },
+        503,
+      );
+    }
     if (!routeSync.ok) {
       if (priorAlias) {
         await stub.updateInboundEmailAlias({
@@ -390,12 +443,34 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         );
       }
 
-      const routeSync = await upsertInboundAliasRoute(context.env.CONTROL_DB, {
-        aliasId: rotated.alias.id,
-        organizationId: authorization.organizationId,
-        routingTag: rotated.alias.routingTag,
-        status: rotated.alias.enabled ? "active" : "disabled",
-      });
+      let routeSync: Awaited<ReturnType<typeof upsertInboundAliasRoute>>;
+      try {
+        routeSync = await upsertInboundAliasRoute(context.env.CONTROL_DB, {
+          aliasId: rotated.alias.id,
+          organizationId: authorization.organizationId,
+          routingTag: rotated.alias.routingTag,
+          status: rotated.alias.enabled ? "active" : "disabled",
+        });
+      } catch {
+        await stub
+          .rotateInboundEmailAlias({
+            actorUserId: authorization.userId,
+            aliasId: parsedId.data,
+            baseAddress,
+            nextRoutingTag: rotated.previousRoutingTag,
+            organizationId: authorization.organizationId,
+            requestId,
+          })
+          .catch(() => undefined);
+        return context.json(
+          {
+            code: "service_unavailable",
+            message: "Email alias routing is temporarily unavailable.",
+            requestId,
+          },
+          503,
+        );
+      }
       if (!routeSync.ok) {
         await stub.rotateInboundEmailAlias({
           actorUserId: authorization.userId,

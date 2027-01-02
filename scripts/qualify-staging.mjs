@@ -230,11 +230,11 @@ export async function runQualification(options = {}) {
     }
     return {
       degraded: false,
-      exitCode: 0,
+      exitCode: 2,
       failures: lastFailures,
       propagationDelay: true,
       qualified: false,
-      success: true,
+      success: false,
     };
   }
 

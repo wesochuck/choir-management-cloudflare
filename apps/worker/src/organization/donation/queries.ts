@@ -185,7 +185,8 @@ export function sameCheckoutRequest(
     existing.tributeType === checkout.tributeType &&
     existing.tributeName === checkout.tributeName &&
     existing.tributeNotifyEmail === checkout.tributeNotifyEmail &&
-    (existing.selectedLevelId ?? null) === (checkout.levelId ?? null) &&
+    (existing.selectedLevelId ?? null) ===
+      (checkout.levelId === "custom" ? null : (checkout.levelId ?? null)) &&
     existing.sponsorName === expectedSponsorName &&
     (existing.artworkFileId ?? null) === expectedArtworkFileId
   );

@@ -255,13 +255,15 @@ export function OrganizationEmailSettingsPanel() {
     try {
       const result = await verifyOrganizationEmailDomain();
       if (settings) {
-        replaceDraft({
+        const refreshed = {
           ...settings,
           customDomainStatus: result.status,
           dnsRecords: result.dnsRecords,
           lastCheckedAt: new Date().toISOString(),
           verifiedAt: result.allValid ? new Date().toISOString() : settings.verifiedAt,
-        });
+        };
+        setInitialSettings(refreshed);
+        replaceDraft(refreshed);
       }
       if (result.allValid) {
         setSuccess("All DNS records verified! Custom domain sending is now active.");
@@ -290,6 +292,7 @@ export function OrganizationEmailSettingsPanel() {
       const updated = await updateOrganizationEmailSettings({
         customDomain: null,
       });
+      setInitialSettings(updated);
       replaceDraft(updated);
       setSuccess(
         "Custom domain removed. Outbound emails will use the platform sender with your Reply-To address.",

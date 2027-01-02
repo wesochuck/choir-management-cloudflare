@@ -243,7 +243,17 @@ export function App() {
   useEffect(() => {
     const onPopState = () => {
       const location = readAppLocation();
-      if (sessionState.status === "authenticated" && isAuthenticatedRoute(location.pathname)) {
+      const isShellRoute = (value: string) =>
+        isAuthenticatedRoute(value) &&
+        value !== "/setup" &&
+        value !== "/account/dashboard" &&
+        value !== "/accept-invitation" &&
+        value !== "/join-roster";
+      if (
+        sessionState.status === "authenticated" &&
+        isShellRoute(pathname) &&
+        isShellRoute(location.pathname)
+      ) {
         return;
       }
       setAppLocation(location);
@@ -252,7 +262,7 @@ export function App() {
     return () => {
       window.removeEventListener("popstate", onPopState);
     };
-  }, [sessionState.status]);
+  }, [pathname, sessionState.status]);
 
   useEffect(() => {
     const abortController = new AbortController();

@@ -397,9 +397,21 @@ async function executeDeployment(options, timing) {
     trafficShifted = true;
 
     console.log("Qualifying the exact deployed build...");
-    await timing.measure("Staging API checks", () =>
-      verbose ? qualifyRunner(commitSha, { verbose: true }) : qualifyRunner(commitSha),
-    );
+    try {
+      await timing.measure("Staging API checks", () =>
+        verbose ? qualifyRunner(commitSha, { verbose: true }) : qualifyRunner(commitSha),
+      );
+    } catch (qualifyError) {
+      if (qualifyError && typeof qualifyError === "object" && qualifyError.exitCode === 2) {
+        const error = new Error(
+          `Staging qualification observed propagation delay for ${commitSha}; traffic is left in place and no passing staging receipt was written. Recheck the deployed version before promoting.`,
+          { cause: qualifyError },
+        );
+        Object.assign(error, { exitCode: 2, propagationDelay: true });
+        throw error;
+      }
+      throw qualifyError;
+    }
 
     const finalStatus = statusRunner();
     if (activeVersionId(finalStatus) !== uploadedId) {
@@ -429,7 +441,9 @@ async function executeDeployment(options, timing) {
     );
   } catch (error) {
     let failure = error;
-    if (trafficShifted && previousVersionId) {
+    const isPropagationDelay =
+      error && typeof error === "object" && error.propagationDelay === true;
+    if (trafficShifted && previousVersionId && !isPropagationDelay) {
       console.error(
         "Staging qualification failed; restoring the captured previous Worker version...",
       );

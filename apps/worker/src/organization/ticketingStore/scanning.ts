@@ -77,16 +77,41 @@ export function validateTicketNumber(
   const { ticketNumber, ...actor } = manualScanSchema.parse(input);
   // A displayed number must resolve uniquely, even across different performances.
   const matches = storage.sql
-    .exec<{ id: string; nonce: string | null }>(
-      "SELECT id, scan_credential_nonce AS nonce FROM ticket_purchases WHERE lower(substr(id,-12)) = ? LIMIT 2",
+    .exec<{ id: string; nonce: string | null; status: string }>(
+      "SELECT id, scan_credential_nonce AS nonce, status FROM ticket_purchases WHERE lower(substr(id,-12)) = ? LIMIT 2",
       ticketNumber,
     )
     .toArray();
   const row = matches[0];
-  if (matches.length !== 1 || !row?.nonce) return { valid: false, reason: "not_found" } as const;
+  if (matches.length !== 1 || !row) return { valid: false, reason: "not_found" } as const;
+  let scanNonce = row.nonce;
+  if (!scanNonce) {
+    if (row.status !== "paid") return { valid: false, reason: "not_paid" } as const;
+    const now = Math.floor(Date.now() / 1000);
+    const issuedNonce = crypto.randomUUID();
+    const expiresAt = now + 30 * 24 * 60 * 60;
+    const updated = storage.sql
+      .exec<{ nonce: string }>(
+        `UPDATE ticket_purchases
+         SET scan_credential_nonce = COALESCE(scan_credential_nonce, ?),
+             scan_credential_issued_at = COALESCE(scan_credential_issued_at, ?),
+             scan_credential_expires_at = COALESCE(scan_credential_expires_at, ?),
+             updated_at = ?
+         WHERE id = ?
+         RETURNING scan_credential_nonce AS nonce`,
+        issuedNonce,
+        now,
+        expiresAt,
+        new Date(now * 1000).toISOString(),
+        row.id,
+      )
+      .toArray()
+      .at(0);
+    scanNonce = updated?.nonce ?? issuedNonce;
+  }
   return recordScan(
     storage,
-    { ...actor, action: "validate_ticket_scan", purchaseId: row.id, scanNonce: row.nonce },
+    { ...actor, action: "validate_ticket_scan", purchaseId: row.id, scanNonce },
     "manual",
     actorType,
   );

@@ -208,12 +208,16 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       );
       return context.json({ ...result, requestId: context.get("requestId") });
     } catch (error: unknown) {
+      const status =
+        error instanceof CalendarMutationError && (error.status === 400 || error.status === 404)
+          ? error.status
+          : 503;
       return context.json(
         {
           ...eventServiceFailure(error, "The Organization event could not be archived."),
           requestId: context.get("requestId"),
         } satisfies ProblemDetails,
-        503,
+        status,
       );
     }
   });

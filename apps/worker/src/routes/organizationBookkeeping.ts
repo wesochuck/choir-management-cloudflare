@@ -161,12 +161,20 @@ const BOOKKEEPING_ERROR_MAP: readonly (readonly [string, string, string, 400 | 4
 function mapBookkeepingError(context: Context<WorkerHonoEnvironment>, error: unknown) {
   const requestId = context.get("requestId");
   if (error instanceof BookkeepingStoreError) {
+    const cleanMessage = error.message.replace(/^\[bookkeeping:\d{3}:[^\]]+\]\s*/, "");
     return context.json(
-      { code: error.code, message: error.message, requestId } satisfies ProblemDetails,
+      { code: error.code, message: cleanMessage, requestId } satisfies ProblemDetails,
       error.status,
     );
   }
   const message = error instanceof Error ? error.message : "";
+  const rpcPrefixMatch = /^\[bookkeeping:(400|404|409):([a-z0-9_]+)\]\s*(.+)$/.exec(message);
+  if (rpcPrefixMatch) {
+    const status = Number(rpcPrefixMatch[1]) as 400 | 404 | 409;
+    const code = rpcPrefixMatch[2] ?? "bookkeeping_error";
+    const userMessage = rpcPrefixMatch[3] ?? "Bookkeeping request failed.";
+    return context.json({ code, message: userMessage, requestId } satisfies ProblemDetails, status);
+  }
   for (const [needle, code, userMessage, status] of BOOKKEEPING_ERROR_MAP) {
     if (message.includes(needle)) {
       return context.json(

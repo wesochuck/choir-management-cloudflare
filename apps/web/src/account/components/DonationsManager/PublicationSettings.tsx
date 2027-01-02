@@ -43,6 +43,9 @@ export function PublicationSettings() {
       await client.invalidateQueries({
         queryKey: ["organization", "donation-settings", "publications"],
       });
+      await client.invalidateQueries({
+        queryKey: ["organization", "donations", "publication-review"],
+      });
       setStarting(false);
       return { ...value, revision: value.revision + 1 };
     },
@@ -74,6 +77,9 @@ export function PublicationSettings() {
       });
       await client.invalidateQueries({
         queryKey: ["organization", "donations", "recognition"],
+      });
+      await client.invalidateQueries({
+        queryKey: ["organization", "donations", "publication-review"],
       });
     } catch (err: unknown) {
       setCloseError(
@@ -208,13 +214,28 @@ export function PublicationSettings() {
             {error}
           </p>
         ) : null}
-        <button
-          className="button button--primary"
-          disabled={saving || !draft.name.trim()}
-          type="submit"
-        >
-          Save publication
-        </button>
+        <div className="form-actions">
+          <button
+            className="button button--primary"
+            disabled={saving || !draft.name.trim()}
+            type="submit"
+          >
+            Save publication
+          </button>
+          {starting ? (
+            <button
+              className="button button--secondary"
+              disabled={saving}
+              onClick={() => {
+                setStarting(false);
+                setEditingId("");
+              }}
+              type="button"
+            >
+              Cancel
+            </button>
+          ) : null}
+        </div>
       </form>
       {confirmationDialog}
     </section>
@@ -276,7 +297,9 @@ function useAccumulatedPublications(publicationCursor: string | undefined) {
     queryKey: queryKeys.organization.donationPublications(publicationCursor),
     queryFn: () => listDonationPublications(publicationCursor),
   });
-  const [loadedPublications, setLoadedPublications] = useState<readonly DonationPublication[]>([]);
+  const [loadedPublications, setLoadedPublications] = useState<readonly DonationPublication[]>(
+    () => query.data?.publications ?? [],
+  );
   const [lastPublicationsData, setLastPublicationsData] = useState(query.data);
   if (query.data && query.data !== lastPublicationsData) {
     const nextData = query.data;
