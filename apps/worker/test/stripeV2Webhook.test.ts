@@ -45,13 +45,24 @@ describe("Stripe Accounts v2 webhook verification & processing", () => {
       }).success,
     ).toBe(false);
 
-    // Invalid account ID fails
+    // Non-account object IDs still parse so webhook dispatch can ignore them with HTTP 200
     expect(
       stripeV2EventSchema.safeParse({
         id: "evt_v2_123",
         livemode: false,
         object: "v2.core.event",
         related_object: { id: "invalid_acct", type: "account" },
+        type: "v2.core.account.updated",
+      }).success,
+    ).toBe(true);
+
+    // Empty object ID fails
+    expect(
+      stripeV2EventSchema.safeParse({
+        id: "evt_v2_123",
+        livemode: false,
+        object: "v2.core.event",
+        related_object: { id: "", type: "account" },
         type: "v2.core.account.updated",
       }).success,
     ).toBe(false);

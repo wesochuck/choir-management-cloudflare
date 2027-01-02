@@ -713,12 +713,24 @@ it.each(["claimed", "completed"] as const)(
       recordEventReminderResult(storage, {
         ...input,
         attempt: 1,
-        status: "terminal",
+        status: "failed",
         organizationId: ORG_ID,
       });
       expect(db.prepare("SELECT status FROM job_ledger").get()).toMatchObject({
         status: "claimed",
       });
+      recordEventReminderResult(storage, {
+        ...input,
+        attempt: 1,
+        status: "terminal",
+        organizationId: ORG_ID,
+      });
+      expect(db.prepare("SELECT status FROM job_ledger").get()).toMatchObject({
+        status: "failed",
+      });
+      db.prepare("UPDATE job_ledger SET status = 'claimed' WHERE idempotency_key = ?").run(
+        idempotencyKey,
+      );
       await completeJob(
         storage,
         new Request("https://organization.internal", {

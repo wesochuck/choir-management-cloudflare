@@ -400,14 +400,14 @@ describe("ticket checkout add-on donations", () => {
       donations: { status: string }[];
     }>();
     expect(donationsRes.donations[0]?.status).toBe("refunded");
-    expect(
-      refundStripeTicketPurchases(storage, {
-        action: "stripe_ticket_refunded",
-        organizationId,
-        providerPaymentId: `fake_payment_${purchaseId}`,
-        stripeEventId: "evt_already_refunded",
-      }).response.status,
-    ).toBe(404);
+    const duplicateRefund = refundStripeTicketPurchases(storage, {
+      action: "stripe_ticket_refunded",
+      organizationId,
+      providerPaymentId: `fake_payment_${purchaseId}`,
+      stripeEventId: "evt_already_refunded",
+    });
+    expect(duplicateRefund.response.status).toBe(200);
+    expect(await duplicateRefund.response.json()).toEqual({ refunded: 0, duplicate: true });
   });
 
   it("excludes checkout donations and donation fees from discount code ticket revenue", () => {
