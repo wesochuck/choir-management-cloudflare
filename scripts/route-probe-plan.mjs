@@ -201,6 +201,7 @@ export const probePlan = new Map([
   ["GET /api/organization/export/:exportId", { kind: "skip-fixture" }],
   ["GET /api/organization/profile-reconciliations/:id", { kind: "skip-fixture" }],
   ["POST /api/platform/maintenance/status-automation-fixture", { kind: "skip-fixture" }],
+  ["POST /api/platform/maintenance/queue-dead-letter-fixture", { kind: "skip-fixture" }],
   ["POST /api/local/fullstack-bootstrap", { kind: "skip-fixture" }],
   ["GET /api/local/fullstack-otp", { kind: "skip-fixture" }],
   ["GET /api/public/logo", { kind: "skip-fixture" }],
@@ -268,7 +269,8 @@ export function isExpectedAnonymousBoundary(row, result) {
     route.startsWith("/api/public/media/") ||
     route === "/api/public/tickets/order" ||
     route.startsWith("/api/local/") ||
-    route === "/api/platform/maintenance/status-automation-fixture"
+    route === "/api/platform/maintenance/status-automation-fixture" ||
+    route === "/api/platform/maintenance/queue-dead-letter-fixture"
   ) {
     return result.status === 404 && result.code === "not_found";
   }
@@ -293,6 +295,7 @@ export function usesOrganizationHost(row) {
     route === "/api/platform/reconciliation-report" ||
     route === "/api/platform/maintenance/run" ||
     route === "/api/platform/maintenance/status-automation-fixture" ||
+    route === "/api/platform/maintenance/queue-dead-letter-fixture" ||
     route === "/api/platform/organization-context" ||
     route === "/api/platform/elevations" ||
     route.startsWith("/api/platform/elevations/")

@@ -539,6 +539,14 @@ describe("roster status automation", () => {
     );
     expect(disabledRoute.status).toBe(404);
 
+    const disabledDeadLetterFixtureRoute = await write(
+      "alpha.localhost",
+      "/api/platform/maintenance/queue-dead-letter-fixture",
+      cookie,
+      {},
+    );
+    expect(disabledDeadLetterFixtureRoute.status).toBe(404);
+
     const crossOrganizationFixture = await stores
       .get(stores.idFromName("organization-alpha"))
       .fetch("https://organization.internal/internal/roster/status-automation-fixture", {

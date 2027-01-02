@@ -13,11 +13,8 @@ describe("staging queue dead-letter qualification helpers", () => {
       "sign in and verify the fresh Platform Administrator factor in memory",
       "run canonical-LCC maintenance before taking the dead-letter baseline",
       "snapshot open queue dead letters without printing operational payloads",
-      "create one temporary audition addressed only to an RFC-reserved example.test fixture",
-      "schedule the temporary audition to queue applicant-only notification delivery",
-      "delete the audition through the supported Organization API before notification resolution",
-      "run canonical-LCC maintenance to flush the qualification-owned notification outbox",
-      "poll for a new Organization-owned audition_notification dead letter with bounded waits (up to five minutes)",
+      "enqueue one staging-only audition_notification queue dead-letter fixture via the maintenance API",
+      "poll for the new Organization-owned audition_notification dead letter with bounded waits (up to five minutes)",
       "dismiss each newly owned dead letter once and prove a repeated dismissal is idempotent",
       "leave no audition or provider-recipient state behind and never invoke queue retry",
     ]);
@@ -55,6 +52,12 @@ describe("staging queue dead-letter qualification helpers", () => {
 
     expect(ownedFailureRows(rows, new Set(), "organization-id")).toEqual(rows);
     expect(ownedFailureRows(rows, new Set(["new-dead-letter"]), "organization-id")).toEqual([]);
+    expect(
+      ownedFailureRows(rows, new Set(), "organization-id", "audition-notification:notification-id"),
+    ).toEqual(rows);
+    expect(
+      ownedFailureRows(rows, new Set(), "organization-id", "audition-notification:other-id"),
+    ).toEqual([]);
   });
 
   it("accepts opaque queue dead-letter identifiers returned by the platform API", () => {

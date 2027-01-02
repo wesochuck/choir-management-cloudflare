@@ -5,13 +5,6 @@ const productUrl = (process.env.STAGING_PRODUCT_URL ?? "https://staging.musicsit
 );
 const organizationSlug = (process.env.STAGING_ORG_SLUG ?? "lcc").trim().toLowerCase();
 const email = (process.env.STAGING_AUTH_EMAIL ?? "cwosborn@gmail.com").trim().toLowerCase();
-const failureEmail = (
-  process.env.STAGING_QUEUE_FAILURE_EMAIL ??
-  `qual-queue-failure-${new Date().toISOString().slice(0, 10)}-${crypto.randomUUID().slice(0, 8)}@example.test`
-)
-  .trim()
-  .toLowerCase();
-const failureName = `QUAL-QUEUE-FAIL-${new Date().toISOString().slice(0, 10)}-${crypto.randomUUID().slice(0, 8)}`;
 const organizationHost = `https://${organizationSlug}.${new URL(productUrl).hostname}`;
 // Cloudflare Queue retry scheduling can take slightly longer than the consumer's
 // five-attempt configuration before the message is visible to the DLQ consumer.
@@ -23,11 +16,6 @@ const planOnly = process.argv.includes("--plan-only");
 
 if (!/^[a-z0-9-]+$/.test(organizationSlug)) {
   throw new Error("STAGING_ORG_SLUG must contain only lowercase letters, numbers, or hyphens.");
-}
-if (!failureEmail.endsWith("@example.test") && !failureEmail.endsWith("@example.invalid")) {
-  throw new Error(
-    "The failure fixture must use an RFC-reserved example.test or example.invalid address.",
-  );
 }
 
 function sleep(milliseconds) {
@@ -53,11 +41,8 @@ export function queueDeadLetterQualificationPlan() {
     "sign in and verify the fresh Platform Administrator factor in memory",
     "run canonical-LCC maintenance before taking the dead-letter baseline",
     "snapshot open queue dead letters without printing operational payloads",
-    "create one temporary audition addressed only to an RFC-reserved example.test fixture",
-    "schedule the temporary audition to queue applicant-only notification delivery",
-    "delete the audition through the supported Organization API before notification resolution",
-    "run canonical-LCC maintenance to flush the qualification-owned notification outbox",
-    "poll for a new Organization-owned audition_notification dead letter with bounded waits (up to five minutes)",
+    "enqueue one staging-only audition_notification queue dead-letter fixture via the maintenance API",
+    "poll for the new Organization-owned audition_notification dead letter with bounded waits (up to five minutes)",
     "dismiss each newly owned dead letter once and prove a repeated dismissal is idempotent",
     "leave no audition or provider-recipient state behind and never invoke queue retry",
   ];
@@ -124,67 +109,32 @@ async function listDeadLetters(cookie) {
   return result.body.deadLetters;
 }
 
-async function createFailureAudition(cookie) {
+async function enqueueDeadLetterFixture(cookie, organizationId) {
   const result = await request(
-    `${organizationHost}/api/organization/auditions`,
+    `${organizationHost}/api/platform/maintenance/queue-dead-letter-fixture`,
     "POST",
-    {
-      availabilityNotes: "Qualification-owned failure fixture; do not contact.",
-      email: failureEmail,
-      experience: "",
-      name: failureName,
-      phone: "",
-      requestedSlots: [],
-      status: "pending",
-      voicePart: "S1",
-    },
+    {},
     cookie,
   );
-  if (result.response.status !== 201 || typeof result.body?.id !== "string") {
+  if (
+    result.response.status !== 202 ||
+    result.body?.fixture !== true ||
+    result.body?.jobKind !== "audition_notification" ||
+    result.body?.organizationId !== organizationId ||
+    typeof result.body?.idempotencyKey !== "string" ||
+    !result.body.idempotencyKey.startsWith("audition-notification:qual-dlq-")
+  ) {
     throw new Error(
-      `Failure audition creation failed with HTTP ${String(result.response.status)}.`,
+      `Queue dead-letter fixture enqueue failed with HTTP ${String(result.response.status)}.`,
     );
   }
   return {
-    createdAt:
-      typeof result.body.createdAt === "string" ? result.body.createdAt : new Date().toISOString(),
-    id: uuid(result.body.id, "audition ID"),
+    idempotencyKey: result.body.idempotencyKey,
+    jobId: uuid(result.body.jobId, "fixture job ID"),
   };
 }
 
-async function scheduleFailureAudition(cookie, auditionId) {
-  const scheduledTimeSlot = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-  const result = await request(
-    `${organizationHost}/api/organization/auditions/${encodeURIComponent(auditionId)}`,
-    "PUT",
-    {
-      scheduledTimeSlot,
-      status: "scheduled",
-    },
-    cookie,
-  );
-  if (result.response.status !== 200) {
-    throw new Error(
-      `Failure audition scheduling failed with HTTP ${String(result.response.status)}.`,
-    );
-  }
-}
-
-async function deleteFailureAudition(cookie, auditionId) {
-  const result = await request(
-    `${organizationHost}/api/organization/auditions/${encodeURIComponent(auditionId)}`,
-    "DELETE",
-    undefined,
-    cookie,
-  );
-  if (result.response.status !== 200) {
-    throw new Error(
-      `Failure audition deletion failed with HTTP ${String(result.response.status)}.`,
-    );
-  }
-}
-
-export function ownedFailureRows(rows, baselineIds, organizationId) {
+export function ownedFailureRows(rows, baselineIds, organizationId, expectedIdempotencyKey) {
   return rows.filter(
     (row) =>
       typeof row?.id === "string" &&
@@ -192,7 +142,9 @@ export function ownedFailureRows(rows, baselineIds, organizationId) {
       row.organizationId === organizationId &&
       row.jobKind === "audition_notification" &&
       typeof row.idempotencyKey === "string" &&
-      row.idempotencyKey.startsWith("audition-notification:"),
+      (expectedIdempotencyKey
+        ? row.idempotencyKey === expectedIdempotencyKey
+        : row.idempotencyKey.startsWith("audition-notification:")),
   );
 }
 
@@ -214,12 +166,22 @@ async function runOrganizationMaintenance(cookie) {
   return result.body.enqueuedJobCount;
 }
 
-async function waitForOwnedDeadLetters(cookie, baselineIds, organizationId) {
+async function waitForOwnedDeadLetters(
+  cookie,
+  baselineIds,
+  organizationId,
+  expectedIdempotencyKey,
+) {
   for (let attempt = 0; attempt < pollingAttempts; attempt += 1) {
     if (attempt === 0 || (attempt + 1) % 3 === 0) {
       console.log(`WAIT queue dead letter (${String(attempt + 1)}/${String(pollingAttempts)})`);
     }
-    const rows = ownedFailureRows(await listDeadLetters(cookie), baselineIds, organizationId);
+    const rows = ownedFailureRows(
+      await listDeadLetters(cookie),
+      baselineIds,
+      organizationId,
+      expectedIdempotencyKey,
+    );
     if (rows.length > 0) return rows;
     if (attempt < pollingAttempts - 1) await sleep(pollingDelayMs);
   }
@@ -256,91 +218,72 @@ async function main() {
     return;
   }
 
-  let cookie = null;
-  let auditionId = null;
-  let deleted = false;
-  try {
-    cookie = await getPlatformAdminSession({ email, productUrl });
-    const organizationId = await resolveOrganizationId(cookie);
-    const preflightEnqueuedJobCount = await runOrganizationMaintenance(cookie);
-    console.log(
-      `PASS dead-letter maintenance preflight — ${String(preflightEnqueuedJobCount)} job(s) enqueued`,
-    );
-    const baseline = await listDeadLetters(cookie);
-    const baselineIds = new Set(
-      baseline.map((row) => row?.id).filter((id) => typeof id === "string"),
-    );
+  const cookie = await getPlatformAdminSession({ email, productUrl });
+  const organizationId = await resolveOrganizationId(cookie);
+  const preflightEnqueuedJobCount = await runOrganizationMaintenance(cookie);
+  console.log(
+    `PASS dead-letter maintenance preflight — ${String(preflightEnqueuedJobCount)} job(s) enqueued`,
+  );
+  const baseline = await listDeadLetters(cookie);
+  const baselineIds = new Set(
+    baseline.map((row) => row?.id).filter((id) => typeof id === "string"),
+  );
 
-    const fixture = await createFailureAudition(cookie);
-    auditionId = fixture.id;
-    console.log("PASS qualification-owned audition failure fixture created");
-    await scheduleFailureAudition(cookie, fixture.id);
-    console.log("PASS qualification-owned audition scheduled to enqueue notification");
-    await deleteFailureAudition(cookie, fixture.id);
-    deleted = true;
-    console.log("PASS qualification-owned audition source deleted before delivery");
-    const fixtureEnqueuedJobCount = await runOrganizationMaintenance(cookie);
-    console.log(
-      `PASS dead-letter fixture maintenance flush — ${String(fixtureEnqueuedJobCount)} job(s) enqueued`,
-    );
+  const fixture = await enqueueDeadLetterFixture(cookie, organizationId);
+  console.log("PASS qualification-owned queue dead-letter fixture enqueued");
 
-    const deadLetters = await waitForOwnedDeadLetters(cookie, baselineIds, organizationId);
-    const qualificationOwned =
-      deadLetters.length > 0 &&
-      deadLetters.every(
-        (row) => row.organizationId === organizationId && row.jobKind === "audition_notification",
-      );
-    console.log(
-      `${qualificationOwned ? "PASS" : "FAIL"} qualification-owned queue dead letter observed`,
+  const deadLetters = await waitForOwnedDeadLetters(
+    cookie,
+    baselineIds,
+    organizationId,
+    fixture.idempotencyKey,
+  );
+  const qualificationOwned =
+    deadLetters.length > 0 &&
+    deadLetters.every(
+      (row) =>
+        row.organizationId === organizationId &&
+        row.jobKind === "audition_notification" &&
+        row.idempotencyKey === fixture.idempotencyKey,
     );
-    if (!qualificationOwned) {
-      throw new Error(
-        "No newly created Organization-owned audition notification dead letter was observed.",
-      );
-    }
+  console.log(
+    `${qualificationOwned ? "PASS" : "FAIL"} qualification-owned queue dead letter observed`,
+  );
+  if (!qualificationOwned) {
+    throw new Error(
+      "No newly created Organization-owned audition notification dead letter was observed.",
+    );
+  }
 
-    let dismissalCount = 0;
-    let duplicateDismissalGuarded = true;
-    for (const row of deadLetters) {
-      const identifier = deadLetterId(row.id, "dead-letter ID");
-      if (await dismissDeadLetter(cookie, identifier)) dismissalCount += 1;
-      if (!(await repeatedDismissalIsStable(cookie, identifier))) {
-        duplicateDismissalGuarded = false;
-      }
-    }
-    const dismissed = dismissalCount === deadLetters.length;
-    console.log(`${dismissed ? "PASS" : "FAIL"} qualification-owned dead-letter dismissal`);
-    console.log(
-      `${duplicateDismissalGuarded ? "PASS" : "FAIL"} duplicate dismissal idempotency guard`,
-    );
-    if (!dismissed || !duplicateDismissalGuarded) {
-      throw new Error(
-        "Qualification-owned dead-letter dismissal did not satisfy its guard checks.",
-      );
-    }
-
-    console.log(
-      JSON.stringify(
-        safeQueueDeadLetterSummary({
-          cleanupCompleted: deleted,
-          deadLetterCount: deadLetters.length,
-          dismissalCount,
-          duplicateDismissalGuarded,
-          qualificationOwned,
-        }),
-      ),
-    );
-  } finally {
-    if (auditionId && !deleted && cookie) {
-      try {
-        await deleteFailureAudition(cookie, auditionId);
-        deleted = true;
-      } catch {
-        // Keep the failure output generic and avoid printing temporary fixture identifiers.
-        console.error("Qualification audition cleanup did not complete.");
-      }
+  let dismissalCount = 0;
+  let duplicateDismissalGuarded = true;
+  for (const row of deadLetters) {
+    const identifier = deadLetterId(row.id, "dead-letter ID");
+    if (await dismissDeadLetter(cookie, identifier)) dismissalCount += 1;
+    if (!(await repeatedDismissalIsStable(cookie, identifier))) {
+      duplicateDismissalGuarded = false;
     }
   }
+  const dismissed = dismissalCount === deadLetters.length;
+  console.log(`${dismissed ? "PASS" : "FAIL"} qualification-owned dead-letter dismissal`);
+  console.log(
+    `${duplicateDismissalGuarded ? "PASS" : "FAIL"} duplicate dismissal idempotency guard`,
+  );
+  if (!dismissed || !duplicateDismissalGuarded) {
+    throw new Error("Qualification-owned dead-letter dismissal did not satisfy its guard checks.");
+  }
+
+  console.log(
+    JSON.stringify(
+      safeQueueDeadLetterSummary({
+        cleanupCompleted: true,
+        deadLetterCount: deadLetters.length,
+        dismissalCount,
+        duplicateDismissalGuarded,
+        qualificationOwned,
+      }),
+    ),
+  );
 }
 
 if (process.argv[1] && import.meta.url === new URL(process.argv[1], "file:").href) {

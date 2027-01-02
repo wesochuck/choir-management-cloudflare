@@ -6,6 +6,7 @@ import type { Hono } from "hono";
 import type { WorkerHonoEnvironment } from "./helpers";
 
 import { authorizeCalendarRoute, setupFailureStatus } from "./helpers";
+import type { DeliveryJob } from "../jobs/contracts";
 import { invokeOrganizationRpc, organizationStoreStub } from "../organization/rpc/client";
 
 const statusAutomationFixtureRequestSchema = z.object({ profileId: z.uuid() });
@@ -14,7 +15,7 @@ const maintenanceRunRequestSchema = z.object({
   syncFirewall: z.boolean().optional().default(false),
 });
 
-function stagingStatusAutomationFixtureEnabled(env: {
+function stagingMaintenanceFixturesEnabled(env: {
   readonly APP_ENV: string;
   readonly STATUS_AUTOMATION_FIXTURE_MODE?: string | undefined;
 }): boolean {
@@ -130,7 +131,7 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   });
 
   router.post("/api/platform/maintenance/status-automation-fixture", async (context) => {
-    if (!stagingStatusAutomationFixtureEnabled(context.env)) {
+    if (!stagingMaintenanceFixturesEnabled(context.env)) {
       return context.json({ code: "not_found" }, 404);
     }
     const authorization = await authorizeCalendarRoute(context, true);
@@ -208,5 +209,53 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         503,
       );
     }
+  });
+
+  router.post("/api/platform/maintenance/queue-dead-letter-fixture", async (context) => {
+    if (!stagingMaintenanceFixturesEnabled(context.env)) {
+      return context.json({ code: "not_found" }, 404);
+    }
+    const authorization = await authorizeCalendarRoute(context, true);
+    if (!authorization.ok) {
+      return context.json(
+        { ...authorization, requestId: context.get("requestId") },
+        authorization.status,
+      );
+    }
+    const jobId = crypto.randomUUID();
+    const idempotencyKey = `audition-notification:qual-dlq-${jobId}`;
+    const enqueuedAt = new Date().toISOString();
+    const message: DeliveryJob = {
+      attempt: 1,
+      idempotencyKey,
+      jobId,
+      kind: "audition_notification",
+      organizationId: authorization.organizationId,
+      version: 1,
+    };
+    try {
+      await context.env.JOBS_QUEUE.send(message);
+    } catch {
+      return context.json(
+        {
+          code: "queue_dead_letter_fixture_unavailable",
+          message: "The staging queue dead-letter fixture could not be enqueued.",
+          requestId: context.get("requestId"),
+        } satisfies ProblemDetails,
+        503,
+      );
+    }
+    return context.json(
+      {
+        enqueuedAt,
+        fixture: true,
+        idempotencyKey,
+        jobId,
+        jobKind: message.kind,
+        organizationId: authorization.organizationId,
+        requestId: context.get("requestId"),
+      },
+      202,
+    );
   });
 }
