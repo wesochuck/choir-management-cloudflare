@@ -208,8 +208,9 @@ export function BulkPracticeTrackImportDialog({
 
   const handleFinish = useCallback(() => {
     onTracksAttached();
-    handleClose();
-  }, [handleClose, onTracksAttached]);
+    resetWizard();
+    onClose();
+  }, [onClose, onTracksAttached, resetWizard]);
 
   // A saved server session offers a resume path when the dialog opens.
   useEffect(() => {
