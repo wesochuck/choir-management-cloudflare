@@ -302,9 +302,8 @@ describe("renderTestEmailPayload", () => {
   });
 });
 
-function createTestEmailDeliveryEnv(
+function createTestEmailDeliveryStub(
   event: OrganizationEvent,
-  sendEmailMock: ReturnType<typeof vi.fn>,
   venues: readonly {
     readonly address: string;
     readonly createdAt: string;
@@ -316,8 +315,8 @@ function createTestEmailDeliveryEnv(
     readonly logoFileId?: string | null;
     readonly organizationName?: string;
   },
-): Env {
-  const stub = {
+) {
+  return {
     recordEmailActivity() {
       return Promise.resolve({ id: "test-activity", recorded: true });
     },
@@ -407,6 +406,24 @@ function createTestEmailDeliveryEnv(
       });
     },
   };
+}
+
+function createTestEmailDeliveryEnv(
+  event: OrganizationEvent,
+  sendEmailMock: ReturnType<typeof vi.fn>,
+  venues: readonly {
+    readonly address: string;
+    readonly createdAt: string;
+    readonly id: string;
+    readonly name: string;
+    readonly updatedAt: string;
+  }[] = [],
+  brandingOverrides?: {
+    readonly logoFileId?: string | null;
+    readonly organizationName?: string;
+  },
+): Env {
+  const stub = createTestEmailDeliveryStub(event, venues, brandingOverrides);
 
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only mock environment
   return {
@@ -920,9 +937,8 @@ describe("handleTestEmailDelivery live test mode", () => {
     sendEmailMock: ReturnType<typeof vi.fn>,
   ): Env {
     const base = createTestEmailDeliveryEnv(event, sendEmailMock);
-    const baseStub = base.ORGANIZATION_STORE.getByName("org-alpha");
     const wrappedStub = {
-      ...baseStub,
+      ...createTestEmailDeliveryStub(event),
       profileRpc(call: { readonly path: string }) {
         if (call.path === "/internal/profiles/member") {
           return Promise.resolve({
