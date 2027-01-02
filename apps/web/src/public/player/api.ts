@@ -1,4 +1,5 @@
 import { activeRosterInviteSummarySchema, loudnessByFileIdSchema } from "@choir/contracts";
+import { AuthApiError } from "../../api/client";
 import {
   getPublicPlayerDetails,
   getPublicPlayerPlaylist,
@@ -205,8 +206,13 @@ export async function fetchSharedPracticePlayer(
     }
     return { details, mediaToken };
   } catch (error) {
-    const cached = await loadCachedMetadata(scope, key, parsePlayerDetails);
-    if (cached) return { details: cached, mediaToken: "" };
+    const isRejectedLink =
+      error instanceof AuthApiError &&
+      (error.status === 401 || error.status === 403 || error.status === 404);
+    if (!isRejectedLink) {
+      const cached = await loadCachedMetadata(scope, key, parsePlayerDetails);
+      if (cached) return { details: cached, mediaToken: "" };
+    }
     throw classifyPlayerError(error);
   }
 }

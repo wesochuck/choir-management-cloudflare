@@ -254,6 +254,7 @@
 
   .page-heading.page-heading--actions > .page-heading__actions {
     display: flex;
+    width: auto;
     flex: 0 0 auto;
     flex-wrap: wrap;
     align-items: center;
