@@ -1,6 +1,7 @@
 import type {
   CommunicationAudienceRequest,
   CommunicationChannel,
+  CommunicationRsvpIneligibility,
   OrganizationEvent,
 } from "@choir/contracts";
 import { removeCommunicationPlaceholder, validateCommunicationContext } from "@choir/domain";
@@ -76,11 +77,13 @@ function ComposerHarness({
   initialChannel = "Email",
   initialContent,
   initialEventId,
+  rsvpIneligible,
 }: {
   readonly events: readonly OrganizationEvent[];
   readonly initialChannel?: CommunicationChannel;
   readonly initialContent: string;
   readonly initialEventId: string | null;
+  readonly rsvpIneligible?: CommunicationRsvpIneligibility;
 }) {
   const [audience, setAudience] = useState<CommunicationAudienceRequest>({
     ...defaultAudience,
@@ -129,6 +132,7 @@ function ComposerHarness({
           audienceOverLimit: false,
           both: 0,
           email: 12,
+          ...(rsvpIneligible ? { rsvpIneligible } : {}),
           sms: 12,
           ticketBuyerPurchasesOverLimit: 0,
           total: 12,
@@ -198,5 +202,156 @@ describe("Closed RSVP link warning in MessageComposer", () => {
     expect(screen.getByRole("alert", { name: "Message personalization conflict" })).toBeVisible();
     expect(screen.queryByRole("status", { name: "Closed RSVP link warning" })).toBeNull();
     expect(screen.getByRole("button", { name: "Review & send" })).toBeDisabled();
+  });
+
+  it("shows a canceled-event message when the selected event is canceled", () => {
+    const canceledEvent = makeEvent({
+      id: "33333333-3333-4333-8333-333333333333",
+      isCanceled: true,
+      rsvpSelfServiceOpen: false,
+      title: "Canceled Concert",
+    });
+
+    render(
+      <ComposerHarness
+        events={[canceledEvent]}
+        initialContent="Please respond: {{RSVP_LINKS}}"
+        initialEventId={canceledEvent.id}
+      />,
+    );
+
+    expect(screen.getByRole("status", { name: "Closed RSVP link warning" })).toHaveTextContent(
+      "Canceled Concert has been canceled, so RSVP responses are closed.",
+    );
+  });
+
+  it("shows a turned-off message for Other events when otherEventRsvpMode is off", () => {
+    const otherOffEvent = makeEvent({
+      id: "44444444-4444-4444-8444-444444444444",
+      otherEventRsvpMode: "off",
+      rsvpSelfServiceOpen: false,
+      title: "Uniform Fitting",
+      type: "Other",
+    });
+
+    render(
+      <ComposerHarness
+        events={[otherOffEvent]}
+        initialContent="Please respond: {{RSVP_LINKS}}"
+        initialEventId={otherOffEvent.id}
+      />,
+    );
+
+    expect(screen.getByRole("status", { name: "Closed RSVP link warning" })).toHaveTextContent(
+      "RSVPs are turned off for Uniform Fitting.",
+    );
+  });
+});
+
+describe("RSVP eligibility warning in MessageComposer", () => {
+  const twoIneligible: CommunicationRsvpIneligibility = {
+    missingVoicePartCount: 2,
+    recipients: [
+      {
+        displayName: "Alex Rivera",
+        profileId: "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+        reason: "missing_voice_part",
+      },
+      {
+        displayName: "Jordan Lee",
+        profileId: "aaaaaaaa-aaaa-4aaa-8aaa-000000000002",
+        reason: "missing_voice_part",
+      },
+    ],
+  };
+
+  it("lists affected recipients without blocking send and lets the admin edit recipients or remove {{RSVP_LINKS}}", async () => {
+    const user = userEvent.setup();
+    render(
+      <ComposerHarness
+        events={[openRsvpPerformance]}
+        initialContent="Hello! Please RSVP: {{RSVP_LINKS}}"
+        initialEventId={openRsvpPerformance.id}
+        rsvpIneligible={twoIneligible}
+      />,
+    );
+
+    const warning = screen.getByRole("status", { name: "RSVP eligibility warning" });
+    expect(warning).toHaveTextContent("2 recipients cannot reply via RSVP");
+    expect(warning).toHaveTextContent("Alex Rivera");
+    expect(warning).toHaveTextContent("Jordan Lee");
+    expect(within(warning).getByRole("button", { name: "Edit recipients" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Review & send" })).toBeEnabled();
+
+    await user.click(within(warning).getByRole("button", { name: "Remove {{RSVP_LINKS}}" }));
+    expect(screen.queryByRole("status", { name: "RSVP eligibility warning" })).toBeNull();
+  });
+
+  it("expands to show all affected recipients when more than 8 are blocked", () => {
+    const tenRecipients = Array.from({ length: 10 }, (_, index) => ({
+      displayName: `Member ${String(index + 1)}`,
+      profileId: `aaaaaaaa-aaaa-4aaa-8aaa-${String(index + 1).padStart(12, "0")}`,
+      reason: "missing_voice_part" as const,
+    }));
+
+    render(
+      <ComposerHarness
+        events={[openRsvpPerformance]}
+        initialContent="Please RSVP: {{RSVP_LINKS}}"
+        initialEventId={openRsvpPerformance.id}
+        rsvpIneligible={{ missingVoicePartCount: 12, recipients: tenRecipients }}
+      />,
+    );
+
+    const warning = screen.getByRole("status", { name: "RSVP eligibility warning" });
+    expect(warning).toHaveTextContent("12 recipients cannot reply via RSVP");
+    expect(within(warning).getByText("Show all 12 affected recipients")).toBeInTheDocument();
+    expect(warning).toHaveTextContent("Member 10");
+    expect(warning).toHaveTextContent("…and 2 more.");
+  });
+
+  it("hides the warning for Other events, messages without {{RSVP_LINKS}}, or SMS conflict", () => {
+    const otherEvent = makeEvent({
+      id: "55555555-5555-4555-8555-555555555555",
+      otherEventRsvpMode: "optional",
+      rsvpSelfServiceOpen: true,
+      title: "Board Social",
+      type: "Other",
+    });
+
+    const { rerender } = render(
+      <ComposerHarness
+        events={[otherEvent]}
+        initialContent="Please RSVP: {{RSVP_LINKS}}"
+        initialEventId={otherEvent.id}
+        key="other-event"
+        rsvpIneligible={twoIneligible}
+      />,
+    );
+    expect(screen.queryByRole("status", { name: "RSVP eligibility warning" })).toBeNull();
+
+    rerender(
+      <ComposerHarness
+        events={[openRsvpPerformance]}
+        initialContent="Just a reminder with no RSVP link."
+        initialEventId={openRsvpPerformance.id}
+        key="no-placeholder"
+        rsvpIneligible={twoIneligible}
+      />,
+    );
+    expect(screen.queryByRole("status", { name: "RSVP eligibility warning" })).toBeNull();
+
+    rerender(
+      <ComposerHarness
+        events={[openRsvpPerformance]}
+        initialChannel="SMS"
+        initialContent="Please RSVP: {{RSVP_LINKS}}"
+        initialEventId={openRsvpPerformance.id}
+        key="sms-conflict"
+        rsvpIneligible={twoIneligible}
+      />,
+    );
+    expect(screen.getByRole("alert", { name: "Message personalization conflict" })).toBeVisible();
+    expect(screen.queryByRole("status", { name: "RSVP eligibility warning" })).toBeNull();
   });
 });

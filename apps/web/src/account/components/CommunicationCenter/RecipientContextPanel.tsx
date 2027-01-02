@@ -19,6 +19,7 @@ import {
   recipientTypeSummary,
 } from "./utils";
 import { ContactListPicker } from "./ContactListPicker";
+import { ContactSpecificPeoplePicker, MemberSpecificPeoplePicker } from "./SpecificPeoplePicker";
 
 interface RecipientContextPanelProps {
   readonly audience: CommunicationAudienceRequest;
@@ -43,6 +44,7 @@ interface RecipientContextPanelProps {
 
 interface MemberFiltersDetailsProps {
   readonly audience: CommunicationAudienceRequest;
+  readonly idPrefix: string;
   readonly onToggleGlobalStatus: (status: "Active" | "Idle" | "Inactive", checked: boolean) => void;
   readonly onUpdateAudience: (
     updater: (current: CommunicationAudienceRequest) => CommunicationAudienceRequest,
@@ -52,10 +54,13 @@ interface MemberFiltersDetailsProps {
 
 function MemberFiltersDetails({
   audience,
+  idPrefix,
   onToggleGlobalStatus,
   onUpdateAudience,
   rosterConfiguration,
 }: MemberFiltersDetailsProps) {
+  const [specificModeOverride, setSpecificModeOverride] = useState(false);
+  const specificMembersMode = specificModeOverride || audience.profileIds.length > 0;
   const globalStatuses: readonly ("Active" | "Idle" | "Inactive")[] = [
     "Active",
     "Idle",
@@ -76,56 +81,75 @@ function MemberFiltersDetails({
   }
 
   return (
-    <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <fieldset className="field">
-          <legend className="field-label">Member status</legend>
-          <div className="flex flex-wrap gap-2">
-            {globalStatuses.map((status) => {
-              const checked = audience.globalStatuses.includes(status);
-              return (
-                <label
-                  className={`inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-colors ${
-                    checked
-                      ? "border-[var(--color-primary)] bg-[var(--color-surface-raised)] font-medium text-[var(--color-text)]"
-                      : "border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text-muted)]"
-                  }`}
-                  key={status}
-                >
-                  <input
-                    checked={checked}
-                    className="m-0 h-4 w-4 shrink-0"
-                    onChange={(event) => {
-                      onToggleGlobalStatus(status, event.target.checked);
-                    }}
-                    type="checkbox"
-                  />
-                  <span>{status === "Idle" ? "On Break" : status}</span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
+    <div className="space-y-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+      <fieldset className="field">
+        <legend className="field-label">Member selection</legend>
+        <div className="flex flex-wrap gap-3">
+          <label className="checkbox-row">
+            <input
+              checked={!specificMembersMode}
+              name={`${idPrefix}-member-selection-mode`}
+              onChange={() => {
+                setSpecificModeOverride(false);
+                onUpdateAudience((current) => ({
+                  ...current,
+                  globalStatuses: ["Active"],
+                  profileIds: [],
+                }));
+              }}
+              type="radio"
+              value="all"
+            />
+            All matching members
+          </label>
+          <label className="checkbox-row">
+            <input
+              checked={specificMembersMode}
+              name={`${idPrefix}-member-selection-mode`}
+              onChange={() => {
+                setSpecificModeOverride(true);
+                onUpdateAudience((current) => ({
+                  ...current,
+                  globalStatuses: ["Active", "Idle", "Inactive"],
+                  rsvp: "All",
+                  voiceParts: [],
+                }));
+              }}
+              type="radio"
+              value="specific"
+            />
+            Specific members
+          </label>
+        </div>
+      </fieldset>
 
-        {assignableSections.length > 0 ? (
+      {specificMembersMode ? (
+        <div className="space-y-2.5">
+          <p className="field-hint">
+            Targeted individual sends go only to the selected people and skip &apos;Receive all
+            communications&apos; copies.
+          </p>
+          <MemberSpecificPeoplePicker
+            idPrefix={idPrefix}
+            onChangeSelectedIds={(nextIds) => {
+              onUpdateAudience((current) => ({
+                ...current,
+                globalStatuses: ["Active", "Idle", "Inactive"],
+                profileIds: [...nextIds],
+                rsvp: "All",
+                voiceParts: [],
+              }));
+            }}
+            selectedIds={audience.profileIds}
+          />
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
           <fieldset className="field">
-            <div className="flex items-center justify-between gap-2">
-              <legend className="field-label">Sections (optional)</legend>
-              {audience.voiceParts.length > 0 ? (
-                <button
-                  className="text-xs font-medium text-[var(--color-primary)] hover:underline"
-                  onClick={() => {
-                    onUpdateAudience((current) => ({ ...current, voiceParts: [] }));
-                  }}
-                  type="button"
-                >
-                  Clear sections
-                </button>
-              ) : null}
-            </div>
+            <legend className="field-label">Member status</legend>
             <div className="flex flex-wrap gap-2">
-              {assignableSections.map((section) => {
-                const checked = selectedSections.has(section.code);
+              {globalStatuses.map((status) => {
+                const checked = audience.globalStatuses.includes(status);
                 return (
                   <label
                     className={`inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-colors ${
@@ -133,24 +157,154 @@ function MemberFiltersDetails({
                         ? "border-[var(--color-primary)] bg-[var(--color-surface-raised)] font-medium text-[var(--color-text)]"
                         : "border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text-muted)]"
                     }`}
-                    key={section.code}
+                    key={status}
                   >
                     <input
                       checked={checked}
                       className="m-0 h-4 w-4 shrink-0"
                       onChange={(event) => {
-                        toggleSection(section.code, event.target.checked);
+                        onToggleGlobalStatus(status, event.target.checked);
                       }}
                       type="checkbox"
                     />
-                    <span>{section.name}</span>
+                    <span>{status === "Idle" ? "On Break" : status}</span>
                   </label>
                 );
               })}
             </div>
           </fieldset>
-        ) : null}
-      </div>
+
+          {assignableSections.length > 0 ? (
+            <fieldset className="field">
+              <div className="flex items-center justify-between gap-2">
+                <legend className="field-label">Sections (optional)</legend>
+                {audience.voiceParts.length > 0 ? (
+                  <button
+                    className="text-xs font-medium text-[var(--color-primary)] hover:underline"
+                    onClick={() => {
+                      onUpdateAudience((current) => ({ ...current, voiceParts: [] }));
+                    }}
+                    type="button"
+                  >
+                    Clear sections
+                  </button>
+                ) : null}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {assignableSections.map((section) => {
+                  const checked = selectedSections.has(section.code);
+                  return (
+                    <label
+                      className={`inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-colors ${
+                        checked
+                          ? "border-[var(--color-primary)] bg-[var(--color-surface-raised)] font-medium text-[var(--color-text)]"
+                          : "border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text-muted)]"
+                      }`}
+                      key={section.code}
+                    >
+                      <input
+                        checked={checked}
+                        className="m-0 h-4 w-4 shrink-0"
+                        onChange={(event) => {
+                          toggleSection(section.code, event.target.checked);
+                        }}
+                        type="checkbox"
+                      />
+                      <span>{section.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ContactsAudienceSection({
+  audience,
+  contactLists,
+  idPrefix,
+  nowMs,
+  onChangeSelectedListIds,
+  onUpdateAudience,
+  showAutoEventContext,
+}: {
+  readonly audience: CommunicationAudienceRequest;
+  readonly contactLists: readonly ContactList[];
+  readonly idPrefix: string;
+  readonly nowMs?: number | undefined;
+  readonly onChangeSelectedListIds: (nextIds: readonly string[]) => void;
+  readonly onUpdateAudience: RecipientContextPanelProps["onUpdateAudience"];
+  readonly showAutoEventContext: boolean;
+}) {
+  const [specificModeOverride, setSpecificModeOverride] = useState(false);
+  const specificContactsMode = specificModeOverride || audience.contactIds.length > 0;
+
+  return (
+    <div className="space-y-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+      <fieldset className="field">
+        <legend className="field-label">Contact selection</legend>
+        <div className="flex flex-wrap gap-3">
+          <label className="checkbox-row">
+            <input
+              checked={!specificContactsMode}
+              name={`${idPrefix}-contact-selection-mode`}
+              onChange={() => {
+                setSpecificModeOverride(false);
+                onUpdateAudience((current) => ({ ...current, contactIds: [] }));
+              }}
+              type="radio"
+              value="lists"
+            />
+            Contact lists
+          </label>
+          <label className="checkbox-row">
+            <input
+              checked={specificContactsMode}
+              name={`${idPrefix}-contact-selection-mode`}
+              onChange={() => {
+                setSpecificModeOverride(true);
+                onUpdateAudience((current) => ({ ...current, contactListIds: [] }));
+              }}
+              type="radio"
+              value="specific"
+            />
+            Specific contacts
+          </label>
+        </div>
+      </fieldset>
+
+      {specificContactsMode ? (
+        <div className="space-y-2.5">
+          <p className="field-hint">
+            Targeted individual sends go only to the selected people and skip &apos;Receive all
+            communications&apos; copies.
+          </p>
+          <ContactSpecificPeoplePicker
+            idPrefix={idPrefix}
+            onChangeSelectedIds={(nextIds) => {
+              onUpdateAudience((current) => ({
+                ...current,
+                contactIds: [...nextIds],
+                contactListIds: [],
+              }));
+            }}
+            selectedIds={audience.contactIds}
+          />
+        </div>
+      ) : (
+        <ContactListPicker
+          contactLists={contactLists}
+          idPrefix={idPrefix}
+          nowMs={nowMs}
+          onChangeSelectedListIds={onChangeSelectedListIds}
+          selectedListIds={audience.contactListIds}
+          showAutoEventContext={showAutoEventContext}
+        />
+      )}
     </div>
   );
 }
@@ -966,6 +1120,7 @@ export function RecipientContextPanel({
             {isMembersSelected ? (
               <MemberFiltersDetails
                 audience={audience}
+                idPrefix={idPrefix}
                 onToggleGlobalStatus={toggleGlobalStatus}
                 onUpdateAudience={onUpdateAudience}
                 rosterConfiguration={rosterConfiguration}
@@ -973,12 +1128,13 @@ export function RecipientContextPanel({
             ) : null}
 
             {isContactsSelected ? (
-              <ContactListPicker
+              <ContactsAudienceSection
+                audience={audience}
                 contactLists={contactLists}
                 idPrefix={idPrefix}
                 nowMs={nowMs}
                 onChangeSelectedListIds={handleContactListSelectionChange}
-                selectedListIds={audience.contactListIds}
+                onUpdateAudience={onUpdateAudience}
                 showAutoEventContext={useRadioSelector}
               />
             ) : null}

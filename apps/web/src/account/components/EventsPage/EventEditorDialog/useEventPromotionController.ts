@@ -37,6 +37,7 @@ import { getOrganizationProviderStatus } from "../../../../api/platform";
 import { listOrganizationContactLists } from "../../../../api/contacts";
 import type {
   CommunicationReachState,
+  CommunicationTestEmailTarget,
   UnifiedCommunicationItem,
 } from "../../CommunicationCenter/types";
 import { defaultAudience, failureMessage } from "../../CommunicationCenter/utils";
@@ -479,19 +480,29 @@ export function useEventPromotionController({
     }
   }
 
-  async function sendTestEmail(email: string): Promise<void> {
+  async function sendTestEmail(target: CommunicationTestEmailTarget): Promise<void> {
     if (!eventPromotion) return;
     setBusy(true);
     setError(null);
     try {
       const saved = await persistDraft();
       if (!saved) return;
+      const destinationPayload =
+        "profileId" in target ? { profileId: target.profileId } : { email: target.email };
+      const noticeLabel =
+        "profileId" in target ? (target.recipientLabel ?? "the selected member") : target.email;
       await sendOrganizationCommunicationTestEmail(
-        { audience, contentMarkdown, email, eventId: eventPromotion.eventId, subject },
+        {
+          audience,
+          contentMarkdown,
+          ...destinationPayload,
+          eventId: eventPromotion.eventId,
+          subject,
+        },
         crypto.randomUUID(),
       );
       setTestEmailOpen(false);
-      setSuccess(`Test email sent to ${email}.`);
+      setSuccess(`Test email sent to ${noticeLabel}.`);
     } catch (testError: unknown) {
       setError(failureMessage(testError));
       throw testError;

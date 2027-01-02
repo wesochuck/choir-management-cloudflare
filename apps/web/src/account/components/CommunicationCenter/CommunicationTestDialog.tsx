@@ -1,11 +1,12 @@
 import { Dialog, DialogClose } from "@choir/ui";
 import { useState } from "react";
+import type { CommunicationTestEmailTarget } from "./types";
 
 interface CommunicationTestDialogProps {
   readonly busy: boolean;
   readonly error: string | null;
   readonly onClose: () => void;
-  readonly onSend: (email: string) => Promise<void>;
+  readonly onSend: (target: CommunicationTestEmailTarget) => Promise<void>;
   readonly open: boolean;
 }
 
@@ -23,7 +24,7 @@ export function CommunicationTestDialog({
     event.stopPropagation();
     if (!email.trim()) return;
     try {
-      await onSend(email.trim());
+      await onSend({ email: email.trim() });
     } catch {
       // Caller surfaces the error via the `error` prop.
     }

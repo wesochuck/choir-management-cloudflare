@@ -11,15 +11,15 @@ import type {
 } from "@choir/contracts";
 import {
   getRsvpClosedCommunicationWarning,
+  getRsvpIneligibleRecipientsWarning,
   hasEventDependentCommunicationPlaceholders,
   templateMatchesCommunicationContext,
   visibleCommunicationPlaceholders,
   type CommunicationContextIssue,
   type CommunicationPlaceholderDefinition,
-  type RsvpClosedCommunicationWarning,
 } from "@choir/domain";
 import { useConfirmation } from "@choir/ui";
-import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useContext, useRef, useState, type KeyboardEvent } from "react";
 import {
   SAMPLE_COMMUNICATION_RECIPIENT_NAME,
   communicationPreviewValues,
@@ -27,9 +27,15 @@ import {
   renderCommunicationMarkdownPreview,
 } from "../../communicationMarkdown";
 import { CommunicationMessageEditor } from "./CommunicationMessageEditor";
+import { ComposerTestPanel } from "./ComposerTestPanel";
 import { MessagePlaceholderInsertContext } from "./messagePlaceholderInsertContext";
 import { RecipientContextPanel } from "./RecipientContextPanel";
-import type { CommunicationAudienceTarget, CommunicationReachState } from "./types";
+import { RsvpClosedWarningBanner, RsvpIneligibleRecipientsBanner } from "./RsvpWarningBanners";
+import type {
+  CommunicationAudienceTarget,
+  CommunicationReachState,
+  CommunicationTestEmailTarget,
+} from "./types";
 import { eventLabel } from "./utils";
 
 interface MessageComposerProps {
@@ -49,7 +55,7 @@ interface MessageComposerProps {
   readonly onOpenReview: () => void;
   readonly onOpenSaveTemplate: () => void;
   readonly onOpenTestEmail?: (() => void) | undefined;
-  readonly onSendTestEmail?: ((email: string) => Promise<void>) | undefined;
+  readonly onSendTestEmail?: ((target: CommunicationTestEmailTarget) => Promise<void>) | undefined;
   readonly testEmailError?: string | null | undefined;
   readonly onRemoveConflictingPlaceholder: (tag: string) => void;
   readonly onSaveDraft: () => void;
@@ -75,6 +81,36 @@ function handlePlaceholderKeyDown(event: KeyboardEvent<HTMLDetailsElement>): voi
   event.preventDefault();
   event.currentTarget.open = false;
   event.currentTarget.querySelector("summary")?.focus();
+}
+
+function computeMessageRsvpWarnings({
+  contentMarkdown,
+  contextIssues,
+  reachState,
+  selectedEvent,
+  subject,
+}: {
+  readonly contentMarkdown: string;
+  readonly contextIssues: readonly CommunicationContextIssue[];
+  readonly reachState: CommunicationReachState;
+  readonly selectedEvent: OrganizationEvent | null;
+  readonly subject: string;
+}) {
+  return {
+    rsvpClosedWarning: getRsvpClosedCommunicationWarning({
+      contentMarkdown,
+      contextIssues,
+      selectedEvent,
+      subject,
+    }),
+    rsvpIneligibleWarning: getRsvpIneligibleRecipientsWarning({
+      contentMarkdown,
+      contextIssues,
+      rsvpIneligible: reachState.data?.rsvpIneligible,
+      selectedEvent,
+      subject,
+    }),
+  };
 }
 
 function communicationSendDisabled({
@@ -179,45 +215,6 @@ function ConflictBanner({
           </li>
         ))}
       </ul>
-    </aside>
-  );
-}
-
-function RsvpClosedWarningBanner({
-  onRemovePlaceholder,
-  warning,
-}: {
-  readonly onRemovePlaceholder: (tag: string) => void;
-  readonly warning: RsvpClosedCommunicationWarning | null;
-}) {
-  if (!warning) return null;
-
-  return (
-    <aside
-      aria-label="Closed RSVP link warning"
-      className="notice notice--warning communication-conflict-banner"
-      role="status"
-    >
-      <div className="communication-conflict-banner__header">
-        <strong>RSVP responses are closed</strong>
-      </div>
-      <div>
-        <span>{warning.message}</span>
-        <div className="conflict-actions">
-          {warning.placeholders.map((tag) => (
-            <button
-              className="button button--secondary button--sm"
-              key={tag}
-              onClick={() => {
-                onRemovePlaceholder(tag);
-              }}
-              type="button"
-            >
-              Remove {tag}
-            </button>
-          ))}
-        </div>
-      </div>
     </aside>
   );
 }
@@ -333,147 +330,6 @@ function PersonalizeSection({
         </div>
       ) : null}
     </section>
-  );
-}
-
-function getStoredTestEmail(): string {
-  try {
-    if (typeof window !== "undefined" && typeof window.localStorage !== "undefined") {
-      return window.localStorage.getItem("communication_test_recipient_email") ?? "";
-    }
-  } catch {
-    // Ignore storage errors in restricted contexts
-  }
-  return "";
-}
-
-function setStoredTestEmail(email: string): void {
-  try {
-    if (typeof window !== "undefined" && typeof window.localStorage !== "undefined") {
-      window.localStorage.setItem("communication_test_recipient_email", email);
-    }
-  } catch {
-    // Ignore storage errors in restricted contexts
-  }
-}
-
-function ComposerTestPanel({
-  busy,
-  error,
-  idPrefix,
-  onClose,
-  onSend,
-}: {
-  readonly busy: boolean;
-  readonly error?: string | null | undefined;
-  readonly idPrefix: string;
-  readonly onClose: () => void;
-  readonly onSend: (email: string) => Promise<void>;
-}) {
-  const [email, setEmail] = useState(() => getStoredTestEmail());
-  const [validationError, setValidationError] = useState<string | null>(null);
-  const panelRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const panel = panelRef.current;
-    if (panel && typeof panel.scrollIntoView === "function") {
-      panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
-  }, []);
-
-  async function handleSend(): Promise<void> {
-    const trimmed = email.trim();
-    if (!trimmed) {
-      setValidationError("Enter a test recipient email.");
-      return;
-    }
-    if (!trimmed.includes("@") || !trimmed.includes(".")) {
-      setValidationError("Enter a valid email address.");
-      return;
-    }
-    setValidationError(null);
-    setStoredTestEmail(trimmed);
-    try {
-      await onSend(trimmed);
-      onClose();
-    } catch {
-      // Keep panel open so user can retry or correct inputs
-    }
-  }
-
-  return (
-    <div
-      aria-label="Send test email"
-      className="communication-test-panel"
-      ref={panelRef}
-      role="region"
-    >
-      <div className="communication-test-panel__header">
-        <h5 className="communication-test-panel__title">Send test email</h5>
-        <p className="communication-test-panel__description">
-          Send a test version of this message using the current draft and sample recipient values.
-        </p>
-      </div>
-
-      {validationError || error ? (
-        <p className="notice notice--error" role="alert">
-          {validationError ?? error}
-        </p>
-      ) : null}
-
-      <div className="communication-test-panel__controls">
-        <div className="field">
-          <label htmlFor={`${idPrefix}-test-email`}>Test recipient email</label>
-          <div className="communication-test-panel__input-row">
-            <input
-              autoFocus
-              className="input"
-              disabled={busy}
-              id={`${idPrefix}-test-email`}
-              maxLength={320}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                if (validationError) setValidationError(null);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  void handleSend();
-                } else if (e.key === "Escape") {
-                  e.preventDefault();
-                  onClose();
-                }
-              }}
-              placeholder="you@example.test"
-              required
-              type="email"
-              value={email}
-            />
-            <button
-              className="button button--primary button--control-height"
-              disabled={busy || !email.trim()}
-              onClick={() => {
-                void handleSend();
-              }}
-              type="button"
-            >
-              {busy ? "Sending…" : "Send test email"}
-            </button>
-            <button
-              className="button button--secondary button--control-height"
-              disabled={busy}
-              onClick={onClose}
-              type="button"
-            >
-              Cancel
-            </button>
-          </div>
-          <p className="field-help">
-            The test email will resolve sample recipient and event data matching the live preview.
-          </p>
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -663,9 +519,10 @@ export function MessageComposer({
     onChannelChange(template.channel);
   }
 
-  const rsvpClosedWarning = getRsvpClosedCommunicationWarning({
+  const { rsvpClosedWarning, rsvpIneligibleWarning } = computeMessageRsvpWarnings({
     contentMarkdown,
     contextIssues,
+    reachState,
     selectedEvent,
     subject,
   });
@@ -711,6 +568,11 @@ export function MessageComposer({
       <RsvpClosedWarningBanner
         onRemovePlaceholder={onRemoveConflictingPlaceholder}
         warning={rsvpClosedWarning}
+      />
+      <RsvpIneligibleRecipientsBanner
+        onRemovePlaceholder={onRemoveConflictingPlaceholder}
+        onToggleRecipientsExpanded={onToggleRecipientsExpanded}
+        warning={rsvpIneligibleWarning}
       />
 
       <div className="communication-composer-two-column">
@@ -841,14 +703,17 @@ export function MessageComposer({
         {isTestOpen && onSendTestEmail ? (
           <ComposerTestPanel
             busy={busy}
+            contentMarkdown={contentMarkdown}
             error={testEmailError}
             idPrefix={idPrefix}
             onClose={() => {
               setIsTestOpen(false);
             }}
-            onSend={async (email) => {
-              await onSendTestEmail(email);
+            onSend={async (target) => {
+              await onSendTestEmail(target);
             }}
+            selectedEvent={selectedEvent}
+            subject={subject}
           />
         ) : null}
         <ComposerActionBar

@@ -367,6 +367,12 @@
     white-space: nowrap;
   }
 
+  .music-audio-track__controls > .music-audio-track__move-select {
+    width: auto;
+    min-width: 8.5rem;
+    max-width: 12rem;
+  }
+
   .music-audio-tracks--repair .music-audio-track {
     grid-template-columns: minmax(0, 1fr);
   }

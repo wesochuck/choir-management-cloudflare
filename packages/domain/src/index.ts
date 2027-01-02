@@ -301,6 +301,7 @@ export {
   extractCommunicationPlaceholders,
   findCommunicationPlaceholderDefinition,
   getRsvpClosedCommunicationWarning,
+  getRsvpIneligibleRecipientsWarning,
   hasEventDependentCommunicationPlaceholders,
   isPlaceholderCompatibleWithAudience,
   isPlaceholderCompatibleWithChannel,
@@ -318,6 +319,7 @@ export {
   type CommunicationPlaceholderContext,
   type CommunicationTemplateLike,
   type RsvpClosedCommunicationWarning,
+  type RsvpIneligibleRecipientsWarning,
 } from "./communicationPlaceholders";
 export {
   canTransitionTicketPurchase,

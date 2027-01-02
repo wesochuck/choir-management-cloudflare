@@ -23,9 +23,132 @@ import { useOrganizationTerminology } from "../../organizationTerminologyContext
 import { requestFrom, uniqueGenreLabels } from "./utils";
 import { MusicGenrePicker } from "./shared";
 
-import { trackKeys, trackDescription, validateAudioFile } from "./tableUtils";
+import {
+  movableTrackDestinationKeys,
+  moveTrackFileMapping,
+  trackDescription,
+  trackKeys,
+  validateAudioFile,
+} from "./tableUtils";
 
 import { MusicInlineAudioPlayer } from "./performances";
+
+function trackSlotLabel(key: string): string {
+  return key === "tutti" ? "Tutti" : key;
+}
+
+function MusicTrackMoveSelect({
+  busy,
+  configuration,
+  destinationKeys,
+  disabled,
+  onMove,
+  piece,
+  slotKey,
+}: {
+  readonly busy: boolean;
+  readonly configuration: OrganizationRosterConfiguration;
+  readonly destinationKeys: readonly string[];
+  readonly disabled: boolean;
+  readonly onMove: (toKey: string) => void;
+  readonly piece: OrganizationMusicPiece;
+  readonly slotKey: string;
+}) {
+  if (destinationKeys.length === 0) return null;
+  return (
+    <select
+      aria-label={`Move ${trackSlotLabel(slotKey)} track to another slot`}
+      className="music-audio-track__move-select"
+      disabled={disabled}
+      value=""
+      onChange={(event) => {
+        const toKey = event.target.value;
+        if (toKey) onMove(toKey);
+      }}
+    >
+      <option value="">{busy ? "Moving…" : "Move to…"}</option>
+      {destinationKeys.map((destKey) => {
+        const label = trackSlotLabel(destKey);
+        const description = trackDescription(destKey, configuration);
+        const occupied = Boolean(piece.trackFileIds[destKey]);
+        return (
+          <option key={destKey} value={destKey}>
+            {occupied ? `${label} (${description}) — swap` : `${label} (${description})`}
+          </option>
+        );
+      })}
+    </select>
+  );
+}
+
+function MusicTrackRowControls({
+  anyBusy,
+  busy,
+  configuration,
+  destinationKeys,
+  fileId,
+  onlyFileId,
+  piece,
+  slotKey,
+  onFileSelection,
+  onMove,
+  onRemove,
+}: {
+  readonly anyBusy: boolean;
+  readonly busy: boolean;
+  readonly configuration: OrganizationRosterConfiguration;
+  readonly destinationKeys: readonly string[];
+  readonly fileId: string;
+  readonly onlyFileId: string | undefined;
+  readonly piece: OrganizationMusicPiece;
+  readonly slotKey: string;
+  readonly onFileSelection: (event: ChangeEvent<HTMLInputElement>) => void;
+  readonly onMove: (toKey: string) => void;
+  readonly onRemove: () => void;
+}) {
+  const slotLabel = trackSlotLabel(slotKey);
+  return (
+    <div className="music-audio-track__controls">
+      <MusicInlineAudioPlayer
+        fileId={fileId}
+        measurement={piece.loudnessByFileId?.[fileId]}
+        label={slotLabel}
+        src={`/api/organization/files/${fileId}`}
+      />
+      <a
+        download={learningTrackFileName(piece.title, slotKey, configuration)}
+        href={`/api/organization/files/${fileId}`}
+      >
+        Download
+      </a>
+      {onlyFileId === undefined ? (
+        <MusicTrackMoveSelect
+          busy={busy}
+          configuration={configuration}
+          destinationKeys={destinationKeys}
+          disabled={anyBusy}
+          onMove={onMove}
+          piece={piece}
+          slotKey={slotKey}
+        />
+      ) : (
+        <label className="button button--secondary button--small">
+          Replace file
+          <input
+            accept="audio/*"
+            disabled={anyBusy}
+            type="file"
+            aria-label={`Replace ${slotKey} learning track for ${piece.title}`}
+            onChange={onFileSelection}
+          />
+        </label>
+      )}
+      <button className="button button--danger" disabled={anyBusy} type="button" onClick={onRemove}>
+        {busy ? "Removing…" : "Remove"}
+      </button>
+    </div>
+  );
+}
 
 export function MusicAudioTracks({
   onlyFileId,
@@ -133,6 +256,31 @@ export function MusicAudioTracks({
     event.target.value = "";
   }
 
+  async function moveTrack(fromKey: string, toKey: string): Promise<void> {
+    const result = moveTrackFileMapping(piece.trackFileIds, fromKey, toKey);
+    if (!result) return;
+    setActiveKey(fromKey);
+    setError(null);
+    try {
+      const saved = await updateOrganizationMusicPiece(piece.id, {
+        ...requestFrom(piece),
+        trackFileIds: result.mapping,
+      });
+      const fromLabel = trackSlotLabel(fromKey);
+      const toLabel = trackSlotLabel(toKey);
+      const message = result.swapped
+        ? `Swapped ${fromLabel} and ${toLabel} learning tracks.`
+        : `Moved ${fromLabel} learning track to ${toLabel}.`;
+      onSaved(saved, message);
+    } catch (caught: unknown) {
+      setError(
+        caught instanceof AuthApiError ? caught.message : "The learning track could not be moved.",
+      );
+    } finally {
+      setActiveKey(null);
+    }
+  }
+
   async function remove(key: string): Promise<void> {
     setActiveKey(key);
     setError(null);
@@ -199,48 +347,31 @@ export function MusicAudioTracks({
                 <small>{trackDescription(key, configuration)}</small>
               </span>
               {fileId ? (
-                <div className="music-audio-track__controls">
-                  <MusicInlineAudioPlayer
-                    fileId={piece.trackFileIds[key] ?? ""}
-                    measurement={piece.loudnessByFileId?.[piece.trackFileIds[key] ?? ""]}
-                    label={key === "tutti" ? "Tutti" : key}
-                    src={`/api/organization/files/${fileId}`}
-                  />
-                  <a
-                    download={learningTrackFileName(piece.title, key, configuration)}
-                    href={`/api/organization/files/${fileId}`}
-                  >
-                    Download
-                  </a>
-                  {onlyFileId ? (
-                    <label className="button button--secondary button--small">
-                      Replace file
-                      <input
-                        accept="audio/*"
-                        disabled={busy}
-                        type="file"
-                        aria-label={`Replace ${key} learning track for ${piece.title}`}
-                        onChange={(event) => {
-                          handleFileSelection(key, event);
-                        }}
-                      />
-                    </label>
-                  ) : null}
-                  <button
-                    className="button button--danger"
-                    disabled={busy}
-                    type="button"
-                    onClick={() => void remove(key)}
-                  >
-                    {busy ? "Removing…" : "Remove"}
-                  </button>
-                </div>
+                <MusicTrackRowControls
+                  anyBusy={activeKey !== null}
+                  busy={busy}
+                  configuration={configuration}
+                  destinationKeys={movableTrackDestinationKeys(piece, configuration, key)}
+                  fileId={fileId}
+                  onlyFileId={onlyFileId}
+                  onFileSelection={(event) => {
+                    handleFileSelection(key, event);
+                  }}
+                  onMove={(toKey) => {
+                    void moveTrack(key, toKey);
+                  }}
+                  onRemove={() => {
+                    void remove(key);
+                  }}
+                  piece={piece}
+                  slotKey={key}
+                />
               ) : (
                 <label className="button button--secondary">
                   {busy ? "Uploading…" : "Upload audio"}
                   <input
                     accept="audio/*"
-                    disabled={busy}
+                    disabled={activeKey !== null}
                     type="file"
                     onChange={(event) => {
                       handleFileSelection(key, event);

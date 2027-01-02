@@ -13,9 +13,12 @@ import {
   communicationAudienceRequestSchema,
   communicationDraftRequestSchema,
   communicationMessageSchema,
+  communicationReachResponseSchema,
   communicationRecipientSubjectFromLegacy,
   communicationRecipientSubjectId,
   communicationRecipientSubjectSchema,
+  communicationTestEmailRequestSchema,
+  communicationTestEmailResponseSchema,
 } from "./communications";
 
 const PROFILE_ID = "11111111-1111-4111-8111-111111111111";
@@ -566,5 +569,89 @@ describe("communication delivery issue resolution contracts", () => {
         timestamp: "2026-11-11T21:52:00.000Z",
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("communicationReachResponseSchema", () => {
+  it("parses reach responses with and without rsvpIneligible", () => {
+    const base = {
+      audienceOverLimit: false,
+      both: 1,
+      email: 2,
+      requestId: "99999999-9999-4999-8999-999999999999",
+      sms: 1,
+      ticketBuyerPurchasesOverLimit: 0,
+      total: 2,
+      undeliverableTicketBuyerPurchases: 0,
+      unreachable: 0,
+    };
+
+    expect(communicationReachResponseSchema.parse(base).rsvpIneligible).toBeUndefined();
+
+    const withIneligible = communicationReachResponseSchema.parse({
+      ...base,
+      rsvpIneligible: {
+        missingVoicePartCount: 1,
+        recipients: [
+          {
+            displayName: "Alex Rivera",
+            profileId: PROFILE_ID,
+            reason: "missing_voice_part",
+          },
+        ],
+      },
+    });
+    expect(withIneligible.rsvpIneligible).toEqual({
+      missingVoicePartCount: 1,
+      recipients: [
+        {
+          displayName: "Alex Rivera",
+          profileId: PROFILE_ID,
+          reason: "missing_voice_part",
+        },
+      ],
+    });
+
+    expect(
+      communicationReachResponseSchema.safeParse({
+        ...base,
+        rsvpIneligible: {
+          missingVoicePartCount: 1,
+          recipients: [
+            {
+              displayName: "Alex Rivera",
+              profileId: PROFILE_ID,
+              reason: "unknown_reason",
+            },
+          ],
+        },
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("communicationTestEmailRequestSchema", () => {
+  it("accepts either email or profileId and rejects when both are missing", () => {
+    const base = {
+      contentMarkdown: "Hello {recipientName}",
+      subject: "Test subject",
+    };
+
+    expect(
+      communicationTestEmailRequestSchema.safeParse({ ...base, email: "admin@example.test" })
+        .success,
+    ).toBe(true);
+    expect(
+      communicationTestEmailRequestSchema.safeParse({ ...base, profileId: PROFILE_ID }).success,
+    ).toBe(true);
+    expect(communicationTestEmailRequestSchema.safeParse(base).success).toBe(false);
+
+    expect(
+      communicationTestEmailResponseSchema.parse({
+        destination: "admin@example.test",
+        requestId: "99999999-9999-4999-8999-999999999999",
+        sent: true,
+      }).destination,
+    ).toBe("admin@example.test");
   });
 });

@@ -10,7 +10,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Env } from "../env";
 import { communicationProblem } from "../routes/helpers/routeErrors";
-import { handleTestEmailDelivery, renderTestEmailPayload } from "./organizationCommunications";
+import {
+  handleTestEmailDelivery,
+  previewCommunicationReach,
+  renderTestEmailPayload,
+} from "./organizationCommunications";
 
 const EMAIL_FEEDBACK_MIGRATION_SQL = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "../control/migrations/0010_email_feedback.sql"),
@@ -703,5 +707,381 @@ describe("handleTestEmailDelivery render budget enforcement (SEC-01)", () => {
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
     );
     expect(first?.headers?.["X-Entity-Ref-ID"]).not.toBe(second?.headers?.["X-Entity-Ref-ID"]);
+  });
+});
+
+describe("previewCommunicationReach rsvpIneligible", () => {
+  const SINGER_ID = "11111111-1111-4111-8111-111111111111";
+  const NON_PERFORMER_Z_ID = "22222222-2222-4222-8222-222222222222";
+  const NON_PERFORMER_A_ID = "33333333-3333-4333-8333-333333333333";
+  const SUPPRESSED_ID = "44444444-4444-4444-8444-444444444444";
+  const EMAIL_COPY_ID = "55555555-5555-4555-8555-555555555555";
+  const EVENT_ID = "66666666-6666-4666-8666-666666666666";
+
+  function makeReachTestEnv(
+    candidates: readonly Record<string, unknown>[],
+    globalSuppressedEmails: readonly string[] = [],
+  ) {
+    const stub = {
+      communicationRpc: () =>
+        Promise.resolve({
+          headers: {},
+          ok: true as const,
+          status: 200,
+          value: {
+            audienceOverLimit: false,
+            contactsOverLimit: false,
+            recipients: candidates,
+            ticketBuyerPurchasesOverLimit: 0,
+            undeliverableTicketBuyerPurchases: 0,
+          },
+        }),
+    };
+    const db = {
+      prepare(query: string) {
+        return {
+          bind(...values: unknown[]) {
+            return {
+              all() {
+                if (query.includes("email_recipient_suppressions")) {
+                  const wanted = new Set(values.map((value) => String(value).toLowerCase()));
+                  return Promise.resolve({
+                    results: globalSuppressedEmails
+                      .filter((email) => wanted.has(email.toLowerCase()))
+                      .map((emailNormalized) => ({ emailNormalized })),
+                  });
+                }
+                return Promise.resolve({
+                  results: [
+                    { email: "singer@example.test", profileId: SINGER_ID },
+                    { email: "zoe@example.test", profileId: NON_PERFORMER_Z_ID },
+                    { email: "alex@example.test", profileId: NON_PERFORMER_A_ID },
+                    { email: "suppressed@example.test", profileId: SUPPRESSED_ID },
+                    { email: "copy@example.test", profileId: EMAIL_COPY_ID },
+                  ],
+                });
+              },
+            };
+          },
+        };
+      },
+    };
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- minimal test env
+    const env = {
+      ORGANIZATION_STORE: {
+        getByName: () => stub,
+      },
+      SIGNED_LINK_SECRET: "test-secret",
+    } as unknown as Env;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- minimal test D1
+    return { database: db as unknown as D1Database, env };
+  }
+
+  const baseCandidates = [
+    {
+      displayName: "Sam Singer",
+      doNotEmail: false,
+      email: "singer@example.test",
+      emailSuppressed: false,
+      emailUnsubscribed: false,
+      phone: "555-0001",
+      profileId: SINGER_ID,
+      providerBounced: false,
+      smsSuppressed: false,
+      smsUnsubscribed: false,
+      subject: { kind: "profile", profileId: SINGER_ID },
+      voicePart: "Tenor",
+    },
+    {
+      displayName: "Zoe Director",
+      doNotEmail: false,
+      email: "zoe@example.test",
+      emailSuppressed: false,
+      emailUnsubscribed: false,
+      phone: "555-0002",
+      profileId: NON_PERFORMER_Z_ID,
+      providerBounced: false,
+      smsSuppressed: false,
+      smsUnsubscribed: false,
+      subject: { kind: "profile", profileId: NON_PERFORMER_Z_ID },
+      voicePart: "",
+    },
+    {
+      displayName: "Alex Manager",
+      doNotEmail: false,
+      email: "alex@example.test",
+      emailSuppressed: false,
+      emailUnsubscribed: false,
+      phone: "555-0003",
+      profileId: NON_PERFORMER_A_ID,
+      providerBounced: false,
+      smsSuppressed: false,
+      smsUnsubscribed: false,
+      subject: { kind: "profile", profileId: NON_PERFORMER_A_ID },
+      voicePart: "   ",
+    },
+    {
+      displayName: "Suppressed NonPerformer",
+      doNotEmail: false,
+      email: "suppressed@example.test",
+      emailSuppressed: false,
+      emailUnsubscribed: false,
+      phone: "555-0004",
+      profileId: SUPPRESSED_ID,
+      providerBounced: false,
+      smsSuppressed: false,
+      smsUnsubscribed: false,
+      subject: { kind: "profile", profileId: SUPPRESSED_ID },
+      voicePart: "",
+    },
+    {
+      displayName: "Copy Recipient",
+      doNotEmail: false,
+      email: "copy@example.test",
+      emailSuppressed: false,
+      emailUnsubscribed: false,
+      phone: "",
+      profileId: EMAIL_COPY_ID,
+      providerBounced: false,
+      smsSuppressed: false,
+      smsUnsubscribed: true,
+      subject: { kind: "profile", profileId: EMAIL_COPY_ID },
+      voicePart: "",
+    },
+  ];
+
+  const memberAudience = {
+    contactEmailStatus: null,
+    contactIds: [],
+    contactListIds: [],
+    contactSmsStatus: null,
+    contactSource: null,
+    eventId: EVENT_ID,
+    globalStatuses: ["Active" as const],
+    profileIds: [],
+    rsvp: "All" as const,
+    targetAudiences: ["Members" as const],
+    ticketBuyerMode: "marketing" as const,
+    voiceParts: [],
+  };
+
+  it("lists sorted email-reachable members without a voice part and excludes performers and suppressed emails", async () => {
+    const { database, env } = makeReachTestEnv(baseCandidates, ["suppressed@example.test"]);
+
+    const reach = await previewCommunicationReach(env, database, "org-alpha", {
+      audience: memberAudience,
+      channel: "Email",
+    });
+
+    expect(reach.rsvpIneligible).toEqual({
+      missingVoicePartCount: 3,
+      recipients: [
+        {
+          displayName: "Alex Manager",
+          profileId: NON_PERFORMER_A_ID,
+          reason: "missing_voice_part",
+        },
+        {
+          displayName: "Copy Recipient",
+          profileId: EMAIL_COPY_ID,
+          reason: "missing_voice_part",
+        },
+        {
+          displayName: "Zoe Director",
+          profileId: NON_PERFORMER_Z_ID,
+          reason: "missing_voice_part",
+        },
+      ],
+    });
+  });
+
+  it("returns empty rsvpIneligible for SMS-only channel", async () => {
+    const { database, env } = makeReachTestEnv(baseCandidates);
+
+    const reach = await previewCommunicationReach(env, database, "org-alpha", {
+      audience: memberAudience,
+      channel: "SMS",
+    });
+
+    expect(reach.rsvpIneligible).toEqual({
+      missingVoicePartCount: 0,
+      recipients: [],
+    });
+  });
+});
+
+describe("handleTestEmailDelivery live test mode", () => {
+  const LIVE_PROFILE_ID = "77777777-7777-4777-8777-777777777777";
+  const POLL_ID = "88888888-8888-4888-8888-888888888888";
+
+  function makeLiveEnv(
+    event: OrganizationEvent,
+    profileOverrides: { readonly displayName: string; readonly email: string },
+    sendEmailMock: ReturnType<typeof vi.fn>,
+  ): Env {
+    const base = createTestEmailDeliveryEnv(event, sendEmailMock);
+    const baseStub = base.ORGANIZATION_STORE.getByName("org-alpha");
+    const wrappedStub = {
+      ...baseStub,
+      profileRpc(call: { readonly path: string }) {
+        if (call.path === "/internal/profiles/member") {
+          return Promise.resolve({
+            headers: {},
+            ok: true as const,
+            status: 200,
+            value: {
+              attendanceExempt: false,
+              bounceReason: "",
+              createdAt: pastIsoDate({ days: 20 }),
+              displayName: profileOverrides.displayName,
+              doNotEmail: false,
+              email: profileOverrides.email,
+              globalStatus: "Active",
+              id: LIVE_PROFILE_ID,
+              lastBounceAt: "",
+              onBreakInactiveAt: null,
+              phone: "",
+              photoFileId: null,
+              providerEmailSuppressed: false,
+              receiveAllCommunications: false,
+              receiveAuditionNotifications: false,
+              receiveOtherEventReminders: true,
+              receivePerformanceReminders: true,
+              receiveRehearsalReminders: true,
+              showEmailInDirectory: true,
+              showPhoneInDirectory: true,
+              statusChangeReason: "Initial",
+              statusChangedAt: pastIsoDate({ days: 20 }),
+              updatedAt: pastIsoDate({ days: 1 }),
+              voicePart: "Tenor",
+            },
+          });
+        }
+        throw new Error(`Unexpected profileRpc path: ${call.path}`);
+      },
+      contentRpc(call: { readonly path: string }) {
+        if (call.path === "/internal/polls") {
+          return Promise.resolve({
+            headers: {},
+            ok: true as const,
+            status: 200,
+            value: {
+              polls: [{ expiresAt: futureIsoDate({ days: 14 }), id: POLL_ID }],
+            },
+          });
+        }
+        if (call.path === "/internal/branding") {
+          return Promise.resolve({
+            headers: {},
+            ok: true as const,
+            status: 200,
+            value: {
+              logoFileId: null,
+              organizationId: "org-alpha",
+              organizationName: "Alpha Choir",
+              physicalAddress: "123 Choir Way, Seattle, WA 98101",
+            },
+          });
+        }
+        throw new Error(`Unexpected contentRpc path: ${call.path}`);
+      },
+    };
+    const db = base.CONTROL_DB;
+    const origPrepare = db.prepare.bind(db);
+    const wrappedDb = {
+      prepare(query: string) {
+        if (query.includes("FROM member m")) {
+          return {
+            bind() {
+              return {
+                all() {
+                  return Promise.resolve({ results: [] });
+                },
+              };
+            },
+          };
+        }
+        return origPrepare(query);
+      },
+    };
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only mock environment
+    return {
+      ...base,
+      CONTROL_DB: wrappedDb,
+      ORGANIZATION_STORE: { getByName: () => wrappedStub },
+      SIGNED_LINK_SECRET: "test-signing-secret-0123456789abcdef",
+    } as unknown as Env;
+  }
+
+  it("sends real signed RSVP, player, and poll links to the member profile email", async () => {
+    const sentPayloads: {
+      readonly html: string;
+      readonly subject: string;
+      readonly text: string;
+      readonly to: string;
+    }[] = [];
+    const sendEmailMock = vi.fn(
+      (payload: {
+        readonly html: string;
+        readonly subject: string;
+        readonly text: string;
+        readonly to: string;
+      }) => {
+        sentPayloads.push(payload);
+        return Promise.resolve({ messageId: "live-test-1" });
+      },
+    );
+    const event = makeEvent();
+    const env = makeLiveEnv(
+      event,
+      { displayName: "Morgan Admin", email: "morgan@example.test" },
+      sendEmailMock,
+    );
+
+    const result = await handleTestEmailDelivery(
+      env,
+      "org-alpha",
+      {
+        contentMarkdown: `Hi {recipientName}\n\n{{RSVP_LINKS}}\n\n{{PLAYER_LINK}}\n\n{{POLL_LINK:${POLL_ID}}}`,
+        eventId: event.id,
+        profileId: LIVE_PROFILE_ID,
+        subject: "Check-in for {eventTitle}",
+      },
+      "https://alpha.musicsite.org",
+    );
+
+    expect(result).toEqual({ destination: "morgan@example.test" });
+    expect(sentPayloads).toHaveLength(1);
+    const sent = sentPayloads[0];
+    expect(sent?.to).toBe("morgan@example.test");
+    expect(sent?.text).toContain("Hi Morgan Admin");
+    expect(sent?.text).toContain("https://alpha.musicsite.org/rsvp?token=");
+    expect(sent?.text).toContain("https://alpha.musicsite.org/player?token=");
+    expect(sent?.text).toContain("https://alpha.musicsite.org/poll?token=");
+    expect(sent?.text).not.toContain("sample=1");
+  });
+
+  it("rejects live test when the selected member has no email on file", async () => {
+    const sendEmailMock = vi.fn();
+    const event = makeEvent();
+    const env = makeLiveEnv(event, { displayName: "No Email", email: "" }, sendEmailMock);
+
+    await expect(
+      handleTestEmailDelivery(
+        env,
+        "org-alpha",
+        {
+          contentMarkdown: "Hi {recipientName}",
+          eventId: event.id,
+          profileId: LIVE_PROFILE_ID,
+          subject: "Check-in",
+        },
+        "https://alpha.musicsite.org",
+      ),
+    ).rejects.toMatchObject({
+      code: "test_email_profile_missing_email",
+      status: 400,
+    });
+    expect(sendEmailMock).not.toHaveBeenCalled();
   });
 });

@@ -1593,5 +1593,26 @@ describe("communication delivery suppression query plan and correctness", () => 
       audienceFor(["Members"], { eventId: emptyEventId, rsvp: "Yes" }),
     );
     expect(emptyResult.recipients).toEqual([]);
+
+    // 5. Targeted individual member or contact sends skip receive_all_communications copies
+    const targetedMemberResult = await resolveAudience(
+      storage,
+      audienceFor(["Members"], { profileIds: [rsvpSingerId] }),
+    );
+    expect(targetedMemberResult.recipients.map((r) => r.profileId)).toEqual([rsvpSingerId]);
+
+    const supporterContact = seedContact(db, {
+      displayName: "Single Supporter",
+      email: "single-supporter@example.test",
+      emailStatus: "subscribed",
+      source: "newsletter",
+    });
+    const targetedContactResult = await resolveAudience(
+      storage,
+      audienceFor(["Contacts"], { contactIds: [supporterContact] }),
+    );
+    expect(targetedContactResult.recipients.map((r) => r.email)).toEqual([
+      "single-supporter@example.test",
+    ]);
   });
 });

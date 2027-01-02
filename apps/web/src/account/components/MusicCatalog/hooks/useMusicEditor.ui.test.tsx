@@ -1,9 +1,11 @@
 import type { OrganizationMusicPiece, OrganizationRosterConfiguration } from "@choir/contracts";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { deletePrivateOrganizationFile } from "../../../../api/files";
+import { updateOrganizationMusicPiece } from "../../../../api/music";
 import { extractAudioDurationFromUrl } from "../../../audioDuration";
 import { MusicAudioTracks } from "../tracksAndBulkEdit";
 import { useMusicEditor } from "./useMusicEditor";
@@ -11,6 +13,15 @@ import { useMusicEditor } from "./useMusicEditor";
 vi.mock("../../../audioDuration", () => ({
   extractAudioDuration: vi.fn(() => Promise.resolve(null)),
   extractAudioDurationFromUrl: vi.fn(),
+}));
+vi.mock("../../../../api/music", () => ({
+  createOrganizationMusicPiece: vi.fn(),
+  deleteOrganizationMusicPiece: vi.fn(),
+  updateOrganizationMusicPiece: vi.fn(),
+}));
+vi.mock("../../../../api/files", () => ({
+  deletePrivateOrganizationFile: vi.fn(),
+  uploadPrivateOrganizationFile: vi.fn(),
 }));
 
 const ROSTER: OrganizationRosterConfiguration = {
@@ -296,5 +307,94 @@ describe("music editor track metadata detection", () => {
 
     expect(titleInput).toHaveValue("Sunrise Mass (Draft)");
     expect(screen.getByTestId("details-dirty")).toHaveTextContent("true");
+  });
+});
+
+describe("MusicAudioTracks slot moving", () => {
+  const S_FILE_ID = "40000000-0000-4000-8000-000000000002";
+  const twoSectionRoster: OrganizationRosterConfiguration = {
+    ...ROSTER,
+    sections: [
+      { code: "T", color: "#000000", name: "Tenors", trackOnly: false },
+      { code: "B", color: "#111111", name: "Basses", trackOnly: false },
+    ],
+    voiceParts: [{ fullName: "Tenor 1", label: "T1", sectionCode: "T" }],
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("moves a recording to an empty slot without deleting the file", async () => {
+    const user = userEvent.setup();
+    const piece = musicPiece({ trackFileIds: { tutti: TUTTI_FILE_ID } });
+    const savedPiece = musicPiece({ trackFileIds: { T: TUTTI_FILE_ID } });
+    vi.mocked(updateOrganizationMusicPiece).mockResolvedValue(savedPiece);
+    const onSaved = vi.fn();
+
+    render(
+      <MusicAudioTracks
+        configuration={twoSectionRoster}
+        onSaved={onSaved}
+        onTrackDurationDetected={vi.fn()}
+        piece={piece}
+      />,
+    );
+
+    const moveSelect = screen.getByLabelText("Move Tutti track to another slot");
+    await user.selectOptions(moveSelect, "T");
+
+    await waitFor(() => {
+      expect(updateOrganizationMusicPiece).toHaveBeenCalledWith(
+        piece.id,
+        expect.objectContaining({ trackFileIds: { T: TUTTI_FILE_ID } }),
+      );
+    });
+    expect(deletePrivateOrganizationFile).not.toHaveBeenCalled();
+    expect(onSaved).toHaveBeenCalledWith(savedPiece, "Moved Tutti learning track to T.");
+  });
+
+  it("swaps recordings when moving to an occupied slot without deleting either file", async () => {
+    const user = userEvent.setup();
+    const piece = musicPiece({ trackFileIds: { T: S_FILE_ID, tutti: TUTTI_FILE_ID } });
+    const savedPiece = musicPiece({ trackFileIds: { T: TUTTI_FILE_ID, tutti: S_FILE_ID } });
+    vi.mocked(updateOrganizationMusicPiece).mockResolvedValue(savedPiece);
+    const onSaved = vi.fn();
+
+    render(
+      <MusicAudioTracks
+        configuration={twoSectionRoster}
+        onSaved={onSaved}
+        onTrackDurationDetected={vi.fn()}
+        piece={piece}
+      />,
+    );
+
+    const moveSelect = screen.getByLabelText("Move Tutti track to another slot");
+    expect(moveSelect).toHaveTextContent("T (Tenors) — swap");
+    await user.selectOptions(moveSelect, "T");
+
+    await waitFor(() => {
+      expect(updateOrganizationMusicPiece).toHaveBeenCalledWith(
+        piece.id,
+        expect.objectContaining({ trackFileIds: { T: TUTTI_FILE_ID, tutti: S_FILE_ID } }),
+      );
+    });
+    expect(deletePrivateOrganizationFile).not.toHaveBeenCalled();
+    expect(onSaved).toHaveBeenCalledWith(savedPiece, "Swapped Tutti and T learning tracks.");
+  });
+
+  it("hides the Move selector when onlyFileId (repair mode) is set", () => {
+    render(
+      <MusicAudioTracks
+        configuration={twoSectionRoster}
+        onSaved={vi.fn()}
+        onTrackDurationDetected={vi.fn()}
+        onlyFileId={TUTTI_FILE_ID}
+        piece={musicPiece({ trackFileIds: { tutti: TUTTI_FILE_ID } })}
+      />,
+    );
+
+    expect(screen.queryByLabelText("Move Tutti track to another slot")).toBeNull();
   });
 });

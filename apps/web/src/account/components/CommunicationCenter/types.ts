@@ -7,6 +7,7 @@ import type {
   CommunicationReach,
   CommunicationResolveDeliveryEmailRequest,
   CommunicationResolveDeliveryEmailResponse,
+  CommunicationRsvpIneligibility,
   CommunicationScheduledMessage,
   CommunicationTemplate,
   ContactList,
@@ -57,8 +58,16 @@ export type UnifiedCommunicationItem =
       readonly title: string;
     };
 
+export type CommunicationTestEmailTarget =
+  | { readonly email: string }
+  | { readonly profileId: string; readonly recipientLabel?: string | undefined };
+
 export interface CommunicationReachState {
-  readonly data: CommunicationReach | null;
+  readonly data:
+    | (CommunicationReach & {
+        readonly rsvpIneligible?: CommunicationRsvpIneligibility | undefined;
+      })
+    | null;
   readonly error: string | null;
   readonly loading: boolean;
 }
@@ -131,7 +140,7 @@ export interface CommunicationCenterControllerModel {
   readonly saveTemplate: (templateName: string) => Promise<void>;
   readonly selectedEvent: OrganizationEvent | null;
   readonly sendCommunication: () => Promise<void>;
-  readonly sendTestEmail: (email: string) => Promise<void>;
+  readonly sendTestEmail: (target: CommunicationTestEmailTarget) => Promise<void>;
   readonly setActiveSection: (section: CommunicationSection) => void;
   readonly setChannel: (channel: CommunicationChannel) => void;
   readonly setContentMarkdown: (content: string) => void;

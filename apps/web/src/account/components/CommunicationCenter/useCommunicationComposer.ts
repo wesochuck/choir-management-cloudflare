@@ -25,6 +25,7 @@ import { rsvpNotificationAudience } from "../RsvpManager/rsvpNotification";
 import type {
   CommunicationReachState,
   CommunicationSection,
+  CommunicationTestEmailTarget,
   MessageOriginFilter,
   MessageStatusFilter,
   MessageWorkspaceMode,
@@ -567,7 +568,7 @@ export function useCommunicationComposer({
   ]);
 
   const sendTestEmailAction = useCallback(
-    async (email: string) => {
+    async (target: CommunicationTestEmailTarget) => {
       setBusy(true);
       setError(null);
       try {
@@ -575,18 +576,22 @@ export function useCommunicationComposer({
           const saved = await saveDraftAction();
           if (!saved) return;
         }
+        const destinationPayload =
+          "profileId" in target ? { profileId: target.profileId } : { email: target.email };
+        const noticeLabel =
+          "profileId" in target ? (target.recipientLabel ?? "the selected member") : target.email;
         await sendOrganizationCommunicationTestEmail(
           {
             audience,
             contentMarkdown,
-            email,
+            ...destinationPayload,
             ...(eventPromotion ? { eventId: eventPromotion.eventId } : {}),
             subject,
           },
           crypto.randomUUID(),
         );
         setIsTestEmailOpen(false);
-        setSuccessNotice(`Test email sent to ${email}.`);
+        setSuccessNotice(`Test email sent to ${noticeLabel}.`);
       } catch (err: unknown) {
         setError(failureMessage(err));
         throw err;

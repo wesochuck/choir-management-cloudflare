@@ -19,6 +19,7 @@ import {
   type CommunicationMessage,
   type CommunicationReach,
   type CommunicationRecipientSubject,
+  type CommunicationRsvpIneligibility,
   type CommunicationScheduledMessage,
   type CommunicationSendRequest,
   type CommunicationTemplate,
@@ -27,6 +28,7 @@ import {
 import {
   communicationReach,
   dedupeCommunicationCandidates,
+  isPerformer,
   normalizeEmail,
   type CommunicationRecipientCandidate,
 } from "@choir/domain";
@@ -149,6 +151,8 @@ export interface AutomatedCommunicationRecipient {
 
 type AutomatedCommunicationEnv = Pick<Env, "ORGANIZATION_STORE" | "SIGNED_LINK_SECRET">;
 
+const RSVP_INELIGIBLE_PREVIEW_LIMIT = 200;
+
 export async function resolveRecipients(
   env: Env,
   database: D1Database,
@@ -159,6 +163,7 @@ export async function resolveRecipients(
 ): Promise<{
   readonly audienceOverLimit: boolean;
   readonly recipients: readonly Recipient[];
+  readonly rsvpIneligible: CommunicationRsvpIneligibility;
   readonly ticketBuyerPurchasesOverLimit: number;
   readonly undeliverableTicketBuyerPurchases: number;
 }> {
@@ -173,6 +178,14 @@ export async function resolveRecipients(
   const resolution = candidateResponseSchema.parse(await response.json());
   const candidates = resolution.recipients;
   const issuedAt = Math.floor(Date.now() / 1_000);
+  const voicePartByProfileId = new Map<string, string>();
+  for (const candidate of candidates) {
+    const subject: CommunicationRecipientSubject =
+      candidate.subject ?? communicationRecipientSubjectFromLegacy(candidate.profileId);
+    if (subject.kind === "profile" && !voicePartByProfileId.has(subject.profileId)) {
+      voicePartByProfileId.set(subject.profileId, candidate.voicePart);
+    }
+  }
   // Each audience was built independently in the store. Merge by normalized
   // destination with suppression precedence: an active unsubscribe,
   // suppression, explicit unsubscribed status, or provider bounce from any
@@ -251,9 +264,33 @@ export async function resolveRecipients(
       )),
     );
   }
+  const ineligible =
+    channel !== "SMS" && audience.targetAudiences.includes("Members")
+      ? recipients
+          .filter(
+            (recipient) =>
+              recipient.subject.kind === "profile" &&
+              recipient.email.trim().length > 0 &&
+              !isPerformer({ voicePart: voicePartByProfileId.get(recipient.profileId) ?? "" }),
+          )
+          .sort(
+            (left, right) =>
+              left.name.localeCompare(right.name, undefined, { sensitivity: "base" }) ||
+              left.profileId.localeCompare(right.profileId),
+          )
+      : [];
+  const rsvpIneligible: CommunicationRsvpIneligibility = {
+    missingVoicePartCount: ineligible.length,
+    recipients: ineligible.slice(0, RSVP_INELIGIBLE_PREVIEW_LIMIT).map((recipient) => ({
+      displayName: recipient.name,
+      profileId: recipient.profileId,
+      reason: "missing_voice_part",
+    })),
+  };
   return {
     audienceOverLimit,
     recipients,
+    rsvpIneligible,
     ticketBuyerPurchasesOverLimit: resolution.ticketBuyerPurchasesOverLimit,
     undeliverableTicketBuyerPurchases: resolution.undeliverableTicketBuyerPurchases,
   };
@@ -303,7 +340,12 @@ export async function previewCommunicationReach(
     readonly messageId?: string | undefined;
     readonly subject?: string | undefined;
   },
-): Promise<CommunicationReach & { readonly reviewSnapshot?: string }> {
+): Promise<
+  CommunicationReach & {
+    readonly reviewSnapshot?: string;
+    readonly rsvpIneligible: CommunicationRsvpIneligibility;
+  }
+> {
   const resolution = await resolveRecipients(
     env,
     database,
@@ -319,7 +361,9 @@ export async function previewCommunicationReach(
     resolution.ticketBuyerPurchasesOverLimit,
     resolution.audienceOverLimit,
   );
-  if (!request.eventPromotion && !request.messageId) return reach;
+  if (!request.eventPromotion && !request.messageId) {
+    return { ...reach, rsvpIneligible: resolution.rsvpIneligible };
+  }
   if (
     !request.messageId ||
     !request.draftRevision ||
@@ -339,7 +383,7 @@ export async function previewCommunicationReach(
     recipients: resolution.recipients,
     subject: request.subject,
   });
-  return { ...reach, reviewSnapshot };
+  return { ...reach, reviewSnapshot, rsvpIneligible: resolution.rsvpIneligible };
 }
 
 interface ActorContext {

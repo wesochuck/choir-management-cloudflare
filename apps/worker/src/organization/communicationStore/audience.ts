@@ -826,8 +826,11 @@ export async function resolveCommunicationAudienceFromStore(
   const contacts = contactRecipients(storage, audience);
   const members = memberRecipients(storage, audience);
   const primaryCount = members.length + contacts.recipients.length + commerce.recipients.length;
+  const isTargetedIndividuals = audience.profileIds.length > 0 || audience.contactIds.length > 0;
   const emailCopies =
-    includeEmailCopies && primaryCount > 0 ? alwaysIncludedEmailRecipients(storage, members) : [];
+    includeEmailCopies && primaryCount > 0 && !isTargetedIndividuals
+      ? alwaysIncludedEmailRecipients(storage, members)
+      : [];
   const recipients: AudienceCandidate[] = [
     ...members,
     ...contacts.recipients,

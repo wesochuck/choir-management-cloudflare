@@ -283,6 +283,9 @@ export function memberFiltersSummary(
   audience: CommunicationAudienceRequest,
   rosterConfiguration: OrganizationRosterConfiguration | null,
 ): string {
+  if (audience.profileIds.length > 0) {
+    return `${String(audience.profileIds.length)} selected member${audience.profileIds.length === 1 ? "" : "s"}`;
+  }
   const parts: string[] = [];
 
   // Global statuses

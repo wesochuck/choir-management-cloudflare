@@ -342,13 +342,23 @@ export const communicationSendRequestSchema = communicationDraftRequestSchema
   })
   .and(z.object({ reviewSnapshot: z.string().min(1).max(4_096).optional() }));
 
-export const communicationTestEmailRequestSchema = z.object({
-  audience: communicationAudienceRequestSchema.optional(),
-  contentMarkdown: z.string().trim().min(1).max(100_000),
-  eventId: z.uuid().nullable().optional(),
-  email: z.email().max(320),
-  subject: z.string().trim().min(1).max(300),
-});
+export const communicationTestEmailRequestSchema = z
+  .object({
+    audience: communicationAudienceRequestSchema.optional(),
+    contentMarkdown: z.string().trim().min(1).max(100_000),
+    email: z.email().max(320).optional(),
+    eventId: z.uuid().nullable().optional(),
+    profileId: z.uuid().optional(),
+    subject: z.string().trim().min(1).max(300),
+  })
+  .superRefine((value, context) => {
+    if (!value.email && !value.profileId) {
+      context.addIssue({
+        code: "custom",
+        message: "A recipient email or member profile is required.",
+      });
+    }
+  });
 
 export const communicationTemplateRequestSchema = z
   .object({
@@ -529,13 +539,26 @@ export const communicationMessagesResponseSchema = z.object({
   messages: z.array(communicationMessageSchema).max(100),
   requestId: requestIdSchema,
 });
+export const communicationRsvpIneligibleReasonSchema = z.enum(["missing_voice_part"]);
+export const communicationRsvpIneligibleRecipientSchema = z.object({
+  displayName: z.string().min(1).max(200),
+  profileId: z.uuid(),
+  reason: communicationRsvpIneligibleReasonSchema,
+});
+export const communicationRsvpIneligibilitySchema = z.object({
+  missingVoicePartCount: z.number().int().nonnegative(),
+  recipients: z.array(communicationRsvpIneligibleRecipientSchema).max(200),
+});
+
 export const communicationReachResponseSchema = communicationReachSchema.and(
   z.object({
     requestId: requestIdSchema,
     reviewSnapshot: z.string().min(1).max(4_096).optional(),
+    rsvpIneligible: communicationRsvpIneligibilitySchema.optional(),
   }),
 );
 export const communicationTestEmailResponseSchema = z.object({
+  destination: z.string().max(320).optional(),
   requestId: requestIdSchema,
   sent: z.literal(true),
 });
@@ -682,6 +705,13 @@ export type CommunicationHistoryStatusFilter = z.infer<
 >;
 export type CommunicationMessage = z.infer<typeof communicationMessageSchema>;
 export type CommunicationReach = z.infer<typeof communicationReachSchema>;
+export type CommunicationRsvpIneligibility = z.infer<typeof communicationRsvpIneligibilitySchema>;
+export type CommunicationRsvpIneligibleReason = z.infer<
+  typeof communicationRsvpIneligibleReasonSchema
+>;
+export type CommunicationRsvpIneligibleRecipient = z.infer<
+  typeof communicationRsvpIneligibleRecipientSchema
+>;
 export type CommunicationScheduledMessage = z.infer<typeof communicationScheduledMessageSchema>;
 export type CommunicationSendRequest = z.infer<typeof communicationSendRequestSchema>;
 export type CommunicationTestEmailRequest = z.infer<typeof communicationTestEmailRequestSchema>;

@@ -844,34 +844,74 @@ export interface RsvpClosedCommunicationWarning {
   readonly placeholders: readonly string[];
 }
 
-export function getRsvpClosedCommunicationWarning(input: {
-  readonly contentMarkdown: string;
-  readonly contextIssues?: readonly CommunicationContextIssue[] | undefined;
-  readonly selectedEvent: {
-    readonly rsvpDeadlineDate?: string | null | undefined;
-    readonly rsvpDeadlinePassed?: boolean | undefined;
-    readonly rsvpSelfServiceOpen?: boolean | undefined;
-    readonly title: string;
-  } | null;
-  readonly subject: string;
-}): RsvpClosedCommunicationWarning | null {
-  const { contentMarkdown, contextIssues = [], selectedEvent, subject } = input;
-  if (!selectedEvent) return null;
-  const rsvpClosed =
-    selectedEvent.rsvpSelfServiceOpen === false || selectedEvent.rsvpDeadlinePassed === true;
-  if (!rsvpClosed) return null;
+export interface RsvpIneligibleRecipientsWarning {
+  readonly message: string;
+  readonly missingVoicePartCount: number;
+  readonly placeholders: readonly string[];
+  readonly recipients: readonly {
+    readonly displayName: string;
+    readonly profileId: string;
+    readonly reason: "missing_voice_part";
+  }[];
+}
 
+function unblockedRsvpPlaceholders(
+  subject: string,
+  contentMarkdown: string,
+  contextIssues: readonly CommunicationContextIssue[],
+): readonly string[] {
   const fullText = `${subject}\n${contentMarkdown}`;
   const blockedPlaceholders = new Set(
     contextIssues
       .map((issue) => issue.placeholder?.toLowerCase())
       .filter((placeholder): placeholder is string => Boolean(placeholder)),
   );
-  const placeholders = Array.from(
+  return Array.from(
     new Set(Array.from(fullText.matchAll(rsvpLinksPlaceholderPattern), (match) => match[0])),
   ).filter((tag) => !blockedPlaceholders.has(tag.toLowerCase()));
+}
 
+export function getRsvpClosedCommunicationWarning(input: {
+  readonly contentMarkdown: string;
+  readonly contextIssues?: readonly CommunicationContextIssue[] | undefined;
+  readonly selectedEvent: {
+    readonly isCanceled?: boolean | undefined;
+    readonly otherEventRsvpMode?: "off" | "optional" | "response_requested" | null | undefined;
+    readonly rsvpDeadlineDate?: string | null | undefined;
+    readonly rsvpDeadlinePassed?: boolean | undefined;
+    readonly rsvpSelfServiceOpen?: boolean | undefined;
+    readonly title: string;
+    readonly type?: "Performance" | "Rehearsal" | "Other" | undefined;
+  } | null;
+  readonly subject: string;
+}): RsvpClosedCommunicationWarning | null {
+  const { contentMarkdown, contextIssues = [], selectedEvent, subject } = input;
+  if (!selectedEvent) return null;
+  const isCanceled = selectedEvent.isCanceled === true;
+  const isOtherRsvpOff =
+    selectedEvent.type === "Other" && selectedEvent.otherEventRsvpMode === "off";
+  const rsvpClosed =
+    isCanceled ||
+    isOtherRsvpOff ||
+    selectedEvent.rsvpSelfServiceOpen === false ||
+    selectedEvent.rsvpDeadlinePassed === true;
+  if (!rsvpClosed) return null;
+
+  const placeholders = unblockedRsvpPlaceholders(subject, contentMarkdown, contextIssues);
   if (placeholders.length === 0) return null;
+
+  if (isCanceled) {
+    return {
+      message: `${selectedEvent.title} has been canceled, so RSVP responses are closed. Recipients who open this link will see a closed-RSVP notice instead of the form.`,
+      placeholders,
+    };
+  }
+  if (isOtherRsvpOff) {
+    return {
+      message: `RSVPs are turned off for ${selectedEvent.title}. Recipients who open this link will see a closed-RSVP notice instead of the form.`,
+      placeholders,
+    };
+  }
 
   const deadlineDetail =
     selectedEvent.rsvpDeadlinePassed && selectedEvent.rsvpDeadlineDate
@@ -880,5 +920,47 @@ export function getRsvpClosedCommunicationWarning(input: {
   return {
     message: `Self-service RSVP is closed for ${selectedEvent.title}${deadlineDetail}. Recipients who open this link will see their recorded response and a closed-RSVP notice instead of the form.`,
     placeholders,
+  };
+}
+
+export function getRsvpIneligibleRecipientsWarning(input: {
+  readonly contentMarkdown: string;
+  readonly contextIssues?: readonly CommunicationContextIssue[] | undefined;
+  readonly rsvpIneligible?:
+    | {
+        readonly missingVoicePartCount: number;
+        readonly recipients: readonly {
+          readonly displayName: string;
+          readonly profileId: string;
+          readonly reason: "missing_voice_part";
+        }[];
+      }
+    | null
+    | undefined;
+  readonly selectedEvent: {
+    readonly title: string;
+    readonly type?: "Performance" | "Rehearsal" | "Other" | undefined;
+  } | null;
+  readonly subject: string;
+}): RsvpIneligibleRecipientsWarning | null {
+  const { contentMarkdown, contextIssues = [], rsvpIneligible, selectedEvent, subject } = input;
+  if (!selectedEvent) return null;
+  if (selectedEvent.type === "Other") return null;
+  if (!rsvpIneligible || rsvpIneligible.missingVoicePartCount === 0) return null;
+
+  const placeholders = unblockedRsvpPlaceholders(subject, contentMarkdown, contextIssues);
+  if (placeholders.length === 0) return null;
+
+  const count = rsvpIneligible.missingVoicePartCount;
+  const message =
+    count === 1
+      ? `1 email recipient in this audience has no voice part assigned and will be blocked from submitting an RSVP for ${selectedEvent.title}. Assign a voice part to their profile or remove them from this message.`
+      : `${String(count)} email recipients in this audience have no voice part assigned and will be blocked from submitting an RSVP for ${selectedEvent.title}. Assign a voice part to their profiles or remove them from this message.`;
+
+  return {
+    message,
+    missingVoicePartCount: count,
+    placeholders,
+    recipients: rsvpIneligible.recipients,
   };
 }

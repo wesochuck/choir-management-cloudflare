@@ -7,6 +7,10 @@ import type {
   OrganizationRosterConfiguration,
   OrganizationVenue,
 } from "@choir/contracts";
+import {
+  getRsvpClosedCommunicationWarning,
+  getRsvpIneligibleRecipientsWarning,
+} from "@choir/domain";
 import { Dialog, DialogClose } from "@choir/ui";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -14,6 +18,7 @@ import {
   populateCommunicationPreview,
   renderCommunicationMarkdownPreview,
 } from "../../communicationMarkdown";
+import { RsvpClosedWarningBanner, RsvpIneligibleRecipientsBanner } from "./RsvpWarningBanners";
 import type { CommunicationReachState } from "./types";
 import {
   contactFiltersSummary,
@@ -118,6 +123,17 @@ export function CommunicationReviewDialog({
     timezone,
     venues,
   });
+  const rsvpClosedWarning = getRsvpClosedCommunicationWarning({
+    contentMarkdown,
+    selectedEvent,
+    subject,
+  });
+  const rsvpIneligibleWarning = getRsvpIneligibleRecipientsWarning({
+    contentMarkdown,
+    rsvpIneligible: reachState.data?.rsvpIneligible,
+    selectedEvent,
+    subject,
+  });
   const errorRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
@@ -145,6 +161,8 @@ export function CommunicationReviewDialog({
       ) : null}
 
       <div className="communication-review-content">
+        <RsvpClosedWarningBanner warning={rsvpClosedWarning} />
+        <RsvpIneligibleRecipientsBanner warning={rsvpIneligibleWarning} />
         <dl className="communication-review-summary-grid">
           <div>
             <dt>Recipients</dt>

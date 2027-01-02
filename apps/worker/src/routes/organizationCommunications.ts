@@ -640,14 +640,21 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
         400,
       );
     try {
-      await handleTestEmailDelivery(
+      const result = await handleTestEmailDelivery(
         context.env,
         authorization.organizationId,
         body.data,
         new URL(context.req.url).origin,
         idempotencyKey.data,
       );
-      return context.json({ requestId: context.get("requestId"), sent: true as const }, 202);
+      return context.json(
+        {
+          destination: result.destination,
+          requestId: context.get("requestId"),
+          sent: true as const,
+        },
+        202,
+      );
     } catch (error: unknown) {
       if (error instanceof TestEmailValidationError) {
         return context.json(

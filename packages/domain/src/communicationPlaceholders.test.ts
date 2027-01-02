@@ -4,6 +4,7 @@ import {
   determineCommunicationPlaceholderContext,
   extractCommunicationPlaceholders,
   getRsvpClosedCommunicationWarning,
+  getRsvpIneligibleRecipientsWarning,
   isPlaceholderCompatibleWithAudience,
   isPlaceholderCompatibleWithChannel,
   removeCommunicationPlaceholder,
@@ -650,6 +651,157 @@ describe("communicationPlaceholders domain logic", () => {
       });
 
       expect(warning).toBeNull();
+    });
+
+    it("returns a canceled-event message when the event is canceled", () => {
+      const warning = getRsvpClosedCommunicationWarning({
+        contentMarkdown: "Please respond: {{RSVP_LINKS}}",
+        selectedEvent: {
+          isCanceled: true,
+          rsvpSelfServiceOpen: false,
+          title: "Winter Concert",
+          type: "Performance",
+        },
+        subject: "Update",
+      });
+
+      expect(warning).toEqual({
+        message:
+          "Winter Concert has been canceled, so RSVP responses are closed. Recipients who open this link will see a closed-RSVP notice instead of the form.",
+        placeholders: ["{{RSVP_LINKS}}"],
+      });
+    });
+
+    it("returns a turned-off message for Other events when otherEventRsvpMode is off", () => {
+      const warning = getRsvpClosedCommunicationWarning({
+        contentMarkdown: "Please respond: {{RSVP_LINKS}}",
+        selectedEvent: {
+          otherEventRsvpMode: "off",
+          rsvpSelfServiceOpen: false,
+          title: "Uniform Fitting",
+          type: "Other",
+        },
+        subject: "Fitting info",
+      });
+
+      expect(warning).toEqual({
+        message:
+          "RSVPs are turned off for Uniform Fitting. Recipients who open this link will see a closed-RSVP notice instead of the form.",
+        placeholders: ["{{RSVP_LINKS}}"],
+      });
+    });
+  });
+
+  describe("getRsvpIneligibleRecipientsWarning", () => {
+    const oneRecipient = {
+      missingVoicePartCount: 1,
+      recipients: [
+        {
+          displayName: "Alex Rivera",
+          profileId: "11111111-1111-4111-8111-111111111111",
+          reason: "missing_voice_part" as const,
+        },
+      ],
+    };
+
+    const twoRecipients = {
+      missingVoicePartCount: 2,
+      recipients: [
+        ...oneRecipient.recipients,
+        {
+          displayName: "Jordan Lee",
+          profileId: "22222222-2222-4222-8222-222222222222",
+          reason: "missing_voice_part" as const,
+        },
+      ],
+    };
+
+    it("returns a singular warning for Performance and plural warning for Rehearsal", () => {
+      expect(
+        getRsvpIneligibleRecipientsWarning({
+          contentMarkdown: "Please RSVP: {{RSVP_LINKS}}",
+          rsvpIneligible: oneRecipient,
+          selectedEvent: { title: "Winter Concert", type: "Performance" },
+          subject: "Concert reminder",
+        }),
+      ).toEqual({
+        message:
+          "1 email recipient in this audience has no voice part assigned and will be blocked from submitting an RSVP for Winter Concert. Assign a voice part to their profile or remove them from this message.",
+        missingVoicePartCount: 1,
+        placeholders: ["{{RSVP_LINKS}}"],
+        recipients: oneRecipient.recipients,
+      });
+
+      expect(
+        getRsvpIneligibleRecipientsWarning({
+          contentMarkdown: "Please RSVP: {rsvpLinks}",
+          rsvpIneligible: twoRecipients,
+          selectedEvent: { title: "Dress Rehearsal", type: "Rehearsal" },
+          subject: "Rehearsal reminder",
+        }),
+      ).toEqual({
+        message:
+          "2 email recipients in this audience have no voice part assigned and will be blocked from submitting an RSVP for Dress Rehearsal. Assign a voice part to their profiles or remove them from this message.",
+        missingVoicePartCount: 2,
+        placeholders: ["{rsvpLinks}"],
+        recipients: twoRecipients.recipients,
+      });
+    });
+
+    it("returns null for Other events, zero count, missing event, or missing placeholder", () => {
+      expect(
+        getRsvpIneligibleRecipientsWarning({
+          contentMarkdown: "Please RSVP: {{RSVP_LINKS}}",
+          rsvpIneligible: oneRecipient,
+          selectedEvent: { title: "Board Social", type: "Other" },
+          subject: "Social",
+        }),
+      ).toBeNull();
+
+      expect(
+        getRsvpIneligibleRecipientsWarning({
+          contentMarkdown: "Please RSVP: {{RSVP_LINKS}}",
+          rsvpIneligible: { missingVoicePartCount: 0, recipients: [] },
+          selectedEvent: { title: "Winter Concert", type: "Performance" },
+          subject: "Concert",
+        }),
+      ).toBeNull();
+
+      expect(
+        getRsvpIneligibleRecipientsWarning({
+          contentMarkdown: "Please RSVP: {{RSVP_LINKS}}",
+          rsvpIneligible: oneRecipient,
+          selectedEvent: null,
+          subject: "Concert",
+        }),
+      ).toBeNull();
+
+      expect(
+        getRsvpIneligibleRecipientsWarning({
+          contentMarkdown: "Just a reminder for {eventTitle}.",
+          rsvpIneligible: oneRecipient,
+          selectedEvent: { title: "Winter Concert", type: "Performance" },
+          subject: "Concert",
+        }),
+      ).toBeNull();
+    });
+
+    it("suppresses the warning when a blocking context issue already covers the RSVP placeholder", () => {
+      expect(
+        getRsvpIneligibleRecipientsWarning({
+          contentMarkdown: "Please RSVP: {{RSVP_LINKS}}",
+          contextIssues: [
+            {
+              code: "incompatible_channel",
+              message: "RSVP link (no login) is only available for Email delivery.",
+              placeholder: "{{RSVP_LINKS}}",
+            },
+          ],
+          rsvpIneligible: oneRecipient,
+          selectedEvent: { title: "Winter Concert", type: "Performance" },
+          subject: "Concert",
+        }),
+      ).toBeNull();
     });
   });
 });

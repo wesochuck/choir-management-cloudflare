@@ -67,6 +67,43 @@ export function trackDescription(
   );
 }
 
+export function moveTrackFileMapping(
+  trackFileIds: Readonly<Record<string, string>>,
+  fromKey: string,
+  toKey: string,
+): { readonly mapping: Record<string, string>; readonly swapped: boolean } | null {
+  const sourceFileId = trackFileIds[fromKey];
+  if (!sourceFileId || fromKey === toKey) return null;
+  const targetFileId = trackFileIds[toKey];
+  if (targetFileId) {
+    return {
+      mapping: {
+        ...trackFileIds,
+        [fromKey]: targetFileId,
+        [toKey]: sourceFileId,
+      },
+      swapped: true,
+    };
+  }
+  const nextMapping = Object.fromEntries(
+    Object.entries(trackFileIds).filter(([label]) => label !== fromKey),
+  );
+  nextMapping[toKey] = sourceFileId;
+  return { mapping: nextMapping, swapped: false };
+}
+
+export function movableTrackDestinationKeys(
+  piece: OrganizationMusicPiece,
+  configuration: OrganizationRosterConfiguration,
+  fromKey: string,
+): string[] {
+  return trackKeys(
+    piece,
+    configuration,
+    configuration.voiceParts.map(({ label }) => label),
+  ).filter((key) => key !== fromKey);
+}
+
 export function validateAudioFile(file: File): string | null {
   if (!file.type.startsWith("audio/")) {
     return "Learning tracks must be valid audio files.";

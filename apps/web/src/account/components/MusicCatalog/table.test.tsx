@@ -1,7 +1,8 @@
-import type { OrganizationMusicPiece } from "@choir/contracts";
+import type { OrganizationMusicPiece, OrganizationRosterConfiguration } from "@choir/contracts";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { MusicCatalogTable } from "./table";
+import { movableTrackDestinationKeys, moveTrackFileMapping } from "./tableUtils";
 import { pieceTrackCount } from "./utils";
 
 function mockPiece(
@@ -195,5 +196,52 @@ describe("MusicCatalogTable Credit Filtering", () => {
     expect(html).toContain("Look at the World");
     expect(html).toContain("Amazing Grace");
     expect(html).toContain("Domine Deus (Movement)");
+  });
+});
+
+describe("moveTrackFileMapping and movableTrackDestinationKeys", () => {
+  const configuration: OrganizationRosterConfiguration = {
+    attendanceReportWarningThreshold: 1,
+    onBreakTimeoutDays: 365,
+    onBreakTimeoutEnabled: true,
+    performerLabel: "Performer",
+    rehearsalAttendanceReportsEnabled: true,
+    rsvpEmergencyCancelEnabled: true,
+    rsvpExpiryEnabled: true,
+    rsvpFollowUpEnabled: true,
+    rsvpFollowUpLeadHours: 48,
+    sections: [
+      { code: "T", color: "#000000", name: "Tenors", trackOnly: false },
+      { code: "B", color: "#111111", name: "Basses", trackOnly: false },
+    ],
+    statusAutomationEnabled: true,
+    statusAutomationMissThreshold: 3,
+    statusAutomationRecoveryEnabled: true,
+    voiceParts: [{ fullName: "Tenor 1", label: "T1", sectionCode: "T" }],
+  };
+
+  it("moves a track to an empty slot and removes the source key", () => {
+    expect(moveTrackFileMapping({ tutti: "file-1" }, "tutti", "T")).toEqual({
+      mapping: { T: "file-1" },
+      swapped: false,
+    });
+  });
+
+  it("swaps fileIds when moving to an occupied slot", () => {
+    expect(moveTrackFileMapping({ T: "file-2", tutti: "file-1" }, "tutti", "T")).toEqual({
+      mapping: { T: "file-1", tutti: "file-2" },
+      swapped: true,
+    });
+  });
+
+  it("returns null when source is empty or destination matches source", () => {
+    expect(moveTrackFileMapping({ tutti: "file-1" }, "tutti", "tutti")).toBeNull();
+    expect(moveTrackFileMapping({ tutti: "file-1" }, "T", "B")).toBeNull();
+  });
+
+  it("lists all other section and voice part keys in order", () => {
+    const piece = mockPiece("p1", "Test Piece", { tutti: "file-1" });
+    expect(movableTrackDestinationKeys(piece, configuration, "tutti")).toEqual(["T", "B", "T1"]);
+    expect(movableTrackDestinationKeys(piece, configuration, "T")).toEqual(["tutti", "B", "T1"]);
   });
 });
