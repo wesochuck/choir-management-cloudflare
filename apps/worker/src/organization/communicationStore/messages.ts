@@ -179,7 +179,11 @@ export async function sendMessage(
       );
     }
     if (operation.inboxNotification) {
-      const uniqueProfileIds = [...new Set(deliveries.map((d) => d.recipient.profileId))];
+      const uniqueProfileIds = [
+        ...new Set(
+          deliveries.filter((d) => d.subject.kind === "profile").map((d) => d.recipient.profileId),
+        ),
+      ];
       for (const profileId of uniqueProfileIds) {
         insertNotificationReceipt(storage, {
           body: operation.inboxNotification.body,

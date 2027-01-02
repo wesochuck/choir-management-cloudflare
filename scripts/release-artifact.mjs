@@ -5,7 +5,34 @@ import { pathToFileURL } from "node:url";
 
 const manifestName = "release-manifest.json";
 const lockfilePath = "package-lock.json";
+const wranglerConfigPath = "apps/worker/wrangler.jsonc";
+const migrationsDirectoryPath = "apps/worker/src/control/migrations";
 const releaseDirectories = ["apps/worker/dist", "apps/web/dist"];
+
+async function optionalFileMetadata(root, filePath) {
+  const absolutePath = resolve(root, filePath);
+  try {
+    const metadata = await stat(absolutePath);
+    if (!metadata.isFile()) return null;
+    return {
+      path: normalizedPath(filePath),
+      sha256: await sha256(absolutePath),
+      size: metadata.size,
+    };
+  } catch (error) {
+    if (error && typeof error === "object" && error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+async function optionalReleaseFiles(root, directory) {
+  try {
+    return await releaseFiles(root, directory);
+  } catch (error) {
+    if (error && typeof error === "object" && error.code === "ENOENT") return null;
+    throw error;
+  }
+}
 
 function normalizedPath(path) {
   return path.split(sep).join("/");
@@ -75,6 +102,15 @@ export async function collectReleaseManifest(root, commitSha) {
     manifest.artifacts[directory] = files;
   }
 
+  const wranglerConfig = await optionalFileMetadata(root, wranglerConfigPath);
+  if (wranglerConfig) {
+    const migrations = await optionalReleaseFiles(root, migrationsDirectoryPath);
+    manifest.deployConfig = {
+      wranglerConfig,
+      ...(migrations ? { migrations } : {}),
+    };
+  }
+
   return manifest;
 }
 
@@ -120,6 +156,26 @@ export async function verifyReleaseManifest(root, expectedCommitSha, suppliedMan
     const actualFiles = await releaseFiles(root, directory);
     if (!Array.isArray(expectedFiles) || !sameFiles(expectedFiles, actualFiles)) {
       throw new Error(`Release artifact verification failed for ${directory}.`);
+    }
+  }
+
+  if (manifest.deployConfig) {
+    const actualWranglerConfig = await optionalFileMetadata(root, wranglerConfigPath);
+    if (
+      !actualWranglerConfig ||
+      !sameFiles(manifest.deployConfig.wranglerConfig, actualWranglerConfig)
+    ) {
+      throw new Error(`Release artifact verification failed for ${wranglerConfigPath}.`);
+    }
+    if (manifest.deployConfig.migrations !== undefined) {
+      const actualMigrations = await optionalReleaseFiles(root, migrationsDirectoryPath);
+      if (
+        !Array.isArray(manifest.deployConfig.migrations) ||
+        !actualMigrations ||
+        !sameFiles(manifest.deployConfig.migrations, actualMigrations)
+      ) {
+        throw new Error(`Release artifact verification failed for ${migrationsDirectoryPath}.`);
+      }
     }
   }
 

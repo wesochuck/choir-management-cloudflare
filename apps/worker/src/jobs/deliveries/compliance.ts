@@ -111,6 +111,7 @@ interface AdministratorRecipientsResult {
     readonly name: string;
     readonly phone: string;
     readonly profileId: string;
+    readonly userId?: string;
   }[];
 }
 
@@ -121,6 +122,7 @@ function collectAdministratorRecipient(
     readonly profileId: string | null;
     readonly role: string;
     readonly treasurer: number;
+    readonly userId?: string;
   },
   includeTreasurers: boolean,
   seenEmails: Set<string>,
@@ -129,6 +131,7 @@ function collectAdministratorRecipient(
     readonly name: string;
     readonly phone: string;
     readonly profileId: string;
+    readonly userId?: string;
   }[],
   profileIds: Set<string>,
 ): void {
@@ -150,6 +153,7 @@ function collectAdministratorRecipient(
     name,
     phone: "",
     profileId,
+    ...(row.userId ? { userId: row.userId } : {}),
   });
 }
 
@@ -164,12 +168,12 @@ async function resolveAdministratorRecipients(
 
   const includeTreasurers = Boolean(options.includeTreasurers);
   const query = includeTreasurers
-    ? `SELECT u.email AS email, u.name AS name, m.profileId AS profileId, m.role AS role, m.treasurer AS treasurer
+    ? `SELECT u.email AS email, u.name AS name, m.profileId AS profileId, m.role AS role, m.treasurer AS treasurer, m.userId AS userId
        FROM member m
        JOIN user u ON u.id = m.userId
        WHERE m.organizationId = ?
          AND (m.role IN ('owner', 'admin', 'treasurer') OR m.treasurer = 1)`
-    : `SELECT u.email AS email, u.name AS name, m.profileId AS profileId, m.role AS role, 0 AS treasurer
+    : `SELECT u.email AS email, u.name AS name, m.profileId AS profileId, m.role AS role, 0 AS treasurer, m.userId AS userId
        FROM member m
        JOIN user u ON u.id = m.userId
        WHERE m.organizationId = ?
@@ -181,6 +185,7 @@ async function resolveAdministratorRecipients(
     readonly profileId: string | null;
     readonly role: string;
     readonly treasurer: number;
+    readonly userId?: string;
   }>();
 
   const seenEmails = new Set<string>();
@@ -189,6 +194,7 @@ async function resolveAdministratorRecipients(
     readonly name: string;
     readonly phone: string;
     readonly profileId: string;
+    readonly userId?: string;
   }[] = [];
   const profileIds = new Set<string>();
   for (const row of result.results) {
@@ -295,16 +301,6 @@ export async function deliverComplianceReminderJob(
     });
   }
 
-  const profileRecipients = adminRecipients.recipients.filter(
-    (recipient) => recipient.profileId.trim().length > 0,
-  );
-  if (profileRecipients.length === 0) {
-    console.warn(
-      `No profile-backed recipients found for compliance reminder in organization ${job.organizationId}`,
-    );
-    return;
-  }
-
   await queueAutomatedOrganizationCommunication(
     env,
     {
@@ -317,7 +313,7 @@ export async function deliverComplianceReminderJob(
       contentMarkdown,
       dedupeKey: `compliance-reminder:${job.idempotencyKey}`,
       eventId: null,
-      recipients: profileRecipients,
+      recipients: adminRecipients.recipients,
       subject,
     },
   );

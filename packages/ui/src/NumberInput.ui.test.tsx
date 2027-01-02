@@ -91,4 +91,24 @@ describe("NumberInput", () => {
     rerender(<NumberInput aria-label="Months" value={36} />);
     expect(screen.getByLabelText("Months")).toHaveValue(36);
   });
+
+  it("reflects external value updates even while focused", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<NumberInput aria-label="Months" value={12} />);
+    const input = screen.getByLabelText("Months");
+    await user.click(input);
+    await user.clear(input);
+    await user.type(input, "24");
+    expect(input).toHaveValue(24);
+
+    // Wait for own-change microtask to flush, then apply an external reset while still focused.
+    await new Promise((resolve) => {
+      queueMicrotask(() => {
+        resolve(undefined);
+      });
+    });
+    rerender(<NumberInput aria-label="Months" value={50} />);
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue(50);
+  });
 });

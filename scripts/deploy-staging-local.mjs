@@ -98,12 +98,18 @@ function wrangler(args, options = {}) {
 }
 
 async function prepareArtifact(releaseRoot, commitSha) {
-  await mkdir(join(releaseRoot, "apps", "worker"), { recursive: true });
+  await mkdir(join(releaseRoot, "apps", "worker", "src", "control"), { recursive: true });
   await mkdir(join(releaseRoot, "apps", "web"), { recursive: true });
   await cp("package-lock.json", join(releaseRoot, "package-lock.json"));
   await cp("apps/worker/dist", join(releaseRoot, "apps", "worker", "dist"), {
     recursive: true,
   });
+  await cp("apps/worker/wrangler.jsonc", join(releaseRoot, "apps", "worker", "wrangler.jsonc"));
+  await cp(
+    "apps/worker/src/control/migrations",
+    join(releaseRoot, "apps", "worker", "src", "control", "migrations"),
+    { recursive: true },
+  );
   await cp("apps/web/dist", join(releaseRoot, "apps", "web", "dist"), { recursive: true });
   await createReleaseManifest(releaseRoot, commitSha);
   await verifyReleaseManifest(releaseRoot, commitSha);

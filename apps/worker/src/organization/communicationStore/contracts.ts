@@ -45,19 +45,38 @@ export const audienceOperationSchema = contextSchema.pick({ organizationId: true
   audience: communicationAudienceRequestSchema,
   includeEmailCopies: z.boolean().default(true),
 });
-export const recipientSchema = z.object({
-  email: z.string().max(320),
-  name: z.string().min(1).max(200),
-  phone: z.string().max(40),
-  profileId: z.uuid(),
-  /**
-   * Typed recipient subject (Phase 6 expand). Optional so pre-subject queued
-   * payloads and historical fixtures still parse; absent subjects adapt to
-   * `{ kind: "profile", profileId }` via the `profileId` carrier.
-   */
-  subject: communicationRecipientSubjectSchema.optional(),
-  unsubscribeUrl: z.url().max(4_096).nullable(),
-});
+function refineCarrierProfileId(
+  value: {
+    readonly profileId: string;
+    readonly subject?: z.infer<typeof communicationRecipientSubjectSchema> | undefined;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  if (value.subject?.kind === "user") return;
+  if (!z.uuid().safeParse(value.profileId).success) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Invalid UUID",
+      path: ["profileId"],
+    });
+  }
+}
+
+export const recipientSchema = z
+  .object({
+    email: z.string().max(320),
+    name: z.string().min(1).max(200),
+    phone: z.string().max(40),
+    profileId: z.string().min(1).max(160),
+    /**
+     * Typed recipient subject (Phase 6 expand). Optional so pre-subject queued
+     * payloads and historical fixtures still parse; absent subjects adapt to
+     * `{ kind: "profile", profileId }` via the `profileId` carrier.
+     */
+    subject: communicationRecipientSubjectSchema.optional(),
+    unsubscribeUrl: z.url().max(4_096).nullable(),
+  })
+  .superRefine(refineCarrierProfileId);
 export const unsubscribeOperationSchema = z.object({
   organizationId: z.string().min(1).max(128),
   profileId: z.uuid(),
@@ -349,15 +368,17 @@ export const deliveryJobResponseSchema = z.object({
     .nullable(),
   deliveries: z
     .array(
-      z.object({
-        channel: z.enum(["email", "sms"]),
-        destination: z.string().min(1).max(320),
-        id: z.uuid(),
-        profileId: z.uuid(),
-        recipientName: z.string().min(1).max(200),
-        subject: communicationRecipientSubjectSchema.optional(),
-        unsubscribeUrl: z.url().max(4_096).nullable(),
-      }),
+      z
+        .object({
+          channel: z.enum(["email", "sms"]),
+          destination: z.string().min(1).max(320),
+          id: z.uuid(),
+          profileId: z.string().min(1).max(160),
+          recipientName: z.string().min(1).max(200),
+          subject: communicationRecipientSubjectSchema.optional(),
+          unsubscribeUrl: z.url().max(4_096).nullable(),
+        })
+        .superRefine(refineCarrierProfileId),
     )
     .max(COMMUNICATION_DELIVERY_BATCH_SIZE),
   messageId: z.uuid(),

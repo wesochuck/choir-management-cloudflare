@@ -440,3 +440,67 @@ it("records compliance inbox notices for linked administrators and repeats per o
     expect(rows).toHaveLength(2);
   });
 });
+
+it("delivers bookkeeping-review compliance reminders to standalone treasurers without bogus inbox receipts", async () => {
+  await seedAuthUser(database, "treasurer", "treasurer@example.test", "Solo Treasurer");
+  await database
+    .prepare(
+      "INSERT INTO member (id, organizationId, userId, role, profileId, treasurer, createdAt) VALUES (?, ?, ?, 'treasurer', NULL, 1, ?)",
+    )
+    .bind("compliance-treasurer", organizationId, "treasurer", Date.now())
+    .run();
+
+  const stub = stores.getByName(organizationId);
+  await runInDurableObject(stub, (_instance, state) => {
+    state.storage.sql.exec(
+      "UPDATE organization_compliance_tasks SET kind = 'bookkeeping_review', template_key = 'bookkeeping_review', title = 'Monthly bookkeeping review' WHERE id = ?",
+      taskId,
+    );
+  });
+  await database
+    .prepare("UPDATE member SET profileId = ? WHERE organizationId = ? AND userId = 'owner'")
+    .bind(ownerProfileId, organizationId)
+    .run();
+
+  const send = vi.fn<(message: EmailMessage | EmailMessageBuilder) => Promise<EmailSendResult>>(
+    () => Promise.resolve({ messageId: crypto.randomUUID() }),
+  );
+  const deliveryEnv: JobConsumerEnv = {
+    ...env,
+    EXTERNAL_EFFECTS_MODE: "sandbox",
+    PLATFORM_EMAIL_MODE: "sandbox",
+    PLATFORM_EMAIL_FROM: "notifications@example.test",
+    PLATFORM_EMAIL_ALLOWED_RECIPIENTS: "",
+    PLATFORM_EMAIL: { send },
+  };
+
+  await deliverComplianceReminderJob(deliveryEnv, job(dueDate));
+
+  await runInDurableObject(stub, (_instance, state) => {
+    const treasurerDelivery = state.storage.sql
+      .exec<{
+        readonly destination: string;
+        readonly profile_id: string;
+        readonly recipient_subject_json: string;
+        readonly unsubscribe_url: string | null;
+      }>(
+        "SELECT destination, profile_id, recipient_subject_json, unsubscribe_url FROM communication_deliveries WHERE destination = 'treasurer@example.test'",
+      )
+      .toArray();
+    expect(treasurerDelivery).toHaveLength(1);
+    expect(treasurerDelivery[0]?.profile_id).toBe("user:treasurer");
+    expect(JSON.parse(treasurerDelivery[0]?.recipient_subject_json ?? "{}")).toEqual({
+      kind: "user",
+      userId: "treasurer",
+    });
+    expect(treasurerDelivery[0]?.unsubscribe_url).toBeNull();
+
+    const bogusReceipts = state.storage.sql
+      .exec("SELECT id FROM notification_receipts WHERE recipient_profile_id = 'user:treasurer'")
+      .toArray();
+    expect(bogusReceipts).toHaveLength(0);
+  });
+
+  await drainQueuedCommunications(deliveryEnv);
+  expect(send).toHaveBeenCalledTimes(3);
+});

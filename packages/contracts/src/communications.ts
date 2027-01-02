@@ -72,6 +72,7 @@ export const communicationRecipientSubjectSchema = z.discriminatedUnion("kind", 
   z.object({ kind: z.literal("contact"), contactId: z.uuid() }),
   z.object({ kind: z.literal("ticket_purchase"), purchaseId: z.uuid() }),
   z.object({ kind: z.literal("donation"), donationId: z.uuid() }),
+  z.object({ kind: z.literal("user"), userId: z.string().min(1).max(128) }),
 ]);
 
 export type CommunicationRecipientSubject = z.infer<typeof communicationRecipientSubjectSchema>;
@@ -95,6 +96,8 @@ export function communicationRecipientSubjectId(subject: CommunicationRecipientS
       return subject.purchaseId;
     case "donation":
       return subject.donationId;
+    case "user":
+      return subject.userId;
   }
 }
 
@@ -438,7 +441,7 @@ export const communicationDeliveryIssueSchema = z.object({
   providerReason: z.string().max(500),
   providerStatus: communicationProviderStatusSchema.nullable(),
   recipientId: z.string().min(1).max(128),
-  recipientKind: z.enum(["profile", "contact", "ticket_purchase", "donation"]),
+  recipientKind: z.enum(["profile", "contact", "ticket_purchase", "donation", "user"]),
   recipientName: z.string().min(1).max(200),
   recipientStatus: z
     .enum(["active", "email_removed", "contact_removed", "profile_archived"])

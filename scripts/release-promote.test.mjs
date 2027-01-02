@@ -33,19 +33,27 @@ async function trackTemp(prefix = "promote-") {
   return dir;
 }
 
-async function buildSourceRoot(sha) {
+async function buildSourceRoot(sha, { includeDeployConfig = true } = {}) {
   const root = await trackTemp("promote-src-");
   await mkdir(join(root, "apps/worker/dist"), { recursive: true });
   await mkdir(join(root, "apps/web/dist"), { recursive: true });
   await writeFile(join(root, "package-lock.json"), '{"lockfileVersion":3}\n');
   await writeFile(join(root, "apps/worker/dist/index.js"), `// ${sha}\n`);
   await writeFile(join(root, "apps/web/dist/index.html"), `<main>${sha}</main>\n`);
+  if (includeDeployConfig) {
+    await mkdir(join(root, "apps/worker/src/control/migrations"), { recursive: true });
+    await writeFile(
+      join(root, "apps/worker/wrangler.jsonc"),
+      `{"name":"choir-${sha.slice(0, 8)}"}\n`,
+    );
+    await writeFile(join(root, "apps/worker/src/control/migrations/0001_init.sql"), "SELECT 1;\n");
+  }
   await createReleaseManifest(root, sha);
   return root;
 }
 
-async function qualifiedStaging(releasesDir, sha, overrides = {}) {
-  const source = await buildSourceRoot(sha);
+async function qualifiedStaging(releasesDir, sha, overrides = {}, options = {}) {
+  const source = await buildSourceRoot(sha, options);
   const artifactDir = await persistStagingArtifact(source, sha, { releasesDir });
   const { lockfileSha256, manifestSha256 } = await readManifestHashes(artifactDir);
   const receipt = createStagingReceipt({
@@ -328,9 +336,9 @@ describe("release promotion safeguards", () => {
     ).rejects.toThrow(/not available locally/u);
   });
 
-  it("promotes the qualified SHA even when HEAD advanced past it", async () => {
+  it("promotes the qualified SHA even when HEAD advanced past it using bundled migrations/config", async () => {
     const releasesDir = await trackTemp("promote-releases-");
-    const { receipt } = await qualifiedStaging(releasesDir, SHA_A);
+    const { artifactDir, receipt } = await qualifiedStaging(releasesDir, SHA_A);
     const mocks = baseMocks({ releasesDir, receipt });
     mocks.getCheckoutState.mockReturnValueOnce({ branch: "main", head: SHA_C, status: "" });
     const result = await promoteToProduction({
@@ -340,6 +348,31 @@ describe("release promotion safeguards", () => {
     });
     expect(result.commitSha).toBe(SHA_A);
     expect(mocks.uploadVersion.mock.calls[0][1]).toBe(SHA_A);
+    const expectedConfig = join(artifactDir, "apps", "worker", "wrangler.jsonc");
+    const migrationCall = mocks.wrangler.mock.calls.find(([args]) =>
+      args.join(" ").includes("d1 migrations apply"),
+    );
+    expect(migrationCall?.[0]).toContain(expectedConfig);
+    expect(mocks.deployTriggers.mock.calls[0][1]).toMatchObject({
+      workerConfig: expectedConfig,
+    });
+  });
+
+  it("refuses promoting a legacy artifact without bundled config when HEAD advanced past it", async () => {
+    const releasesDir = await trackTemp("promote-releases-");
+    const { receipt } = await qualifiedStaging(
+      releasesDir,
+      SHA_A,
+      {},
+      { includeDeployConfig: false },
+    );
+    const mocks = baseMocks({ releasesDir, receipt });
+    mocks.getCheckoutState.mockReturnValueOnce({ branch: "main", head: SHA_C, status: "" });
+    await expect(
+      promoteToProduction({ argv: ["node", "x", "--yes", "--sha", SHA_A], releasesDir, ...mocks }),
+    ).rejects.toThrow(/does not bundle/u);
+    expect(mocks.wrangler).not.toHaveBeenCalled();
+    expect(mocks.deployTriggers).not.toHaveBeenCalled();
   });
 
   it("refuses incomplete and wrong-environment receipts", async () => {

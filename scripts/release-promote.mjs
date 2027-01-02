@@ -10,6 +10,7 @@ import {
   defaultGetStagingStatus,
   requireAuthenticatedRun,
 } from "./authenticated-release.mjs";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -196,14 +197,20 @@ async function executeDeployment(options, timing) {
       `The qualified commit ${commitSha} is not available locally. Fetch the release source before promoting.`,
     );
   }
-  if (checkoutState.head && checkoutState.head !== commitSha) {
-    console.warn(
-      `Local HEAD ${checkoutState.head} differs from the qualified commit ${commitSha}; promoting the qualified artifact, not HEAD.`,
-    );
-  }
-
   const artifactDir =
     options.artifactDir ?? receipt.artifactDir ?? artifactDirForSha(commitSha, releasesOption);
+  const bundledWorkerConfig = join(artifactDir, "apps", "worker", "wrangler.jsonc");
+  const hasBundledDeployConfig = existsSync(bundledWorkerConfig);
+  if (checkoutState.head && checkoutState.head !== commitSha) {
+    if (!hasBundledDeployConfig) {
+      throw new Error(
+        `Local HEAD ${checkoutState.head} differs from the qualified commit ${commitSha}, and the retained artifact does not bundle ${workerConfig} and D1 migrations. Check out ${commitSha} before promoting.`,
+      );
+    }
+    console.warn(
+      `Local HEAD ${checkoutState.head} differs from the qualified commit ${commitSha}; promoting the qualified artifact and its bundled migrations/config, not HEAD.`,
+    );
+  }
   console.log(`Verifying the retained staging artifact at ${artifactDir}...`);
   const verifyArtifact = options.verifyArtifact ?? verifyArtifactMatchesReceipt;
   await timing.measure("Verify staging artifact", () => verifyArtifact(artifactDir, receipt));
@@ -255,13 +262,14 @@ async function executeDeployment(options, timing) {
   let trafficShifted = false;
   try {
     console.log("Applying forward-only production migrations and version-external triggers...");
+    const effectiveWorkerConfig = hasBundledDeployConfig ? bundledWorkerConfig : workerConfig;
     wranglerRunner([
       "d1",
       "migrations",
       "apply",
       "CONTROL_DB",
       "--config",
-      workerConfig,
+      effectiveWorkerConfig,
       "--env",
       "production",
       "--remote",
@@ -270,6 +278,7 @@ async function executeDeployment(options, timing) {
       options.deployTriggers ?? ((env, opts) => sharedDeployTriggers(env, opts));
     await deployTriggersRunner("production", {
       runner: options.deployTriggersRunner ?? wranglerRunner,
+      workerConfig: effectiveWorkerConfig,
     });
 
     console.log("Uploading the exact staging-qualified bytes to production...");

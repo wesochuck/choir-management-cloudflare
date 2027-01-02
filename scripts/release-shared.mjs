@@ -8,6 +8,7 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
@@ -516,6 +517,21 @@ export async function persistStagingArtifact(tempRoot, commitSha, options = {}) 
   await cp(join(tempRoot, "apps", "web", "dist"), join(tmpTarget, "apps", "web", "dist"), {
     recursive: true,
   });
+  const sourceWranglerConfig = join(tempRoot, "apps", "worker", "wrangler.jsonc");
+  if (existsSync(sourceWranglerConfig)) {
+    await cp(sourceWranglerConfig, join(tmpTarget, "apps", "worker", "wrangler.jsonc"));
+    const sourceMigrations = join(tempRoot, "apps", "worker", "src", "control", "migrations");
+    if (existsSync(sourceMigrations)) {
+      await mkdir(join(tmpTarget, "apps", "worker", "src", "control"), { recursive: true });
+      await cp(
+        sourceMigrations,
+        join(tmpTarget, "apps", "worker", "src", "control", "migrations"),
+        {
+          recursive: true,
+        },
+      );
+    }
+  }
   await cp(join(tempRoot, "release-manifest.json"), join(tmpTarget, "release-manifest.json"));
   await verifyPersistedArtifact(tmpTarget, commitSha);
   // Only a successful staging qualification reaches this point, so replacing a

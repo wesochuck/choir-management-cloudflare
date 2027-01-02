@@ -17,6 +17,7 @@ const financialAlertMembershipRowSchema = z.object({
   profileId: z.uuid().nullable().optional(),
   role: z.string().optional(),
   treasurer: z.number().optional(),
+  userId: z.string().min(1).max(128).optional(),
 });
 
 const purchaseResponseSchema = z.object({
@@ -105,7 +106,7 @@ export async function financialAlertRecipients(
   const result = await db
     .prepare(
       `SELECT m.profileId AS profileId, m.role AS role, m.treasurer AS treasurer,
-              u.email AS email, u.name AS name
+              m.userId AS userId, u.email AS email, u.name AS name
          FROM member m
          JOIN user u ON u.id = m.userId
          WHERE m.organizationId = ?
@@ -130,6 +131,7 @@ export async function financialAlertRecipients(
       name: recipientDisplayName(profile, membership.data.name),
       phone: profile?.phone ?? "",
       profileId: profile?.id ?? "",
+      ...(membership.data.userId ? { userId: membership.data.userId } : {}),
     });
   }
   return [...recipients.values()];

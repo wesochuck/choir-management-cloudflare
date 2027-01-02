@@ -293,6 +293,9 @@ describe("Communication recipient subjects", () => {
     expect(
       communicationRecipientSubjectSchema.parse({ kind: "donation", donationId: DONATION_ID }),
     ).toEqual({ kind: "donation", donationId: DONATION_ID });
+    expect(communicationRecipientSubjectSchema.parse({ kind: "user", userId: "user-123" })).toEqual(
+      { kind: "user", userId: "user-123" },
+    );
   });
 
   it("rejects unknown kinds and malformed IDs", () => {

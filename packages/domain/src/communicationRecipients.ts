@@ -1,7 +1,7 @@
 import { normalizeEmail, normalizePhone } from "./contacts";
 
 export type CommunicationRecipientSubjectKind =
-  "profile" | "contact" | "ticket_purchase" | "donation";
+  "profile" | "contact" | "ticket_purchase" | "donation" | "user";
 
 /**
  * One audience candidate before destination dedupe.
@@ -46,6 +46,7 @@ const SUBJECT_PRECEDENCE: Readonly<Record<CommunicationRecipientSubjectKind, num
   donation: 2,
   profile: 0,
   ticket_purchase: 2,
+  user: 2,
 };
 
 function emailKey(value: string | null): string | null {

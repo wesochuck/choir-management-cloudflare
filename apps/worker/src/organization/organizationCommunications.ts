@@ -144,6 +144,7 @@ export interface AutomatedCommunicationRecipient {
   readonly name: string;
   readonly phone: string;
   readonly profileId: string;
+  readonly userId?: string;
 }
 
 type AutomatedCommunicationEnv = Pick<Env, "ORGANIZATION_STORE" | "SIGNED_LINK_SECRET">;
@@ -268,6 +269,8 @@ function subjectIdOf(subject: CommunicationRecipientSubject): string {
       return subject.purchaseId;
     case "donation":
       return subject.donationId;
+    case "user":
+      return subject.userId;
   }
 }
 
@@ -284,6 +287,8 @@ function subjectFromKindId(
       return { kind, purchaseId: id };
     case "donation":
       return { kind, donationId: id };
+    case "user":
+      return { kind, userId: id };
   }
 }
 
@@ -504,22 +509,25 @@ export async function queueAutomatedOrganizationCommunication(
     readonly subject: string;
   },
 ): Promise<CommunicationMessage> {
-  const profileRecipients = input.recipients.filter(
-    (recipient) => recipient.profileId.trim().length > 0,
-  );
-  if (profileRecipients.length < input.recipients.length) {
-    console.warn(
-      JSON.stringify({
-        event: "automated_communication_skipped_profileless_recipients",
-        organizationId: context.organizationId,
-        requestId: context.requestId,
-        skippedCount: input.recipients.length - profileRecipients.length,
-      }),
-    );
-  }
   const issuedAt = Math.floor(Date.now() / 1_000);
   const recipients = await Promise.all(
-    profileRecipients.map(async (recipient) => {
+    input.recipients.map(async (recipient) => {
+      const trimmedProfileId = recipient.profileId.trim();
+      if (!trimmedProfileId) {
+        const trimmedUserId = recipient.userId?.trim();
+        const userKey =
+          trimmedUserId && trimmedUserId.length > 0
+            ? trimmedUserId
+            : recipient.email.trim().toLowerCase();
+        return {
+          email: recipient.email,
+          name: recipient.name,
+          phone: recipient.phone,
+          profileId: `user:${userKey}`,
+          subject: { kind: "user" as const, userId: userKey },
+          unsubscribeUrl: null,
+        };
+      }
       const unsubscribeToken = recipient.email
         ? await issueSignedLink(env.SIGNED_LINK_SECRET, {
             algorithm: "HS256",
@@ -529,12 +537,15 @@ export async function queueAutomatedOrganizationCommunication(
             purpose: "unsubscribe",
             resourceId: "profile",
             revocation: "email-v1",
-            subjectId: recipient.profileId,
+            subjectId: trimmedProfileId,
             version: 1,
           })
         : null;
       return {
-        ...recipient,
+        email: recipient.email,
+        name: recipient.name,
+        phone: recipient.phone,
+        profileId: trimmedProfileId,
         unsubscribeUrl:
           unsubscribeToken && recipient.email
             ? `${context.organizationOrigin}/unsubscribe?token=${encodeURIComponent(unsubscribeToken)}`
@@ -542,6 +553,9 @@ export async function queueAutomatedOrganizationCommunication(
       };
     }),
   );
+  const profileAudienceIds = recipients
+    .filter((recipient) => !("subject" in recipient))
+    .map(({ profileId }) => profileId);
   const response = await post(env, context.organizationId, "/internal/communications/manage", {
     action: "send",
     actorType: "organization_system",
@@ -554,7 +568,7 @@ export async function queueAutomatedOrganizationCommunication(
       audience: {
         eventId: input.eventId,
         globalStatuses: ["Active"],
-        profileIds: recipients.map(({ profileId }) => profileId),
+        profileIds: profileAudienceIds,
         rsvp: "All",
         targetAudiences: ["Members"],
         voiceParts: [],
