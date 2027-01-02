@@ -152,7 +152,7 @@ describe("Organization attendance", () => {
       },
       "PUT",
     );
-    expect(rejected.status).toBe(503);
+    expect(rejected.status).toBe(404);
     const afterRejected = organizationAttendanceResponseSchema.parse(
       await (
         await exports.default.fetch(

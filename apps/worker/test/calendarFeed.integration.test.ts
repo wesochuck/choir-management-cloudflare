@@ -248,7 +248,7 @@ describe("calendar feed credentials", () => {
     const credential = calendarFeedUrlsResponseSchema.parse(await credentialResponse.json());
     const feedResponse = await exports.default.fetch(new Request(credential.httpsUrl));
     expect(feedResponse.status).toBe(200);
-    const feed = await feedResponse.text();
+    const feed = (await feedResponse.text()).replaceAll("\r\n ", "");
     expect(feed).toContain("NAME:Organization Alpha");
     expect(feed).toContain("X-WR-TIMEZONE:America/New_York");
     expect(feed).toContain("SUMMARY:Summer\\, Concert");
@@ -380,11 +380,11 @@ describe("calendar feed credentials", () => {
 
     const firstResponse = await exports.default.fetch(new Request(credential.httpsUrl));
     expect(firstResponse.status).toBe(200);
-    const firstFeed = await firstResponse.text();
+    const firstFeed = (await firstResponse.text()).replaceAll("\r\n ", "");
 
     const secondResponse = await exports.default.fetch(new Request(credential.httpsUrl));
     expect(secondResponse.status).toBe(200);
-    const secondFeed = await secondResponse.text();
+    const secondFeed = (await secondResponse.text()).replaceAll("\r\n ", "");
 
     const vevents = firstFeed.split("BEGIN:VEVENT").slice(1);
     const findVevent = (uid: string) => {
