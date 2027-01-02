@@ -491,6 +491,58 @@ export function createManualLedgerEntryInStore(
   });
 }
 
+interface EntryMutabilityFlags {
+  readonly isDerived: boolean;
+  readonly isReconciled: boolean;
+  readonly isTransferOrDeposit: boolean;
+}
+
+function assertCoreFieldChangeAllowed(
+  fieldLabel: "Date" | "Amount",
+  flags: EntryMutabilityFlags,
+): void {
+  if (flags.isReconciled) {
+    throw new BookkeepingStoreError(
+      "entry_reconciled_locked",
+      `${fieldLabel} cannot be changed on a reconciled entry.`,
+      409,
+    );
+  }
+  if (flags.isDerived) {
+    throw new BookkeepingStoreError(
+      "derived_entry_immutable",
+      `Derived Entry ${fieldLabel.toLowerCase()}s come from the source payment record and cannot be edited here.`,
+      409,
+    );
+  }
+  if (flags.isTransferOrDeposit) {
+    throw new BookkeepingStoreError(
+      "transfer_entry_immutable",
+      `${fieldLabel} cannot be changed on a transfer or deposit leg.`,
+      409,
+    );
+  }
+}
+
+function assertAmountChangeAllowed(
+  existing: LedgerEntryRow,
+  amountCents: number | undefined,
+  flags: EntryMutabilityFlags,
+): void {
+  if (amountCents === undefined) return;
+  const sign = existing.amount_cents < 0 ? -1 : 1;
+  const candidateSigned = sign * Math.abs(amountCents);
+  if (candidateSigned === existing.amount_cents) return;
+  assertCoreFieldChangeAllowed("Amount", flags);
+  if (existing.deposit_id !== null) {
+    throw new BookkeepingStoreError(
+      "receipt_already_deposited",
+      "Undo the deposit containing this receipt before changing its amount.",
+      409,
+    );
+  }
+}
+
 function assertMutableFieldsAllowed(
   existing: LedgerEntryRow,
   input: BookkeepingEntryUpdateRequest,
@@ -502,76 +554,22 @@ function assertMutableFieldsAllowed(
       409,
     );
   }
-  const isReconciled = existing.reconciliation_id !== null;
-  const isDerived = DERIVED_SOURCE_TYPES.has(existing.source_type);
-  const isTransferOrDeposit =
-    existing.entry_kind === "transfer" ||
-    existing.entry_kind === "deposit" ||
-    existing.transfer_group_id !== null;
+  const flags: EntryMutabilityFlags = {
+    isDerived: DERIVED_SOURCE_TYPES.has(existing.source_type),
+    isReconciled: existing.reconciliation_id !== null,
+    isTransferOrDeposit:
+      existing.entry_kind === "transfer" ||
+      existing.entry_kind === "deposit" ||
+      existing.transfer_group_id !== null,
+  };
 
   if (input.entryDate !== undefined && input.entryDate !== existing.entry_date) {
-    if (isReconciled) {
-      throw new BookkeepingStoreError(
-        "entry_reconciled_locked",
-        "Date cannot be changed on a reconciled entry.",
-        409,
-      );
-    }
-    if (isDerived) {
-      throw new BookkeepingStoreError(
-        "derived_entry_immutable",
-        "Derived Entry dates come from the source payment record and cannot be edited here.",
-        409,
-      );
-    }
-    if (isTransferOrDeposit) {
-      throw new BookkeepingStoreError(
-        "transfer_entry_immutable",
-        "Date cannot be changed on a transfer or deposit leg.",
-        409,
-      );
-    }
+    assertCoreFieldChangeAllowed("Date", flags);
   }
+  assertAmountChangeAllowed(existing, input.amountCents, flags);
 
-  if (input.amountCents !== undefined) {
-    const sign = existing.amount_cents < 0 ? -1 : 1;
-    const candidateSigned = sign * Math.abs(input.amountCents);
-    if (candidateSigned !== existing.amount_cents) {
-      if (isReconciled) {
-        throw new BookkeepingStoreError(
-          "entry_reconciled_locked",
-          "Amount cannot be changed on a reconciled entry.",
-          409,
-        );
-      }
-      if (isDerived) {
-        throw new BookkeepingStoreError(
-          "derived_entry_immutable",
-          "Derived Entry amounts come from the source payment record and cannot be edited here.",
-          409,
-        );
-      }
-      if (isTransferOrDeposit) {
-        throw new BookkeepingStoreError(
-          "transfer_entry_immutable",
-          "Amount cannot be changed on a transfer or deposit leg.",
-          409,
-        );
-      }
-      if (existing.deposit_id !== null) {
-        throw new BookkeepingStoreError(
-          "receipt_already_deposited",
-          "Undo the deposit containing this receipt before changing its amount.",
-          409,
-        );
-      }
-    }
-  }
-
-  if (
-    isTransferOrDeposit &&
-    (input.categoryId !== undefined || (input.splits !== undefined && input.splits !== null))
-  ) {
+  const hasSplitsUpdate = input.splits !== undefined && input.splits !== null;
+  if (flags.isTransferOrDeposit && (input.categoryId !== undefined || hasSplitsUpdate)) {
     throw new BookkeepingStoreError(
       "transfer_entry_immutable",
       "Categories and splits cannot be assigned to a transfer or deposit leg.",
@@ -579,7 +577,7 @@ function assertMutableFieldsAllowed(
     );
   }
 
-  if (isDerived && input.splits !== undefined && input.splits !== null) {
+  if (flags.isDerived && hasSplitsUpdate) {
     throw new BookkeepingStoreError(
       "derived_entry_immutable",
       "Derived Entries cannot be split because each source fact is its own row.",

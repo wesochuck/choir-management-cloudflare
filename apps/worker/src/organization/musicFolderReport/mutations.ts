@@ -43,6 +43,115 @@ export function rowForMutation(storage: DurableObjectStorage, eventId: string, p
   );
   return row ? detailRowFromStorage(row) : null;
 }
+function collectRoundCandidateOwners(
+  candidates: readonly Extract<PreliminaryUpdate, { kind: "candidate" }>[],
+  activeCandidates: ReadonlySet<string>,
+): Map<string, string[]> {
+  const candidateOwners = new Map<string, string[]>();
+  for (const item of candidates) {
+    const memberKey = item.update.eventId + ":" + item.update.profileId;
+    if (!activeCandidates.has(memberKey)) continue;
+    const key = normalizedFolderNumberKey(item.update.folderNumber);
+    if (key.length === 0) continue;
+    const ownersForNumber = candidateOwners.get(item.update.eventId + ":" + key) ?? [];
+    ownersForNumber.push(memberKey);
+    candidateOwners.set(item.update.eventId + ":" + key, ownersForNumber);
+  }
+  return candidateOwners;
+}
+
+function resolveFolderNumberConflicts(
+  preliminary: readonly PreliminaryUpdate[],
+  currentRows: ReturnType<typeof currentFolderRows>,
+): {
+  readonly activeCandidates: ReadonlySet<string>;
+  readonly conflictKeys: ReadonlySet<string>;
+} {
+  const owners = new Map<string, string>();
+  for (const row of currentRows) {
+    const key = normalizedFolderNumberKey(row.folderNumber);
+    if (key.length > 0) owners.set(row.eventId + ":" + key, row.eventId + ":" + row.profileId);
+  }
+  const candidates = preliminary.filter(isCandidate);
+  const activeCandidates = new Set<string>();
+  for (const item of candidates) {
+    owners.delete(item.update.eventId + ":" + normalizedFolderNumberKey(item.current.folderNumber));
+    activeCandidates.add(item.update.eventId + ":" + item.update.profileId);
+  }
+  let changed = true;
+  const conflictKeys = new Set<string>();
+  while (changed) {
+    changed = false;
+    const candidateOwners = collectRoundCandidateOwners(candidates, activeCandidates);
+    const roundConflicts = new Set<string>();
+    for (const [key, candidateKeys] of candidateOwners) {
+      if (candidateKeys.length > 1 || owners.has(key)) roundConflicts.add(key);
+    }
+    for (const item of candidates) {
+      const memberKey = item.update.eventId + ":" + item.update.profileId;
+      if (!activeCandidates.has(memberKey)) continue;
+      const nextKey =
+        item.update.eventId + ":" + normalizedFolderNumberKey(item.update.folderNumber);
+      if (!roundConflicts.has(nextKey)) continue;
+      activeCandidates.delete(memberKey);
+      conflictKeys.add(nextKey);
+      const currentKey = normalizedFolderNumberKey(item.current.folderNumber);
+      if (currentKey.length > 0) {
+        owners.set(item.update.eventId + ":" + currentKey, memberKey);
+      }
+      changed = true;
+    }
+  }
+  return { activeCandidates, conflictKeys };
+}
+
+function formatFolderUpdateResult(
+  item: PreliminaryUpdate,
+  conflictKeys: ReadonlySet<string>,
+  refreshedRows: ReadonlyMap<string, ReturnType<typeof folderRowsForEvents>[number]>,
+) {
+  if (item.kind === "invalid")
+    return resultRow(
+      item.update.eventId,
+      item.update.profileId,
+      "invalid",
+      item.reason,
+      item.reason === "not_applicable"
+        ? "This Profile has no roster record for the selected Performance."
+        : "The selected Profile or Performance no longer exists.",
+      null,
+    );
+  if (item.kind === "stale")
+    return resultRow(
+      item.update.eventId,
+      item.update.profileId,
+      "stale",
+      item.reason,
+      "This folder row changed elsewhere. Refresh it before saving.",
+      detailRowFromMap(refreshedRows, item.update.eventId, item.update.profileId),
+    );
+  const conflict = conflictKeys.has(
+    item.update.eventId + ":" + normalizedFolderNumberKey(item.update.folderNumber),
+  );
+  if (conflict)
+    return resultRow(
+      item.update.eventId,
+      item.update.profileId,
+      "conflict",
+      "folder_number_conflict",
+      "That Folder Number is already used for this Performance.",
+      detailRowFromMap(refreshedRows, item.update.eventId, item.update.profileId),
+    );
+  return resultRow(
+    item.update.eventId,
+    item.update.profileId,
+    "applied",
+    null,
+    "Folder Number saved.",
+    detailRowFromMap(refreshedRows, item.update.eventId, item.update.profileId),
+  );
+}
+
 export async function updateMusicFolderNumbersInStore(
   storage: DurableObjectStorage,
   request: Request,
@@ -75,58 +184,7 @@ export async function updateMusicFolderNumbersInStore(
       return { current, kind: "candidate", reason: null, update };
     },
   );
-  const owners = new Map<string, string>();
-  for (const row of currentRows) {
-    const key = normalizedFolderNumberKey(row.folderNumber);
-    if (key.length > 0) owners.set(row.eventId + ":" + key, row.eventId + ":" + row.profileId);
-  }
-  for (const item of preliminary)
-    if (isCandidate(item))
-      owners.delete(
-        item.update.eventId + ":" + normalizedFolderNumberKey(item.current.folderNumber),
-      );
-  const activeCandidates = new Set<string>();
-  for (const item of preliminary) {
-    if (isCandidate(item)) {
-      activeCandidates.add(item.update.eventId + ":" + item.update.profileId);
-    }
-  }
-  let changed = true;
-  const conflictKeys = new Set<string>();
-  while (changed) {
-    changed = false;
-    const candidateOwners = new Map<string, string[]>();
-    for (const item of preliminary) {
-      if (!isCandidate(item)) continue;
-      const memberKey = item.update.eventId + ":" + item.update.profileId;
-      if (!activeCandidates.has(memberKey)) continue;
-      const key = normalizedFolderNumberKey(item.update.folderNumber);
-      if (key.length === 0) continue;
-      const ownersForNumber = candidateOwners.get(item.update.eventId + ":" + key) ?? [];
-      ownersForNumber.push(memberKey);
-      candidateOwners.set(item.update.eventId + ":" + key, ownersForNumber);
-    }
-    const roundConflicts = new Set<string>();
-    for (const [key, candidateKeys] of candidateOwners) {
-      if (candidateKeys.length > 1 || owners.has(key)) roundConflicts.add(key);
-    }
-    for (const item of preliminary) {
-      if (!isCandidate(item)) continue;
-      const memberKey = item.update.eventId + ":" + item.update.profileId;
-      if (!activeCandidates.has(memberKey)) continue;
-      const nextKey =
-        item.update.eventId + ":" + normalizedFolderNumberKey(item.update.folderNumber);
-      if (roundConflicts.has(nextKey)) {
-        activeCandidates.delete(memberKey);
-        conflictKeys.add(nextKey);
-        const currentKey = normalizedFolderNumberKey(item.current.folderNumber);
-        if (currentKey.length > 0) {
-          owners.set(item.update.eventId + ":" + currentKey, memberKey);
-        }
-        changed = true;
-      }
-    }
-  }
+  const { activeCandidates, conflictKeys } = resolveFolderNumberConflicts(preliminary, currentRows);
   const applied = preliminary.filter(
     (item): item is Extract<PreliminaryUpdate, { kind: "candidate" }> =>
       isCandidate(item) && activeCandidates.has(item.update.eventId + ":" + item.update.profileId),
@@ -166,48 +224,9 @@ export async function updateMusicFolderNumbersInStore(
   const refreshedRows = new Map(
     folderRowsForEvents(storage, eventIds).map((row) => [row.eventId + ":" + row.profileId, row]),
   );
-  const results = preliminary.map((item) => {
-    if (item.kind === "invalid")
-      return resultRow(
-        item.update.eventId,
-        item.update.profileId,
-        "invalid",
-        item.reason,
-        item.reason === "not_applicable"
-          ? "This Profile has no roster record for the selected Performance."
-          : "The selected Profile or Performance no longer exists.",
-        null,
-      );
-    if (item.kind === "stale")
-      return resultRow(
-        item.update.eventId,
-        item.update.profileId,
-        "stale",
-        item.reason,
-        "This folder row changed elsewhere. Refresh it before saving.",
-        detailRowFromMap(refreshedRows, item.update.eventId, item.update.profileId),
-      );
-    const conflict = conflictKeys.has(
-      item.update.eventId + ":" + normalizedFolderNumberKey(item.update.folderNumber),
-    );
-    if (conflict)
-      return resultRow(
-        item.update.eventId,
-        item.update.profileId,
-        "conflict",
-        "folder_number_conflict",
-        "That Folder Number is already used for this Performance.",
-        detailRowFromMap(refreshedRows, item.update.eventId, item.update.profileId),
-      );
-    return resultRow(
-      item.update.eventId,
-      item.update.profileId,
-      "applied",
-      null,
-      "Folder Number saved.",
-      detailRowFromMap(refreshedRows, item.update.eventId, item.update.profileId),
-    );
-  });
+  const results = preliminary.map((item) =>
+    formatFolderUpdateResult(item, conflictKeys, refreshedRows),
+  );
   return responseWithRequestId({ results }, parsed.data.requestId);
 }
 export async function updateMusicFolderReturnStatusInStore(

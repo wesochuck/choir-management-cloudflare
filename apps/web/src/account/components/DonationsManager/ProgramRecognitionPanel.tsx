@@ -37,6 +37,28 @@ function statusLabel(listing: RecognitionListing): string {
   return listing.publicationName ? `Included in ${listing.publicationName}` : "Included";
 }
 
+function resolveInclusionTarget(
+  listings: readonly RecognitionListing[],
+  ids: readonly string[],
+  publicationId: string,
+  activePublicationId: string,
+): { readonly error: string } | { readonly targetPubId: string } {
+  const selectedListings = listings.filter((listing) => ids.includes(listing.id));
+  const singleListingPublicationId =
+    selectedListings.length === 1 ? selectedListings[0]?.publicationId : undefined;
+  const distinctPubIds = new Set(
+    selectedListings.map((l) => l.publicationId).filter((id): id is string => Boolean(id)),
+  );
+  if (!publicationId && distinctPubIds.size > 1) {
+    return { error: "Select a specific program before marking listings from multiple programs." };
+  }
+  const targetPubId = publicationId || (singleListingPublicationId ?? activePublicationId);
+  if (!targetPubId) {
+    return { error: "Open or select a program before marking names as included." };
+  }
+  return { targetPubId };
+}
+
 // eslint-disable-next-line complexity -- Coordinates recognition queue tabs, display-name edits, combine/split, CSV export, and inclusion finalization.
 export function ProgramRecognitionPanel({ timezone }: { readonly timezone: string | undefined }) {
   const queryClient = useQueryClient();
@@ -160,21 +182,12 @@ export function ProgramRecognitionPanel({ timezone }: { readonly timezone: strin
   }
 
   async function handleMarkIncluded(ids: readonly string[]): Promise<void> {
-    const selectedListings = listings.filter((listing) => ids.includes(listing.id));
-    const singleListingPublicationId =
-      selectedListings.length === 1 ? selectedListings[0]?.publicationId : undefined;
-    const distinctPubIds = new Set(
-      selectedListings.map((l) => l.publicationId).filter((id): id is string => Boolean(id)),
-    );
-    if (!publicationId && distinctPubIds.size > 1) {
-      setError("Select a specific program before marking listings from multiple programs.");
+    const resolved = resolveInclusionTarget(listings, ids, publicationId, activePublicationId);
+    if ("error" in resolved) {
+      setError(resolved.error);
       return;
     }
-    const targetPubId = publicationId || singleListingPublicationId || activePublicationId;
-    if (!targetPubId) {
-      setError("Open or select a program before marking names as included.");
-      return;
-    }
+    const { targetPubId } = resolved;
     const targetName =
       publications.find((p) => p.id === targetPubId)?.name ??
       activePublication?.name ??

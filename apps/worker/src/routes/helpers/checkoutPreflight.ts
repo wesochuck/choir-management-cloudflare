@@ -15,6 +15,69 @@ const preflightProblemSchema = z.object({
   code: z.string().optional(),
 });
 
+function checkoutUnavailableResponse(
+  action: "ticket_checkout" | "donation_checkout",
+  requestId: string,
+): Response {
+  return Response.json(
+    {
+      code:
+        action === "ticket_checkout"
+          ? "ticket_checkout_unavailable"
+          : "donation_checkout_unavailable",
+      message:
+        action === "ticket_checkout"
+          ? "Online ticket checkout is not available right now."
+          : "Online donation checkout is not available right now.",
+      requestId,
+    } satisfies ProblemDetails,
+    { status: 503 },
+  );
+}
+
+async function checkoutPreflightFailureResponse(
+  preflightRes: Response,
+  action: "ticket_checkout" | "donation_checkout",
+  requestId: string,
+): Promise<Response> {
+  if (preflightRes.status === 429) {
+    const retryAfter = preflightRes.headers.get("retry-after");
+    return new Response(
+      JSON.stringify({
+        code: "public_rate_limit_exceeded",
+        message: "Too many checkout requests. Please try again later.",
+        requestId,
+      } satisfies ProblemDetails),
+      {
+        headers: {
+          "content-type": "application/json",
+          ...(retryAfter ? { "retry-after": retryAfter } : {}),
+        },
+        status: 429,
+      },
+    );
+  }
+  if (preflightRes.status === 403) {
+    const parsed = preflightProblemSchema.safeParse(await preflightRes.json().catch(() => null));
+    const code =
+      parsed.success && parsed.data.code === "invalid_challenge_token"
+        ? "invalid_challenge_token"
+        : "challenge_required";
+    return Response.json(
+      {
+        code,
+        message:
+          code === "invalid_challenge_token"
+            ? "Verification challenge failed. Please try again."
+            : "Verification challenge required to proceed with checkout.",
+        requestId,
+      } satisfies ProblemDetails,
+      { status: 403 },
+    );
+  }
+  return checkoutUnavailableResponse(action, requestId);
+}
+
 export async function preflightCheckoutRequest(
   env: Env,
   organizationId: string,
@@ -63,74 +126,10 @@ export async function preflightCheckoutRequest(
       },
     );
   } catch {
-    return Response.json(
-      {
-        code:
-          action === "ticket_checkout"
-            ? "ticket_checkout_unavailable"
-            : "donation_checkout_unavailable",
-        message:
-          action === "ticket_checkout"
-            ? "Online ticket checkout is not available right now."
-            : "Online donation checkout is not available right now.",
-        requestId,
-      } satisfies ProblemDetails,
-      { status: 503 },
-    );
+    return checkoutUnavailableResponse(action, requestId);
   }
   if (preflightRes.ok) return null;
-
-  if (preflightRes.status === 429) {
-    const retryAfter = preflightRes.headers.get("retry-after");
-    return new Response(
-      JSON.stringify({
-        code: "public_rate_limit_exceeded",
-        message: "Too many checkout requests. Please try again later.",
-        requestId,
-      } satisfies ProblemDetails),
-      {
-        headers: {
-          "content-type": "application/json",
-          ...(retryAfter ? { "retry-after": retryAfter } : {}),
-        },
-        status: 429,
-      },
-    );
-  }
-
-  if (preflightRes.status === 403) {
-    const parsed = preflightProblemSchema.safeParse(await preflightRes.json().catch(() => null));
-    const code =
-      parsed.success && parsed.data.code === "invalid_challenge_token"
-        ? "invalid_challenge_token"
-        : "challenge_required";
-    return Response.json(
-      {
-        code,
-        message:
-          code === "invalid_challenge_token"
-            ? "Verification challenge failed. Please try again."
-            : "Verification challenge required to proceed with checkout.",
-        requestId,
-      } satisfies ProblemDetails,
-      { status: 403 },
-    );
-  }
-
-  return Response.json(
-    {
-      code:
-        action === "ticket_checkout"
-          ? "ticket_checkout_unavailable"
-          : "donation_checkout_unavailable",
-      message:
-        action === "ticket_checkout"
-          ? "Online ticket checkout is not available right now."
-          : "Online donation checkout is not available right now.",
-      requestId,
-    } satisfies ProblemDetails,
-    { status: 503 },
-  );
+  return checkoutPreflightFailureResponse(preflightRes, action, requestId);
 }
 
 export async function preflightTicketQuoteRequest(

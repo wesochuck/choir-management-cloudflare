@@ -181,34 +181,35 @@ function ticketingManagerPage(
   );
 }
 
+function parseEventTypeParam(value: string | null): "Performance" | "Rehearsal" | "Other" | null {
+  return value === "Performance" || value === "Rehearsal" || value === "Other" ? value : null;
+}
+
+function parseEventSectionParam(
+  value: string | null,
+): "promotion" | "rsvp" | "schedule" | "tickets" | null {
+  return value === "tickets" || value === "promotion" || value === "rsvp" || value === "schedule"
+    ? value
+    : null;
+}
+
+function parseEventsInitialAction(routeParams: URLSearchParams): "create" | null {
+  const action = routeParams.get("action");
+  return action === "create" || action === "new" || routeParams.get("create") === "true"
+    ? "create"
+    : null;
+}
+
 export function eventsPagePropsFromSearch(search: string) {
   const routeParams = new URLSearchParams(search);
-  const eventsAction = routeParams.get("action");
-  const eventsTypeParam = routeParams.get("type");
   const rawEventId = routeParams.get("eventId")?.trim();
   const eventIdParam = rawEventId && rawEventId.length > 0 ? rawEventId : null;
   const sectionParam = routeParams.get("section")?.trim() ?? null;
-  const initialType: "Performance" | "Rehearsal" | "Other" | null =
-    eventsTypeParam === "Performance" ||
-    eventsTypeParam === "Rehearsal" ||
-    eventsTypeParam === "Other"
-      ? eventsTypeParam
-      : null;
-  const initialSection: "promotion" | "rsvp" | "schedule" | "tickets" | null =
-    sectionParam === "tickets" ||
-    sectionParam === "promotion" ||
-    sectionParam === "rsvp" ||
-    sectionParam === "schedule"
-      ? sectionParam
-      : null;
   return {
-    initialAction:
-      eventsAction === "create" || eventsAction === "new" || routeParams.get("create") === "true"
-        ? ("create" as const)
-        : null,
+    initialAction: parseEventsInitialAction(routeParams),
     initialEventId: eventIdParam,
-    initialSection,
-    initialType,
+    initialSection: parseEventSectionParam(sectionParam),
+    initialType: parseEventTypeParam(routeParams.get("type")),
     returnTo: sanitizeEventsReturnTo(routeParams.get("returnTo")),
   };
 }

@@ -443,6 +443,89 @@ function auditionUpdateFields(input: AuditionUpdateInput): {
   return { params, updates };
 }
 
+function suppressQueuedAuditionReminders(
+  storage: DurableObjectStorage,
+  auditionId: string,
+  failureDetail: string,
+  now: string,
+  excludeDedupeKey?: string,
+): void {
+  const staleReminders = (
+    excludeDedupeKey
+      ? storage.sql.exec<{ readonly id: string }>(
+          `SELECT id FROM audition_notifications
+           WHERE audition_id = ? AND kind = 'audition_reminder' AND status = 'queued' AND dedupe_key <> ?`,
+          auditionId,
+          excludeDedupeKey,
+        )
+      : storage.sql.exec<{ readonly id: string }>(
+          `SELECT id FROM audition_notifications
+           WHERE audition_id = ? AND kind = 'audition_reminder' AND status = 'queued'`,
+          auditionId,
+        )
+  ).toArray();
+  for (const stale of staleReminders) {
+    storage.sql.exec(
+      `UPDATE audition_notifications
+       SET status = 'suppressed', failure_detail = ?, updated_at = ?
+       WHERE id = ?`,
+      failureDetail,
+      now,
+      stale.id,
+    );
+    storage.sql.exec(
+      `DELETE FROM scheduled_job_outbox
+       WHERE kind = 'audition_notification' AND idempotency_key = ?`,
+      `audition-notification:${stale.id}`,
+    );
+  }
+}
+
+function queueAuditionScheduledNotifications(
+  storage: DurableObjectStorage,
+  auditionId: string,
+  input: AuditionUpdateInput,
+  previous: AuditionRow,
+  scheduledFor: string,
+  now: string,
+): void {
+  const recipientName = input.name ?? previous.name;
+  const destination = input.email ?? previous.email;
+  const values = auditionTemplateValues(storage, scheduledFor);
+  const confirmation = renderAuditionSystemCommunication(
+    storage,
+    auditionSystemCommunicationTemplateIds.confirmation,
+    recipientName,
+    values,
+  );
+  queueAuditionNotification(storage, {
+    auditionId,
+    contentMarkdown: confirmation.contentMarkdown,
+    dedupeKey: `audition-scheduled:${auditionId}:${scheduledFor}`,
+    destination,
+    kind: "scheduled_confirmation",
+    recipientName,
+    scheduledFor: now,
+    subject: confirmation.subject,
+  });
+  const reminder = renderAuditionSystemCommunication(
+    storage,
+    auditionSystemCommunicationTemplateIds.reminder,
+    recipientName,
+    values,
+  );
+  queueAuditionNotification(storage, {
+    auditionId,
+    contentMarkdown: reminder.contentMarkdown,
+    dedupeKey: `audition-reminder:${auditionId}:${scheduledFor}`,
+    destination,
+    kind: "audition_reminder",
+    recipientName,
+    scheduledFor: auditionReminderDueAt(scheduledFor, now),
+    subject: reminder.subject,
+  });
+}
+
 export function recordAuditionUpdateSideEffects(
   storage: DurableObjectStorage,
   auditionId: string,
@@ -463,27 +546,7 @@ export function recordAuditionUpdateSideEffects(
   }
   const nextStatus = input.status ?? previous.status;
   if (previous.status === "scheduled" && nextStatus !== "scheduled") {
-    const staleReminders = storage.sql
-      .exec<{ readonly id: string }>(
-        `SELECT id FROM audition_notifications
-         WHERE audition_id = ? AND kind = 'audition_reminder' AND status = 'queued'`,
-        auditionId,
-      )
-      .toArray();
-    for (const stale of staleReminders) {
-      storage.sql.exec(
-        `UPDATE audition_notifications
-         SET status = 'suppressed', failure_detail = 'superseded_by_status_change', updated_at = ?
-         WHERE id = ?`,
-        now,
-        stale.id,
-      );
-      storage.sql.exec(
-        `DELETE FROM scheduled_job_outbox
-         WHERE kind = 'audition_notification' AND idempotency_key = ?`,
-        `audition-notification:${stale.id}`,
-      );
-    }
+    suppressQueuedAuditionReminders(storage, auditionId, "superseded_by_status_change", now);
     return;
   }
   const slotChanged =
@@ -494,59 +557,12 @@ export function recordAuditionUpdateSideEffects(
   const scheduledFor = input.scheduledTimeSlot ?? previous.scheduledTimeSlot ?? now;
   const newReminderDedupeKey = `audition-reminder:${auditionId}:${scheduledFor}`;
   // Suppress any previously queued reminders for older slots so a reschedule never sends a stale reminder.
-  const staleReminders = storage.sql
-    .exec<{ readonly id: string }>(
-      `SELECT id FROM audition_notifications
-       WHERE audition_id = ? AND kind = 'audition_reminder' AND status = 'queued' AND dedupe_key <> ?`,
-      auditionId,
-      newReminderDedupeKey,
-    )
-    .toArray();
-  for (const stale of staleReminders) {
-    storage.sql.exec(
-      `UPDATE audition_notifications
-       SET status = 'suppressed', failure_detail = 'superseded_by_reschedule', updated_at = ?
-       WHERE id = ?`,
-      now,
-      stale.id,
-    );
-    storage.sql.exec(
-      `DELETE FROM scheduled_job_outbox
-       WHERE kind = 'audition_notification' AND idempotency_key = ?`,
-      `audition-notification:${stale.id}`,
-    );
-  }
-  const values = auditionTemplateValues(storage, scheduledFor);
-  const confirmation = renderAuditionSystemCommunication(
+  suppressQueuedAuditionReminders(
     storage,
-    auditionSystemCommunicationTemplateIds.confirmation,
-    input.name ?? previous.name,
-    values,
-  );
-  queueAuditionNotification(storage, {
     auditionId,
-    contentMarkdown: confirmation.contentMarkdown,
-    dedupeKey: `audition-scheduled:${auditionId}:${scheduledFor}`,
-    destination: input.email ?? previous.email,
-    kind: "scheduled_confirmation",
-    recipientName: input.name ?? previous.name,
-    scheduledFor: now,
-    subject: confirmation.subject,
-  });
-  const reminder = renderAuditionSystemCommunication(
-    storage,
-    auditionSystemCommunicationTemplateIds.reminder,
-    input.name ?? previous.name,
-    values,
+    "superseded_by_reschedule",
+    now,
+    newReminderDedupeKey,
   );
-  queueAuditionNotification(storage, {
-    auditionId,
-    contentMarkdown: reminder.contentMarkdown,
-    dedupeKey: `audition-reminder:${auditionId}:${scheduledFor}`,
-    destination: input.email ?? previous.email,
-    kind: "audition_reminder",
-    recipientName: input.name ?? previous.name,
-    scheduledFor: auditionReminderDueAt(scheduledFor, now),
-    subject: reminder.subject,
-  });
+  queueAuditionScheduledNotifications(storage, auditionId, input, previous, scheduledFor, now);
 }

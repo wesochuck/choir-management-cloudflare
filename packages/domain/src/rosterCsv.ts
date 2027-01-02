@@ -389,7 +389,7 @@ export function renderRosterCsv(
   profiles: readonly RosterCsvProfile[],
   performerLabel = "Performer",
 ): string {
-  const safePerformerLabel = /^[=+\-@\t\r]|[,\"\r\n]/.test(performerLabel)
+  const safePerformerLabel = /^[=+\-@\t\r]|[,"\r\n]/.test(performerLabel)
     ? escapeCsvField(performerLabel)
     : performerLabel;
   const header = `Name,Last Name,Email,Phone,${safePerformerLabel},Status,ID`;

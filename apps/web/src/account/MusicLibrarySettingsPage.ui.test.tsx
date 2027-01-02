@@ -321,8 +321,10 @@ describe("MusicLibrarySettingsPage genre management with DataTable & batch add",
 
   it("shows selection bar and merges selected genres into an existing label with exact overlap preview", async () => {
     const user = userEvent.setup();
+    const pieceTwo = MOCK_PIECES[1];
+    if (!pieceTwo) throw new Error("Expected second mock piece");
     vi.mocked(mergeOrganizationMusicGenres).mockResolvedValue({
-      pieces: [{ ...MOCK_PIECES[1]!, genres: ["Classical"] }],
+      pieces: [{ ...pieceTwo, genres: ["Classical"] }],
       settings: {
         ...MOCK_SETTINGS,
         genres: ["Classical"],
@@ -371,10 +373,13 @@ describe("MusicLibrarySettingsPage genre management with DataTable & batch add",
 
   it("merges selected genres into a new combined label", async () => {
     const user = userEvent.setup();
+    const pieceOne = MOCK_PIECES[0];
+    const pieceTwo = MOCK_PIECES[1];
+    if (!pieceOne || !pieceTwo) throw new Error("Expected mock pieces");
     vi.mocked(mergeOrganizationMusicGenres).mockResolvedValue({
       pieces: [
-        { ...MOCK_PIECES[0]!, genres: ["Classical & Folk"] },
-        { ...MOCK_PIECES[1]!, genres: ["Classical & Folk"] },
+        { ...pieceOne, genres: ["Classical & Folk"] },
+        { ...pieceTwo, genres: ["Classical & Folk"] },
       ],
       settings: {
         ...MOCK_SETTINGS,

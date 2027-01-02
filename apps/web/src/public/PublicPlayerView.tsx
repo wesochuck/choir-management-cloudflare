@@ -114,7 +114,9 @@ function PlayerPage({
     type: currentToken ? "loading" : "no_token",
   });
   const pageStatusRef = useRef<PageStatus>(pageStatus);
-  pageStatusRef.current = pageStatus;
+  useEffect(() => {
+    pageStatusRef.current = pageStatus;
+  }, [pageStatus]);
   const [rosterReloadTrigger, setRosterReloadTrigger] = useState(0);
   const rosterResolution = useRosterPartStatus(rosterReloadTrigger);
   const rosterPart = rosterResolution.status === "assigned" ? rosterResolution.voicePart : null;

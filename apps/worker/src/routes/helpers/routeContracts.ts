@@ -639,6 +639,34 @@ export type ExportAuthorization =
       readonly status: 401 | 403 | 404;
     };
 
+function unauthorizedExportError(
+  member: Awaited<ReturnType<typeof authorizeOrganizationMember>>,
+  platformError: { readonly code: string; readonly message: string },
+): ExportAuthorization {
+  if (!member.ok && member.error.code === "unauthorized") {
+    return {
+      code: member.error.code,
+      message: member.error.message,
+      ok: false,
+      status: 401,
+    };
+  }
+  if (member.ok) {
+    return {
+      code: "forbidden",
+      message: "Only an Organization Owner or elevated Platform Administrator may export data.",
+      ok: false,
+      status: 403,
+    };
+  }
+  return {
+    code: platformError.code,
+    message: platformError.message,
+    ok: false,
+    status: platformError.code === "unauthorized" ? 401 : 403,
+  };
+}
+
 export async function authorizeExportRoute(
   context: Context<WorkerHonoEnvironment>,
 ): Promise<ExportAuthorization> {
@@ -675,11 +703,6 @@ export async function authorizeExportRoute(
       userId: member.value.userId,
     };
   }
-  const platform = await authorizePlatformAdministratorSession(
-    context.env.CONTROL_DB,
-    session?.session.id ?? null,
-    session?.user.id ?? null,
-  );
   if (!session) {
     return {
       code: "unauthorized",
@@ -688,29 +711,13 @@ export async function authorizeExportRoute(
       status: 401,
     };
   }
+  const platform = await authorizePlatformAdministratorSession(
+    context.env.CONTROL_DB,
+    session.session.id,
+    session.user.id,
+  );
   if (!platform.ok) {
-    if (!member.ok && member.error.code === "unauthorized") {
-      return {
-        code: member.error.code,
-        message: member.error.message,
-        ok: false,
-        status: 401,
-      };
-    }
-    if (member.ok) {
-      return {
-        code: "forbidden",
-        message: "Only an Organization Owner or elevated Platform Administrator may export data.",
-        ok: false,
-        status: 403,
-      };
-    }
-    return {
-      code: platform.error.code,
-      message: platform.error.message,
-      ok: false,
-      status: platform.error.code === "unauthorized" ? 401 : 403,
-    };
+    return unauthorizedExportError(member, platform.error);
   }
   const elevation = await getPlatformOrganizationContext(
     context.env.CONTROL_DB,

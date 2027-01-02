@@ -200,14 +200,17 @@ async function parseVerifiedV2Event(
   return event;
 }
 
+function resolveV2WebhookSecret(env: StripeContext["env"]): string {
+  const v2Secret = env.STRIPE_V2_EVENT_DESTINATION_SECRET?.trim();
+  if (v2Secret && v2Secret.length > 0) return v2Secret;
+  return env.STRIPE_WEBHOOK_SECRET?.trim() ?? "";
+}
+
 export async function dispatchStripeV2Webhook(
   context: StripeContext,
   preReadBody?: string,
 ): Promise<Response> {
-  const secret =
-    context.env.STRIPE_V2_EVENT_DESTINATION_SECRET?.trim() ||
-    context.env.STRIPE_WEBHOOK_SECRET?.trim() ||
-    "";
+  const secret = resolveV2WebhookSecret(context.env);
   const secretUnavailable = checkV2SecretConfigured(context, secret);
   if (secretUnavailable) return secretUnavailable;
 

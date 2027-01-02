@@ -284,18 +284,24 @@ export function PublicDonationView({
     }
   }
 
-  async function submit(formEvent: SyntheticEvent<HTMLFormElement>) {
-    formEvent.preventDefault();
+  function validateDonationInput(): string | null {
     if (buyerEmail.trim().toLowerCase() !== confirmEmail.trim().toLowerCase()) {
-      setError("Email addresses must match.");
-      return;
+      return "Email addresses must match.";
     }
     if (amountCents < 100) {
-      setError("The minimum donation is $1.00.");
-      return;
+      return "The minimum donation is $1.00.";
     }
     if (!useCustom && !selectedLevel) {
-      setError("The selected donation level is no longer available. Please choose another option.");
+      return "The selected donation level is no longer available. Please choose another option.";
+    }
+    return null;
+  }
+
+  async function submit(formEvent: SyntheticEvent<HTMLFormElement>) {
+    formEvent.preventDefault();
+    const validationError = validateDonationInput();
+    if (validationError) {
+      setError(validationError);
       return;
     }
     setBusy(true);

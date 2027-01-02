@@ -736,7 +736,7 @@ async function serveVerifiedArtworkDownload(
 ): Promise<Response> {
   try {
     const donation = await readOrganizationDonationById(context.env, organizationId, donationId);
-    if (!donation || donation.status !== "paid" || donation.artworkFileId !== fileId) {
+    if (donation?.status !== "paid" || donation.artworkFileId !== fileId) {
       return context.json(
         {
           code: "artwork_not_found",

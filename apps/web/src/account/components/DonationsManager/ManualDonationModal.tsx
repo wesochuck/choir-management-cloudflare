@@ -13,6 +13,112 @@ import { useMemo, useState, type SyntheticEvent } from "react";
 import { datePartInTimeZone, zonedLocalDateTimeToUtc } from "@choir/domain";
 import { money } from "./types";
 
+function buildManualDonationPayload(params: {
+  readonly amount: string;
+  readonly anonymous: boolean;
+  readonly currentPublicationId: string | null | undefined;
+  readonly donorEmail: string;
+  readonly donorName: string;
+  readonly paymentMethod: Exclude<DonationPaymentMethod, "stripe">;
+  readonly paymentReference: string;
+  readonly publicationId: string;
+  readonly receivedDate: string;
+  readonly recognitionOptIn: boolean;
+  readonly sendThankYouEmail: boolean;
+  readonly thankYouSent: boolean;
+  readonly timezone: string;
+  readonly tributeName: string;
+  readonly tributeNotifyEmail: string;
+  readonly tributeType: DonationTributeInput;
+}): { readonly error: string } | { readonly payload: ManualDonationCreateRequest } {
+  const amountCents = Math.round(Number(params.amount) * 100);
+  if (!Number.isFinite(amountCents) || amountCents <= 0) {
+    return { error: "Provide a valid positive donation amount." };
+  }
+  const trimmedName = params.donorName.trim();
+  if (!trimmedName) {
+    return { error: "Donor name is required." };
+  }
+  const trimmedEmail = params.donorEmail.trim();
+  const shouldSendEmail = params.sendThankYouEmail && trimmedEmail.length > 0;
+  const resolvedPublicationId =
+    params.publicationId === "current" ? params.currentPublicationId : params.publicationId || null;
+  return {
+    payload: {
+      publicationId: resolvedPublicationId,
+      amountCents,
+      anonymous: params.anonymous,
+      buyerEmail: trimmedEmail,
+      buyerName: trimmedName,
+      marketingConsent: false,
+      paymentMethod: params.paymentMethod,
+      paymentReference: params.paymentReference.trim(),
+      receivedAt: params.receivedDate
+        ? (zonedLocalDateTimeToUtc(`${params.receivedDate}T12:00`, params.timezone) ?? undefined)
+        : undefined,
+      recognitionOptIn: !params.anonymous && params.recognitionOptIn,
+      sendThankYouEmail: shouldSendEmail,
+      thankYouSent: !shouldSendEmail && params.thankYouSent,
+      tributeName: params.tributeType !== "none" ? params.tributeName.trim() : "",
+      tributeNotifyEmail: params.tributeType !== "none" ? params.tributeNotifyEmail.trim() : "",
+      tributeType: params.tributeType,
+    },
+  };
+}
+
+function TributeFields({
+  busy,
+  onTributeNameChange,
+  onTributeNotifyEmailChange,
+  tributeName,
+  tributeNotifyEmail,
+  tributeType,
+}: {
+  readonly busy: boolean;
+  readonly onTributeNameChange: (value: string) => void;
+  readonly onTributeNotifyEmailChange: (value: string) => void;
+  readonly tributeName: string;
+  readonly tributeNotifyEmail: string;
+  readonly tributeType: DonationTributeInput;
+}) {
+  if (tributeType !== "honor" && tributeType !== "memory") return null;
+  return (
+    <div className="form-grid">
+      <div className="field">
+        <label htmlFor="manual-donation-tribute-name">Honoree / Memorial name</label>
+        <input
+          disabled={busy}
+          id="manual-donation-tribute-name"
+          maxLength={500}
+          onChange={(event) => {
+            onTributeNameChange(event.target.value);
+          }}
+          placeholder="Honoree name"
+          type="text"
+          value={tributeName}
+        />
+      </div>
+      <div className="field">
+        <label className="field__label-row" htmlFor="manual-donation-tribute-notify-email">
+          <span>Notification email</span>
+          <span className="field-help field-help--inline">(Optional)</span>
+        </label>
+        <input
+          disabled={busy}
+          id="manual-donation-tribute-notify-email"
+          maxLength={320}
+          onChange={(event) => {
+            onTributeNotifyEmailChange(event.target.value);
+          }}
+          placeholder="family@example.com"
+          type="email"
+          value={tributeNotifyEmail}
+        />
+      </div>
+    </div>
+  );
+}
+
 export function ManualDonationModal({
   busy,
   onClose,
@@ -92,40 +198,31 @@ export function ManualDonationModal({
   async function handleSubmit(event: SyntheticEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     setError(null);
-    const amountCents = Math.round(Number(amount) * 100);
-    if (!Number.isFinite(amountCents) || amountCents <= 0) {
-      setError("Provide a valid positive donation amount.");
-      return;
-    }
-    if (!donorName.trim()) {
-      setError("Donor name is required.");
-      return;
-    }
-
-    const trimmedEmail = donorEmail.trim();
-    const shouldSendEmail = sendThankYouEmail && trimmedEmail.length > 0;
-    const payload: ManualDonationCreateRequest = {
-      publicationId: publicationId === "current" ? currentPublicationId : publicationId || null,
-      amountCents,
+    const built = buildManualDonationPayload({
+      amount,
       anonymous,
-      buyerEmail: trimmedEmail,
-      buyerName: donorName.trim(),
-      marketingConsent: false,
+      currentPublicationId,
+      donorEmail,
+      donorName,
       paymentMethod,
-      paymentReference: paymentReference.trim(),
-      receivedAt: receivedDate
-        ? (zonedLocalDateTimeToUtc(`${receivedDate}T12:00`, timezone) ?? undefined)
-        : undefined,
-      recognitionOptIn: !anonymous && recognitionOptIn,
-      sendThankYouEmail: shouldSendEmail,
-      thankYouSent: !shouldSendEmail && thankYouSent,
-      tributeName: tributeType !== "none" ? tributeName.trim() : "",
-      tributeNotifyEmail: tributeType !== "none" ? tributeNotifyEmail.trim() : "",
+      paymentReference,
+      publicationId,
+      receivedDate,
+      recognitionOptIn,
+      sendThankYouEmail,
+      thankYouSent,
+      timezone,
+      tributeName,
+      tributeNotifyEmail,
       tributeType,
-    };
+    });
+    if ("error" in built) {
+      setError(built.error);
+      return;
+    }
 
     try {
-      await onSave(payload);
+      await onSave(built.payload);
       reset();
       onClose();
     } catch (saveError: unknown) {
@@ -328,41 +425,14 @@ export function ManualDonationModal({
           </select>
         </div>
 
-        {tributeType === "honor" || tributeType === "memory" ? (
-          <div className="form-grid">
-            <div className="field">
-              <label htmlFor="manual-donation-tribute-name">Honoree / Memorial name</label>
-              <input
-                disabled={busy}
-                id="manual-donation-tribute-name"
-                maxLength={500}
-                onChange={(event) => {
-                  setTributeName(event.target.value);
-                }}
-                placeholder="Honoree name"
-                type="text"
-                value={tributeName}
-              />
-            </div>
-            <div className="field">
-              <label className="field__label-row" htmlFor="manual-donation-tribute-notify-email">
-                <span>Notification email</span>
-                <span className="field-help field-help--inline">(Optional)</span>
-              </label>
-              <input
-                disabled={busy}
-                id="manual-donation-tribute-notify-email"
-                maxLength={320}
-                onChange={(event) => {
-                  setTributeNotifyEmail(event.target.value);
-                }}
-                placeholder="family@example.com"
-                type="email"
-                value={tributeNotifyEmail}
-              />
-            </div>
-          </div>
-        ) : null}
+        <TributeFields
+          busy={busy}
+          onTributeNameChange={setTributeName}
+          onTributeNotifyEmailChange={setTributeNotifyEmail}
+          tributeName={tributeName}
+          tributeNotifyEmail={tributeNotifyEmail}
+          tributeType={tributeType}
+        />
 
         <label className="choice-field">
           <input

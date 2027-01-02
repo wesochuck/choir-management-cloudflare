@@ -46,7 +46,7 @@ export function SharePanel({
             const rawSaleEnd = bundle.effectiveSaleEndAt ?? bundle.saleEndAt;
             if (!rawSaleEnd) return true;
             const saleEndMs = Date.parse(rawSaleEnd);
-            return Number.isNaN(saleEndMs) || Date.now() < saleEndMs;
+            return Number.isNaN(saleEndMs) || nowMs < saleEndMs;
           })
           .map((bundle) => (
             <QRCodeShareCard

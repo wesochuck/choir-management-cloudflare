@@ -377,28 +377,21 @@ describe("provider route-attach bookkeeping", () => {
     // Simulate a TOCTOU race: force first SELECT to return null, INSERT hits UNIQUE, second SELECT sees otherRoute.
     const originalPrepare = database.prepare.bind(database);
     let selectCount = 0;
-    const racedDatabase = {
-      ...database,
-      prepare(query: string) {
-        const stmt = originalPrepare(query);
-        if (query.includes("SELECT") && selectCount === 0) {
-          selectCount += 1;
-          return {
-            ...stmt,
-            bind: (...args: unknown[]) => {
-              const bound = stmt.bind(...args);
-              return {
-                ...bound,
-                first: () => Promise.resolve(null),
-              };
-            },
-          };
-        }
-        return stmt;
-      },
-    } as D1Database;
+    vi.spyOn(database, "prepare").mockImplementation((query: string) => {
+      const stmt = originalPrepare(query);
+      if (query.includes("SELECT") && selectCount === 0) {
+        selectCount += 1;
+        const originalBind = stmt.bind.bind(stmt);
+        vi.spyOn(stmt, "bind").mockImplementation((...args: unknown[]) => {
+          const bound = originalBind(...args);
+          vi.spyOn(bound, "first").mockResolvedValueOnce(null);
+          return bound;
+        });
+      }
+      return stmt;
+    });
 
-    await expect(prepareEmailProviderRoute(racedDatabase, routeInput)).rejects.toThrow(
+    await expect(prepareEmailProviderRoute(database, routeInput)).rejects.toThrow(
       /already reserved for another recipient/i,
     );
   });

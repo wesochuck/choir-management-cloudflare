@@ -53,6 +53,49 @@ export function DialogFooter({
   return <div className={`dialog__actions ${className ?? ""}`.trim()}>{children}</div>;
 }
 
+function DialogHeader({
+  description,
+  header,
+  title,
+}: {
+  readonly description?: string | undefined;
+  readonly header?: ReactNode;
+  readonly title: string;
+}) {
+  if (header) {
+    return (
+      <div className="dialog__header dialog__header--custom">
+        <DialogPrimitive.Title asChild>
+          <span className="sr-only">{title}</span>
+        </DialogPrimitive.Title>
+        {description ? (
+          <DialogPrimitive.Description className="sr-only">
+            {description}
+          </DialogPrimitive.Description>
+        ) : null}
+        {header}
+      </div>
+    );
+  }
+  return (
+    <div className="dialog__header">
+      <div>
+        <DialogPrimitive.Title className="dialog__title">{title}</DialogPrimitive.Title>
+        {description ? (
+          <DialogPrimitive.Description className="dialog__description">
+            {description}
+          </DialogPrimitive.Description>
+        ) : null}
+      </div>
+      <DialogPrimitive.Close asChild>
+        <button className="dialog__close" type="button" aria-label="Close">
+          &times;
+        </button>
+      </DialogPrimitive.Close>
+    </div>
+  );
+}
+
 export function Dialog({
   anchorRef,
   bodyClassName,
@@ -183,35 +226,7 @@ export function Dialog({
                 }
               }}
             >
-              {header ? (
-                <div className="dialog__header dialog__header--custom">
-                  <DialogPrimitive.Title asChild>
-                    <span className="sr-only">{title}</span>
-                  </DialogPrimitive.Title>
-                  {description ? (
-                    <DialogPrimitive.Description className="sr-only">
-                      {description}
-                    </DialogPrimitive.Description>
-                  ) : null}
-                  {header}
-                </div>
-              ) : (
-                <div className="dialog__header">
-                  <div>
-                    <DialogPrimitive.Title className="dialog__title">{title}</DialogPrimitive.Title>
-                    {description ? (
-                      <DialogPrimitive.Description className="dialog__description">
-                        {description}
-                      </DialogPrimitive.Description>
-                    ) : null}
-                  </div>
-                  <DialogPrimitive.Close asChild>
-                    <button className="dialog__close" type="button" aria-label="Close">
-                      &times;
-                    </button>
-                  </DialogPrimitive.Close>
-                </div>
-              )}
+              <DialogHeader description={description} header={header} title={title} />
               <div className={`dialog__body ${bodyClassName ?? ""}`.trim()}>{children}</div>
               {footer ? <div className="dialog__actions dialog__footer">{footer}</div> : null}
             </DialogPrimitive.Content>

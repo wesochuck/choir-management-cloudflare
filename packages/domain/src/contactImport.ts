@@ -479,6 +479,38 @@ export interface ContactImportPreviewContext {
   readonly targets: readonly ContactImportTarget[];
 }
 
+function buildMalformedClassifications(
+  malformedRows: ContactImportPreviewContext["malformedRows"],
+): ContactImportRowClassification[] {
+  return malformedRows.map((malformed) => ({
+    errors: [malformed.error],
+    normalizedEmail: null,
+    normalizedPhone: null,
+    outcome: "invalid",
+    rowNumber: malformed.rowNumber,
+    suppressionPreserved: false,
+  }));
+}
+
+function isSuppressionPreserved(
+  existing: ContactImportPreviewContext["existingByEmail"] extends ReadonlyMap<string, infer V>
+    ? V
+    : never,
+  record: ReturnType<typeof applyContactImportMapping>,
+): boolean {
+  // Suppression visibility: an imported subscribe that must lose to an
+  // existing unsubscribe/suppression is reported, never applied.
+  const importedEmail = parseContactImportStatus(record.emailStatus) ?? "unknown";
+  const importedSms = parseContactImportStatus(record.smsStatus) ?? "unknown";
+  const emailPreserved =
+    (existing.emailStatus === "unsubscribed" || existing.emailStatus === "suppressed") &&
+    importedEmail === "subscribed";
+  const smsPreserved =
+    (existing.smsStatus === "unsubscribed" || existing.smsStatus === "suppressed") &&
+    importedSms === "subscribed";
+  return emailPreserved || smsPreserved;
+}
+
 /**
  * Classifies every staged row without mutating storage. Precomputes one
  * `Map`/`Set` for existing contacts and one `Set` for in-file keys so
@@ -488,24 +520,13 @@ export function previewContactImport(context: ContactImportPreviewContext): {
   readonly classifications: readonly ContactImportRowClassification[];
   readonly preview: ContactImportPreview;
 } {
-  const classifications: ContactImportRowClassification[] = [];
+  const classifications = buildMalformedClassifications(context.malformedRows);
   const seenInFile = new Set<string>();
   let existingMatches = 0;
   let invalidRows = context.malformedRows.length;
   let inFileDuplicates = 0;
   let newContacts = 0;
   let suppressedPreserved = 0;
-
-  for (const malformed of context.malformedRows) {
-    classifications.push({
-      errors: [malformed.error],
-      normalizedEmail: null,
-      normalizedPhone: null,
-      outcome: "invalid",
-      rowNumber: malformed.rowNumber,
-      suppressionPreserved: false,
-    });
-  }
 
   const inputRows: readonly ContactImportParsedRow[] =
     context.dataRows ??
@@ -539,23 +560,9 @@ export function previewContactImport(context: ContactImportPreviewContext): {
         : undefined;
     if (existing) {
       existingMatches += 1;
-      // Suppression visibility: an imported subscribe that must lose to an
-      // existing unsubscribe/suppression is reported, never applied.
-      const importedEmail = parseContactImportStatus(record.emailStatus) ?? "unknown";
-      const importedSms = parseContactImportStatus(record.smsStatus) ?? "unknown";
-      const emailPreserved =
-        (existing.emailStatus === "unsubscribed" || existing.emailStatus === "suppressed") &&
-        importedEmail === "subscribed";
-      const smsPreserved =
-        (existing.smsStatus === "unsubscribed" || existing.smsStatus === "suppressed") &&
-        importedSms === "subscribed";
-      const preserved = emailPreserved || smsPreserved;
+      const preserved = isSuppressionPreserved(existing, record);
       if (preserved) suppressedPreserved += 1;
-      classifications.push({
-        ...validated,
-        outcome: "existing",
-        suppressionPreserved: preserved,
-      });
+      classifications.push({ ...validated, outcome: "existing", suppressionPreserved: preserved });
       continue;
     }
     newContacts += 1;

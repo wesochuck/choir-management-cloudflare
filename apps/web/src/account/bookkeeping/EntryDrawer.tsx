@@ -338,24 +338,28 @@ function resolveInitialDraft(
   };
 }
 
+function resolveDrawerTitle(isEditing: boolean, entryKind: "income" | "expense"): string {
+  if (isEditing) return "Edit entry";
+  return entryKind === "income" ? "Add other income" : "Add expense";
+}
+
+function isTransferOrDepositEntry(entry: BookkeepingLedgerEntry | null): boolean {
+  return entry?.entryKind === "transfer" || entry?.entryKind === "deposit";
+}
+
 function resolveDrawerContext(props: Omit<EntryDrawerProps, "open">) {
   const { account, categories, defaultDate, editingEntry, mode } = props;
   const activeEntry = mode === "edit" ? (editingEntry ?? null) : null;
   const isEditing = activeEntry !== null;
   const entryKind = resolveEntryKind(mode, activeEntry);
   const isDerived = activeEntry !== null && DERIVED_SOURCES.has(activeEntry.sourceType);
-  const isTransferOrDeposit =
-    activeEntry?.entryKind === "transfer" || activeEntry?.entryKind === "deposit";
+  const isTransferOrDeposit = isTransferOrDepositEntry(activeEntry);
   const isReconciled = activeEntry?.reconciliationId != null;
   const targetAccount = activeEntry?.account ?? account;
   const availableCategories = categories.filter(
     (c) => c.kind === entryKind && (!c.archived || c.id === activeEntry?.categoryId),
   );
-  const title = isEditing
-    ? "Edit entry"
-    : entryKind === "income"
-      ? "Add other income"
-      : "Add expense";
+  const lockCoreFields = isDerived || isReconciled || isTransferOrDeposit;
 
   return {
     ...resolveInitialDraft(activeEntry, defaultDate, availableCategories),
@@ -366,12 +370,12 @@ function resolveDrawerContext(props: Omit<EntryDrawerProps, "open">) {
     isEditing,
     isReconciled,
     isTransferOrDeposit,
-    lockCoreFields: isDerived || isReconciled || isTransferOrDeposit,
-    title,
+    lockCoreFields,
+    title: resolveDrawerTitle(isEditing, entryKind),
   };
 }
 
-function submitEntryForm(params: {
+interface EntryFormSubmitParams {
   readonly account: BookkeepingAccount;
   readonly amountText: string;
   readonly categoryId: string;
@@ -389,7 +393,44 @@ function submitEntryForm(params: {
   readonly referenceNumber: string;
   readonly seriesId: string;
   readonly splits: readonly DraftSplitRow[];
-}): Promise<BookkeepingLedgerEntry> {
+}
+
+function submitExistingEntry(
+  editingEntry: BookkeepingLedgerEntry,
+  params: EntryFormSubmitParams,
+  resolvedSeriesId: string | null,
+  resolvedEventId: string | null,
+): Promise<BookkeepingLedgerEntry> {
+  const sharedMeta = {
+    memo: params.memo.trim(),
+    payee: params.payee.trim(),
+    referenceNumber: params.referenceNumber.trim(),
+  };
+  if (isTransferOrDepositEntry(editingEntry)) {
+    return updateBookkeepingEntry(editingEntry.id, sharedMeta);
+  }
+  const core =
+    !params.lockCoreFields && params.parsedParentCents !== null
+      ? { amountCents: params.parsedParentCents, entryDate: params.entryDate }
+      : {};
+  if (params.isSplit) {
+    return updateBookkeepingEntry(editingEntry.id, {
+      ...core,
+      ...sharedMeta,
+      splits: parseSplitRows(params.splits),
+    });
+  }
+  return updateBookkeepingEntry(editingEntry.id, {
+    ...core,
+    ...sharedMeta,
+    categoryId: params.categoryId || null,
+    eventId: resolvedEventId,
+    seriesId: resolvedSeriesId,
+    ...(editingEntry.isSplit ? { splits: null } : {}),
+  });
+}
+
+function submitEntryForm(params: EntryFormSubmitParams): Promise<BookkeepingLedgerEntry> {
   const {
     account,
     amountText,
@@ -400,9 +441,7 @@ function submitEntryForm(params: {
     eventId,
     isEditing,
     isSplit,
-    lockCoreFields,
     memo,
-    parsedParentCents,
     payee,
     referenceNumber,
     seriesId,
@@ -411,36 +450,7 @@ function submitEntryForm(params: {
   const resolvedSeriesId = seriesId || null;
   const resolvedEventId = resolvedSeriesId ? null : eventId || null;
   if (isEditing && editingEntry) {
-    if (editingEntry.entryKind === "transfer" || editingEntry.entryKind === "deposit") {
-      return updateBookkeepingEntry(editingEntry.id, {
-        memo: memo.trim(),
-        payee: payee.trim(),
-        referenceNumber: referenceNumber.trim(),
-      });
-    }
-    const core =
-      !lockCoreFields && parsedParentCents !== null
-        ? { amountCents: parsedParentCents, entryDate }
-        : {};
-    if (isSplit) {
-      return updateBookkeepingEntry(editingEntry.id, {
-        ...core,
-        memo: memo.trim(),
-        payee: payee.trim(),
-        referenceNumber: referenceNumber.trim(),
-        splits: parseSplitRows(splits),
-      });
-    }
-    return updateBookkeepingEntry(editingEntry.id, {
-      ...core,
-      categoryId: categoryId || null,
-      eventId: resolvedEventId,
-      memo: memo.trim(),
-      payee: payee.trim(),
-      referenceNumber: referenceNumber.trim(),
-      seriesId: resolvedSeriesId,
-      ...(editingEntry.isSplit ? { splits: null } : {}),
-    });
+    return submitExistingEntry(editingEntry, params, resolvedSeriesId, resolvedEventId);
   }
   const parent = parsePositiveMoneyToCents(amountText);
   if (parent === null || parent <= 0) throw new Error("Enter a valid positive dollar amount.");

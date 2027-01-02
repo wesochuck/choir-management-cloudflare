@@ -59,6 +59,33 @@ function errorMessageForCode(code: string): string {
   }
 }
 
+async function restoreInboundAlias(
+  stub: ReturnType<typeof organizationStoreStub>,
+  authorization: { readonly organizationId: string; readonly userId: string },
+  aliasId: string,
+  baseAddress: string | null,
+  priorAlias: Awaited<ReturnType<typeof stub.listInboundEmailAliases>>["aliases"][number],
+  requestId: string,
+): Promise<void> {
+  await stub.updateInboundEmailAlias({
+    actorUserId: authorization.userId,
+    aliasId,
+    baseAddress,
+    organizationId: authorization.organizationId,
+    request: {
+      contactListId: priorAlias.contactListId,
+      enabled: priorAlias.enabled,
+      ...(priorAlias.globalStatuses.length > 0
+        ? { globalStatuses: [...priorAlias.globalStatuses] }
+        : {}),
+      label: priorAlias.label,
+      ...(priorAlias.kind === "event_rsvp" ? { rsvpFilter: priorAlias.rsvpFilter } : {}),
+      voiceParts: [...priorAlias.voiceParts],
+    },
+    requestId,
+  });
+}
+
 export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
   router.get("/api/organization/communications/inbound-aliases", async (context) => {
     const authorization = await authorizeCalendarRoute(context, true);
@@ -328,25 +355,14 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
       });
     } catch {
       if (priorAlias) {
-        await stub
-          .updateInboundEmailAlias({
-            actorUserId: authorization.userId,
-            aliasId: parsedId.data,
-            baseAddress,
-            organizationId: authorization.organizationId,
-            request: {
-              contactListId: priorAlias.contactListId,
-              enabled: priorAlias.enabled,
-              ...(priorAlias.globalStatuses.length > 0
-                ? { globalStatuses: [...priorAlias.globalStatuses] }
-                : {}),
-              label: priorAlias.label,
-              ...(priorAlias.kind === "event_rsvp" ? { rsvpFilter: priorAlias.rsvpFilter } : {}),
-              voiceParts: [...priorAlias.voiceParts],
-            },
-            requestId,
-          })
-          .catch(() => undefined);
+        await restoreInboundAlias(
+          stub,
+          authorization,
+          parsedId.data,
+          baseAddress,
+          priorAlias,
+          requestId,
+        ).catch(() => undefined);
       }
       return context.json(
         {
@@ -359,23 +375,14 @@ export function registerRoutes(router: Hono<WorkerHonoEnvironment>): void {
     }
     if (!routeSync.ok) {
       if (priorAlias) {
-        await stub.updateInboundEmailAlias({
-          actorUserId: authorization.userId,
-          aliasId: parsedId.data,
+        await restoreInboundAlias(
+          stub,
+          authorization,
+          parsedId.data,
           baseAddress,
-          organizationId: authorization.organizationId,
-          request: {
-            contactListId: priorAlias.contactListId,
-            enabled: priorAlias.enabled,
-            ...(priorAlias.globalStatuses.length > 0
-              ? { globalStatuses: [...priorAlias.globalStatuses] }
-              : {}),
-            label: priorAlias.label,
-            ...(priorAlias.kind === "event_rsvp" ? { rsvpFilter: priorAlias.rsvpFilter } : {}),
-            voiceParts: [...priorAlias.voiceParts],
-          },
+          priorAlias,
           requestId,
-        });
+        );
       }
       return context.json(
         {

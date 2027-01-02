@@ -482,7 +482,7 @@ export function SetupView() {
               {busy ? "Saving…" : "Continue"}
             </button>
           )}
-          {currentIndex > 0 && !(setupState.status === "ready" && setupState.setup.launched) ? (
+          {currentIndex > 0 && !setupState.setup.launched ? (
             <button
               className="button button--secondary"
               disabled={busy}

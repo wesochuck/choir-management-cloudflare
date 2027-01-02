@@ -166,33 +166,37 @@ function parseManualMessageStatus(status: string): MessageRow["status"] {
   }
 }
 
+function mapManualHistoryRow(row: HistoryRow, sortTimestamp: string) {
+  const message = parseMessage({
+    audienceJson: row.audienceJson ?? "{}",
+    canceledAt: row.canceledAt,
+    channel: row.channel === "Both" || row.channel === "SMS" ? row.channel : "Email",
+    contentMarkdown: row.contentMarkdown ?? "",
+    createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : sortTimestamp,
+    draftRevision: row.draftRevision ?? 1,
+    eventPromotionJson: row.eventPromotionJson ?? null,
+    id: row.id,
+    inboundRelayJson: row.inboundRelayJson ?? null,
+    queuedByName: row.queuedByName ?? null,
+    queuedByUserId: row.queuedByUserId ?? null,
+    reachJson: row.reachJson ?? "{}",
+    sentAt: row.sentAt ? new Date(row.sentAt).toISOString() : null,
+    status: parseManualMessageStatus(row.status),
+    subject: row.subject.slice(0, 300),
+    updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : sortTimestamp,
+  });
+  return {
+    kind: "manual" as const,
+    ...(row.autoKind ? { automatic: true } : {}),
+    message,
+    sortTimestamp,
+  };
+}
+
 function mapHistoryRow(row: HistoryRow, timezone: string) {
   const sortTimestamp = new Date(row.sortTimestamp).toISOString();
   if (row.kind === "manual") {
-    const message = parseMessage({
-      audienceJson: row.audienceJson ?? "{}",
-      canceledAt: row.canceledAt,
-      channel: row.channel === "Both" || row.channel === "SMS" ? row.channel : "Email",
-      contentMarkdown: row.contentMarkdown ?? "",
-      createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : sortTimestamp,
-      draftRevision: row.draftRevision ?? 1,
-      eventPromotionJson: row.eventPromotionJson ?? null,
-      id: row.id,
-      inboundRelayJson: row.inboundRelayJson ?? null,
-      queuedByName: row.queuedByName ?? null,
-      queuedByUserId: row.queuedByUserId ?? null,
-      reachJson: row.reachJson ?? "{}",
-      sentAt: row.sentAt ? new Date(row.sentAt).toISOString() : null,
-      status: parseManualMessageStatus(row.status),
-      subject: row.subject.slice(0, 300),
-      updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : sortTimestamp,
-    });
-    return {
-      kind: "manual" as const,
-      ...(row.autoKind ? { automatic: true } : {}),
-      message,
-      sortTimestamp,
-    };
+    return mapManualHistoryRow(row, sortTimestamp);
   }
   const reminderDetails = reminderHistoryDetails(row);
   const scheduledMessage = communicationScheduledMessageSchema.parse({

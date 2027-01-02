@@ -266,33 +266,38 @@ function validateUpdateContactShape(input: UpdateContactInput): void {
   }
 }
 
+function mergeContactFieldValues(existing: ContactRow, input: UpdateContactInput) {
+  return {
+    nextDisplayName:
+      input.displayName === undefined ? existing.displayName : emptyToNull(input.displayName),
+    nextEmail: input.email === undefined ? existing.email : input.email,
+    nextFirstName:
+      input.firstName === undefined ? existing.firstName : emptyToNull(input.firstName),
+    nextLastName: input.lastName === undefined ? existing.lastName : emptyToNull(input.lastName),
+    nextPhone: input.phone === undefined ? existing.phone : input.phone,
+    nextProfileId:
+      input.profileId === undefined ? existing.profileId : emptyToNull(input.profileId),
+    nextSource: input.source === undefined ? existing.source : emptyToNull(input.source),
+  };
+}
+
 function resolveNextContactFields(
   existing: ContactRow,
   input: UpdateContactInput,
 ): NextContactFields {
-  const nextFirstName =
-    input.firstName === undefined ? existing.firstName : emptyToNull(input.firstName);
-  const nextLastName =
-    input.lastName === undefined ? existing.lastName : emptyToNull(input.lastName);
-  const nextDisplayName =
-    input.displayName === undefined ? existing.displayName : emptyToNull(input.displayName);
-  const nextEmail = input.email === undefined ? existing.email : input.email;
-  const nextPhone = input.phone === undefined ? existing.phone : input.phone;
-  const nextProfileId =
-    input.profileId === undefined ? existing.profileId : emptyToNull(input.profileId);
-  const nextSource = input.source === undefined ? existing.source : emptyToNull(input.source);
-  const nextNormalizedEmail = normalizeEmailForStorage(nextEmail);
-  const nextNormalizedPhone = normalizePhoneForStorage(nextPhone);
+  const merged = mergeContactFieldValues(existing, input);
+  const nextNormalizedEmail = normalizeEmailForStorage(merged.nextEmail);
+  const nextNormalizedPhone = normalizePhoneForStorage(merged.nextPhone);
   if (
     !hasAcceptableContactIdentity({
-      displayName: nextDisplayName,
-      email: nextEmail,
-      firstName: nextFirstName,
-      lastName: nextLastName,
+      displayName: merged.nextDisplayName,
+      email: merged.nextEmail,
+      firstName: merged.nextFirstName,
+      lastName: merged.nextLastName,
       normalizedEmail: nextNormalizedEmail,
       normalizedPhone: nextNormalizedPhone,
-      phone: nextPhone,
-      profileId: nextProfileId,
+      phone: merged.nextPhone,
+      profileId: merged.nextProfileId,
     })
   ) {
     throw new ContactStoreError(
@@ -301,13 +306,13 @@ function resolveNextContactFields(
     );
   }
   const validated = contactCreateRequestSchema.safeParse({
-    displayName: nextDisplayName ?? undefined,
-    email: nextEmail ?? undefined,
-    firstName: nextFirstName ?? undefined,
-    lastName: nextLastName ?? undefined,
-    phone: nextPhone ?? undefined,
-    profileId: nextProfileId ?? undefined,
-    source: nextSource ?? undefined,
+    displayName: merged.nextDisplayName ?? undefined,
+    email: merged.nextEmail ?? undefined,
+    firstName: merged.nextFirstName ?? undefined,
+    lastName: merged.nextLastName ?? undefined,
+    phone: merged.nextPhone ?? undefined,
+    profileId: merged.nextProfileId ?? undefined,
+    source: merged.nextSource ?? undefined,
   });
   if (!validated.success) {
     throw new ContactStoreError(
@@ -316,15 +321,9 @@ function resolveNextContactFields(
     );
   }
   return {
-    nextDisplayName,
-    nextEmail,
-    nextFirstName,
-    nextLastName,
+    ...merged,
     nextNormalizedEmail,
     nextNormalizedPhone,
-    nextPhone,
-    nextProfileId,
-    nextSource,
   };
 }
 

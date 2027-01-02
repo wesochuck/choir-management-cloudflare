@@ -458,33 +458,40 @@ function isTreasurerPath(path: string): boolean {
   return path === "/admin/bookkeeping" || path.startsWith("/admin/bookkeeping/");
 }
 
+function scopedOnlyLanding(
+  auth: OrganizationAuthStatusResponse,
+  returnTo: string | null,
+  requestedPath: string | null,
+): PostSignInLanding | null {
+  if (auth.websiteOnly) return { kind: "navigate", path: "/admin/website" };
+  if (auth.boxOfficeOnly) {
+    const path =
+      returnTo && requestedPath && isBoxOfficePath(requestedPath) ? returnTo : "/admin/tickets";
+    return { kind: "navigate", path };
+  }
+  if (auth.treasurerOnly) {
+    const path =
+      returnTo && requestedPath && isTreasurerPath(requestedPath) ? returnTo : "/admin/bookkeeping";
+    return { kind: "navigate", path };
+  }
+  return null;
+}
+
 function scopedRoleLanding(
   auth: OrganizationAuthStatusResponse,
   returnTo: string | null,
 ): PostSignInLanding | null {
-  if (auth.websiteOnly) return { kind: "navigate", path: "/admin/website" };
-  if (auth.boxOfficeOnly) {
-    const requestedPath = returnTo ? pathOf(returnTo) : null;
-    if (returnTo && requestedPath && isBoxOfficePath(requestedPath)) {
-      return { kind: "navigate", path: returnTo };
-    }
-    return { kind: "navigate", path: "/admin/tickets" };
-  }
-  if (auth.treasurerOnly) {
-    const requestedPath = returnTo ? pathOf(returnTo) : null;
-    if (returnTo && requestedPath && isTreasurerPath(requestedPath)) {
-      return { kind: "navigate", path: returnTo };
-    }
-    return { kind: "navigate", path: "/admin/bookkeeping" };
-  }
   const requestedPath = returnTo ? pathOf(returnTo) : null;
-  if (auth.websiteEditor && requestedPath === "/admin/website" && returnTo) {
+  const exclusive = scopedOnlyLanding(auth, returnTo, requestedPath);
+  if (exclusive) return exclusive;
+  if (!returnTo || !requestedPath) return null;
+  if (auth.websiteEditor && requestedPath === "/admin/website") {
     return { kind: "navigate", path: returnTo };
   }
-  if (auth.boxOffice && requestedPath && isBoxOfficePath(requestedPath) && returnTo) {
+  if (auth.boxOffice && isBoxOfficePath(requestedPath)) {
     return { kind: "navigate", path: returnTo };
   }
-  if (auth.treasurer && requestedPath && isTreasurerPath(requestedPath) && returnTo) {
+  if (auth.treasurer && isTreasurerPath(requestedPath)) {
     return { kind: "navigate", path: returnTo };
   }
   return null;
@@ -593,6 +600,32 @@ function createPostSignInResolution(
   return { bootstrap, landing, platformMfaStatus };
 }
 
+async function resolveNonTenantResolution(
+  deps: LandingDeps,
+  options: DeterminePostSignInPathOptions,
+  returnTo: string | null,
+  checkRoute: (path: string) => boolean,
+  platformStatus: PlatformStatusMemo,
+): Promise<PostSignInResolution> {
+  let platformLanding: PostSignInLanding | null = null;
+  try {
+    const status = await deps.getPlatformMfaStatus(options.signal);
+    if (status.activePlatformAdministrator) {
+      const canReturn =
+        returnTo &&
+        (pathOf(returnTo).startsWith("/platform") || !isPrivilegedRoute(pathOf(returnTo)));
+      platformLanding = { kind: "navigate", path: canReturn ? returnTo : "/platform" };
+    }
+  } catch {
+    platformLanding = { kind: "unavailable" };
+  }
+  return createPostSignInResolution(
+    platformLanding ?? resolveNonTenantLanding(returnTo, options.currentPathname, checkRoute),
+    null,
+    platformStatus.current(),
+  );
+}
+
 export async function resolvePostSignInResolution(
   options: DeterminePostSignInPathOptions,
 ): Promise<PostSignInResolution> {
@@ -602,27 +635,7 @@ export async function resolvePostSignInResolution(
   const returnTo = parseReturnTo(options.search ?? "", checkRoute);
   const isTenantHost = isPostSignInTenantHost(options);
   if (options.baseHostnameResolved === true && !isTenantHost) {
-    let platformLanding: PostSignInLanding | null = null;
-    try {
-      const status = await deps.getPlatformMfaStatus(options.signal);
-      if (status.activePlatformAdministrator) {
-        if (
-          returnTo &&
-          (pathOf(returnTo).startsWith("/platform") || !isPrivilegedRoute(pathOf(returnTo)))
-        ) {
-          platformLanding = { kind: "navigate", path: returnTo };
-        } else {
-          platformLanding = { kind: "navigate", path: "/platform" };
-        }
-      }
-    } catch {
-      platformLanding = { kind: "unavailable" };
-    }
-    return createPostSignInResolution(
-      platformLanding ?? resolveNonTenantLanding(returnTo, options.currentPathname, checkRoute),
-      null,
-      platformStatus.current(),
-    );
+    return resolveNonTenantResolution(deps, options, returnTo, checkRoute, platformStatus);
   }
 
   const warmedModules = prewarmOrganizationModules(options, isTenantHost);
@@ -633,9 +646,7 @@ export async function resolvePostSignInResolution(
     return createPostSignInResolution(attempt.landing, null, platformStatus.current());
   }
   const { authStatus } = attempt;
-  if (authStatus.platformMfaStatus) {
-    platformStatus.seed(authStatus.platformMfaStatus);
-  }
+  if (authStatus.platformMfaStatus) platformStatus.seed(authStatus.platformMfaStatus);
   persistBootstrapLayoutMetadata(options, authStatus);
   const embeddedModules = authStatus.bootstrap?.modules ?? null;
   const effectiveModulesPromise =

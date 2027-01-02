@@ -113,26 +113,50 @@ function markChunkItemFailed(
   };
 }
 
-function commitChunkItem(
+function markChunkItemConflict(
+  storage: MusicTrackImportStoreStorage,
+  item: ItemRow,
+  attemptFile: string,
+  now: string,
+): CommitResultEntry {
+  storage.sql.exec(
+    `UPDATE music_track_import_items
+     SET status = 'conflict', error_code = 'slot_occupied', updated_at = ? WHERE id = ?`,
+    now,
+    item.id,
+  );
+  return {
+    clientFileId: item.clientFileId,
+    durationUpdated: false,
+    fileId: attemptFile,
+    partKey: item.partKey,
+    pieceId: item.pieceId,
+    reason: "Slot already occupied by existing track",
+    status: "conflict",
+  };
+}
+
+function resolveValidatedAttemptFile(
   storage: MusicTrackImportStoreStorage,
   session: SessionRow,
   item: ItemRow,
-  input: CommitChunkInput,
-): CommitResultEntry {
-  const fail = (errorCode: string, reason: string): CommitResultEntry =>
-    markChunkItemFailed(storage, item, input.now, errorCode, reason);
-  let peer: ReturnType<typeof readPieceSlots>;
-  try {
-    peer = readPieceSlots(storage, [item.pieceId]);
-  } catch {
-    return fail("piece_not_found", "Target piece no longer exists.");
-  }
-  const mapping = peer.slots.get(item.pieceId) ?? new Map<string, string>();
-  const occupied = mapping.get(item.partKey);
+  now: string,
+):
+  | { readonly ok: true; readonly fileId: string }
+  | { readonly ok: false; readonly entry: CommitResultEntry } {
   const attemptFile = item.currentFileId;
   const privateFile = attemptFile ? readPrivateFileStatus(storage, attemptFile) : undefined;
   if (!attemptFile || privateFile?.status !== "ready") {
-    return fail("file_not_ready", "Uploaded file is no longer available.");
+    return {
+      entry: markChunkItemFailed(
+        storage,
+        item,
+        now,
+        "file_not_ready",
+        "Uploaded file is no longer available.",
+      ),
+      ok: false,
+    };
   }
   const attempt = readAttemptsForItem(storage, session.id, item.id).find(
     (candidate) => candidate.id === attemptFile,
@@ -141,24 +165,45 @@ function commitChunkItem(
     attempt?.status !== "ready" ||
     attempt.storageKey !== privateFileKeyOf(storage, attemptFile)
   ) {
-    return fail("file_origin_mismatch", "Uploaded file does not belong to this import.");
-  }
-  if (occupied && occupied !== attemptFile) {
-    storage.sql.exec(
-      `UPDATE music_track_import_items
-       SET status = 'conflict', error_code = 'slot_occupied', updated_at = ? WHERE id = ?`,
-      input.now,
-      item.id,
-    );
     return {
-      clientFileId: item.clientFileId,
-      durationUpdated: false,
-      fileId: attemptFile,
-      partKey: item.partKey,
-      pieceId: item.pieceId,
-      reason: "Slot already occupied by existing track",
-      status: "conflict",
+      entry: markChunkItemFailed(
+        storage,
+        item,
+        now,
+        "file_origin_mismatch",
+        "Uploaded file does not belong to this import.",
+      ),
+      ok: false,
     };
+  }
+  return { fileId: attemptFile, ok: true };
+}
+
+function commitChunkItem(
+  storage: MusicTrackImportStoreStorage,
+  session: SessionRow,
+  item: ItemRow,
+  input: CommitChunkInput,
+): CommitResultEntry {
+  let peer: ReturnType<typeof readPieceSlots>;
+  try {
+    peer = readPieceSlots(storage, [item.pieceId]);
+  } catch {
+    return markChunkItemFailed(
+      storage,
+      item,
+      input.now,
+      "piece_not_found",
+      "Target piece no longer exists.",
+    );
+  }
+  const mapping = peer.slots.get(item.pieceId) ?? new Map<string, string>();
+  const occupied = mapping.get(item.partKey);
+  const validated = resolveValidatedAttemptFile(storage, session, item, input.now);
+  if (!validated.ok) return validated.entry;
+  const attemptFile = validated.fileId;
+  if (occupied && occupied !== attemptFile) {
+    return markChunkItemConflict(storage, item, attemptFile, input.now);
   }
   const existingDuration = peer.durations.get(item.pieceId) ?? null;
   const durationUpdated =

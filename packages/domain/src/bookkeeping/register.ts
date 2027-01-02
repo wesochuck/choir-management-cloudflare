@@ -103,7 +103,7 @@ export function buildRegisterRows(
     const bucket = entry.status === "active" ? groupBuckets.get(key) : undefined;
     if (bucket && bucket.length >= 2) {
       const lastEntry = bucket.at(-1);
-      if (lastEntry && entry.id === lastEntry.id && !emittedGroups.has(key)) {
+      if (entry.id === lastEntry?.id && !emittedGroups.has(key)) {
         emittedGroups.add(key);
         chronologicalRows.push(
           buildGroupRow(key, account, bucket, balanceByEntryId, runningBalanceCents),

@@ -158,6 +158,12 @@ const BOOKKEEPING_ERROR_MAP: readonly (readonly [string, string, string, 400 | 4
   ],
 ];
 
+function parseBookkeepingRpcStatus(raw: string | undefined): 400 | 404 | 409 {
+  if (raw === "400") return 400;
+  if (raw === "404") return 404;
+  return 409;
+}
+
 function mapBookkeepingError(context: Context<WorkerHonoEnvironment>, error: unknown) {
   const requestId = context.get("requestId");
   if (error instanceof BookkeepingStoreError) {
@@ -170,7 +176,7 @@ function mapBookkeepingError(context: Context<WorkerHonoEnvironment>, error: unk
   const message = error instanceof Error ? error.message : "";
   const rpcPrefixMatch = /^\[bookkeeping:(400|404|409):([a-z0-9_]+)\]\s*(.+)$/.exec(message);
   if (rpcPrefixMatch) {
-    const status = Number(rpcPrefixMatch[1]) as 400 | 404 | 409;
+    const status = parseBookkeepingRpcStatus(rpcPrefixMatch[1]);
     const code = rpcPrefixMatch[2] ?? "bookkeeping_error";
     const userMessage = rpcPrefixMatch[3] ?? "Bookkeeping request failed.";
     return context.json({ code, message: userMessage, requestId } satisfies ProblemDetails, status);

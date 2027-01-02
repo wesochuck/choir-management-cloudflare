@@ -36,7 +36,7 @@ export async function upsertStripeAccountOrganization(
     )
     .bind(input.accountId, input.organizationId, input.status, now, now)
     .run();
-  if ((result.meta.changes ?? 0) === 0) {
+  if (result.meta.changes === 0) {
     throw new Error("stripe_account_organization_conflict");
   }
 }

@@ -89,6 +89,59 @@ function upcomingTicketReminderMessages(
   return messages;
 }
 
+function addPerformancePredictions(
+  event: UpcomingEvent,
+  organizationId: string,
+  timezone: string,
+  sets: {
+    readonly donorListEventIds: ReadonlySet<string>;
+    readonly ticketCloseoutEventIds: ReadonlySet<string>;
+    readonly ticketWillCallEventIds: ReadonlySet<string>;
+  },
+  add: (
+    event: UpcomingEvent,
+    kind: CommunicationScheduledMessage["kind"],
+    dueAt: number,
+    key: string,
+    subject: string,
+  ) => void,
+): void {
+  add(
+    event,
+    "attendance_report",
+    attendanceReportDueAt(event.startsAt, timezone),
+    `post-event-report:${organizationId}:${event.id}`,
+    `Attendance report: ${event.title}`,
+  );
+  if (sets.ticketCloseoutEventIds.has(event.id)) {
+    add(
+      event,
+      "ticket_closeout",
+      ticketCloseoutDueAt(event.startsAt),
+      `ticket-closeout:${organizationId}:${event.id}`,
+      `Ticket closeout: ${event.title}`,
+    );
+  }
+  if (sets.ticketWillCallEventIds.has(event.id)) {
+    add(
+      event,
+      "ticket_will_call",
+      ticketWillCallDueAt(event.startsAt),
+      `ticket-will-call:${organizationId}:${event.id}:${event.startsAt}`,
+      `Will-call list: ${event.title}`,
+    );
+  }
+  if (sets.donorListEventIds.has(event.id)) {
+    add(
+      event,
+      "donor_list_reminder",
+      donorListDueAt(event.startsAt),
+      `donor-list:${organizationId}:${event.id}:${event.startsAt}`,
+      `Donor list: ${event.title}`,
+    );
+  }
+}
+
 /** Read-only predictions. Actual eligibility and recipients are resolved at delivery time. */
 export function upcomingCommunications(
   storage: DurableObjectStorage,
@@ -259,40 +312,13 @@ export function upcomingCommunications(
         );
     }
     if (event.type === "Performance") {
-      add(
+      addPerformancePredictions(
         event,
-        "attendance_report",
-        attendanceReportDueAt(event.startsAt, timezone),
-        `post-event-report:${organizationId}:${event.id}`,
-        `Attendance report: ${event.title}`,
+        organizationId,
+        timezone,
+        { donorListEventIds, ticketCloseoutEventIds, ticketWillCallEventIds },
+        add,
       );
-      if (ticketCloseoutEventIds.has(event.id)) {
-        add(
-          event,
-          "ticket_closeout",
-          ticketCloseoutDueAt(event.startsAt),
-          `ticket-closeout:${organizationId}:${event.id}`,
-          `Ticket closeout: ${event.title}`,
-        );
-      }
-      if (ticketWillCallEventIds.has(event.id)) {
-        add(
-          event,
-          "ticket_will_call",
-          ticketWillCallDueAt(event.startsAt),
-          `ticket-will-call:${organizationId}:${event.id}:${event.startsAt}`,
-          `Will-call list: ${event.title}`,
-        );
-      }
-      if (donorListEventIds.has(event.id)) {
-        add(
-          event,
-          "donor_list_reminder",
-          donorListDueAt(event.startsAt),
-          `donor-list:${organizationId}:${event.id}:${event.startsAt}`,
-          `Donor list: ${event.title}`,
-        );
-      }
     } else if (event.type === "Rehearsal" && configuration.rehearsalAttendanceReportsEnabled) {
       add(
         event,

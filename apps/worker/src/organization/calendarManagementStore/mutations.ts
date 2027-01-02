@@ -201,6 +201,23 @@ function insertEventRow(
   );
 }
 
+function suppressRemindersIfRescheduled(
+  storage: DurableObjectStorage,
+  eventId: string,
+  existingStartsAt: string | undefined,
+  nextStartsAt: string,
+  occurredAt: string,
+): void {
+  if (existingStartsAt === undefined || existingStartsAt === nextStartsAt) return;
+  storage.sql.exec(
+    `UPDATE ticket_notifications
+     SET status = 'suppressed', failure_detail = 'Performance rescheduled', updated_at = ?
+     WHERE event_id = ? AND kind = 'reminder' AND status = 'queued'`,
+    occurredAt,
+    eventId,
+  );
+}
+
 function updateEventRow(
   storage: DurableObjectStorage,
   event: EventOperation["event"],
@@ -213,15 +230,13 @@ function updateEventRow(
     )
     .toArray()
     .at(0);
-  if (existingEvent && existingEvent.startsAt !== event.startsAt) {
-    storage.sql.exec(
-      `UPDATE ticket_notifications
-       SET status = 'suppressed', failure_detail = 'Performance rescheduled', updated_at = ?
-       WHERE event_id = ? AND kind = 'reminder' AND status = 'queued'`,
-      occurredAt,
-      event.id,
-    );
-  }
+  suppressRemindersIfRescheduled(
+    storage,
+    event.id,
+    existingEvent?.startsAt,
+    event.startsAt,
+    occurredAt,
+  );
   const detachFromSeries = Boolean(existingEvent?.seriesId && event.type !== "Performance");
   storage.sql.exec(
     `UPDATE events SET title = ?, type = ?, starts_at = ?, duration_minutes = ?,
@@ -294,6 +309,44 @@ function eventForWrite(storage: DurableObjectStorage, operation: EventOperation)
   return event;
 }
 
+function validateSeriesSiblingCallTimes(
+  storage: DurableObjectStorage,
+  event: EventOperation["event"],
+  operation: EventOperation,
+  timezone: string,
+): Response | null {
+  if (
+    operation.action !== "update_event" ||
+    !event.callTime ||
+    !operation.applyToSeriesFields?.includes("callTime")
+  ) {
+    return null;
+  }
+  const sourceSeries = storage.sql
+    .exec<{ readonly seriesId: string | null }>(
+      "SELECT series_id AS seriesId FROM events WHERE id = ? LIMIT 1",
+      event.id,
+    )
+    .toArray()
+    .at(0)?.seriesId;
+  if (!sourceSeries) return null;
+  const siblings = storage.sql
+    .exec<{ readonly startsAt: string }>(
+      `SELECT starts_at AS startsAt FROM events
+       WHERE series_id = ? AND id <> ? AND is_archived = 0 AND is_canceled = 0`,
+      sourceSeries,
+      event.id,
+    )
+    .toArray();
+  for (const sibling of siblings) {
+    const siblingLocalStart = utcToZonedLocalDateTime(sibling.startsAt, timezone) ?? "";
+    if (callTimeAfterStart(event.callTime, siblingLocalStart)) {
+      return Response.json({ code: "call_time_after_start" }, { status: 400 });
+    }
+  }
+  return null;
+}
+
 export function writeEvent(
   storage: DurableObjectStorage,
   operation: EventOperation,
@@ -325,35 +378,8 @@ export function writeEvent(
   if (event.callTime && callTimeAfterStart(event.callTime, localStart)) {
     return Response.json({ code: "call_time_after_start" }, { status: 400 });
   }
-  if (
-    operation.action === "update_event" &&
-    event.callTime &&
-    operation.applyToSeriesFields?.includes("callTime")
-  ) {
-    const sourceSeries = storage.sql
-      .exec<{ readonly seriesId: string | null }>(
-        "SELECT series_id AS seriesId FROM events WHERE id = ? LIMIT 1",
-        event.id,
-      )
-      .toArray()
-      .at(0)?.seriesId;
-    if (sourceSeries) {
-      const siblings = storage.sql
-        .exec<{ readonly startsAt: string }>(
-          `SELECT starts_at AS startsAt FROM events
-           WHERE series_id = ? AND id <> ? AND is_archived = 0 AND is_canceled = 0`,
-          sourceSeries,
-          event.id,
-        )
-        .toArray();
-      for (const sibling of siblings) {
-        const siblingLocalStart = utcToZonedLocalDateTime(sibling.startsAt, timezone) ?? "";
-        if (callTimeAfterStart(event.callTime, siblingLocalStart)) {
-          return Response.json({ code: "call_time_after_start" }, { status: 400 });
-        }
-      }
-    }
-  }
+  const seriesCallTimeError = validateSeriesSiblingCallTimes(storage, event, operation, timezone);
+  if (seriesCallTimeError) return seriesCallTimeError;
   if (event.doorsOpenTime && doorsOpenTimeAfterStart(event.doorsOpenTime, localStart)) {
     return Response.json({ code: "doors_open_time_after_start" }, { status: 400 });
   }

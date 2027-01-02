@@ -266,7 +266,7 @@ export function PublicSeriesRsvpCard({
         ? declineNote.trim()
           ? declineNote
           : night.rsvp === "No"
-            ? (night.rsvpNote ?? "")
+            ? night.rsvpNote
             : ""
         : "";
     return [{ eventId: night.event.id, rsvp: choice, rsvpNote: preservedNote }];

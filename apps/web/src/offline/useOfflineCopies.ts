@@ -103,7 +103,9 @@ export function useOfflineCopies({ scope, source }: UseOfflineCopiesOptions): Of
       if (!scope) throw new Error("Offline storage is unavailable.");
       if (urls.current[fileId]) {
         releaseOfflineAudioUrl(scope, fileId);
-        delete urls.current[fileId];
+        urls.current = Object.fromEntries(
+          Object.entries(urls.current).filter(([key]) => key !== fileId),
+        );
       }
       await saveOfflineAudio(scope, fileId, source.mediaUrl(fileId), { source: source.kind });
       await refresh();
@@ -127,7 +129,9 @@ export function useOfflineCopies({ scope, source }: UseOfflineCopiesOptions): Of
             try {
               if (urls.current[fileId]) {
                 releaseOfflineAudioUrl(scope, fileId);
-                delete urls.current[fileId];
+                urls.current = Object.fromEntries(
+                  Object.entries(urls.current).filter(([key]) => key !== fileId),
+                );
               }
               await saveOfflineAudio(scope, fileId, source.mediaUrl(fileId), {
                 source: source.kind,

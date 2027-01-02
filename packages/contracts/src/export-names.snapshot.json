@@ -449,6 +449,7 @@
   "OrganizationMusicCreditRenameRequest",
   "OrganizationMusicGenreBatchAddRequest",
   "OrganizationMusicGenreDeleteRequest",
+  "OrganizationMusicGenreMergeRequest",
   "OrganizationMusicGenreRenameRequest",
   "OrganizationMusicImportChange",
   "OrganizationMusicImportMode",

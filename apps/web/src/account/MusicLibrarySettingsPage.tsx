@@ -3,7 +3,7 @@ import "../styles/components/music-piece.css";
 import "../styles/components/music-settings.css";
 import { LoudnessAnalysisPanel } from "./loudness/LoudnessAnalysisPanel";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type SyntheticEvent } from "react";
 import type { OrganizationMusicLibrarySettings, OrganizationMusicPiece } from "@choir/contracts";
 import {
   DataTable,
@@ -216,7 +216,7 @@ function MergeGenresDialog({
     [effectiveTarget, sourceLabels],
   );
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
+  function handleSubmit(event: SyntheticEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (busy) return;
     if (!effectiveTarget) {

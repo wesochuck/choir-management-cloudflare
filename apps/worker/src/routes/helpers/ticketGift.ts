@@ -17,20 +17,45 @@ const giftRequest = z.discriminatedUnion("action", [
   z.object({ action: z.literal("verify"), token }),
 ]);
 
+function giftUnavailableResponse(context: Context<WorkerHonoEnvironment>) {
+  return context.json({ code: "gift_unavailable", message: "This gift is unavailable." }, 404);
+}
+
+async function performGiftAction(
+  context: Context<WorkerHonoEnvironment>,
+  data: z.infer<typeof giftRequest>,
+  key: { organizationId: string; purchaseId: string },
+  nonce: string | undefined,
+) {
+  const stub = organizationStoreStub(context.env, key.organizationId);
+  if (data.action === "claim") {
+    return (await stub.requestGiftClaim({ ...key, email: data.email }))
+      ? context.json({ ok: true })
+      : context.json(
+          { message: "A verification was recently requested or this gift is already claimed." },
+          409,
+        );
+  }
+  if (data.action === "verify") {
+    return nonce && (await stub.confirmGiftClaim({ ...key, nonce }))
+      ? context.json({ ok: true })
+      : giftUnavailableResponse(context);
+  }
+  return readRecipientTicket(context, key);
+}
+
 export async function ticketGift(context: Context<WorkerHonoEnvironment>) {
   validateStartupConfig(context.env);
   context.header("Cache-Control", "no-store");
   context.header("Referrer-Policy", "no-referrer");
-  const missing = () =>
-    context.json({ code: "gift_unavailable", message: "This gift is unavailable." }, 404);
   const resolved = await resolveOrganization(new URL(context.req.url), context.env);
   if (
     !resolved.ok ||
     !context.req.header("content-type")?.toLowerCase().startsWith("application/json")
   )
-    return missing();
+    return giftUnavailableResponse(context);
   const request = giftRequest.safeParse(await context.req.json<unknown>().catch(() => null));
-  if (!request.success) return missing();
+  if (!request.success) return giftUnavailableResponse(context);
   const { organizationId } = resolved.value;
   const { action, token } = request.data;
   const limit = await giftRateLimit(context, organizationId, action);
@@ -39,26 +64,13 @@ export async function ticketGift(context: Context<WorkerHonoEnvironment>) {
     expectedPurpose: action === "verify" ? "ticket_gift_claim" : "ticket_gift",
     expectedOrganizationId: organizationId,
   });
-  if (!auth?.resourceId) return missing();
+  if (!auth?.resourceId) return giftUnavailableResponse(context);
   const key = { organizationId, purchaseId: auth.resourceId };
-  const stub = organizationStoreStub(context.env, organizationId);
   try {
-    if (request.data.action === "claim") {
-      return (await stub.requestGiftClaim({ ...key, email: request.data.email }))
-        ? context.json({ ok: true })
-        : context.json(
-            { message: "A verification was recently requested or this gift is already claimed." },
-            409,
-          );
-    }
-    if (action === "verify")
-      return auth.nonce && (await stub.confirmGiftClaim({ ...key, nonce: auth.nonce }))
-        ? context.json({ ok: true })
-        : missing();
-    return await readRecipientTicket(context, key);
+    return await performGiftAction(context, request.data, key, auth.nonce);
   } catch (error: unknown) {
     if (error instanceof TicketingError && error.status === 404) {
-      return context.json({ code: "gift_unavailable", message: "This gift is unavailable." }, 404);
+      return giftUnavailableResponse(context);
     }
     return context.json(
       { code: "service_unavailable", message: "Gift tickets are temporarily unavailable." },

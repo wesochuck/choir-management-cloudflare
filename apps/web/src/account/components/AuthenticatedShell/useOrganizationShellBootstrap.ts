@@ -68,20 +68,41 @@ function canOpenCommandPalette(selectedWorkspace: Workspace, access: AccessState
   );
 }
 
+function extractRoleFlags(access: AccessState) {
+  if (access.status !== "ready") {
+    return {
+      boxOffice: false,
+      delegatedAccess: false,
+      scopedOnly: false,
+      treasurer: false,
+      websiteEditor: false,
+    };
+  }
+  const { context } = access;
+  const scopedOnly =
+    context.websiteOnly === true ||
+    context.boxOfficeOnly === true ||
+    context.treasurerOnly === true;
+  const websiteEditor = context.websiteEditor === true;
+  const boxOffice = context.boxOffice === true;
+  const treasurer = context.treasurer === true;
+  return {
+    boxOffice,
+    delegatedAccess: websiteEditor || boxOffice || treasurer,
+    scopedOnly,
+    treasurer,
+    websiteEditor,
+  };
+}
+
 function resolveWorkspacePermissions(
   access: AccessState,
   canManage: boolean,
   platformAvailable: boolean,
   selectedWorkspace: Workspace,
 ) {
-  const websiteOnly = access.status === "ready" && access.context.websiteOnly === true;
-  const boxOfficeOnly = access.status === "ready" && access.context.boxOfficeOnly === true;
-  const treasurerOnly = access.status === "ready" && access.context.treasurerOnly === true;
-  const scopedOnly = websiteOnly || boxOfficeOnly || treasurerOnly;
-  const websiteEditor = access.status === "ready" && access.context.websiteEditor === true;
-  const boxOffice = access.status === "ready" && access.context.boxOffice === true;
-  const treasurer = access.status === "ready" && access.context.treasurer === true;
-  const delegatedAccess = websiteEditor || boxOffice || treasurer;
+  const { boxOffice, delegatedAccess, scopedOnly, treasurer, websiteEditor } =
+    extractRoleFlags(access);
   const scopedNavigationOnly = delegatedAccess && !canManage;
   const workspaces = availableWorkspaces(canManage || delegatedAccess, platformAvailable);
   return {

@@ -149,7 +149,7 @@ export function bulkDeletePieces(
     }
     for (const parentId of affectedParents) {
       const parent = readPiece(storage, parentId);
-      if (parent?.movementOrder && parent.movementOrder.some((id) => deletedIdSet.has(id))) {
+      if (parent?.movementOrder?.some((id) => deletedIdSet.has(id))) {
         const nextOrder = parent.movementOrder.filter((id) => !deletedIdSet.has(id));
         storage.sql.exec(
           "UPDATE music_pieces SET movement_order_json = ?, updated_at = ? WHERE id = ?",
